@@ -29,16 +29,17 @@ jobs:
   #              plus CHANGELOG.md, checked by the light release job below;
   #   - draft:   a draft pull request; nothing runs until it is ready for review;
   #   - code:    everything else.
-  # Rust is not compiled here. Installers are built only by the Release
-  # workflow when a version tag is pushed. `rust` stays false so this workflow
-  # never starts the macOS Rust job on a pull request or a push to main.
+  # Rust is not compiled here, and the server image is not built here.
+  # Installers are built only by the Release workflow when a version tag is
+  # pushed. `rust` and `server_docker` stay false so this workflow never starts
+  # those jobs on a pull request or a push to main.
   # Orthogonal code scopes narrow multi-host jobs on pull requests:
   #   - frontend:       false only when every changed code file is backend/host-only (repo guardrails still run; skipped on pushes onto a green main when frontend=false);
   #   - rust:           always false here; Rust compiles only in the Release workflow;
   #   - desktop_matrix: true when desktop or shared Rust/build files changed;
   #   - mobile_ios:     true when mobile or shared core/host-rpc/platform files changed;
   #   - mobile_ts:      true when mobile/ or shared TS/provider/locale inputs changed;
-  #   - server_docker:  true when server/Docker or shared files changed (skipped on pushes onto a green main when server_docker=false).
+  #   - server_docker:  always false here; the server image is not built on push or PR;
   # There is no website build. A push to main is `release` only on top of a commit
   # whose CI result already passed: the application is then identical to a fully
   # checked commit. Every other push to main is `code`. The Release workflow refuses
@@ -90,9 +91,10 @@ jobs:
           mobile_ts=true
           server_docker=true
           finish() {
-            # Compile only when a release tag is pushed. The Release workflow
-            # builds the installers; this CI run must not start a Rust compile.
+            # Compile only when a release tag is pushed. Do not start the
+            # macOS Rust job or the server image build from this workflow.
             rust=false
+            server_docker=false
             local matrix_entries='{"os":"macos-26","pr":"all"}'
             local rust_matrix="{\"include\":[${matrix_entries}]}"
             echo "kind=$kind  website=$website  platform=$platform  frontend=$frontend  rust=$rust  desktop_matrix=$desktop_matrix  mobile_ios=$mobile_ios  mobile_ts=$mobile_ts  server_docker=$server_docker"
