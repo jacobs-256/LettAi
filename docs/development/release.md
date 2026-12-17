@@ -93,7 +93,7 @@ CI 的变更检测把 PR 分成三类：只改文档（含用户指南）、发�
 
 ## 6. 工作流做了什么
 
-`.github/workflows/release.yml` 在推送 `v*` 标签时构建全部平台并留下草稿。`.github/workflows/release-packages.yml` 在 **发布** 一个 GitHub Release 时再构建并挂上两份安装包：macOS ARM64（`macos-26`）和 Windows x64（`windows-2025`，64 位 x86，不是 32 位，也不是 ARM）。没有配置更新器私钥时，这两份安装包仍会打出来，只是不附带可自动更新的签名包。手动 `Run workflow` 只把安装包留在该次运行的产物里。
+`.github/workflows/release.yml` 在推送 `v*` 标签时构建全部平台并留下草稿。`.github/workflows/release-packages.yml` 在 **发布** 一个 GitHub Release 时再构建并挂上两份安装包：macOS ARM64（`macos-26`）和 Windows x64（`windows-2025`，64 位 x86，不是 32 位，也不是 ARM）。macOS 这一份与 `release.yml` 一样用 Developer ID 签名并公证，校验不通过就不上传，避免 Safari 下载后被系统报成“已损坏”。没有配置更新器私钥时，这两份安装包仍会打出来，只是不附带可自动更新的签名包。手动 `Run workflow` 默认只把安装包留在该次运行的产物里；填写已有标签（如 `v1.0.0`）时，用该标签的源码重新构建并替换 Release 上的对应文件。
 
 `.github/workflows/release.yml`：
 
@@ -141,7 +141,7 @@ macOS 安装包用 Apple Developer ID 签名并公证：Tauri 在构建时对 `.
   工作流把 `.p8` 写到 runner 的临时目录并通过 `APPLE_API_KEY_PATH` 指定，文件权限为仅当前用户可读，公证结束后随 runner 销毁。
 
 - **证书有效期**：Developer ID Application 证书约 13 个月到期，到期前需要重新签发并替换前三个 secrets。过期不影响已经签名并公证的版本（签名带安全时间戳），Team ID 不变，用户侧不会感知；但必须在上一个证书过期前完成替换，否则构建会失败。
-- **构建后校验**：`release.yml` 的 `Verify the macOS signature and notarization` 步骤要求 `.app` 通过 `codesign --verify --strict`、带有 Developer ID 签名机构、hardened runtime（`codesign` 把它写在 `CodeDirectory` 行内的 `flags=…(runtime)`）与时间戳、通过 `spctl --assess`，内嵌的 `lettai-mcp` 带有同样的签名，`.dmg` 的签名可验证且 Gatekeeper 接受，并且 `.app` 与 `.dmg` 的票据都能通过 `stapler validate`。任何一项不满足即失败，并在日志里写明是哪一项，不发出未签名或公证失败的包。
+- **构建后校验**：`release.yml` 与 `release-packages.yml` 的 `Verify the macOS signature and notarization` 步骤要求 `.app` 通过 `codesign --verify --strict`、带有 Developer ID 签名机构、hardened runtime（`codesign` 把它写在 `CodeDirectory` 行内的 `flags=…(runtime)`）与时间戳、通过 `spctl --assess`，内嵌的 `lettai-mcp` 带有同样的签名，`.dmg` 的签名可验证且 Gatekeeper 接受，并且 `.app` 与 `.dmg` 的票据都能通过 `stapler validate`。任何一项不满足即失败，并在日志里写明是哪一项，不发出未签名或公证失败的包。发布时挂到 Release 上的 macOS 包走 `release-packages.yml`，同样不能跳过这一步。
 - **公证等待时间**：公证要排在 Apple 的队列里，耗时不受本仓库控制。首次签名构建在构建约 15 分钟后，又在公证上等了 45 分钟以上，因此构建作业的 `timeout-minutes` 是 90 而不是原先的 60。作业在上限处被取消时，日志的最后一条通常是 `Notarizing …`，这时应确认 Apple 公证服务状态后重跑，而不是当成签名失败处理。
 未签名阶段的安装版每次构建都被钥匙串当作新的应用。第一个签名版本仍会让老用户遇到一次钥匙串授权（旧条目由未签名身份创建），选择“始终允许”后，之后的签名版本沿用同一身份，不再询问。发版说明与用户指南要保留这条提示，直到确认老用户都已升级。
 - **验证**：签名与公证只能在真实 macOS 上确认，验证方法与通过标准见[验证指引](validation.md)。

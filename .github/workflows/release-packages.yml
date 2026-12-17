@@ -2,11 +2,16 @@ name: Release packages
 
 # Publishing a GitHub Release builds the two desktop installers and attaches
 # them to that release. Windows x64 is the 64-bit x86 build (not 32-bit, not ARM).
-# "Run workflow" builds the same installers and keeps them as run artifacts only.
+# "Run workflow" keeps the installers as run artifacts unless a release tag is given.
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose installers to replace, such as v1.0.0. Leave empty to keep the files as run artifacts only.
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -26,9 +31,14 @@ jobs:
           - { name: macos-arm64, os: macos-26 }
           - { name: windows-x64, os: windows-2025 }
     runs-on: ${{ matrix.os }}
+    # Apple signing secrets live in this environment. Without them the disk
+    # image is unsigned, and Safari downloads are reported as damaged.
+    environment: release
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - uses: oven-sh/setup-bun@v2
@@ -37,15 +47,45 @@ jobs:
           # A Windows cache saved on C: cannot be restored when the job lands on D:.
           no-cache: ${{ runner.os == 'Windows' }}
       - run: bun install --frozen-lockfile
-      - name: Build installers
+      - name: Prepare the notarization API key
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+          test -s "$RUNNER_TEMP/AuthKey.p8"
+      - name: Build macOS installers
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+        run: |
+          set -euo pipefail
+          # This flag belongs to the Tauri CLI. A `--` before it hands the JSON to
+          # Cargo, which then rejects it as a dotted key expression.
+          config_args=()
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            echo "No updater signing key is configured; building installers without update packages."
+            config_args+=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
+          fi
+          bun run tauri build "${config_args[@]}"
+      - name: Build Windows installers
+        if: runner.os == 'Windows'
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          # This flag belongs to the Tauri CLI. A `--` before it hands the JSON to
-          # Cargo, which then rejects it as a dotted key expression.
           config_args=()
           if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
             echo "No updater signing key is configured; building installers without update packages."
@@ -66,6 +106,47 @@ jobs:
           app=$(find target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
           test -n "$app"
           bash scripts/check-macos-sdk.sh "$app"
+      - name: Notarize the disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          dmg=$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
+          test -n "$dmg"
+          xcrun notarytool submit "$dmg" \
+            --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" \
+            --wait --timeout 40m --output-format json | tee "$RUNNER_TEMP/notarize-dmg.json"
+          status=$(bun -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).status)' "$RUNNER_TEMP/notarize-dmg.json")
+          if [ "$status" != "Accepted" ]; then
+            echo "::error::Apple did not accept the disk image (status: $status). Run 'xcrun notarytool log <id>' for the reasons."
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+      - name: Verify the macOS signature and notarization
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app=$(find target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
+          dmg=$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
+          test -n "$app"
+          test -n "$dmg"
+          fail() { echo "::error::$1"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app" || fail "The app signature does not verify."
+          report=$(codesign --display --verbose=4 "$app" 2>&1)
+          printf '%s\n' "$report"
+          grep -q '^Authority=Developer ID Application:' <<<"$report" || fail "The app is not signed with a Developer ID Application certificate."
+          grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' <<<"$report" || fail "The app does not use the hardened runtime."
+          grep -q '^Timestamp=' <<<"$report" || fail "The app signature has no secure timestamp."
+          spctl --assess --type exec --verbose=4 "$app" || fail "Gatekeeper rejects the app."
+          sidecar=$(find "$app/Contents/MacOS" -maxdepth 1 -name 'lettai-mcp*' -type f | head -n 1)
+          test -n "$sidecar" || fail "The MCP sidecar is missing from the app."
+          codesign --verify --strict --verbose=2 "$sidecar" || fail "The MCP sidecar signature does not verify."
+          codesign --verify --strict --verbose=2 "$dmg" || fail "The disk image signature does not verify."
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg" || fail "Gatekeeper rejects the disk image."
+          xcrun stapler validate "$app" || fail "The app has no stapled notarization ticket."
+          xcrun stapler validate "$dmg" || fail "The disk image has no stapled notarization ticket."
       - name: Collect and rename installers
         shell: bash
         run: |
@@ -88,9 +169,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Attach installers to the release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.tag != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release upload "$TAG" dist-release/* --clobber
