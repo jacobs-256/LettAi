@@ -169,10 +169,9 @@ impl Storage {
                    AND NOT EXISTS (SELECT 1 FROM message_deletions d WHERE d.message_id = m.id)
                    AND NOT EXISTS (SELECT 1 FROM message_moves v WHERE v.message_id = m.id)",
             )?;
-            let rows = query
+            query
                 .query_map([folder_id], |row| row.get(0))?
-                .collect::<Result<Vec<String>, _>>()?;
-            rows
+                .collect::<Result<Vec<String>, _>>()?
         };
         if ids.is_empty() {
             return Ok(FolderEmptySchedule {
@@ -199,6 +198,7 @@ impl Storage {
     /// Like [`Self::schedule_deletion_with`]; when `mark_read_on_trash` is true,
     /// non-permanent deletions (moves to Trash) mark unread messages as read in
     /// the same transaction so Trash and the server both receive them read.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn schedule_deletion_with_mark_read(
         &mut self,
         message_ids: &[String],

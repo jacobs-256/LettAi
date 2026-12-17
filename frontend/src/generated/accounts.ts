@@ -1184,8 +1184,8 @@ export type GeneralSettings = { language: LanguagePreference,
  */
 autoUpdate: boolean,
 /**
- * Preferred host for desktop update checks and downloads (`github` by
- * default, or `cnb` mirror); the other source acts as fallback.
+ * Kept for older settings files. The desktop updater always prefers GitHub
+ * and falls back to CNB; the About page no longer changes this field.
  */
 updateSource: UpdateSource,
 /**
