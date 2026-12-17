@@ -72,8 +72,8 @@ describe('sidebar account context menu', () => {
     fireEvent.contextMenu(personalRow)
     const settingsMenu = await screen.findByRole('menu', { name: `${personal.displayName} 的邮箱菜单` })
     await user.click(within(settingsMenu).getByRole('menuitem', { name: '邮箱设置…' }))
-    const dialog = await screen.findByRole('dialog')
-    expect(await within(dialog).findByLabelText('账号名称')).toHaveValue(personal.displayName)
+    const accounts = await screen.findByRole('region', { name: '邮箱账号' })
+    expect(await within(accounts).findByLabelText('账号名称')).toHaveValue(personal.displayName)
   })
 
   it('opens the same account context menu from the collapsed icon rail without triggering the folder dropdown', async () => {
