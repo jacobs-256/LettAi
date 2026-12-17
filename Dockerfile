@@ -4,7 +4,6 @@ FROM oven/bun:1.3.12-debian AS frontend-builder
 WORKDIR /build
 COPY package.json bun.lock ./
 COPY frontend/package.json ./frontend/package.json
-COPY website/package.json ./website/package.json
 RUN bun install --frozen-lockfile
 COPY frontend ./frontend
 COPY locales ./locales
@@ -20,7 +19,6 @@ COPY host-rpc ./host-rpc
 COPY desktop ./desktop
 COPY mcp-server ./mcp-server
 COPY mcp-bridge ./mcp-bridge
-COPY mobile-ffi ./mobile-ffi
 COPY server ./server
 COPY locales ./locales
 RUN cargo build --release -p lettai-server --locked
