@@ -1,0 +1,1412 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
+
+use super::*;
+
+// Independently generated PNG: a 1×1 red RGB pixel, zlib stream and CRCs.
+const PNG: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+
+fn email(content_type: &str, body: &str) -> Vec<u8> {
+    format!("MIME-Version: 1.0\r\nContent-Type: {content_type}\r\n\r\n{body}").into_bytes()
+}
+
+fn rendered_html(body: &str) -> Rendered {
+    render(&email("text/html; charset=utf-8", body), "owner").unwrap()
+}
+
+#[test]
+fn plain_text_is_escaped_never_parsed_as_markup() {
+    let result = render(
+        &email(
+            "text/plain; charset=utf-8",
+            "正文 <b>literal</b> & <script>x()</script>",
+        ),
+        "owner",
+    )
+    .unwrap();
+    assert_eq!(
+        result.plain_text.as_deref(),
+        Some("正文 <b>literal</b> & <script>x()</script>")
+    );
+    let html = result.sanitized_html.unwrap();
+    assert!(
+        html.contains("&lt;b&gt;literal&lt;/b&gt; &amp; &lt;script&gt;"),
+        "{html}"
+    );
+    assert!(!html.contains("<b>") && !html.contains("<script"), "{html}");
+    assert!(result.links.is_empty() && result.parts.is_empty());
+}
+
+#[test]
+fn plain_text_links_are_clickable_and_stop_at_punctuation_and_cjk() {
+    let result = render(
+        &email(
+            "text/plain; charset=utf-8",
+            "见 https://a.example/x?a=1&b=2，谢谢。(https://b.example/p). http://c.example/ok! \"https://d.example\"; https:// javascript:alert(1)",
+        ),
+        "owner",
+    )
+    .unwrap();
+    assert_eq!(
+        result.links,
+        [
+            "https://a.example/x?a=1&b=2",
+            "https://b.example/p",
+            "http://c.example/ok",
+            "https://d.example/"
+        ]
+    );
+    let html = result.sanitized_html.unwrap();
+    assert!(
+        !html.contains("javascript:") || !html.contains("href=\"javascript:"),
+        "{html}"
+    );
+}
+
+#[test]
+fn plain_text_quotes_become_nested_blockquotes_with_bounded_depth() {
+    let deep = format!("{} deep", ">".repeat(40));
+    let result = render(
+        &email(
+            "text/plain; charset=utf-8",
+            &format!("new\n> one\n> > two\nback\n{deep}"),
+        ),
+        "owner",
+    )
+    .unwrap();
+    let html = result.sanitized_html.unwrap();
+    assert_eq!(html.matches("<blockquote").count(), 2 + 8, "{html}");
+    assert_eq!(html.matches("</blockquote>").count(), 2 + 8, "{html}");
+    assert!(
+        html.starts_with("<div style=\"white-space:pre-wrap\">new"),
+        "{html}"
+    );
+}
+
+#[test]
+fn blank_plain_text_has_no_document() {
+    let result = render(&email("text/plain", "  \n "), "owner").unwrap();
+    assert!(result.sanitized_html.is_none());
+}
+
+#[test]
+fn html_text_and_preview_exclude_script_and_style_text() {
+    let result = rendered_html(
+        "<style>p { color: red }</style><script>secret()</script><p>你好</p><b>世界 &amp; others</b>",
+    );
+    assert_eq!(result.plain_text.as_deref(), Some("你好\n\n世界 & others"));
+    assert_eq!(preview(Some(&"界".repeat(220))).chars().count(), 200);
+    assert_eq!(preview(None), "");
+    assert_eq!(preview(result.plain_text.as_deref()), "你好 世界 & others");
+    assert_eq!(preview(Some("a\n\n  b\r\nc")), "a b c");
+    assert_eq!(preview(Some(&"a b ".repeat(100))).chars().count(), 200);
+}
+
+fn text_of(html: &str) -> String {
+    html::plain_text(&html::sanitize(html).html)
+}
+
+#[test]
+fn html_text_paragraphs_and_breaks_become_lines() {
+    assert_eq!(
+        text_of("<p>First   paragraph\n continues</p><p>Second<br>line<br><br>after</p>"),
+        "First paragraph continues\n\nSecond\nline\n\nafter"
+    );
+    assert_eq!(
+        text_of("<div>a</div><div>b</div>text<h1>T</h1>x"),
+        "a\nb\ntext\n\nT\n\nx"
+    );
+    assert_eq!(text_of("<b>bold</b> and <i>it</i>alic"), "bold and italic");
+}
+
+#[test]
+fn html_text_lists_get_prefixes_and_nesting_indent() {
+    assert_eq!(
+        text_of(
+            "<p>Todo</p><ul><li>one</li><li>two<ul><li>nested</li></ul></li><li><p>three</p></li></ul><p>end</p>"
+        ),
+        "Todo\n\n- one\n- two\n  - nested\n- three\n\nend"
+    );
+}
+
+#[test]
+fn html_text_tables_use_rows_and_cell_spacing() {
+    assert_eq!(
+        text_of("<table><tr><th>Name</th><th>Qty</th></tr><tr><td>Tea</td><td>2</td></tr></table>"),
+        "Name Qty\nTea 2"
+    );
+}
+
+#[test]
+fn html_text_pre_keeps_line_breaks_and_indent() {
+    assert_eq!(
+        text_of("<p>Code:</p><pre>fn main() {\n    run();\n}</pre><p>done</p>"),
+        "Code:\n\nfn main() {\n    run();\n}\n\ndone"
+    );
+}
+
+#[test]
+fn html_text_collapses_blank_lines_and_trims() {
+    assert_eq!(
+        text_of("<p> </p><br><br><br><p>  a  </p><div></div><div> </div><hr><p>b</p><br>"),
+        "a\n\nb"
+    );
+    assert_eq!(text_of("<style>x{}</style><title>t</title>  "), "");
+}
+
+#[test]
+fn html_text_decodes_entities_and_keeps_cjk() {
+    assert_eq!(
+        text_of("<p>Fish &amp; chips &lt;3&nbsp;&copy;</p><p>你好，世界<br>第二行</p>"),
+        "Fish & chips <3 ©\n\n你好，世界\n第二行"
+    );
+}
+
+#[test]
+fn html_only_message_text_is_multiline_but_partial_text_is_single_line() {
+    let body = "<p>Hi Ana,</p><p>Lunch?<br>12:30</p><ul><li>a</li><li>b</li></ul>";
+    let raw = email("text/html; charset=utf-8", body);
+    assert_eq!(
+        render(&raw, "owner").unwrap().plain_text.as_deref(),
+        Some("Hi Ana,\n\nLunch?\n12:30\n\n- a\n- b")
+    );
+    assert_eq!(partial_text(&raw).unwrap(), "Hi Ana, Lunch? 12:30 - a - b");
+}
+
+#[test]
+fn gbk_plain_and_html_decode_by_declared_charset() {
+    for (mime, markup) in [("text/plain", false), ("text/html", true)] {
+        let mut raw = format!("Content-Type: {mime}; charset=gbk\r\n\r\n").into_bytes();
+        if markup {
+            raw.extend_from_slice(b"<p>");
+        }
+        raw.extend_from_slice(&[0xd5, 0xfd, 0xce, 0xc4, 0xb2, 0xe2, 0xca, 0xd4]);
+        if markup {
+            raw.extend_from_slice(b"</p>");
+        }
+        let result = render(&raw, "owner").unwrap();
+        assert_eq!(result.plain_text.as_deref(), Some("正文测试"));
+        assert!(
+            result.sanitized_html.unwrap().contains("正文测试"),
+            "{mime}"
+        );
+        let _ = markup;
+    }
+}
+
+#[test]
+fn alternative_preserves_real_plain_and_html_with_attachment_metadata() {
+    let raw = email(
+        "multipart/mixed; boundary=m",
+        &format!(
+            "--m\r\nContent-Type: multipart/alternative; boundary=a\r\n\r\n\
+        --a\r\nContent-Type: text/plain\r\n\r\nplain choice\r\n\
+        --a\r\nContent-Type: text/html\r\n\r\n<p>html choice<img src=\"cid:logo\"></p>\r\n--a--\r\n\
+        --m\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=logo.png\r\nContent-ID: <logo>\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n\
+        --m\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=notes.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nUERG\r\n--m--\r\n"
+        ),
+    );
+    let result = render(&raw, "owner").unwrap();
+    assert_eq!(result.plain_text.as_deref(), Some("plain choice"));
+    assert!(
+        result
+            .sanitized_html
+            .as_deref()
+            .unwrap()
+            .contains("html choice")
+    );
+    assert_eq!(result.parts.len(), 2);
+    let picture = &result.parts[0];
+    assert_eq!(picture.part_index, 4);
+    assert_eq!(picture.content_id.as_deref(), Some("logo"));
+    assert_eq!(picture.filename.as_deref(), Some("logo.png"));
+    assert!(picture.is_inline);
+    assert_eq!(picture.size, STANDARD.decode(PNG).unwrap().len() as u64);
+    let file = &result.parts[1];
+    assert_eq!(file.filename.as_deref(), Some("notes.pdf"));
+    assert_eq!(file.mime_type, "application/pdf");
+    assert_eq!(file.size, 3);
+    assert!(!file.is_inline);
+    assert_eq!(
+        inline_image(&raw, picture.part_index, "logo")
+            .unwrap()
+            .mime_type,
+        "image/png"
+    );
+    assert_eq!(
+        inline_image(&raw, picture.part_index, "someone-else").err(),
+        Some(RenderError::InvalidImage)
+    );
+}
+
+#[test]
+fn every_listed_attachment_is_decodable_in_one_pass() {
+    let raw = email(
+        "multipart/mixed; boundary=m",
+        &format!(
+            "--m\r\nContent-Type: multipart/alternative; boundary=a\r\n\r\n\
+        --a\r\nContent-Type: text/plain\r\n\r\nplain choice\r\n\
+        --a\r\nContent-Type: text/html\r\n\r\n<p>html choice<img src=\"cid:logo\"></p>\r\n--a--\r\n\
+        --m\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=logo.png\r\nContent-ID: <logo>\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n\
+        --m\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=notes.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nUERG\r\n--m--\r\n"
+        ),
+    );
+    let files = attachment_contents(&raw).unwrap();
+    let [file] = &files[..] else {
+        panic!("only the PDF is an attachment")
+    };
+    assert_eq!(file.file_name.as_deref(), Some("notes.pdf"));
+    assert_eq!(file.mime_type, "application/pdf");
+    assert_eq!(file.bytes, b"PDF");
+    // The same parts, read one by one, agree.
+    let listed = render(&raw, "owner").unwrap();
+    let pdf = listed.parts.iter().find(|part| !part.is_inline).unwrap();
+    assert_eq!(
+        attachment_content(&raw, pdf.part_index).unwrap().bytes,
+        files[0].bytes
+    );
+}
+
+#[test]
+fn nested_message_entities_do_not_disappear_or_replace_outer_body() {
+    let raw = email(
+        "multipart/mixed; boundary=m",
+        "--m\r\nContent-Type: text/plain\r\n\r\nouter\r\n--m\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename=attached.eml\r\n\r\nSubject: nested\r\nContent-Type: multipart/mixed; boundary=n\r\n\r\n--n\r\nContent-Type: text/html\r\n\r\n<p>nested body</p>\r\n--n\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=nested.bin\r\n\r\nabc\r\n--n--\r\n--m--\r\n",
+    );
+    let result = render(&raw, "owner").unwrap();
+    assert_eq!(result.plain_text.as_deref(), Some("outer"));
+    assert!(result.sanitized_html.unwrap().contains("outer"));
+    assert!(
+        result
+            .parts
+            .iter()
+            .any(|part| part.filename.as_deref() == Some("attached.eml"))
+    );
+    assert!(
+        result
+            .parts
+            .iter()
+            .any(|part| part.filename.as_deref() == Some("nested.bin"))
+    );
+    assert!(
+        result
+            .parts
+            .iter()
+            .any(|part| part.mime_type == "text/html")
+    );
+    let ids: std::collections::HashSet<_> =
+        result.parts.iter().map(|part| part.part_index).collect();
+    assert_eq!(ids.len(), result.parts.len());
+}
+
+#[test]
+fn mime_depth_is_limited_and_invalid_containers_are_rejected() {
+    fn nested(containers: usize) -> String {
+        let mut message = "Content-Type: text/plain\r\n\r\nleaf".to_owned();
+        for index in 0..containers {
+            message = format!(
+                "Content-Type: multipart/mixed; boundary=b{index}\r\n\r\n--b{index}\r\n{message}\r\n--b{index}--\r\n"
+            );
+        }
+        message
+    }
+    assert!(render(nested(29).as_bytes(), "owner").is_ok());
+    assert_eq!(
+        render(nested(30).as_bytes(), "owner").err(),
+        Some(RenderError::Protocol)
+    );
+    assert_eq!(
+        render(
+            &email("multipart/mixed; boundary=absent", "not a boundary"),
+            "owner"
+        )
+        .err(),
+        Some(RenderError::Protocol)
+    );
+}
+
+#[test]
+fn retained_body_is_utf8_bounded_and_explicitly_truncated() {
+    let body = format!("{}界界", "a".repeat(MAX_BODY_BYTES - 1));
+    let result = render(&email("text/plain; charset=utf-8", &body), "owner").unwrap();
+    assert!(result.truncated);
+    assert_eq!(result.plain_text.unwrap().len(), MAX_BODY_BYTES - 1);
+    let result = rendered_html(&format!("<p>{}", "x".repeat(MAX_BODY_BYTES)));
+    assert!(result.truncated);
+    assert!(result.sanitized_html.is_some());
+}
+
+#[test]
+fn raw_message_size_limit_is_enforced_before_parsing() {
+    assert_eq!(
+        render(&vec![b'x'; MAX_MESSAGE_BYTES + 1], "owner").err(),
+        Some(RenderError::TooLarge)
+    );
+}
+
+#[test]
+fn malicious_html_samples_do_not_survive_as_active_content() {
+    for input in [
+        "<script>alert(1)</script><p>safe</p>",
+        "<img src=x onerror=alert(1)><b onclick=alert(1)>safe</b>",
+        "<a href=javascript:alert(1)>safe</a>",
+        "<a href=JaVaScRiPt:alert(1)>safe</a>",
+        "<a href=javascript&colon;alert(1)>safe</a>",
+        "<svg><script>alert(1)</script><foreignObject><img onerror=x src=x></foreignObject></svg>",
+        "<math><mtext><table><mglyph><style><!--</style><img title=\"--><img src=x onerror=alert(1)>\">",
+        "<meta http-equiv=refresh content='0;url=https://evil.invalid'>",
+        "<base href=https://evil.invalid/><a href=/relative>safe</a>",
+        "<form action=https://evil.invalid><input autofocus onfocus=x><button>send</button></form>",
+        "<iframe src=https://evil.invalid srcdoc='<script>x</script>'></iframe><object data=x></object><embed src=x>",
+    ] {
+        let result = rendered_html(input);
+        let html = result.sanitized_html.unwrap().to_ascii_lowercase();
+        for forbidden in [
+            "<script",
+            "onerror",
+            "onclick",
+            "javascript:",
+            "<svg",
+            "<math",
+            "http-equiv",
+            "<base",
+            "<form",
+            "<input",
+            "<iframe",
+            "<object",
+            "<embed",
+            "srcdoc=",
+        ] {
+            assert!(
+                !html.contains(forbidden),
+                "forbidden construct {forbidden} survived"
+            );
+        }
+        assert!(result.links.is_empty());
+    }
+}
+
+#[test]
+fn css_is_structurally_rebuilt_and_remote_image_references_count_once() {
+    let result = rendered_html(
+        r#"
+      <style>@import url(https://evil.invalid/import);
+      @font-face { font-family: bait; src: url(https://evil.invalid/font); }
+      p { color:red; background-image: url(https://evil.invalid/css); }
+      @media screen { p { background: url(https://evil.invalid/media); } }
+      </style>
+      <p style="font-size: 14px; color: blue; background: u\72l('https://evil.invalid/escaped'); width: e\78pression(alert(1)); behavior: url(https://evil.invalid/behavior); -moz-binding:url(https://evil.invalid/binding)">safe</p>
+      <img src="https://evil.invalid/src" srcset="https://evil.invalid/one 1x, //evil.invalid/two 2x">
+      <table background="//evil.invalid/background"></table><video poster="https://evil.invalid/poster"></video>
+      <p style="background-image: image-set('https://evil.invalid/set' 1x, url(//evil.invalid/set2) 2x)">safe</p>
+    "#,
+    );
+    let html = result.sanitized_html.unwrap();
+    assert_eq!(result.remote_images_blocked, 10);
+    assert_eq!(remote_images(&html), ["https://evil.invalid/src"]);
+    let html = bind_resources(&html, |_| None);
+    assert!(
+        html.contains("color:red")
+            && html.contains("font-size:14px")
+            && html.contains("color:blue")
+    );
+    for forbidden in [
+        "url(",
+        "@import",
+        "font-face",
+        "expression",
+        "-moz-binding",
+        "behavior",
+        "evil.invalid",
+        "srcset",
+        "poster",
+        "background=",
+    ] {
+        assert!(
+            !html.contains(forbidden),
+            "forbidden CSS/resource {forbidden} survived"
+        );
+    }
+}
+
+#[test]
+fn css_parse_failures_and_escaped_active_values_fail_closed() {
+    for style in [
+        "color: red; background: url('https://evil.invalid');",
+        r"background: u\000072l(https://evil.invalid); width: expre\73sion(alert(1))",
+        "color: var(--bad); background: image('https://evil.invalid')",
+        "color: red; font-family: '\"; background: url(https://evil.invalid)",
+        r"-m\6fz-binding: url(https://evil.invalid); be\68avior: url(https://evil.invalid)",
+    ] {
+        let (clean, _) = css::declarations(style);
+        assert!(
+            !clean.contains("url(")
+                && !clean.contains("evil.invalid")
+                && !clean.contains("expression")
+        );
+    }
+    let result =
+        rendered_html(r#"<style>p {font-family: '</style><script>bad()</script>'}</style>"#);
+    assert!(!result.sanitized_html.unwrap().contains("<script"));
+}
+
+#[test]
+fn links_keep_order_and_only_allowed_schemes_and_cid_slots_survive() {
+    let result = rendered_html(
+        r#"<a href="https://example.invalid/a?x=1&amp;y=2">first</a><a href="MAILTO:user@example.invalid">mail</a><a href="http://example.invalid/">third</a><a href="file:///tmp/a">file</a><a href="lettai-body://localhost/link/victim/0">forged</a><a href="//example.invalid">relative</a><img src="CID:logo%40owner"><img src="file:///tmp/a">"#,
+    );
+    assert_eq!(
+        result.links,
+        [
+            "https://example.invalid/a?x=1&y=2",
+            "mailto:user@example.invalid",
+            "http://example.invalid/"
+        ]
+    );
+    let html = result.sanitized_html.unwrap();
+    assert!(html.contains("data-lettai-link=\"0\"") && html.contains("data-lettai-link=\"2\""));
+    assert!(html.contains("data-lettai-cid=\"logo@owner\""));
+    assert!(html.contains("rel=\"noopener noreferrer\""));
+    assert!(!html.contains("href=") && !html.contains("src=") && !html.contains("file:"));
+    assert!(is_allowed_link("https://example.invalid/"));
+    assert!(
+        !is_allowed_link("java\nscript:bad()") && !is_allowed_link("https://example.invalid/\r\n")
+    );
+}
+
+#[test]
+fn binding_handles_both_platforms_without_rewriting_attacker_text_or_slots() {
+    let result = rendered_html(
+        r#"<p>lettai-body://localhost/part/owner/logo data-lettai-link="0"</p><a data-lettai-link="999" href="https://example.invalid">real</a><a data-lettai-link="0">forged</a><img data-lettai-cid="victim"><img src="cid:logo">"#,
+    );
+    let html = result.sanitized_html.unwrap();
+    assert_eq!(html.matches("data-lettai-link=\"0\"").count(), 2); // one literal text, one trusted attribute
+    assert!(!html.contains("999") && !html.contains("victim"));
+    for origin in ["lettai-body://localhost", "http://lettai-body.localhost"] {
+        let mut calls = Vec::new();
+        let bound = bind_resources(&html, |binding| match binding {
+            ResourceBinding::Remote { .. } => None,
+            ResourceBinding::Link { index } => {
+                calls.push("link");
+                Some(format!("{origin}/link/owner/{index}?binding=opaque"))
+            }
+            ResourceBinding::Part { content_id } => {
+                calls.push("part");
+                Some(format!("{origin}/part/owner/{content_id}?binding=opaque"))
+            }
+            ResourceBinding::PartIndex { index } => {
+                calls.push("partindex");
+                Some(format!("{origin}/partindex/owner/{index}?binding=opaque"))
+            }
+            ResourceBinding::Action { index } => {
+                calls.push("action");
+                Some(format!("{origin}/action/owner/{index}?binding=opaque"))
+            }
+        });
+        assert_eq!(calls, ["link", "part"]);
+        assert!(bound.contains(&format!("href=\"{origin}/link/owner/0?binding=opaque\"")));
+        assert!(bound.contains(&format!("src=\"{origin}/part/owner/logo?binding=opaque\"")));
+        assert!(
+            bound.contains("<p>lettai-body://localhost/part/owner/logo data-lettai-link=\"0\"</p>")
+        );
+        assert!(bound.contains("<a rel=\"noopener noreferrer\">forged</a>"));
+    }
+    let bound = bind_resources(&html, |_| Some("https://evil.invalid/pixel".to_owned()));
+    assert!(!bound.contains("href=") && !bound.contains("src="));
+}
+
+#[test]
+fn numbered_binding_keeps_order_and_cids_without_creating_navigable_anchors() {
+    let rendered = rendered_html(
+        r#"<p>literal [1] data-lettai-link="1"</p><a data-lettai-link="999" href="https://first.invalid">first</a><a data-lettai-link="0">forged [99]</a><a href="mailto:second@example.invalid"><b>second</b></a><img src="cid:logo">"#,
+    );
+    assert_eq!(
+        rendered.links,
+        ["https://first.invalid/", "mailto:second@example.invalid"]
+    );
+    let bound =
+        bind_numbered_resources(&rendered.sanitized_html.unwrap(), |binding| match binding {
+            ResourceBinding::Remote { .. } => None,
+            ResourceBinding::Part { content_id } => Some(format!(
+                "lettai-body://localhost/part/owner/{content_id}?token=opaque"
+            )),
+            ResourceBinding::PartIndex { .. } => None,
+            ResourceBinding::Link { .. } | ResourceBinding::Action { .. } => {
+                panic!("numbered links must never resolve navigable URLs")
+            }
+        });
+    assert!(!bound.contains("href=") && !bound.contains("999"));
+    assert!(bound.contains("<p>literal [1] data-lettai-link=\"1\"</p>"));
+    assert!(bound.contains("first [1]</a>"));
+    assert!(bound.contains(">forged [99]</a>"));
+    assert!(bound.contains("<b>second</b> [2]</a>"));
+    assert!(bound.contains("src=\"lettai-body://localhost/part/owner/logo?token=opaque\""));
+}
+
+#[test]
+fn only_valid_passive_data_images_are_restored() {
+    let data = format!("data:image/png;base64,{PNG}");
+    let result = rendered_html(&format!(
+        r#"<img src="{data}"><img src="data:image/svg+xml;base64,PHN2Zy8+"><img src="data:text/html;base64,PGgxPmJhZDwvaDE+"><img src="data:image/png;base64,PGh0bWw+YmFkPC9odG1sPg=="><img data-lettai-data="0"><a href="{data}">no</a>"#
+    ));
+    let html = result.sanitized_html.unwrap();
+    assert_eq!(html.matches("src=\"data:image/png").count(), 1);
+    assert!(
+        !html.contains("image/svg")
+            && !html.contains("text/html")
+            && !html.contains("data-lettai-data")
+    );
+    assert!(result.links.is_empty());
+    assert_eq!(result.remote_images_blocked, 0);
+    assert!(
+        images::data_url(&format!(
+            "data:image/png;base64,{}",
+            "A".repeat(MAX_DATA_IMAGE_URL_BYTES)
+        ))
+        .is_none()
+    );
+    let percent = STANDARD
+        .decode(PNG)
+        .unwrap()
+        .iter()
+        .map(|byte| format!("%{byte:02x}"))
+        .collect::<String>();
+    // A percent-encoded data URL resolves to the same canonical static PNG form.
+    assert_eq!(
+        images::data_url(&format!("data:image/png,{percent}")),
+        Some(data)
+    );
+}
+
+#[test]
+fn images_are_sniffed_from_bytes_and_real_decoding_limits_still_apply() {
+    let bytes = STANDARD.decode(PNG).unwrap();
+    assert!(images::validate(&bytes, "image/png").is_ok());
+    // A looser label must not change what the bytes are: the canonical type wins.
+    let aliased = images::validate(&bytes, "image/jpeg").unwrap();
+    assert_eq!(aliased.mime_type, "image/png");
+    // Composition keeps the stricter declared-type rule.
+    assert!(images::validate_upload(&bytes, "image/png").is_ok());
+    assert!(images::validate_upload(&bytes, "image/jpeg").is_err());
+    assert!(images::validate(b"<svg><script>bad()</script></svg>", "image/png").is_err());
+    assert!(images::validate(&bytes[..bytes.len() - 4], "image/png").is_err());
+    let mut appended = bytes.clone();
+    appended.extend_from_slice(b"<script>bad()</script>");
+    let trimmed = images::validate(&appended, "image/png").unwrap();
+    assert_eq!(trimmed.mime_type, "image/png");
+    assert_eq!(trimmed.bytes, bytes);
+    assert!(images::validate(&vec![0; MAX_INLINE_IMAGE_BYTES + 1], "image/png").is_err());
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(8_193, 1)
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .unwrap();
+    assert!(images::validate(cursor.get_ref(), "image/png").is_ok());
+    let mut oversized = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(32_769, 1)
+        .write_to(&mut oversized, image::ImageFormat::Png)
+        .unwrap();
+    assert!(images::validate(oversized.get_ref(), "image/png").is_err());
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(1, 1)
+        .write_to(&mut cursor, image::ImageFormat::Jpeg)
+        .unwrap();
+    assert!(images::validate(cursor.get_ref(), "image/jpeg").is_ok());
+}
+
+#[test]
+fn generic_and_aliased_image_declarations_are_sniffed_from_bytes() {
+    let bytes = STANDARD.decode(PNG).unwrap();
+    for declared in [
+        "application/octet-stream",
+        "binary/octet-stream",
+        "image/jpg",
+        "image/x-png",
+        "text/html",
+        "",
+    ] {
+        let image = images::validate(&bytes, declared)
+            .unwrap_or_else(|_| panic!("declared {declared:?} must be accepted"));
+        assert_eq!(image.mime_type, "image/png");
+    }
+    // Non-image bytes never pass regardless of the sender's declared MIME type.
+    assert!(
+        images::validate(
+            b"<svg><script>bad()</script></svg>",
+            "application/octet-stream"
+        )
+        .is_err()
+    );
+    assert!(images::validate(b"<html><body>not an image</body></html>", "image/png").is_err());
+}
+
+#[test]
+fn inline_cid_jpeg_with_trailing_md5_trailer_resolves_cleanly() {
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(8, 6)
+        .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+        .unwrap();
+    let clean_jpeg = jpeg.into_inner();
+    let mut with_trailer = clean_jpeg.clone();
+    // Matches the 24-byte trailer WeChat appends after JPEG EOI (0xFF 0xD9).
+    with_trailer.extend_from_slice(&[
+        0x7e, 0xdd, 0x53, 0x09, 0x00, 0x00, 0x00, 0x00, 0x46, 0x34, 0xc2, 0x90, 0xa3, 0x6f, 0x4d,
+        0xf2, 0x13, 0x9b, 0x28, 0x74, 0xe6, 0xac, 0xfb, 0x04,
+    ]);
+    let b64 = STANDARD.encode(&with_trailer);
+    let raw = email(
+        "multipart/related; boundary=rel",
+        &format!(
+            "--rel\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:wechat.jpg@example\">\r\n\
+             --rel\r\nContent-Type: image/jpeg\r\nContent-ID: <wechat.jpg@example>\r\n\
+             Content-Disposition: inline; filename=\"photo.jpg\"\r\n\
+             Content-Transfer-Encoding: base64\r\n\r\n{b64}\r\n--rel--\r\n"
+        ),
+    );
+    let rendered = render(&raw, "owner").unwrap();
+    let part = rendered
+        .parts
+        .iter()
+        .find(|part| part.content_id.as_deref() == Some("wechat.jpg@example"))
+        .expect("cid part");
+    let served = inline_image(&raw, part.part_index, "wechat.jpg@example").unwrap();
+    assert_eq!(served.mime_type, "image/jpeg");
+    assert_eq!(served.bytes, clean_jpeg);
+}
+
+#[test]
+fn attachment_labelled_parts_and_cid_case_differences_still_resolve() {
+    let raw = email(
+        "multipart/related; boundary=m",
+        &format!(
+            "--m\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:IMAGE%40Owner\">\r\n--m\r\nContent-Type: application/octet-stream\r\nContent-ID: <image@owner>\r\nContent-Disposition: attachment; filename=\"photo.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--m--\r\n"
+        ),
+    );
+    let result = render(&raw, "owner").unwrap();
+    let part = result
+        .parts
+        .iter()
+        .find(|part| part.content_id.as_deref() == Some("image@owner"))
+        .expect("the image part is listed");
+    assert!(!part.is_inline, "the sender labelled it as an attachment");
+    let image = inline_image(&raw, part.part_index, "IMAGE@owner").unwrap();
+    assert_eq!(image.mime_type, "image/png");
+}
+
+#[test]
+fn an_inline_labelled_image_without_a_resource_id_is_an_attachment() {
+    let raw = email(
+        "multipart/mixed; boundary=m",
+        &format!(
+            "--m\r\nContent-Type: text/plain\r\n\r\nbody\r\n\
+             --m\r\nContent-Type: text/csv\r\nContent-Disposition: attachment; filename=data.csv\r\n\r\nA,B\r\n\
+             --m\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=photo.png\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--m--\r\n"
+        ),
+    );
+    // No Content-ID or Content-Location: the body cannot point at this part, so
+    // the inline label must not hide an attachment the sender meant to send.
+    let result = render(&raw, "owner").unwrap();
+    assert!(result.parts.iter().all(|part| !part.is_inline));
+    let names: Vec<_> = attachment_contents(&raw)
+        .unwrap()
+        .into_iter()
+        .filter_map(|file| file.file_name)
+        .collect();
+    assert_eq!(names, ["data.csv", "photo.png"]);
+    let photo = result
+        .parts
+        .iter()
+        .find(|part| part.filename.as_deref() == Some("photo.png"))
+        .unwrap();
+    assert_eq!(
+        attachment_content(&raw, photo.part_index).unwrap().bytes,
+        STANDARD.decode(PNG).unwrap()
+    );
+}
+
+#[test]
+fn relative_and_content_location_references_resolve_to_parts() {
+    let raw = email(
+        "multipart/related; boundary=m",
+        &format!(
+            "--m\r\nContent-Type: text/html\r\n\r\n<img src=\"image001.png\"><img src=\"missing.png\">\r\n--m\r\nContent-Type: application/octet-stream\r\nContent-ID: <photo@owner>\r\nContent-Location: image001.png\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--m--\r\n"
+        ),
+    );
+    let result = render(&raw, "owner").unwrap();
+    let html = result.sanitized_html.unwrap();
+    assert!(html.contains("data-lettai-cid=\"photo@owner\""), "{html}");
+    assert!(!html.contains("data-lettai-rel"), "{html}");
+    let bound = bind_resources(&html, |binding| match binding {
+        ResourceBinding::Part { content_id } => {
+            Some(format!("lettai-body://localhost/part/owner/{content_id}?t"))
+        }
+        _ => None,
+    });
+    assert!(bound.contains("src=\"lettai-body://localhost/part/owner/photo@owner?t\""));
+    assert!(!bound.contains("missing.png"), "{bound}");
+}
+
+#[test]
+fn relative_references_without_a_content_id_bind_by_part_index() {
+    let raw = email(
+        "multipart/related; boundary=m",
+        &format!(
+            "--m\r\nContent-Type: text/html\r\n\r\n<img src=\"rel.png\">\r\n--m\r\nContent-Type: application/octet-stream\r\nContent-Location: rel.png\r\nContent-Disposition: inline; filename=\"rel.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--m--\r\n"
+        ),
+    );
+    let result = render(&raw, "owner").unwrap();
+    let html = result.sanitized_html.unwrap();
+    assert!(html.contains("data-lettai-part=\""), "{html}");
+    let bound = bind_resources(&html, |binding| match binding {
+        ResourceBinding::PartIndex { index } => {
+            Some(format!("lettai-body://localhost/partindex/owner/{index}?t"))
+        }
+        _ => None,
+    });
+    assert!(
+        bound.contains("src=\"lettai-body://localhost/partindex/owner/"),
+        "{bound}"
+    );
+}
+
+#[test]
+fn background_cid_images_bind_through_the_same_part_route() {
+    let raw = email(
+        "multipart/related; boundary=m",
+        &format!(
+            "--m\r\nContent-Type: text/html\r\n\r\n<table background=\"cid:bg\"><tr><td>x</td></tr></table>\r\n--m\r\nContent-Type: image/png\r\nContent-ID: <bg>\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--m--\r\n"
+        ),
+    );
+    let result = render(&raw, "owner").unwrap();
+    let html = result.sanitized_html.unwrap();
+    assert!(html.contains("data-lettai-bg-cid=\"bg\""), "{html}");
+    let bound = bind_resources(&html, |binding| match binding {
+        ResourceBinding::Part { content_id } => {
+            Some(format!("lettai-body://localhost/part/owner/{content_id}?t"))
+        }
+        _ => None,
+    });
+    assert!(bound.contains("background=\"lettai-body://localhost/part/owner/bg?t\""));
+}
+
+#[test]
+fn duplicate_cid_is_deterministic_and_never_bypasses_part_identity() {
+    let raw = email(
+        "multipart/related; boundary=m",
+        &format!(
+            "--m\r\nContent-Type: text/html\r\n\r\n<img src=cid:same>\r\n--m\r\nContent-Type: image/png\r\nContent-ID: <same>\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--m\r\nContent-Type: image/png\r\nContent-ID: <same>\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--m--\r\n"
+        ),
+    );
+    let result = render(&raw, "owner").unwrap();
+    assert_eq!(result.parts.len(), 2);
+    assert!(inline_image(&raw, result.parts[0].part_index, "same").is_ok());
+    assert_eq!(
+        inline_image(&raw, result.parts[1].part_index, "same").err(),
+        Some(RenderError::InvalidImage)
+    );
+}
+
+#[test]
+fn duplicate_cids_differing_only_by_case_stay_deterministic() {
+    let raw = email(
+        "multipart/related; boundary=m",
+        &format!(
+            "--m\r\nContent-Type: text/html\r\n\r\n<img src=cid:same>\r\n--m\r\nContent-Type: image/png\r\nContent-ID: <Same>\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--m\r\nContent-Type: image/png\r\nContent-ID: <same>\r\nContent-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--m--\r\n"
+        ),
+    );
+    let result = render(&raw, "owner").unwrap();
+    assert_eq!(result.parts.len(), 2);
+    // The first part in pre-order wins for either spelling; the other index is refused.
+    assert!(inline_image(&raw, result.parts[0].part_index, "same").is_ok());
+    assert!(inline_image(&raw, result.parts[0].part_index, "SAME").is_ok());
+    assert_eq!(
+        inline_image(&raw, result.parts[1].part_index, "same").err(),
+        Some(RenderError::InvalidImage)
+    );
+}
+
+#[test]
+fn deeply_nested_attached_messages_are_rejected_without_recursive_drop() {
+    let mut raw = "Content-Type: message/rfc822\r\n\r\n"
+        .repeat(2_000)
+        .into_bytes();
+    raw.extend_from_slice(b"Content-Type: text/plain\r\n\r\nleaf");
+    assert_eq!(render(&raw, "owner").err(), Some(RenderError::Protocol));
+}
+
+#[test]
+fn animated_png_is_preserved_and_declared_decoding_bombs_are_rejected() {
+    let png = STANDARD.decode(PNG).unwrap();
+    let mut animated = png[..33].to_vec();
+    animated.extend_from_slice(b"\0\0\0\x08acTL\0\0\0\x01\0\0\0\0\0\0\0\0");
+    animated.extend_from_slice(&png[33..]);
+    let image = images::validate(&animated, "image/png").unwrap();
+    assert_eq!(image.mime_type, "image/png");
+    assert!(image.bytes.windows(4).any(|part| part == b"acTL"));
+
+    // A syntactically valid IHDR for an image within the dimension limit whose
+    // pixel count (8192×8192 = 67.1 MP) exceeds the 36 MP budget.
+    let mut bomb = png.clone();
+    bomb[16..20].copy_from_slice(&8_192u32.to_be_bytes());
+    bomb[20..24].copy_from_slice(&8_192u32.to_be_bytes());
+    let mut crc = !0u32;
+    for byte in &bomb[12..29] {
+        crc ^= *byte as u32;
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb88320 & 0u32.wrapping_sub(crc & 1));
+        }
+    }
+    bomb[29..33].copy_from_slice(&(!crc).to_be_bytes());
+    assert!(images::validate(&bomb, "image/png").is_err());
+}
+
+#[test]
+fn cached_image_layout_matches_protocol_slots_and_classifies_visible_content() {
+    use RemoteImageRole::*;
+    let html = html::sanitize(r#"
+        <p>This promotion includes several distinct offers in its readable body.</p>
+        <img src="https://example.com/repeated" width="1" height="1">
+        <img src="https://example.com/repeated" width="610" height="348" alt="Game artwork">
+        <img src="https://example.com/logo" width="615" height="88">
+        <img src="https://example.com/thumb" width="288" height="160">
+        <img src="https://example.com/qr" alt="Scan QR code" width="44" height="44">
+        <img src="https://example.com/unknown" width="100%" height="auto">
+        <img src="https://example.com/spacer" style="width:8px;height:8px">
+        <div style="display:none"><img src="https://example.com/hidden" width="610" height="348"></div>
+        <div style="visibility:hidden"><img src="https://example.com/visible" width="610" height="348" style="visibility:visible"></div>
+        <img src="https://example.com/zero" width="610" height="348" style="opacity:0!important;opacity:1">
+        <img src="cid:inline">
+        <img data-lettai-remote="https://example.com/forged">
+    "#).html;
+    let slots = remote_image_slots(&html);
+    assert_eq!(
+        remote_images(&html),
+        slots.iter().map(|s| s.url.as_str()).collect::<Vec<_>>()
+    );
+    assert_eq!(slots[0].url, slots[1].url);
+    assert_eq!(
+        slots.iter().map(|s| s.role).collect::<Vec<_>>(),
+        [
+            Decorative, Important, Content, Content, Important, Content, Decorative, Decorative,
+            Important, Decorative
+        ]
+    );
+}
+
+#[test]
+fn sole_poster_uses_visible_text_distinct_sources_and_pixel_dimensions() {
+    use RemoteImageRole::*;
+    let poster = r#"<img src="https://example.com/poster" width="200" height="300">"#;
+    let roles = |body: &str| {
+        remote_image_slots(&html::sanitize(body).html)
+            .into_iter()
+            .map(|slot| slot.role)
+            .collect::<Vec<_>>()
+    };
+    let hidden = r#"<div style="opacity:0">Some promotional text long enough to make the message look readable on its own</div>"#;
+    assert_eq!(
+        roles(&format!("{hidden}{poster}{poster}")),
+        [Important, Important]
+    );
+    assert_eq!(
+        roles(&format!("<img src='cid:another'>{poster}")),
+        [Content]
+    );
+    assert_eq!(roles(&format!("{}{poster}", "字".repeat(40))), [Content]);
+    assert_eq!(roles(&format!("{}{poster}", "字".repeat(39))), [Important]);
+    assert_eq!(
+        roles(r#"<img src="https://example.com/unknown" height="-2" width="auto">"#),
+        [Content]
+    );
+    assert_eq!(
+        roles(r#"<img src="https://example.com/unknown" alt="Event invitation">"#),
+        [Important]
+    );
+    assert_eq!(
+        roles(r#"<img src="https://example.com/qr" alt="请扫描二维码" width="44">"#),
+        [Important]
+    );
+}
+
+#[test]
+fn remote_images_are_inert_until_host_binding_and_forged_slots_are_removed() {
+    let rendered = rendered_html(
+        r#"<img src="https://example.com/pixel"><img data-lettai-remote="https://evil.invalid/forged"><a title="misleading" href="https://example.com/real">link</a>"#,
+    );
+    let html = rendered.sanitized_html.unwrap();
+    assert_eq!(remote_images(&html), ["https://example.com/pixel"]);
+    let blocked = bind_resources(&html, |_| None);
+    assert!(!blocked.contains("src="));
+    assert!(!blocked.contains("data-lettai-"));
+    assert!(blocked.contains("title=\"https://example.com/real\""));
+    let allowed = bind_resources(&html, |slot| match slot {
+        ResourceBinding::Remote { index } => Some(format!(
+            "lettai-body://localhost/remote/owner/{index}?token=opaque"
+        )),
+        _ => None,
+    });
+    assert!(allowed.contains("src=\"lettai-body://localhost/remote/owner/0?token=opaque\""));
+    assert!(!allowed.contains("evil.invalid"));
+}
+
+#[test]
+fn web_body_binding_keeps_resources_under_the_document_prefix() {
+    let html = concat!(
+        r#"<img data-lettai-remote="https://sender.example/pixel">"#,
+        r#"<img data-lettai-cid="photo"><table data-lettai-bg-part="2"></table>"#,
+        r#"<a data-lettai-link="0">Link</a><a data-lettai-action="1">Action</a>"#,
+    );
+    for origin in ["http://127.0.0.1:8081", "https://body.mail.example"] {
+        let prefix = format!("{origin}/body/message/document-token");
+        let bound = bind_resources_with_prefix(html, &format!("{prefix}/"), |binding| {
+            let path = match binding {
+                ResourceBinding::Remote { index } => format!("remote/{index}"),
+                ResourceBinding::Part { content_id } => format!("part/{content_id}"),
+                ResourceBinding::PartIndex { index } => format!("partindex/{index}"),
+                ResourceBinding::Link { index } => format!("link/{index}"),
+                ResourceBinding::Action { index } => format!("action/{index}"),
+            };
+            Some(format!("{prefix}/{path}"))
+        });
+        for (attribute, path) in [
+            ("src", "remote/0"),
+            ("src", "part/photo"),
+            ("background", "partindex/2"),
+            ("href", "link/0"),
+            ("href", "action/1"),
+        ] {
+            assert!(
+                bound.contains(&format!(r#"{attribute}="{prefix}/{path}""#)),
+                "{bound}"
+            );
+        }
+        assert!(!bound.contains("data-lettai-"), "{bound}");
+    }
+}
+
+#[test]
+fn web_body_binding_rejects_invalid_origins_prefixes_and_routes() {
+    let html = r#"<img data-lettai-part="2">"#;
+    let prefix = "https://body.mail.example/body/message/token";
+    let valid_url = format!("{prefix}/partindex/2");
+    for url in [
+        "https://outside.example/body/message/token/partindex/2",
+        "http://body.mail.example/body/message/token/partindex/2",
+        "https://body.mail.example:8443/body/message/token/partindex/2",
+        "https://body.mail.example/body/message/another-token/partindex/2",
+        "https://body.mail.example/body/message/token-extra/partindex/2",
+        "https://body.mail.example/body/message/token/part/2",
+        "https://body.mail.example/body/message/token/partindex/",
+        "https://body.mail.example/body/message/token/partindex/2?extra",
+        "https://body.mail.example/body/message/token/partindex/2#fragment",
+        "https://user@body.mail.example/body/message/token/partindex/2",
+    ] {
+        let bound = bind_resources_with_prefix(html, prefix, |_| Some(url.to_owned()));
+        assert_eq!(bound, "<img>", "{url}");
+    }
+    for prefix in [
+        "lettai-body://body.mail.example/body/message/token",
+        "https://user@body.mail.example/body/message/token",
+        "https://body.mail.example/body/message/token?extra",
+        "https://body.mail.example/body/message/token#fragment",
+        "/body/message/token",
+    ] {
+        let bound = bind_resources_with_prefix(html, prefix, |_| Some(valid_url.clone()));
+        assert_eq!(bound, "<img>", "{prefix}");
+    }
+}
+
+#[test]
+fn gif_and_webp_preserve_their_native_formats() {
+    use image::{DynamicImage, ImageFormat};
+    for (format, mime) in [
+        (ImageFormat::Gif, "image/gif"),
+        (ImageFormat::WebP, "image/webp"),
+    ] {
+        let mut data = std::io::Cursor::new(Vec::new());
+        DynamicImage::new_rgb8(2, 3)
+            .write_to(&mut data, format)
+            .unwrap();
+        let rendered = validate_image(data.get_ref(), mime).unwrap();
+        assert_eq!(rendered.mime_type, mime);
+        assert_eq!(image::guess_format(&rendered.bytes).unwrap(), format);
+        assert_eq!(rendered.bytes, data.into_inner());
+        assert!(validate_image(b"not an image", mime).is_err());
+    }
+}
+
+#[test]
+fn document_title_text_does_not_leak_into_the_body() {
+    let result = rendered_html(
+        "<html><head><title>Subject line</title></head><body><p>Hello</p></body></html>",
+    );
+    let html = result.sanitized_html.unwrap();
+    assert!(!html.contains("Subject line"), "{html}");
+    assert!(html.contains("Hello"));
+    assert_eq!(result.plain_text.as_deref(), Some("Hello"));
+}
+
+#[test]
+fn body_and_legacy_layout_attributes_survive_for_centering() {
+    let html = rendered_html(
+        r##"<html><body bgcolor="#eee" style="text-align:center" onload="x()"><table align="center" width="600" cellpadding="0" border="0"><tr><td align="center" valign="top">x</td></tr></table><div align="center">y</div></body></html>"##,
+    )
+    .sanitized_html
+    .unwrap();
+    assert!(
+        !html.contains("<body") && !html.contains("onload"),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"class="lettai-body""#) && html.contains(r##"bgcolor="#eee""##),
+        "{html}"
+    );
+    for expected in [
+        r#"width="600""#,
+        r#"cellpadding="0""#,
+        r#"valign="top""#,
+        r#"<div align="center">y"#,
+    ] {
+        assert!(html.contains(expected), "{expected} in {html}");
+    }
+}
+
+#[test]
+fn harmless_presentational_markup_and_css_are_kept() {
+    let html = rendered_html(
+        r##"<style>
+        #hdr{color:red} a[href^="https"]{color:blue} td:not(.x){padding:1px}
+        @media (max-width:600px){.w{width:100%}} @media (prefers-color-scheme:dark){p{color:white}}
+        .b{background:linear-gradient(#fff,#eee);box-shadow:0 0 1px #000;word-wrap:break-word;border-top-color:#ccc}
+        </style><section id="hdr"><font color="red" size="2">a</font><big>b</big>
+        <table><tfoot><tr><td nowrap>c</td></tr></tfoot></table></section>"##,
+    )
+    .sanitized_html
+    .unwrap();
+    for expected in [
+        "#hdr{color:red}",
+        r#"a[href^="https"]{color:blue}"#,
+        "td:not(.x){padding:1px}",
+        "@media (max-width:600px){.w{width:100%}}",
+        "linear-gradient(",
+        "box-shadow:",
+        "word-wrap:break-word",
+        "border-top-color:#ccc",
+        "<font",
+        "<tfoot",
+        "<section",
+        r#"id="hdr""#,
+    ] {
+        assert!(html.contains(expected), "{expected} in {html}");
+    }
+    assert!(!html.contains("prefers-color-scheme"), "{html}");
+}
+
+#[test]
+fn relaxed_css_and_markup_still_block_active_or_remote_content() {
+    let result = rendered_html(
+        r##"<style>a[x="\3c /style>"]{color:red}
+        .a{background:linear-gradient(url(https://t.example/x.png),#fff)}
+        .b{background-image:url("https://t.example/y.png")}
+        @media screen{.c{background:url(https://t.example/z.png)}}
+        @import url(https://t.example/i.css); @font-face{src:url(https://t.example/f.woff)}
+        </style><form action="https://t.example"><input name=x></form><button>go</button>
+        <svg><script>1</script></svg><video src="https://t.example/v.mp4"></video>
+        <div id="x" onclick="alert(1)" aria-label="ok">kept</div>"##,
+    );
+    let html = result.sanitized_html.unwrap();
+    for forbidden in [
+        "<script",
+        "alert(1)",
+        "t.example",
+        "<form",
+        "<input",
+        "<button",
+        "<svg",
+        "<video",
+        "onclick",
+    ] {
+        assert!(!html.contains(forbidden), "{forbidden} in {html}");
+    }
+    assert!(
+        html.contains("kept") && html.contains(r#"aria-label="ok""#),
+        "{html}"
+    );
+}
+
+#[test]
+fn body_marker_merges_with_existing_class_and_cannot_be_forged_into_other_attributes() {
+    let html = rendered_html(r#"<body class="x"><p data-lettai-body="1" class="y">t</p></body>"#)
+        .sanitized_html
+        .unwrap();
+    assert!(html.contains(r#"class="lettai-body x""#), "{html}");
+    assert!(!html.contains("data-lettai-body"), "{html}");
+}
+
+#[test]
+fn favicons_are_validated_under_limits_and_preserve_ico_format() {
+    use image::{DynamicImage, ImageFormat};
+    let mut ico = std::io::Cursor::new(Vec::new());
+    DynamicImage::new_rgba8(32, 32)
+        .write_to(&mut ico, ImageFormat::Ico)
+        .unwrap();
+    for mime in ["image/x-icon", "image/vnd.microsoft.icon", "IMAGE/ICO"] {
+        let rendered = validate_image(ico.get_ref(), mime).unwrap();
+        assert_eq!(rendered.mime_type, "image/x-icon", "{mime}");
+        assert_eq!(
+            image::guess_format(&rendered.bytes).unwrap(),
+            ImageFormat::Ico
+        );
+        assert_eq!(rendered.bytes, *ico.get_ref());
+    }
+    // The bytes decide the served type, so another label still resolves to ICO.
+    let rendered = validate_image(ico.get_ref(), "image/png").unwrap();
+    assert_eq!(rendered.mime_type, "image/x-icon");
+    assert!(validate_image(b"\0\0\x01\0\x01\0 not really an icon", "image/x-icon").is_err());
+    assert!(validate_image(b"", "image/x-icon").is_err());
+}
+
+#[test]
+fn blockquote_type_cite_survives_so_quotes_can_be_recognized() {
+    let html = rendered_html(
+        r#"<div>ok</div><blockquote type="cite" onclick="x()"><div>old</div></blockquote>"#,
+    )
+    .sanitized_html
+    .unwrap();
+    assert!(html.contains(r#"<blockquote type="cite">"#), "{html}");
+    assert!(!html.contains("onclick"));
+    // Bumped together with the sanitizer change so cached bodies are rebuilt.
+    assert_eq!(SANITIZER_VERSION, 8);
+}
+
+#[test]
+fn sanitizer_strips_dom_clobbering_name_attribute_and_form_tags() {
+    let html = rendered_html(
+        r#"<form name="addEventListener"><img name="body" src="cid:a"><object name="parent"></object><embed name="document"></form><p>safe</p>"#,
+    )
+    .sanitized_html
+    .unwrap();
+    assert!(!html.contains("name="), "{html}");
+    assert!(!html.contains("<form"), "{html}");
+    assert!(!html.contains("<object"), "{html}");
+    assert!(!html.contains("<embed"), "{html}");
+    assert!(html.contains("safe"), "{html}");
+}
+
+#[test]
+fn prepare_autosize_html_strips_viewport_feedback_css_and_keeps_width_rules() {
+    let raw = concat!(
+        "<style>",
+        "@media (min-height: 300px) { .h { color: red; } }",
+        "@media (orientation: portrait) { .o { color: orange; } }",
+        "@media (aspect-ratio: 16/9) { .ar { color: yellow; } }",
+        "@media (min-block-size: 200px) { .bs { color: purple; } }",
+        "@media (max-width: 600px) { .w { color: green; } }",
+        ".box { height: 100vh; min-height: 50svh; max-height: 80lvh; padding-top: 10dvh; ",
+        "margin-top: 5vmin; margin-bottom: 5vmax; block-size: 20vb; width: calc(100% - 10dvb); ",
+        "position: fixed !important; font-size: 14px; }",
+        "</style>",
+        "<div style=\"height: 40svb; position: sticky; width: 50vw; color: blue\">ok</div>"
+    );
+    let sanitized = rendered_html(raw).sanitized_html.unwrap();
+    let autosized = prepare_autosize_html(&sanitized);
+    for forbidden in [
+        "min-height: 300px",
+        "min-height:300px",
+        "orientation",
+        "aspect-ratio",
+        "min-block-size",
+        "100vh",
+        "50svh",
+        "80lvh",
+        "10dvh",
+        "5vmin",
+        "5vmax",
+        "20vb",
+        "10dvb",
+        "40svb",
+        "fixed",
+        "sticky",
+    ] {
+        assert!(
+            !autosized.contains(forbidden),
+            "leaked `{forbidden}` in {autosized}"
+        );
+    }
+    assert!(autosized.contains("max-width"), "{autosized}");
+    assert!(autosized.contains("font-size:14px"), "{autosized}");
+    assert!(autosized.contains("width:50vw"), "{autosized}");
+    assert!(autosized.contains("color:blue"), "{autosized}");
+
+    // Re-serializing `<style>` for autosize must keep CSS-escaped `</style>`
+    // escaped so it can never break out of the style block into HTML markup.
+    let breakout = rendered_html(
+        r#"<style>a[title="\3c /style\3e \3c img src=x\3e "] { color: red; }</style><p>hi</p>"#,
+    )
+    .sanitized_html
+    .unwrap();
+    let autosized_breakout = prepare_autosize_html(&breakout);
+    assert!(!autosized_breakout.contains("<img"), "{autosized_breakout}");
+    assert_eq!(
+        autosized_breakout.matches("</style>").count(),
+        1,
+        "{autosized_breakout}"
+    );
+    assert!(autosized_breakout.contains("hi"), "{autosized_breakout}");
+}
+
+#[test]
+fn header_folded_pdf_attachment_extensions_are_repaired() {
+    let raw = email(
+        "multipart/mixed; boundary=m",
+        concat!(
+            "--m\r\nContent-Type: text/plain\r\n\r\nhi\r\n",
+            "--m\r\nContent-Type: application/pdf\r\n",
+            "Content-Disposition: attachment; filename=\"report.pd\r\n f\"\r\n\r\nPDF1\r\n",
+            "--m\r\nContent-Type: application/octet-stream\r\n",
+            "Content-Disposition: attachment; filename=\"=?UTF-8?B?5bm05bqm5oql5ZGKLnBk?=\r\n f\"\r\n\r\nPDF2\r\n",
+            "--m--\r\n",
+        ),
+    );
+    let rendered = render(&raw, "owner").unwrap();
+    let names: Vec<_> = rendered
+        .parts
+        .iter()
+        .filter_map(|part| part.filename.as_deref())
+        .collect();
+    assert_eq!(names, vec!["report.pdf", "年度报告.pdf"]);
+
+    let forwarded = attachment_contents(&raw).unwrap();
+    let forwarded_names: Vec<_> = forwarded
+        .iter()
+        .filter_map(|file| file.file_name.as_deref())
+        .collect();
+    assert_eq!(forwarded_names, vec!["report.pdf", "年度报告.pdf"]);
+}
+
+#[test]
+fn blocked_remote_images_render_layout_preserving_placeholders_and_hide_pixels() {
+    let input = concat!(
+        r#"<p>Intro</p>"#,
+        r#"<img src="https://cdn.example/open.gif" width="1" height="1">"#,
+        r#"<img src="https://cdn.example/zero.gif" width="0" height="20">"#,
+        r#"<img src="https://cdn.example/hidden.png" width="300" height="120" style="display:none">"#,
+        r#"<img src="https://cdn.example/inv.png" width="300" height="120" style="visibility:hidden">"#,
+        r#"<img src="https://cdn.example/op0.png" width="300" height="120" style="opacity:0">"#,
+        r#"<img src="https://cdn.example/spacer.gif" width="1" height="24">"#,
+        r#"<img src="https://cdn.example/icon.png" width="24" height="24" alt="GitHub">"#,
+        r#"<img src="https://cdn.example/avatar.png" width="48" height="48" alt="Alice" style="border-radius:50%">"#,
+        r#"<img src="https://cdn.example/banner.jpg" width="600" height="240" alt="Summer Sale" style="display:block;margin:0 auto;border:0;font-size:0;color:transparent">"#,
+        r#"<img src="https://cdn.example/logo.png" width="120" height="32" alt="Stripe">"#,
+        r#"<img src="https://cdn.example/unsized.png" alt="Diagram">"#,
+        r#"<img src="cid:inline-ok" width="100" height="40" alt="Inline">"#,
+    );
+    let sanitized = rendered_html(input).sanitized_html.unwrap();
+    assert_eq!(remote_images(&sanitized).len(), 11);
+
+    let blocked = bind_resources(&sanitized, |binding| match binding {
+        ResourceBinding::Part { content_id } => Some(format!(
+            "lettai-body://localhost/part/owner/{content_id}?token=t"
+        )),
+        _ => None,
+    });
+
+    // No unresolved remote `<img>` remains; only the CID image stays an `<img>`.
+    assert_eq!(blocked.matches("<img").count(), 1, "{blocked}");
+    assert!(
+        blocked.contains(r#"src="lettai-body://localhost/part/owner/inline-ok?token=t""#),
+        "{blocked}"
+    );
+    assert!(!blocked.contains("data-lettai-"), "{blocked}");
+    assert!(!blocked.contains("<svg"), "{blocked}");
+    assert!(!blocked.contains("url("), "{blocked}");
+
+    // 5 hidden / tracking pixels collapse to `.lettai-blocked-pixel`.
+    assert_eq!(
+        blocked.matches("lettai-blocked-pixel").count(),
+        5,
+        "{blocked}"
+    );
+
+    // Thin spacer GIF preserves layout dimensions transparently.
+    assert!(
+        blocked.contains(
+            r#"<span class="lettai-blocked-spacer" aria-hidden="true" style="width:1px;height:24px"></span>"#
+        ),
+        "{blocked}"
+    );
+
+    // Compact social icon and circular avatar use compact placeholder with accessible label and no overflowing caption text.
+    assert!(
+        blocked.contains(
+            r#"<span class="lettai-blocked-image lettai-blocked-image--compact" role="img" aria-label="GitHub" title="GitHub" style="width:24px;height:24px"><span class="lettai-blocked-image__icon" aria-hidden="true"></span></span>"#
+        ),
+        "{blocked}"
+    );
+    assert!(
+        blocked.contains(
+            r#"<span class="lettai-blocked-image lettai-blocked-image--compact" role="img" aria-label="Alice" title="Alice" style="width:48px;height:48px;border-radius:50%"><span class="lettai-blocked-image__icon" aria-hidden="true"></span></span>"#
+        ),
+        "{blocked}"
+    );
+
+    // Hero banner maps `display:block` to `--block`, stacks via `--tall`, preserves responsive `aspect-ratio` & `margin`, and drops `border:0`/`font-size:0`/`color:transparent`.
+    assert!(
+        blocked.contains(
+            r#"<span class="lettai-blocked-image lettai-blocked-image--block lettai-blocked-image--tall" role="img" aria-label="Summer Sale" title="Summer Sale" style="width:600px;aspect-ratio:600/240;margin:0 auto"><span class="lettai-blocked-image__icon" aria-hidden="true"></span><span class="lettai-blocked-image__alt">Summer Sale</span></span>"#
+        ),
+        "{blocked}"
+    );
+    assert!(!blocked.contains("border:0"), "{blocked}");
+    assert!(!blocked.contains("font-size:0"), "{blocked}");
+    assert!(!blocked.contains("color:transparent"), "{blocked}");
+
+    // Medium horizontal logo stays horizontal (no `--tall`) with caption.
+    assert!(
+        blocked.contains(
+            r#"<span class="lettai-blocked-image" role="img" aria-label="Stripe" title="Stripe" style="width:120px;aspect-ratio:120/32"><span class="lettai-blocked-image__icon" aria-hidden="true"></span><span class="lettai-blocked-image__alt">Stripe</span></span>"#
+        ),
+        "{blocked}"
+    );
+
+    // Unsized image with alt renders standard unsized placeholder with caption.
+    assert!(
+        blocked.contains(
+            r#"<span class="lettai-blocked-image lettai-blocked-image--unsized" role="img" aria-label="Diagram" title="Diagram"><span class="lettai-blocked-image__icon" aria-hidden="true"></span><span class="lettai-blocked-image__alt">Diagram</span></span>"#
+        ),
+        "{blocked}"
+    );
+
+    // When remote images are later allowed, the exact same sanitized HTML binds back to real `<img>` tags.
+    let allowed = bind_resources(&sanitized, |binding| match binding {
+        ResourceBinding::Remote { index } => Some(format!(
+            "lettai-body://localhost/remote/owner/{index}?token=t"
+        )),
+        ResourceBinding::Part { content_id } => Some(format!(
+            "lettai-body://localhost/part/owner/{content_id}?token=t"
+        )),
+        _ => None,
+    });
+    assert!(!allowed.contains("lettai-blocked-"), "{allowed}");
+    assert_eq!(allowed.matches("<img").count(), 12, "{allowed}");
+    assert!(
+        allowed.contains(r#"src="lettai-body://localhost/remote/owner/10?token=t""#),
+        "{allowed}"
+    );
+}
+
+#[test]
+fn blocked_remote_image_placeholders_escape_hostile_alt_and_title_attributes() {
+    let input = r#"<p>Readable body</p><img src="https://cdn.example/a.png" width="320" height="140" alt="<script>alert(1)</script><img src=x onerror=1>" title="&quot; onclick=&quot;evil()">"#;
+    let sanitized = rendered_html(input).sanitized_html.unwrap();
+    let blocked = bind_resources(&sanitized, |_| None);
+
+    assert!(blocked.contains("Readable body"), "{blocked}");
+    assert!(blocked.contains("lettai-blocked-image"), "{blocked}");
+    assert!(!blocked.contains("<script>"), "{blocked}");
+    assert!(!blocked.contains("<img"), "{blocked}");
+    assert!(!blocked.contains("onclick=\"evil"), "{blocked}");
+    assert!(
+        blocked.contains("&lt;script&gt;alert(1)&lt;/script&gt;"),
+        "{blocked}"
+    );
+}

@@ -1,0 +1,1428 @@
+//! Isolated, read-only body resources. Protocol GET can request confirmation but
+//! never opens an external application; only the trusted command can do that.
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
+};
+
+#[cfg(test)]
+use lettai_core::mail::DARK_BODY_CSS as DARK_CSS;
+use lettai_core::{
+    AppError, AppearanceSettings, DetectedActionItem, ErrorCode, LOCAL_SENT_PREFIX, LettaiCore,
+    TranslationComparisonStyle,
+    mail::{
+        BODY_TOKEN_LIFETIME, BodySource, action_detect, prune_body_tokens,
+        render::{self, ResourceBinding},
+        render_body_css,
+    },
+    translate,
+};
+use serde::{Deserialize, Serialize};
+use tauri::{
+    Url,
+    http::{Method, Request, Response, StatusCode},
+};
+use uuid::Uuid;
+
+const MAX_DOCUMENTS: usize = 128;
+pub(crate) const LINK_EVENT: &str = "lettai://link-request";
+pub(crate) const ACTION_ITEM_EVENT: &str = "lettai://action-item-request";
+/// The origin body frames load from. wry hands the handler a request rewritten
+/// to `lettai-body://localhost` on every platform, so bound URLs must come from
+/// here rather than from the request.
+pub(crate) const BODY_ORIGIN: &str = if cfg!(target_os = "windows") {
+    "http://lettai-body.localhost"
+} else {
+    "lettai-body://localhost"
+};
+
+/// Pages allowed to embed body resources: this build's own app origins. Fixed
+/// rather than read from the embedding window per request, because a failed or
+/// unexpected lookup turned into `frame-ancestors 'none'` and WebView2 replaced
+/// the body with a "refused to connect" error page.
+pub(crate) const FRAME_ANCESTORS: &str = if cfg!(debug_assertions) {
+    "tauri://localhost http://tauri.localhost http://localhost:5173"
+} else {
+    "tauri://localhost http://tauri.localhost"
+};
+
+pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    use tauri::{Emitter, EventTarget, Manager};
+    builder
+        .manage(Arc::new(BodyProtocol::default()))
+        .register_asynchronous_uri_scheme_protocol("lettai-body", |context, request, responder| {
+            let app = context.app_handle().clone();
+            let label = context.webview_label().to_owned();
+            let protocol = app.state::<Arc<BodyProtocol>>().inner().clone();
+            let origin = FRAME_ANCESTORS;
+            let reply_app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                // The work runs as its own task so that a panic in it still
+                // answers the frame: an unanswered request leaves a blank
+                // body, a 404 lets the reader retry and then explain.
+                let work = tauri::async_runtime::spawn(async move {
+                    let mut core = (label == "main")
+                        .then(|| app.try_state::<crate::state::DesktopState>())
+                        .flatten()
+                        .and_then(|state| state.core().ok());
+                    if matches!(
+                        parse_route(&request.uri().to_string()),
+                        Some((Route::Document { .. }, _))
+                    ) && let Some(state) = app.try_state::<crate::state::DesktopState>()
+                        && let Ok(snapshot) = state.settings(|store| store.get()).await
+                    {
+                        protocol.set_appearance(snapshot.settings.appearance);
+                        protocol.set_locale(snapshot.effective_locale);
+                        protocol
+                            .set_detect_action_items(snapshot.settings.mail.detect_action_items);
+                    }
+                    if matches!(
+                        parse_route(&request.uri().to_string()),
+                        Some((Route::Remote { .. }, _))
+                    ) {
+                        let allowed =
+                            if let Some(state) = app.try_state::<crate::state::DesktopState>() {
+                                state
+                                    .settings(|store| store.get())
+                                    .await
+                                    .is_ok_and(|snapshot| {
+                                        protocol.permits_remote_request(
+                                            &request.uri().to_string(),
+                                            snapshot.settings.security.remote_images,
+                                        )
+                                    })
+                            } else {
+                                false
+                            };
+                        if !allowed {
+                            core = None;
+                        }
+                    }
+                    match core {
+                        Some(core) => protocol.serve(&core, request, origin).await,
+                        None => (not_found(origin), None),
+                    }
+                });
+                let (reply, event) = work.await.unwrap_or_else(|_| (not_found(origin), None));
+                let app = reply_app;
+                if let Some(event) = event {
+                    match event {
+                        ProtocolEvent::Link(link) => {
+                            let _ =
+                                app.emit_to(EventTarget::webview_window("main"), LINK_EVENT, link);
+                        }
+                        ProtocolEvent::Action(action) => {
+                            let _ = app.emit_to(
+                                EventTarget::webview_window("main"),
+                                ACTION_ITEM_EVENT,
+                                action,
+                            );
+                        }
+                    }
+                }
+                responder.respond(reply);
+            });
+        })
+}
+
+/// Cancel before WebKit commits a custom-scheme subframe navigation. WebView2
+/// can also reach this hook; its subframe protocol fallback remains a 204.
+pub(crate) fn navigation(app: &tauri::AppHandle, url: &Url) -> bool {
+    use tauri::{Emitter, EventTarget, Manager};
+    let Some((route, _)) = parse_route(url.as_str()) else {
+        return true;
+    };
+    match route {
+        Route::Link { id, index, token } => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let protocol = app.state::<std::sync::Arc<BodyProtocol>>();
+                let Some(core) = app
+                    .try_state::<crate::state::DesktopState>()
+                    .and_then(|s| s.core().ok())
+                else {
+                    return;
+                };
+                if let Ok(document) = protocol.resolve(&id, &token)
+                    && let Ok(event) = protocol.prepare_link(&core, document, id, index).await
+                {
+                    let _ = app.emit_to(EventTarget::webview_window("main"), LINK_EVENT, event);
+                }
+            });
+            false
+        }
+        Route::Action { id, index, token } => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let protocol = app.state::<std::sync::Arc<BodyProtocol>>();
+                if !protocol.numbered_links
+                    && let Ok(event) = protocol.prepare_action(&id, &token, index)
+                {
+                    let _ = app.emit_to(
+                        EventTarget::webview_window("main"),
+                        ACTION_ITEM_EVENT,
+                        event,
+                    );
+                }
+            });
+            false
+        }
+        _ => true,
+    }
+}
+
+#[derive(Clone)]
+struct Document {
+    token: String,
+    binding: BodySource,
+    expires_at: Instant,
+    remote_images: bool,
+    explicit_images: bool,
+    /// Translated variant of a received message: validated target language and
+    /// the quote setting it was prepared with. Never set for drafts.
+    translation: Option<(String, bool)>,
+    /// L1 action items bound strictly to this document's lifetime.
+    actions: Arc<Mutex<Vec<DetectedActionItem>>>,
+    /// Set once the document itself has been served. An iframe also fires
+    /// `load` for a WebView error page, so the UI asks this to tell them apart.
+    delivered: Arc<AtomicBool>,
+}
+
+#[derive(Clone)]
+struct Confirmation {
+    document: Document,
+    index: usize,
+    url: String,
+}
+
+pub(crate) struct BodyProtocol {
+    numbered_links: bool,
+    appearance: Mutex<AppearanceSettings>,
+    /// Language of host-generated text in reader documents (quote fold label).
+    locale: Mutex<lettai_core::SupportedLocale>,
+    detect_action_items: Mutex<bool>,
+    documents: Mutex<HashMap<String, Document>>,
+    confirmations: Mutex<HashMap<String, Confirmation>>,
+}
+
+impl Default for BodyProtocol {
+    fn default() -> Self {
+        // Native navigation cancellation keeps WKWebView/WebKitGTK frames intact.
+        // WebView2 also retains its document for the protocol's 204 fallback.
+        Self::new(false)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BodyLinks {
+    pub document_token: String,
+    pub links: Vec<ListedLink>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PreparedBody {
+    pub document_token: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ListedLink {
+    pub email_id: String,
+    pub index: usize,
+    pub url: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LinkRequest {
+    pub email_id: String,
+    pub index: usize,
+    pub url: String,
+    pub document_token: String,
+    pub request_id: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActionItemRequest {
+    pub email_id: String,
+    pub index: usize,
+    pub document_token: String,
+    pub request_id: String,
+    pub item: DetectedActionItem,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DocumentActions {
+    pub document_token: String,
+    pub items: Vec<DetectedActionItem>,
+}
+
+pub(crate) enum ProtocolEvent {
+    Link(LinkRequest),
+    Action(ActionItemRequest),
+}
+
+#[cfg(test)]
+impl ProtocolEvent {
+    fn into_link(self) -> Option<LinkRequest> {
+        match self {
+            Self::Link(link) => Some(link),
+            Self::Action(_) => None,
+        }
+    }
+}
+
+fn not_found(origin: &str) -> Response<Vec<u8>> {
+    response(
+        StatusCode::NOT_FOUND,
+        "text/plain; charset=utf-8",
+        vec![],
+        origin,
+        None,
+        None,
+    )
+}
+
+/// Progressive-enhancement CSS for auto-sized conversation cards. Keeps vertical
+/// scrolling enabled in the document stylesheet by default until the host script
+/// toggles `.lettai-autosize-active` after parent ACK; the parent frame pairs this
+/// with `scrolling="no"` while un-clamped and un-timed-out (and reverts to a
+/// scrollable 400px box after the 1.5s ACK timeout or removes `scrolling="no"`
+/// when clamped at 16000px). Keeping `overflow:hidden` on `html`/`body` (and
+/// enabling horizontal scroll on `.lettai-page.lettai-wide` only when content
+/// actually overflows horizontally) avoids creating a subframe scroll layer that
+/// traps trackpad wheel scrolling in macOS WKWebView.
+const AUTOSIZE_CSS: &str = "html,body{height:auto;min-height:0}.lettai-page{min-height:0;padding:6px 16px 8px}.lettai-body{min-height:0;margin:-6px -16px -8px;padding:6px 16px 8px}html.lettai-autosize-active,html.lettai-autosize-active body{overflow:hidden}html.lettai-autosize-active .lettai-page.lettai-wide{overflow-x:auto;overflow-y:hidden;overscroll-behavior-y:auto}html.lettai-autosize-clamped,html.lettai-autosize-clamped body{overflow:auto}";
+
+/// Static host-only height, scale-to-fit & focus reporter placed in `<head>`
+/// before any untrusted HTML parses. Caches native prototype getters/methods up
+/// front to resist DOM clobbering, never reads or sends the document token,
+/// scales moderately wide fixed-width layouts (`<= 1.5x` viewport width) to fit
+/// cleanly without horizontal scrollbars (falling back to `.lettai-wide` above
+/// `1.5x`), toggles `.lettai-autosize-active` only after the trusted parent
+/// acknowledges receipt (`lettai:body-height-ack`), forces a paint-only
+/// compositing flush on ACK/resize so macOS WKWebView immediately rasterizes
+/// filtered/scaled subframes while slow remote images are still loading,
+/// responds to parent `lettai:body-height-probe` on load, notifies parent on
+/// pointerdown/focus (`lettai:body-focus`) so clicking a body selects its card,
+/// and switches back to `.lettai-autosize-clamped` above 16000px or when parent
+/// requests `overflow:'auto'`.
+pub(crate) const AUTOSIZE_SCRIPT: &str = "(function(){var MAX=16000,MAX_SCALE_RATIO=1.5;var doc=document;var parentWin=window.parent;var bodyDesc=Object.getOwnPropertyDescriptor(Document.prototype,'body')||(typeof HTMLDocument!=='undefined'?Object.getOwnPropertyDescriptor(HTMLDocument.prototype,'body'):null);var docElDesc=Object.getOwnPropertyDescriptor(Document.prototype,'documentElement');var styleDesc=typeof HTMLElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLElement.prototype,'style'):null;var addEvt=EventTarget.prototype.addEventListener;var getRect=Element.prototype.getBoundingClientRect;var clsAdd=DOMTokenList.prototype.add;var clsRm=DOMTokenList.prototype.remove;var RO=window.ResizeObserver;var rAF=window.requestAnimationFrame;var post=parentWin&&typeof parentWin.postMessage==='function'?parentWin.postMessage.bind(parentWin):null;if(!post||!bodyDesc||!bodyDesc.get||!docElDesc||!docElDesc.get)return;var lastH=-1,lastClamped=null,parentAllowsHide=false,scheduled=false,flushing=false,lastViewW=-1,scaledNatW=0;function getBody(){return bodyDesc.get.call(doc);}function getDocEl(){return docElDesc.get.call(doc);}function getStyle(el){return el&&(styleDesc&&styleDesc.get?styleDesc.get.call(el):el.style);}function clearScale(root){if(scaledNatW===0)return;scaledNatW=0;var st=getStyle(root);if(st){st.width='';st.transform='';st.transformOrigin='';}}function applyScale(root,natW,viewW){var s=viewW/natW;scaledNatW=natW;var st=getStyle(root);if(st){st.width=natW+'px';st.transformOrigin='0 0';st.transform='scale('+s+')';}}function applyOverflow(){var de=getDocEl();var cl=de&&de.classList;if(!cl)return;if(parentAllowsHide&&!lastClamped){clsRm.call(cl,'lettai-autosize-clamped');clsAdd.call(cl,'lettai-autosize-active');}else if(lastClamped||!parentAllowsHide){clsRm.call(cl,'lettai-autosize-active');clsAdd.call(cl,'lettai-autosize-clamped');}}function flushPaint(){if(flushing)return;flushing=true;var step1=function(){var st=getStyle(getBody());if(!st){flushing=false;return;}st.opacity='0.9999';var step2=function(){var st2=getStyle(getBody());if(st2)st2.opacity='';flushing=false;};if(typeof rAF==='function')rAF(step2);else setTimeout(step2,16);};if(typeof rAF==='function')rAF(step1);else setTimeout(step1,16);}function measure(force){scheduled=false;var b=getBody(),de=getDocEl();if(!b||!de)return;var root=b.firstElementChild;if(!root)return;var viewW=de.clientWidth||b.clientWidth||0;if(viewW>0&&viewW!==lastViewW){lastViewW=viewW;clearScale(root);}var sw=root.scrollWidth||0;if(scaledNatW>0){if(sw>scaledNatW+1){if(viewW>0&&sw<=viewW*MAX_SCALE_RATIO){applyScale(root,sw,viewW);}else{clearScale(root);}}}else if(viewW>0&&sw>viewW+2&&sw<=viewW*MAX_SCALE_RATIO){applyScale(root,sw,viewW);}var wide=scaledNatW===0&&(root.scrollWidth>root.clientWidth+1);if(root.classList){if(wide)clsAdd.call(root.classList,'lettai-wide');else clsRm.call(root.classList,'lettai-wide');}var rectH=getRect.call(root).height||0;var h=rectH;if(scaledNatW===0){var rootH=root.scrollHeight||0;var sbH=wide?Math.max(0,(root.offsetHeight||0)-(root.clientHeight||0)):0;h=Math.max(rectH,rootH+sbH);if(de.scrollHeight>de.clientHeight)h=Math.max(h,de.scrollHeight);}h=Math.ceil(h);var clamped=h>MAX;var reported=clamped?MAX:h;if(force||reported!==lastH||clamped!==lastClamped){lastH=reported;lastClamped=clamped;applyOverflow();post({type:'lettai:body-height',height:reported,clamped:clamped},'*');}}function schedule(){if(scheduled)return;scheduled=true;if(typeof rAF==='function')rAF(function(){measure(false);});else setTimeout(function(){measure(false);},16);}function onResize(){schedule();flushPaint();}function notifyFocus(){post({type:'lettai:body-focus'},'*');}function onMsg(ev){if(!ev||ev.source!==parentWin||!ev.data||typeof ev.data!=='object')return;if(ev.data.type==='lettai:body-height-ack'){parentAllowsHide=ev.data.overflow==='hidden';applyOverflow();flushPaint();}else if(ev.data.type==='lettai:body-height-probe'){measure(true);}}function start(){var b=getBody(),de=getDocEl();if(!b||!de)return;var root=b.firstElementChild;if(!root)return;addEvt.call(window,'message',onMsg);addEvt.call(window,'resize',onResize);addEvt.call(doc,'pointerdown',notifyFocus,true);addEvt.call(window,'focus',notifyFocus);if(typeof RO==='function')new RO(schedule).observe(root);addEvt.call(doc,'toggle',schedule,true);addEvt.call(doc,'load',schedule,true);addEvt.call(doc,'error',schedule,true);addEvt.call(window,'load',schedule);measure(true);}if(doc.readyState==='loading')addEvt.call(doc,'DOMContentLoaded',start,{once:true});else start();})();";
+
+pub(crate) fn autosize_script_hash() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| render::csp_sha256_hash(AUTOSIZE_SCRIPT))
+}
+
+/// Static host-only link context-menu & inline image lightbox interceptor
+/// placed in `<head>` before any untrusted HTML parses. Caches native prototype
+/// getters/methods up front to resist DOM clobbering, never reads or sends the
+/// document token or email ID, intercepts `contextmenu` on bound `lettai-body`
+/// `/link/` and `/action/` anchors so right-clicking a link opens LettAi's own
+/// menu, intercepts primary clicks on non-link `>= 64x64` bound body images to
+/// open the host lightbox, and notifies the parent to dismiss an open menu on
+/// non-secondary pointerdown, Escape, or scroll.
+pub(crate) const LINK_MENU_SCRIPT: &str = "(function(){var doc=document;var win=window;var parentWin=win.parent;var post=parentWin&&typeof parentWin.postMessage==='function'?parentWin.postMessage.bind(parentWin):null;var addEvt=EventTarget.prototype.addEventListener;var prevent=Event.prototype.preventDefault;var closest=Element.prototype.closest;var getAttr=Element.prototype.getAttribute;var getRect=Element.prototype.getBoundingClientRect;var qsa=Document.prototype.querySelectorAll;var clsAdd=DOMTokenList.prototype.add;var clsRm=DOMTokenList.prototype.remove;var getSel=typeof win.getSelection==='function'?win.getSelection.bind(win):null;var selToStr=typeof Selection!=='undefined'&&Selection.prototype&&typeof Selection.prototype.toString==='function'?Selection.prototype.toString:null;var URLCtor=win.URL;var targetDesc=Object.getOwnPropertyDescriptor(Event.prototype,'target');var nodeTypeDesc=Object.getOwnPropertyDescriptor(Node.prototype,'nodeType');var parentElDesc=Object.getOwnPropertyDescriptor(Node.prototype,'parentElement');var tagDesc=Object.getOwnPropertyDescriptor(Element.prototype,'tagName');var clientXDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'clientX');var clientYDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'clientY');var buttonDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'button');var metaDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'metaKey');var ctrlDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'ctrlKey');var shiftDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'shiftKey');var altDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'altKey');var keyDesc=Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,'key');var imgCompDesc=typeof HTMLImageElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'complete'):null;var imgNatWDesc=typeof HTMLImageElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'naturalWidth'):null;var imgNatHDesc=typeof HTMLImageElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'naturalHeight'):null;if(!post||!addEvt||!prevent||!closest||!getAttr||!getRect||!URLCtor||!targetDesc||!targetDesc.get||!nodeTypeDesc||!nodeTypeDesc.get||!parentElDesc||!parentElDesc.get)return;function dismiss(){try{post({type:'lettai:body-dismiss-menu'},'*');}catch(_){}}function parseBodyOrigin(u){return (u.protocol==='lettai-body:'&&u.hostname==='localhost')||(u.protocol==='http:'&&u.hostname==='lettai-body.localhost');}function parseImgSource(img){if(!img)return null;if(closest.call(img,'a[href],summary'))return null;var src=getAttr.call(img,'src');if(!src)return null;var comp=imgCompDesc&&imgCompDesc.get?imgCompDesc.get.call(img):true;var nw=imgNatWDesc&&imgNatWDesc.get?imgNatWDesc.get.call(img):0;var nh=imgNatHDesc&&imgNatHDesc.get?imgNatHDesc.get.call(img):0;if(!comp||nw<64||nh<64)return null;var r=getRect.call(img);if(r.width<48||r.height<48)return null;var u;try{u=new URLCtor(src);}catch(_){return null;}if(!parseBodyOrigin(u))return null;var parts=u.pathname.split('/');if(parts.length!==4)return null;var alt=(getAttr.call(img,'alt')||'').slice(0,200);if(parts[1]==='part'){if(!parts[3])return null;try{return {kind:'part',cid:decodeURIComponent(parts[3]),alt:alt};}catch(_){return null;}}if(parts[1]==='partindex'||parts[1]==='remote'){if(!/^(0|[1-9]\\d*)$/.test(parts[3]))return null;var idx=Number(parts[3]);if(!Number.isSafeInteger(idx)||idx<0)return null;return {kind:parts[1]==='partindex'?'partIndex':'remote',index:idx,alt:alt};}return null;}function markZoomable(img){if(!img||!img.classList)return;if(parseImgSource(img))clsAdd.call(img.classList,'lettai-zoomable');else clsRm.call(img.classList,'lettai-zoomable');}function scanImages(){try{if(!qsa)return;var list=qsa.call(doc,'img[src]');for(var i=0;i<list.length;i++)markZoomable(list[i]);}catch(_){}}function onClick(ev){try{var btn=buttonDesc&&buttonDesc.get?buttonDesc.get.call(ev):0;if(btn!==0)return;if((metaDesc&&metaDesc.get&&metaDesc.get.call(ev))||(ctrlDesc&&ctrlDesc.get&&ctrlDesc.get.call(ev))||(shiftDesc&&shiftDesc.get&&shiftDesc.get.call(ev))||(altDesc&&altDesc.get&&altDesc.get.call(ev)))return;var t=targetDesc.get.call(ev);if(!t||nodeTypeDesc.get.call(t)!==1)return;var tag=tagDesc&&tagDesc.get?tagDesc.get.call(t):'';if(tag!=='IMG')return;var clicked=parseImgSource(t);if(!clicked)return;prevent.call(ev);var items=[];var activeIndex=0;var found=false;var list=qsa?qsa.call(doc,'img[src]'):[t];for(var i=0;i<list.length&&items.length<50;i++){var item=list[i]===t?clicked:parseImgSource(list[i]);if(!item)continue;if(list[i]===t){activeIndex=items.length;found=true;}items.push(item);}if(!found){if(items.length>=50)items[49]=clicked;else items.push(clicked);activeIndex=items.length-1;}post({type:'lettai:body-image-open',activeIndex:activeIndex,items:items},'*');}catch(_){}}function onContext(ev){try{var t=targetDesc.get.call(ev);if(!t){dismiss();return;}var el=nodeTypeDesc.get.call(t)===1?t:parentElDesc.get.call(t);var a=el?closest.call(el,'a[href]'):null;if(!a){dismiss();return;}var href=getAttr.call(a,'href');if(!href){dismiss();return;}var u=new URLCtor(href);if(!parseBodyOrigin(u)){dismiss();return;}var parts=u.pathname.split('/');if(parts.length!==4||(parts[1]!=='link'&&parts[1]!=='action')||!/^(0|[1-9]\\d*)$/.test(parts[3])){dismiss();return;}var idx=Number(parts[3]);if(!Number.isSafeInteger(idx)||idx<0){dismiss();return;}prevent.call(ev);var x=clientXDesc&&clientXDesc.get?clientXDesc.get.call(ev):0;var y=clientYDesc&&clientYDesc.get?clientYDesc.get.call(ev):0;if(!Number.isFinite(x)||!Number.isFinite(y)||(x<=0&&y<=0)){var r=getRect.call(a);if(!r.width&&!r.height&&el&&el!==a)r=getRect.call(el);x=r.left+Math.min(16,(r.width||0)/2);y=r.top+(r.height||0)/2;}var sel='';if(getSel){var s=getSel();if(s){sel=(selToStr?selToStr.call(s):String(s)).slice(0,1000000);}}post({type:'lettai:body-link-menu',kind:parts[1],index:idx,x:x,y:y,selection:sel},'*');}catch(_){dismiss();}}function onPointer(ev){try{var btn=buttonDesc&&buttonDesc.get?buttonDesc.get.call(ev):0;if(btn!==2)dismiss();}catch(_){}}function onKey(ev){try{var k=keyDesc&&keyDesc.get?keyDesc.get.call(ev):'';if(k==='Escape')dismiss();}catch(_){}}function onLoadImg(ev){try{var t=targetDesc.get.call(ev);if(t&&nodeTypeDesc.get.call(t)===1&&tagDesc&&tagDesc.get&&tagDesc.get.call(t)==='IMG')markZoomable(t);}catch(_){}}addEvt.call(doc,'click',onClick,true);addEvt.call(doc,'contextmenu',onContext,true);addEvt.call(doc,'pointerdown',onPointer,true);addEvt.call(doc,'keydown',onKey,true);addEvt.call(doc,'scroll',dismiss,true);addEvt.call(win,'scroll',dismiss,true);addEvt.call(doc,'load',onLoadImg,true);addEvt.call(win,'load',scanImages);if(doc.readyState!=='loading')scanImages();else addEvt.call(doc,'DOMContentLoaded',scanImages,{once:true});})();";
+
+pub(crate) fn link_menu_script_hash() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| render::csp_sha256_hash(LINK_MENU_SCRIPT))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Route {
+    Document {
+        id: String,
+        token: String,
+        dark: bool,
+        autosize: bool,
+        bilingual: Option<TranslationComparisonStyle>,
+    },
+    Remote {
+        id: String,
+        index: usize,
+        token: String,
+    },
+    Part {
+        id: String,
+        cid: String,
+        token: String,
+    },
+    PartIndex {
+        id: String,
+        index: usize,
+        token: String,
+    },
+    Link {
+        id: String,
+        index: usize,
+        token: String,
+    },
+    Action {
+        id: String,
+        index: usize,
+        token: String,
+    },
+}
+
+fn missing() -> AppError {
+    AppError::new(ErrorCode::NotFound)
+}
+
+fn decode_segment(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    for (i, byte) in bytes.iter().enumerate() {
+        if *byte == b'%'
+            && (i + 2 >= bytes.len()
+                || !bytes[i + 1].is_ascii_hexdigit()
+                || !bytes[i + 2].is_ascii_hexdigit())
+        {
+            return None;
+        }
+    }
+    let decoded = percent_encoding::percent_decode_str(value)
+        .decode_utf8()
+        .ok()?
+        .into_owned();
+    (!decoded.chars().any(char::is_control)).then_some(decoded)
+}
+
+fn parse_route(value: &str) -> Option<(Route, String)> {
+    let url = Url::parse(value).ok()?;
+    if !matches!(
+        (url.scheme(), url.host_str(), url.port()),
+        ("lettai-body", Some("localhost"), None) | ("http", Some("lettai-body.localhost"), None)
+    ) {
+        return None;
+    }
+    if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+        return None;
+    }
+    let segments = url
+        .path()
+        .strip_prefix('/')?
+        .split('/')
+        .map(decode_segment)
+        .collect::<Option<Vec<_>>>()?;
+    let id = segments.get(1)?;
+    if !crate::window_access::valid_email_id(id) {
+        return None;
+    }
+    let pairs: Vec<_> = url.query_pairs().collect();
+    if pairs.is_empty() || pairs[0].0 != "token" {
+        return None;
+    }
+    let token = pairs[0].1.to_string();
+    if Uuid::parse_str(&token).ok()?.to_string() != token {
+        return None;
+    }
+    // Only a document may carry presentation hints; they grant no capabilities.
+    let is_document = segments.first().map(String::as_str) == Some("document");
+    let (dark, autosize, bilingual) = {
+        let mut rest = pairs.get(1..).unwrap_or(&[]);
+        if !rest.is_empty() && !is_document {
+            return None;
+        }
+        let dark = match rest.first() {
+            Some((k, v)) if k == "scheme" && v == "dark" => {
+                rest = &rest[1..];
+                true
+            }
+            _ => false,
+        };
+        let autosize = match rest.first() {
+            Some((k, v)) if k == "autosize" && v == "1" => {
+                rest = &rest[1..];
+                true
+            }
+            _ => false,
+        };
+        let bilingual = match rest.first() {
+            Some((k, v)) if k == "bilingual" => {
+                let style = TranslationComparisonStyle::from_query(v)?;
+                rest = &rest[1..];
+                Some(style)
+            }
+            _ => None,
+        };
+        if !rest.is_empty() {
+            return None;
+        }
+        (dark, autosize, bilingual)
+    };
+    let route = match segments.first()?.as_str() {
+        "remote" if segments.len() == 3 => {
+            let index = segments[2].parse::<usize>().ok()?;
+            if index.to_string() != segments[2] {
+                return None;
+            }
+            Route::Remote {
+                id: id.clone(),
+                index,
+                token,
+            }
+        }
+        "document" if segments.len() == 2 => Route::Document {
+            id: id.clone(),
+            token,
+            dark,
+            autosize,
+            bilingual,
+        },
+        kind @ ("part" | "partindex" | "link" | "action") if segments.len() == 3 => {
+            if kind == "part" {
+                if segments[2].is_empty() {
+                    return None;
+                }
+                Route::Part {
+                    id: id.clone(),
+                    cid: segments[2].clone(),
+                    token,
+                }
+            } else {
+                let index = segments[2].parse::<usize>().ok()?;
+                if index.to_string() != segments[2] {
+                    return None;
+                }
+                match kind {
+                    "partindex" => Route::PartIndex {
+                        id: id.clone(),
+                        index,
+                        token,
+                    },
+                    "link" => Route::Link {
+                        id: id.clone(),
+                        index,
+                        token,
+                    },
+                    _ => Route::Action {
+                        id: id.clone(),
+                        index,
+                        token,
+                    },
+                }
+            }
+        }
+        _ => return None,
+    };
+    Some((route, BODY_ORIGIN.into()))
+}
+
+fn resource_url(origin: &str, route: &str, id: &str, tail: &str, token: &str) -> String {
+    let mut url = Url::parse(origin).expect("fixed body origin");
+    url.path_segments_mut()
+        .expect("body URL supports paths")
+        .extend([route, id, tail]);
+    url.query_pairs_mut().append_pair("token", token);
+    url.to_string()
+}
+
+fn response(
+    status: StatusCode,
+    mime: &str,
+    bytes: Vec<u8>,
+    app_origin: &str,
+    image_scope: Option<&str>,
+    script_src: Option<&str>,
+) -> Response<Vec<u8>> {
+    let images = image_scope.map_or_else(|| "data:".into(), |scope| format!("data: {scope}"));
+    let script = script_src.map_or_else(String::new, |src| format!(" script-src {src};"));
+    let sandbox = match (image_scope.is_some(), script_src.is_some()) {
+        (true, true) => " sandbox allow-scripts;",
+        (true, false) => " sandbox;",
+        (false, _) => "",
+    };
+    let csp = format!(
+        "default-src 'none';{sandbox}{script} style-src 'unsafe-inline'; img-src {images}; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors {app_origin}"
+    );
+    let mut builder = Response::builder()
+        .status(status)
+        .header("Content-Type", mime)
+        .header("Content-Security-Policy", csp)
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Referrer-Policy", "no-referrer")
+        .header("Cache-Control", "no-store");
+    if status == StatusCode::METHOD_NOT_ALLOWED {
+        builder = builder.header("Allow", "GET");
+    }
+    builder.body(bytes).expect("fixed response headers")
+}
+
+impl BodyProtocol {
+    fn new(numbered_links: bool) -> Self {
+        Self {
+            numbered_links,
+            appearance: Mutex::new(AppearanceSettings::default()),
+            locale: Mutex::new(Default::default()),
+            detect_action_items: Mutex::new(true),
+            documents: Mutex::new(HashMap::new()),
+            confirmations: Mutex::new(HashMap::new()),
+        }
+    }
+    fn issue(
+        &self,
+        binding: impl Into<BodySource>,
+        translation: Option<(String, bool)>,
+    ) -> Result<String, AppError> {
+        let binding = binding.into();
+        let mut documents = self.documents.lock().map_err(|_| missing())?;
+        let now = Instant::now();
+        prune_body_tokens(
+            &mut documents,
+            MAX_DOCUMENTS,
+            now,
+            |document| document.expires_at,
+            |document| document.binding.release_remote_images(),
+        );
+        let token = Uuid::new_v4().to_string();
+        documents.insert(
+            token.clone(),
+            Document {
+                token: token.clone(),
+                binding,
+                expires_at: now + BODY_TOKEN_LIFETIME,
+                remote_images: false,
+                explicit_images: false,
+                translation,
+                actions: Arc::new(Mutex::new(Vec::new())),
+                delivered: Arc::new(AtomicBool::new(false)),
+            },
+        );
+        Ok(token)
+    }
+
+    /// Untranslated preparation, for tests.
+    #[cfg(test)]
+    pub(crate) async fn prepare(
+        &self,
+        core: &LettaiCore,
+        id: String,
+    ) -> Result<PreparedBody, AppError> {
+        self.prepare_variant(core, id, None).await
+    }
+
+    /// Each preparation creates an independent capability. There is deliberately
+    /// no email-to-current-token pointer: a late prepare/GET for A cannot replace
+    /// the token selected by a newer A -> B -> A view. The trusted UI accepts
+    /// results/events only for its current view generation and exact token.
+    /// The UI releases unselected tokens; TTL/eviction is a fallback.
+    ///
+    /// `translation` is `(target, include_quotes)`. No token is issued for a
+    /// translated document that could not be served right now.
+    async fn prepare_variant(
+        &self,
+        core: &LettaiCore,
+        id: String,
+        translation: Option<(String, bool)>,
+    ) -> Result<PreparedBody, AppError> {
+        let links = core.body_links(id, None).await?;
+        if let Some((target, include_quotes)) = &translation
+            && core
+                .body_translation(&links.binding, target.clone(), *include_quotes)
+                .await?
+                .is_none()
+        {
+            return Err(missing());
+        }
+        Ok(PreparedBody {
+            document_token: self.issue(links.binding, translation)?,
+        })
+    }
+
+    pub(crate) async fn prepare_with_images(
+        &self,
+        core: &LettaiCore,
+        id: String,
+        allow: bool,
+        explicit: bool,
+        translation: Option<(String, bool)>,
+    ) -> Result<PreparedBody, AppError> {
+        let sender_blocked = {
+            let core = core.clone();
+            let id_check = id.clone();
+            tokio::task::spawn_blocking(move || core.is_email_sender_blocked(&id_check))
+                .await
+                .map_err(|_| missing())??
+        };
+        let allow = allow && !sender_blocked;
+        let explicit = explicit && !sender_blocked;
+        let prepared = self.prepare_variant(core, id, translation).await?;
+        if allow {
+            let mut documents = self.documents.lock().map_err(|_| missing())?;
+            let document = documents
+                .get_mut(&prepared.document_token)
+                .ok_or_else(missing)?;
+            document.remote_images = true;
+            document.explicit_images = explicit;
+        }
+        Ok(prepared)
+    }
+
+    pub(crate) async fn prepare_draft(
+        &self,
+        core: &LettaiCore,
+        draft_id: String,
+        expected_revision: u32,
+    ) -> Result<PreparedBody, AppError> {
+        let binding = core.prepare_draft_body(draft_id, expected_revision).await?;
+        Ok(PreparedBody {
+            document_token: self.issue(BodySource::Draft(binding), None)?,
+        })
+    }
+
+    /// A decrypted OpenPGP message (docs/architecture/openpgp.md). No remote
+    /// images and no translation, whatever the settings say.
+    pub(crate) async fn prepare_openpgp(
+        &self,
+        core: &LettaiCore,
+        email_id: String,
+    ) -> Result<PreparedBody, AppError> {
+        let binding = core.prepare_openpgp_body(email_id).await?;
+        Ok(PreparedBody {
+            document_token: self.issue(BodySource::OpenPgp(binding), None)?,
+        })
+    }
+
+    fn set_appearance(&self, appearance: AppearanceSettings) {
+        if let Ok(mut current) = self.appearance.lock() {
+            *current = appearance;
+        }
+    }
+
+    fn set_locale(&self, locale: lettai_core::SupportedLocale) {
+        if let Ok(mut current) = self.locale.lock() {
+            *current = locale;
+        }
+    }
+
+    fn set_detect_action_items(&self, enabled: bool) {
+        if let Ok(mut current) = self.detect_action_items.lock() {
+            *current = enabled;
+        }
+    }
+
+    fn permits_remote_request(&self, value: &str, policy: lettai_core::RemoteImagePolicy) -> bool {
+        let Some((Route::Remote { id, token, .. }, _)) = parse_route(value) else {
+            return false;
+        };
+        self.resolve(&id, &token).is_ok_and(|document| {
+            document.remote_images
+                && match policy {
+                    lettai_core::RemoteImagePolicy::Never => false,
+                    lettai_core::RemoteImagePolicy::Ask => document.explicit_images,
+                    lettai_core::RemoteImagePolicy::Automatic => true,
+                }
+        })
+    }
+
+    pub(crate) fn revoke_remote_images(&self) {
+        if let Ok(mut documents) = self.documents.lock() {
+            for document in documents.values_mut() {
+                document.remote_images = false;
+                document.binding.release_remote_images();
+            }
+        }
+    }
+
+    /// A saved connection replaces the route and invalidates its open readers.
+    pub(crate) fn revoke_account(&self, account_id: &str) {
+        if let Ok(mut documents) = self.documents.lock() {
+            documents.retain(|_, document| {
+                if document.binding.account_id() != account_id {
+                    return true;
+                }
+                document.binding.release_remote_images();
+                false
+            });
+        }
+        if let Ok(mut confirmations) = self.confirmations.lock() {
+            confirmations
+                .retain(|_, confirmation| confirmation.document.binding.account_id() != account_id);
+        }
+    }
+
+    /// Drops every cached reader document and confirmation when the main
+    /// window is released to background.
+    pub(crate) fn revoke_all(&self) {
+        if let Ok(mut documents) = self.documents.lock() {
+            for document in documents.values() {
+                document.binding.release_remote_images();
+            }
+            documents.clear();
+        }
+        if let Ok(mut confirmations) = self.confirmations.lock() {
+            confirmations.clear();
+        }
+    }
+
+    pub(crate) async fn image_status(
+        &self,
+        core: &LettaiCore,
+        id: &str,
+        token: &str,
+        policy: lettai_core::RemoteImagePolicy,
+    ) -> Result<Vec<lettai_core::RemoteImageStatus>, AppError> {
+        let allowed = || {
+            let document = self.resolve(id, token)?;
+            if !document.remote_images
+                || matches!(policy, lettai_core::RemoteImagePolicy::Never)
+                || (matches!(policy, lettai_core::RemoteImagePolicy::Ask)
+                    && !document.explicit_images)
+            {
+                return Err(missing());
+            }
+            Ok(document)
+        };
+        let document = allowed()?;
+        let sender_blocked = {
+            let core = core.clone();
+            let id_check = id.to_owned();
+            tokio::task::spawn_blocking(move || core.is_email_sender_blocked(&id_check))
+                .await
+                .map_err(|_| missing())??
+        };
+        if sender_blocked {
+            return Err(missing());
+        }
+        let statuses = core.body_image_status(document.binding.email()?).await?;
+        allowed()?;
+        Ok(statuses)
+    }
+
+    pub(crate) async fn retry_images(
+        &self,
+        core: &LettaiCore,
+        id: &str,
+        token: &str,
+        policy: lettai_core::RemoteImagePolicy,
+    ) -> Result<PreparedBody, AppError> {
+        self.image_status(core, id, token, policy).await?;
+        let previous = self.resolve(id, token)?;
+        let binding = core.body_retry_images(previous.binding.email()?).await?;
+        let next = Uuid::new_v4().to_string();
+        {
+            let mut documents = self.documents.lock().map_err(|_| missing())?;
+            let current = documents
+                .get(token)
+                .filter(|document| {
+                    document.binding.email_id() == id
+                        && document.remote_images
+                        && Instant::now() < document.expires_at
+                })
+                .cloned()
+                .ok_or_else(missing)?;
+            // Rotate under the same lock used by revocation: a stale retry
+            // cannot recreate a grant after the user tightened image policy.
+            documents.insert(
+                next.clone(),
+                Document {
+                    token: next.clone(),
+                    binding: binding.into(),
+                    expires_at: Instant::now() + BODY_TOKEN_LIFETIME,
+                    remote_images: true,
+                    explicit_images: current.explicit_images,
+                    translation: current.translation.clone(),
+                    actions: Arc::new(Mutex::new(Vec::new())),
+                    delivered: Arc::new(AtomicBool::new(false)),
+                },
+            );
+            documents.remove(token);
+            current.binding.release_remote_images();
+        }
+        // Removes old pending link confirmations; the old binding is gone.
+        self.release(id, token)?;
+        Ok(PreparedBody {
+            document_token: next,
+        })
+    }
+
+    /// End one reading without affecting a newer opening of the same email.
+    pub(crate) fn release(&self, id: &str, token: &str) -> Result<(), AppError> {
+        {
+            let mut documents = self.documents.lock().map_err(|_| missing())?;
+            if let Some(document) = documents.get(token) {
+                if document.binding.email_id() != id {
+                    return Err(missing());
+                }
+                document.binding.release_remote_images();
+                documents.remove(token);
+            }
+        }
+        self.confirmations
+            .lock()
+            .map_err(|_| missing())?
+            .retain(|_, confirmation| confirmation.document.token != token);
+        Ok(())
+    }
+
+    fn resolve(&self, id: &str, token: &str) -> Result<Document, AppError> {
+        self.documents
+            .lock()
+            .map_err(|_| missing())?
+            .get(token)
+            .filter(|document| {
+                document.binding.email_id() == id && Instant::now() < document.expires_at
+            })
+            .cloned()
+            .ok_or_else(missing)
+    }
+
+    pub(crate) async fn serve(
+        &self,
+        core: &LettaiCore,
+        request: Request<Vec<u8>>,
+        app_origin: &str,
+    ) -> (Response<Vec<u8>>, Option<ProtocolEvent>) {
+        if request.method() != Method::GET {
+            return (
+                response(
+                    StatusCode::METHOD_NOT_ALLOWED,
+                    "text/plain; charset=utf-8",
+                    vec![],
+                    app_origin,
+                    None,
+                    None,
+                ),
+                None,
+            );
+        }
+        let Some((route, origin)) = parse_route(&request.uri().to_string()) else {
+            return (
+                response(
+                    StatusCode::NOT_FOUND,
+                    "text/plain; charset=utf-8",
+                    vec![],
+                    app_origin,
+                    None,
+                    None,
+                ),
+                None,
+            );
+        };
+        match self.resource(core, route, &origin, app_origin).await {
+            Ok(result) => result,
+            Err(_) => (
+                response(
+                    StatusCode::NOT_FOUND,
+                    "text/plain; charset=utf-8",
+                    vec![],
+                    app_origin,
+                    None,
+                    None,
+                ),
+                None,
+            ),
+        }
+    }
+
+    async fn resource(
+        &self,
+        core: &LettaiCore,
+        route: Route,
+        origin: &str,
+        app_origin: &str,
+    ) -> Result<(Response<Vec<u8>>, Option<ProtocolEvent>), AppError> {
+        match route {
+            Route::Document {
+                id,
+                token,
+                dark,
+                autosize,
+                bilingual,
+            } => {
+                let document = self.resolve(&id, &token)?;
+                let allow_remote = document.remote_images;
+                let html = document.binding.document(core).await?;
+                self.resolve(&id, &token)?;
+                // Display-time only, and only for received mail: a draft preview
+                // shows exactly what the user typed. Folding precedes binding so
+                // resource slots inside the folded quote are bound like any other.
+                let html = if matches!(document.binding, BodySource::Email(_)) {
+                    let locale = *self.locale.lock().map_err(|_| missing())?;
+                    render::fold_quotes(&html, locale.quoted_text_label())
+                } else {
+                    html
+                };
+                // Translation follows folding and precedes binding, so image and
+                // link slots survive it. No translation is a 404, never the original.
+                let html = match (&document.translation, &document.binding) {
+                    (Some((target, include_quotes)), BodySource::Email(binding)) => {
+                        let translations = core
+                            .body_translation(binding, target.clone(), *include_quotes)
+                            .await?
+                            .ok_or_else(missing)?;
+                        self.resolve(&id, &token)?;
+                        match bilingual {
+                            Some(style) => translate::apply_bilingual(
+                                &html,
+                                *include_quotes,
+                                &translations,
+                                style,
+                                Some(target.as_str()),
+                            )
+                            .ok_or_else(missing)?,
+                            None => translate::apply(&html, *include_quotes, &translations)
+                                .ok_or_else(missing)?,
+                        }
+                    }
+                    // Drafts and decrypted mail are never translated.
+                    (Some(_), BodySource::Draft(_) | BodySource::OpenPgp(_)) => {
+                        return Err(missing());
+                    }
+                    (None, _) => html,
+                };
+                // L1 local rule annotation runs after translation/folding and before
+                // binding on received mail (both original and translated variants),
+                // never on drafts or local sent copies.
+                let detect_enabled = self.detect_action_items.lock().map(|v| *v).unwrap_or(true);
+                let html = if detect_enabled
+                    && matches!(document.binding, BodySource::Email(_))
+                    && !id.starts_with(LOCAL_SENT_PREFIX)
+                {
+                    let (subject, received_at) = core
+                        .email_l1_context(id.clone())
+                        .await
+                        .unwrap_or_else(|_| (String::new(), None));
+                    // Re-verify document grant after async lookup so a released
+                    // token never writes orphaned data.
+                    let current_doc = self.resolve(&id, &token)?;
+                    // Convert UTC `received_at` into the user's local offset so
+                    // inline relative dates & local clock times resolve accurately.
+                    let local_ref = received_at.as_deref().and_then(|raw| {
+                        chrono::DateTime::parse_from_rfc3339(raw).ok().map(|dt| {
+                            dt.with_timezone(&chrono::Local)
+                                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+                        })
+                    });
+                    let (annotated, detected) = action_detect::annotate_html(
+                        &html,
+                        &subject,
+                        local_ref.as_deref(),
+                        action_detect::MAX_DETECTED_ITEMS,
+                    );
+                    if let Ok(mut actions) = current_doc.actions.lock() {
+                        *actions = detected;
+                    }
+                    annotated
+                } else {
+                    if let Ok(mut actions) = document.actions.lock() {
+                        actions.clear();
+                    }
+                    html
+                };
+                let resolve = |binding: ResourceBinding<'_>| {
+                    Some(match binding {
+                        ResourceBinding::Remote { index } => {
+                            if !allow_remote {
+                                return None;
+                            }
+                            resource_url(origin, "remote", &id, &index.to_string(), &token)
+                        }
+                        ResourceBinding::Part { content_id } => {
+                            resource_url(origin, "part", &id, content_id, &token)
+                        }
+                        ResourceBinding::PartIndex { index } => {
+                            resource_url(origin, "partindex", &id, &index.to_string(), &token)
+                        }
+                        ResourceBinding::Link { index } => {
+                            resource_url(origin, "link", &id, &index.to_string(), &token)
+                        }
+                        ResourceBinding::Action { index } => {
+                            resource_url(origin, "action", &id, &index.to_string(), &token)
+                        }
+                    })
+                };
+                let html = if autosize {
+                    render::prepare_autosize_html(&html)
+                } else {
+                    html
+                };
+                let html = if self.numbered_links {
+                    render::bind_numbered_resources(&html, resolve)
+                } else {
+                    render::bind_resources(&html, resolve)
+                };
+                // The target was checked against core's fixed table at prepare time.
+                // In bilingual mode, original text stays in the source language while each
+                // translated block carries its own `lang="{target}"`.
+                let lang = match (&document.translation, bilingual) {
+                    (Some((target, _)), None) => format!(" lang=\"{target}\""),
+                    _ => String::new(),
+                };
+                let autosize_css = if autosize { AUTOSIZE_CSS } else { "" };
+                let link_menu_script = if self.numbered_links {
+                    String::new()
+                } else {
+                    format!("<script>{LINK_MENU_SCRIPT}</script>")
+                };
+                let autosize_script = if autosize {
+                    format!("<script>{AUTOSIZE_SCRIPT}</script>")
+                } else {
+                    String::new()
+                };
+                let script_src = match (!self.numbered_links, autosize) {
+                    (true, true) => Some(format!(
+                        "{} {}",
+                        link_menu_script_hash(),
+                        autosize_script_hash()
+                    )),
+                    (true, false) => Some(link_menu_script_hash().to_owned()),
+                    (false, true) => Some(autosize_script_hash().to_owned()),
+                    (false, false) => None,
+                };
+                let theme_css = {
+                    let appearance = self.appearance.lock().map_err(|_| missing())?;
+                    render_body_css(&appearance, dark)
+                };
+                let html = format!(
+                    "<!doctype html><html{lang}><head><meta charset=\"utf-8\"><style>{theme_css}{autosize_css}</style>{link_menu_script}{autosize_script}</head><body><div class=\"lettai-page\">{html}</div></body></html>",
+                );
+                let scope =
+                    format!("{origin}/part/{id}/ {origin}/partindex/{id}/ {origin}/remote/{id}/");
+                document.delivered.store(true, Ordering::SeqCst);
+                Ok((
+                    response(
+                        StatusCode::OK,
+                        "text/html; charset=utf-8",
+                        html.into_bytes(),
+                        app_origin,
+                        Some(&scope),
+                        script_src.as_deref(),
+                    ),
+                    None,
+                ))
+            }
+            Route::Remote { id, index, token } => {
+                let document = self.resolve(&id, &token)?;
+                if !document.remote_images {
+                    return Err(missing());
+                }
+                let image = core
+                    .body_remote_image(document.binding.email()?, index)
+                    .await?;
+                if !self.resolve(&id, &token)?.remote_images {
+                    return Err(missing());
+                }
+                Ok((
+                    response(
+                        StatusCode::OK,
+                        &image.mime_type,
+                        image.bytes,
+                        app_origin,
+                        None,
+                        None,
+                    ),
+                    None,
+                ))
+            }
+            Route::Part { id, cid, token } => {
+                let document = self.resolve(&id, &token)?;
+                let image = document.binding.part(core, cid).await?;
+                self.resolve(&id, &token)?;
+                Ok((
+                    response(
+                        StatusCode::OK,
+                        &image.mime_type,
+                        image.bytes,
+                        app_origin,
+                        None,
+                        None,
+                    ),
+                    None,
+                ))
+            }
+            Route::PartIndex { id, index, token } => {
+                let document = self.resolve(&id, &token)?;
+                let image = document.binding.part_index(core, index).await?;
+                self.resolve(&id, &token)?;
+                Ok((
+                    response(
+                        StatusCode::OK,
+                        &image.mime_type,
+                        image.bytes,
+                        app_origin,
+                        None,
+                        None,
+                    ),
+                    None,
+                ))
+            }
+            Route::Link { id, index, token } => {
+                if self.numbered_links {
+                    return Err(missing());
+                }
+                let document = self.resolve(&id, &token)?;
+                let event = self.prepare_link(core, document, id, index).await?;
+                Ok((
+                    response(
+                        StatusCode::NO_CONTENT,
+                        "text/plain; charset=utf-8",
+                        vec![],
+                        app_origin,
+                        None,
+                        None,
+                    ),
+                    Some(ProtocolEvent::Link(event)),
+                ))
+            }
+            Route::Action { id, index, token } => {
+                if self.numbered_links {
+                    return Err(missing());
+                }
+                let event = self.prepare_action(&id, &token, index)?;
+                Ok((
+                    response(
+                        StatusCode::NO_CONTENT,
+                        "text/plain; charset=utf-8",
+                        vec![],
+                        app_origin,
+                        None,
+                        None,
+                    ),
+                    Some(ProtocolEvent::Action(event)),
+                ))
+            }
+        }
+    }
+
+    /// Whether this reading's document has been served. `notFound` once the
+    /// token is released, expired or revoked.
+    pub(crate) fn body_delivered(&self, id: &str, token: &str) -> Result<bool, AppError> {
+        Ok(self.resolve(id, token)?.delivered.load(Ordering::SeqCst))
+    }
+
+    pub(crate) fn list_document_actions(
+        &self,
+        id: String,
+        token: String,
+    ) -> Result<DocumentActions, AppError> {
+        let document = self.resolve(&id, &token)?;
+        let items = document.actions.lock().map_err(|_| missing())?.clone();
+        Ok(DocumentActions {
+            document_token: token,
+            items,
+        })
+    }
+
+    fn prepare_action(
+        &self,
+        id: &str,
+        token: &str,
+        index: usize,
+    ) -> Result<ActionItemRequest, AppError> {
+        let document = self.resolve(id, token)?;
+        let item = document
+            .actions
+            .lock()
+            .map_err(|_| missing())?
+            .get(index)
+            .cloned()
+            .ok_or_else(missing)?;
+        Ok(ActionItemRequest {
+            email_id: id.to_owned(),
+            index,
+            document_token: token.to_owned(),
+            request_id: Uuid::new_v4().to_string(),
+            item,
+        })
+    }
+
+    pub(crate) async fn list_links(
+        &self,
+        core: &LettaiCore,
+        id: String,
+        token: String,
+    ) -> Result<BodyLinks, AppError> {
+        let document = self.resolve(&id, &token)?;
+        let links = document.binding.links(core).await?;
+        self.resolve(&id, &token)?;
+        Ok(BodyLinks {
+            document_token: token,
+            links: if self.numbered_links {
+                links
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, url)| ListedLink {
+                        email_id: id.clone(),
+                        index,
+                        url,
+                    })
+                    .collect()
+            } else {
+                vec![]
+            },
+        })
+    }
+
+    pub(crate) async fn request_link(
+        &self,
+        core: &LettaiCore,
+        id: String,
+        index: usize,
+        token: String,
+    ) -> Result<LinkRequest, AppError> {
+        if !self.numbered_links {
+            return Err(missing());
+        }
+        let document = self.resolve(&id, &token)?;
+        self.prepare_link(core, document, id, index).await
+    }
+
+    async fn prepare_link(
+        &self,
+        core: &LettaiCore,
+        document: Document,
+        id: String,
+        index: usize,
+    ) -> Result<LinkRequest, AppError> {
+        let url = document.binding.link(core, index).await?;
+        self.resolve(&id, &document.token)?;
+        let request_id = Uuid::new_v4().to_string();
+        let document_token = document.token.clone();
+        let mut confirmations = self.confirmations.lock().map_err(|_| missing())?;
+        confirmations.retain(|_, confirmation| Instant::now() < confirmation.document.expires_at);
+        if confirmations.len() >= MAX_DOCUMENTS {
+            confirmations.clear();
+        }
+        confirmations.insert(
+            request_id.clone(),
+            Confirmation {
+                document,
+                index,
+                url: url.clone(),
+            },
+        );
+        Ok(LinkRequest {
+            email_id: id,
+            index,
+            url,
+            document_token,
+            request_id,
+        })
+    }
+
+    /// Called only after a trusted main-window confirmation. Consuming the
+    /// pending request prevents replay, and its document identity prevents an
+    /// account edit or changed link mapping from opening a different target.
+    pub(crate) async fn confirm_link(
+        &self,
+        core: &LettaiCore,
+        id: String,
+        index: usize,
+        token: String,
+        request_id: String,
+    ) -> Result<String, AppError> {
+        let confirmation = {
+            let mut confirmations = self.confirmations.lock().map_err(|_| missing())?;
+            // A mismatched request must not consume a different dialog's grant.
+            let pending = confirmations.get(&request_id).ok_or_else(missing)?;
+            if pending.document.binding.email_id() != id
+                || pending.index != index
+                || pending.document.token != token
+            {
+                return Err(missing());
+            }
+            confirmations.remove(&request_id).ok_or_else(missing)?
+        };
+        self.resolve(&id, &token)?;
+        let url = confirmation.document.binding.link(core, index).await?;
+        self.resolve(&id, &token)?;
+        if url != confirmation.url {
+            return Err(missing());
+        }
+        Ok(url)
+    }
+
+    /// Resolves a sanitized link bound to an active document token for trusted
+    /// main-window context-menu actions (copying or opening the real target URL).
+    pub(crate) async fn resolve_link(
+        &self,
+        core: &LettaiCore,
+        id: &str,
+        index: usize,
+        token: &str,
+    ) -> Result<String, AppError> {
+        let document = self.resolve(id, token)?;
+        let url = document.binding.link(core, index).await?;
+        self.resolve(id, token)?;
+        if !render::is_allowed_link(&url) {
+            return Err(missing());
+        }
+        Ok(url)
+    }
+
+    /// Resolves a validated raster image bound to an active document token for
+    /// the main-window in-app image lightbox. Remote images require the exact
+    /// same explicit grant, security policy, and non-blocked-sender checks as
+    /// `Route::Remote`.
+    pub(crate) async fn preview_image(
+        &self,
+        core: &LettaiCore,
+        id: &str,
+        token: &str,
+        source: BodyImageSource,
+        policy: lettai_core::RemoteImagePolicy,
+    ) -> Result<render::InlineImage, AppError> {
+        let document = self.resolve(id, token)?;
+        let image = match source {
+            BodyImageSource::Part { cid } => {
+                if cid.is_empty() || cid.chars().any(char::is_control) {
+                    return Err(missing());
+                }
+                document.binding.part(core, cid).await?
+            }
+            BodyImageSource::PartIndex { index } => {
+                document.binding.part_index(core, index).await?
+            }
+            BodyImageSource::Remote { index } => {
+                if !document.remote_images
+                    || matches!(policy, lettai_core::RemoteImagePolicy::Never)
+                    || (matches!(policy, lettai_core::RemoteImagePolicy::Ask)
+                        && !document.explicit_images)
+                {
+                    return Err(missing());
+                }
+                let sender_blocked = {
+                    let core = core.clone();
+                    let id_check = id.to_owned();
+                    tokio::task::spawn_blocking(move || core.is_email_sender_blocked(&id_check))
+                        .await
+                        .map_err(|_| missing())??
+                };
+                if sender_blocked {
+                    return Err(missing());
+                }
+                let image = core
+                    .body_remote_image(document.binding.email()?, index)
+                    .await?;
+                if !self.resolve(id, token)?.remote_images {
+                    return Err(missing());
+                }
+                image
+            }
+        };
+        self.resolve(id, token)?;
+        Ok(image)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum BodyImageSource {
+    Part { cid: String },
+    PartIndex { index: usize },
+    Remote { index: usize },
+}
+
+/// Only the real app origin is allowed as frame ancestor; URL text from an
+/// email, protocol request or IPC argument never contributes to this header.
+#[cfg(test)]
+mod tests;

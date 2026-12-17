@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Login launches resolve the Dock preference before becoming visible. -->
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+  <string>LettAi uses write-only calendar access to save events you explicitly confirm from your emails into Apple Calendar, without reading your existing events.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>LettAi saves events you explicitly confirm from your emails into Apple Calendar.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>LettAi saves tasks you explicitly confirm from your emails into Apple Reminders.</string>
+  <key>NSRemindersUsageDescription</key>
+  <string>LettAi saves tasks you explicitly confirm from your emails into Apple Reminders.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>app.lettai.desktop.mailto</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>mailto</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>

@@ -1,0 +1,1019 @@
+/* First, so its cascade layer ranks below Tailwind's, like dnd-kit's own tag. */
+@import "./styles/dnd-kit.css";
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Default interface font when the user's setting is empty; keep in sync with
+     DEFAULT_INTERFACE_FONTS in lib/appearance.ts, which overrides it at runtime. */
+  --app-font-sans: "Inter Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI",
+    "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
+  --titlebar-height: 2.5rem;
+  font-synthesis: weight;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  /* Opaque equivalent of `bg-muted/40` over `bg-background` so the list panel
+     keeps an opaque backing layer in macOS WKWebView on 1x displays. */
+  --mail-list-background: color-mix(in oklab, var(--muted) 40%, var(--background));
+  --accent: oklch(0.945 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --mail-selection-accent: var(--color-blue-500);
+  --mail-selection: color-mix(in oklab, var(--mail-selection-accent) 18%, var(--background));
+  --mail-selection-muted-foreground: oklch(0.43 0 0);
+  /* A picked row in the list's selection mode: a faint wash under the accent border. */
+  --mail-pick: color-mix(in oklab, var(--mail-selection-accent) 8%, var(--background));
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+  /* Settings & account dialog surfaces: soft tinted canvas with crisp elevated group cards,
+     echoing the main window's canvas-and-island hierarchy. */
+  --settings-canvas: oklch(0.974 0 0);
+  --settings-card: oklch(1 0 0);
+  --settings-divider: oklch(0 0 0 / 6%);
+  --mail-list-divider: oklch(0 0 0 / 8%);
+  /* AI identity (ai-chat-ui.md 4.6): cyan-blue, blue-violet, magenta. Not tied to the accent colour.
+     Light is calmer so it does not go grey on white; dark can be brighter. Decoration and icons only, never text. */
+  --ai-1: oklch(0.7 0.13 215);
+  --ai-2: oklch(0.6 0.19 275);
+  --ai-3: oklch(0.64 0.2 340);
+  --ai-gradient: linear-gradient(90deg, var(--ai-1), var(--ai-2), var(--ai-3));
+  /* The thin working line: transparent at both ends so it glides in and out of nothing. */
+  --ai-flow: linear-gradient(90deg, transparent, var(--ai-1), var(--ai-2), var(--ai-3), transparent);
+  /* Shared motion steps (ai-chat-ui.md 6.1). */
+  --motion-fast: 150ms;
+  --motion-medium: 200ms;
+  --motion-view: 280ms;
+  --motion-swap-in: 250ms;
+  --motion-swap-out: 170ms;
+  --motion-glow-out: 300ms;
+  --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decel: cubic-bezier(0.16, 1, 0.3, 1);
+  /* The Now page's time-of-day icon before the greeting (now-page.md 4.1): low saturation, at least 3:1 on the island. */
+  --now-icon-early-morning: oklch(0.64 0.12 45);
+  --now-icon-morning: oklch(0.65 0.12 72);
+  --now-icon-noon: oklch(0.66 0.12 90);
+  --now-icon-afternoon: oklch(0.64 0.12 62);
+  --now-icon-evening: oklch(0.62 0.12 20);
+  --now-icon-night: oklch(0.55 0.1 275);
+}
+
+:root[data-os='windows'] {
+  --app-font-sans: "Inter Variable", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
+}
+
+body { margin: 0; min-width: 320px; }
+
+/* macOS drops its stem darkening on grayscale text once `antialiased` is set, so
+   on 1x screens every glyph loses weight: measured in this app's webview at 1x,
+   the ink comes out about 15% lighter in light mode and about 32% lighter in dark
+   mode, where the darkening is applied more strongly. A hairline stroke puts the
+   weight back, instead of switching smoothing modes by density, which flashes
+   after every fade-in. The stroke reaches each text element rather than sitting on
+   the root: `em` and `currentColor` both resolve where they are declared, so a
+   root rule would give white text on a dark surface a black outline at the root's
+   size. Both values were measured against the default rendering at 11–18px and at
+   600 weight, and land within 2% of it; icons, emoji and Retina screens are
+   unaffected. `data-os` is set for the desktop shell only, where this was
+   verified. */
+@media (min-resolution: 1dppx) and (max-resolution: 1.5dppx) {
+  :root[data-os='macos'] * { -webkit-text-stroke: 0.014em currentColor; }
+  :root[data-os='macos'].dark * { -webkit-text-stroke: 0.034em currentColor; }
+}
+
+/* Windows DirectWrite keeps ClearType hinting and must not receive `-webkit-text-stroke`
+   (which drops glyphs to grayscale path outlines), but 11–12px secondary gray text
+   loses contrast across RGB subpixels at 100%–125% scaling. Capped at 1.3dppx so
+   150% 4K displays keep the standard palette. */
+@media (min-resolution: 1dppx) and (max-resolution: 1.3dppx) {
+  :root[data-os='windows'] { --muted-foreground: oklch(0.49 0 0); }
+  :root[data-os='windows'].dark { --muted-foreground: oklch(0.75 0 0); }
+}
+
+/* Match both search gutters to the space needed by the busier side, even when
+   a page temporarily has fewer actions. Windows adds four 46px caption buttons.
+   Live JS measurements override --title-bar-center-start / --title-bar-center-end
+   on mounted title bars while keeping these platform defaults as SSR/initial fallbacks. */
+[data-slot="title-bar"] {
+  --search-gutter: max(12rem, calc(84px + 7rem));
+  height: var(--titlebar-height);
+}
+[data-slot="title-bar"][data-platform="linux"] { --search-gutter: 17.5rem; }
+[data-slot="title-bar"][data-platform="windows"] { --search-gutter: calc(184px + 10rem); }
+[data-slot="title-bar-center"] {
+  inset-inline-start: var(--title-bar-center-start, var(--search-gutter));
+  inset-inline-end: var(--title-bar-center-end, var(--search-gutter));
+}
+
+/* The canvas under the title bar and navigation; islands float above it. */
+.app-canvas {
+  --sidebar: oklch(0.95 0 0);
+  --sidebar-accent: oklch(0.905 0 0);
+  --sidebar-border: oklch(0.88 0 0);
+}
+.dark .app-canvas {
+  --sidebar: oklch(0.115 0 0);
+  --sidebar-accent: oklch(0.22 0 0);
+  --sidebar-border: oklch(1 0 0 / 8%);
+}
+/* Settings & account dialog navigation: distinct calm tone beside the tinted settings canvas. */
+.settings-sidebar {
+  --sidebar: oklch(0.948 0 0);
+  --sidebar-accent: oklch(0.898 0 0);
+  --sidebar-border: oklch(0.88 0 0);
+}
+.dark .settings-sidebar {
+  --sidebar: oklch(0.155 0 0);
+  --sidebar-accent: oklch(0.24 0 0);
+  --sidebar-border: oklch(1 0 0 / 8%);
+}
+/* With a window material behind the webview the canvas lets it show through; islands stay opaque. */
+html[data-translucent],
+html[data-translucent] body {
+  background-color: transparent;
+}
+html[data-translucent] .app-canvas {
+  --sidebar: oklch(0.95 0 0 / 10%);
+  --sidebar-accent: oklch(0 0 0 / 7%);
+  --sidebar-border: oklch(0 0 0 / 10%);
+}
+html[data-translucent].dark .app-canvas {
+  --sidebar: oklch(0.115 0 0 / 10%);
+  --sidebar-accent: oklch(1 0 0 / 10%);
+  --sidebar-border: oklch(1 0 0 / 8%);
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: var(--app-font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-mail-selection: var(--mail-selection);
+  --color-mail-list: var(--mail-list-background);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --mail-list-background: color-mix(in oklab, var(--muted) 40%, var(--background));
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --mail-selection-accent: var(--color-blue-300);
+  --mail-selection: color-mix(in oklab, var(--mail-selection-accent) 22%, var(--background));
+  --mail-selection-muted-foreground: oklch(0.708 0 0);
+  --mail-pick: color-mix(in oklab, var(--mail-selection-accent) 10%, var(--background));
+  --ai-1: oklch(0.8 0.13 210);
+  --ai-2: oklch(0.7 0.18 275);
+  --ai-3: oklch(0.74 0.2 340);
+  --now-icon-early-morning: oklch(0.78 0.1 50);
+  --now-icon-morning: oklch(0.8 0.1 80);
+  --now-icon-noon: oklch(0.85 0.11 95);
+  --now-icon-afternoon: oklch(0.8 0.1 70);
+  --now-icon-evening: oklch(0.78 0.1 25);
+  --now-icon-night: oklch(0.78 0.09 275);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.922 0 0);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+  --settings-canvas: oklch(0.13 0 0);
+  --settings-card: oklch(0.185 0 0);
+  --settings-divider: oklch(1 0 0 / 7%);
+  --mail-list-divider: oklch(1 0 0 / 9%);
+}
+
+/* Grouped settings card rhythm: balanced row padding, subtle hairlines between
+   SettingsRow items, and tucked inline notices without stray borders. */
+.settings-group-body > [data-settings-row] {
+  padding-block: 0.875rem;
+}
+.settings-group-body > [data-settings-row]:not(:first-child) {
+  border-top: 1px solid var(--settings-divider);
+}
+.settings-group-body > :not([data-settings-row]) {
+  padding-block: 0.875rem;
+}
+.settings-group-body > :not([data-settings-row]) + :not([data-settings-row]) {
+  padding-top: 0.25rem;
+}
+.settings-group-body > [role="alert"],
+.settings-group-body > [role="status"],
+.settings-group-body > [data-settings-notice] {
+  padding-top: 0;
+  padding-bottom: 0.75rem;
+}
+.settings-group-body > [role="alert"]:first-child,
+.settings-group-body > [role="status"]:first-child,
+.settings-group-body > [data-settings-notice]:first-child {
+  padding-top: 0.875rem;
+}
+
+/* The opened row stays distinct from hover, including while focus is in the
+   reader. Outside the utility layer so hover/focus utilities cannot erase it. */
+.mail-selected {
+  background-color: var(--mail-selection);
+  --muted-foreground: var(--mail-selection-muted-foreground);
+}
+
+/* What a message row looks like right now, as an opaque backing the quick-action
+   toolbar and the mailbox badge can reuse: the opaque list panel surface, then
+   the row's own translucent wash, layered exactly as the page paints them. */
+.mail-row {
+  --row-base: var(--mail-list-background);
+  --row-wash: transparent;
+  --row-backing: linear-gradient(var(--row-wash), var(--row-wash)), var(--row-base);
+}
+.mail-row:hover,
+.mail-row:focus-within,
+.mail-row[data-menu-open] {
+  --row-wash: color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+.mail-row.mail-selected {
+  --row-base: var(--mail-selection);
+  --row-wash: transparent;
+}
+.mail-row.mail-pick[data-picked] {
+  --row-base: var(--mail-pick);
+  --row-wash: transparent;
+}
+/* Keep the virtualized hit target fixed. Sender, title, time and background
+   ride one composited surface; finger movement never interpolates. */
+.mail-row[data-swipe-id] { overflow: clip; }
+.mail-row[data-swipe-id] > .mail-row-surface {
+  background: var(--row-backing);
+  transform: translate3d(var(--swipe-offset, 0px), 0, 0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mail-row[data-swipe-side]:not([data-swiping]) > .mail-row-surface {
+    transition: transform 140ms ease-out;
+  }
+}
+.mail-swipe-hint {
+  display: none;
+  color: var(--foreground);
+  background: var(--muted);
+}
+[data-swipe-side="left"] > [data-swipe-hint="left"] { display: flex; justify-content: flex-end; }
+[data-swipe-side="right"] > [data-swipe-hint="right"] { display: flex; }
+.mail-swipe-hint:not([inert]) { cursor: pointer; }
+.mail-swipe-hint:focus-visible > span { outline: 2px solid currentColor; outline-offset: -2px; }
+[data-swipe-armed] > .mail-swipe-hint { background: var(--primary); color: var(--primary-foreground); }
+.mail-swipe-hint[data-destructive] { color: var(--destructive); }
+[data-swipe-armed] > .mail-swipe-hint[data-destructive] { background: var(--destructive); color: white; }
+.row-backing {
+  background: var(--row-backing);
+}
+/* A short fade on the left edge lets the text underneath trail off instead of being cut. */
+.row-actions::before,
+.row-time::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 100%;
+  width: 1rem;
+  background: var(--row-backing);
+  mask-image: linear-gradient(to right, transparent, #000);
+  pointer-events: none;
+}
+
+/* Sidebar account row: keep full name width when the right status slot is empty,
+   and softly fade the name's right edge under unread counts, failure warnings,
+   or the hover/focus/spinning refresh action without opaque backing patches
+   (which would clash with translucent macOS sidebar vibrancy). */
+@property --account-fade-alpha {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@property --account-fade-clear {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.sidebar-account-name {
+  --account-fade-clear: var(--account-fade-active, 1.125rem);
+  --account-fade-alpha: 1;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - var(--account-fade-clear) - 1rem),
+    rgb(0 0 0 / var(--account-fade-alpha)) calc(100% - var(--account-fade-clear))
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - var(--account-fade-clear) - 1rem),
+    rgb(0 0 0 / var(--account-fade-alpha)) calc(100% - var(--account-fade-clear))
+  );
+  transition: --account-fade-alpha 150ms ease-out, --account-fade-clear 150ms ease-out;
+}
+.sidebar-account-row[data-fade-rest] .sidebar-account-name {
+  --account-fade-clear: var(--account-fade-rest);
+  --account-fade-alpha: 0;
+  text-overflow: clip;
+}
+.sidebar-account-row:is(:hover, :has([data-slot="account-sync"]:focus-within), :has([data-sync-active])) .sidebar-account-name {
+  --account-fade-clear: var(--account-fade-active, 1.125rem);
+  --account-fade-alpha: 0;
+  text-overflow: clip;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-account-name {
+    transition: none;
+  }
+}
+
+/* Optional hairline between adjacent list rows (appearance.listDividers).
+   Sits in the inter-row gap without changing row height, and steps aside
+   next to selected, picked, menu-open, hovered, focused or swiped rows. */
+.mail-list-divider {
+  background-color: var(--mail-list-divider);
+  transition: opacity 150ms ease-out;
+}
+.mail-list-divider[data-hidden],
+.mail-row:is(:hover, :focus-within, [data-swipe-side], [data-menu-open]) + .mail-list-divider,
+.mail-list-divider:has(+ .mail-row:is(:hover, :focus-within, [data-swipe-side], [data-menu-open])),
+.mail-compose-row:is(:hover, :focus-visible) > .mail-list-divider,
+.mail-compose-row:has(+ .mail-compose-row:is(:hover, :focus-visible)) > .mail-list-divider {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-list-divider {
+    transition: none;
+  }
+}
+
+/* Selection mode rows: an inset border (row size never changes), a faint wash
+   when picked, a lighter border on hover when not, and Gmail-style avatar checks. */
+.mail-pick {
+  transition: box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+.mail-pick:hover:not([data-picked]) {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--mail-selection-accent) 40%, transparent);
+}
+.mail-pick[data-picked] {
+  background-color: var(--mail-pick);
+  box-shadow: inset 0 0 0 1.5px var(--mail-selection-accent);
+}
+.mail-avatar-check {
+  transition: opacity 150ms ease-out, transform 150ms ease-out, background-color 150ms ease-out;
+}
+.mail-avatar-check-idle {
+  background-color: color-mix(in oklab, var(--foreground) 72%, var(--background));
+  color: var(--background);
+}
+.mail-avatar-check-picked {
+  background-color: var(--mail-selection-accent);
+  color: var(--background);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-pick,
+  .mail-avatar-check {
+    transition: none;
+  }
+}
+
+/* Account identification primitives driven by --account-color; bars and tinted
+   tags replace solid dots so dots stay reserved for unread/sync state. */
+.account-bar {
+  background-color: var(--account-color);
+}
+.dark .account-bar {
+  background-color: color-mix(in oklab, var(--account-color) 84%, white);
+}
+.account-tag-pill {
+  background-color: color-mix(in oklab, var(--account-color) 11%, transparent);
+  color: color-mix(in oklab, var(--account-color) 72%, var(--foreground));
+}
+.dark .account-tag-pill {
+  background-color: color-mix(in oklab, var(--account-color) 20%, transparent);
+  color: color-mix(in oklab, var(--account-color) 62%, white);
+}
+.account-tag-text {
+  color: color-mix(in oklab, var(--account-color) 60%, var(--muted-foreground));
+}
+.dark .account-tag-text {
+  color: color-mix(in oklab, var(--account-color) 55%, var(--muted-foreground));
+}
+
+/* Local user mail tag primitives driven by --tag-color: borderless light-tinted
+   pills and dots that preserve contrast in both light and dark themes. */
+.mail-tag-dot {
+  background-color: var(--tag-color);
+}
+.dark .mail-tag-dot {
+  background-color: color-mix(in oklab, var(--tag-color) 84%, white);
+}
+.mail-tag-pill {
+  background-color: color-mix(in oklab, var(--tag-color) 12%, transparent);
+  color: color-mix(in oklab, var(--tag-color) 78%, var(--foreground));
+}
+.dark .mail-tag-pill {
+  background-color: color-mix(in oklab, var(--tag-color) 20%, transparent);
+  color: color-mix(in oklab, var(--tag-color) 64%, white);
+}
+
+/* Base UI hides native scrollbars under its own with an injected <style> tag,
+   which the desktop CSP blocks; main.tsx disables the tag and these rules
+   take its place. Without them scroll areas show two scrollbars. */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}
+.base-ui-disable-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Entering the idle state shows a brief scroll hint, including on open. */
+.settings-nav:not(:has(:focus-visible)) > [data-slot="scroll-area-scrollbar"]:not([data-hovering], [data-scrolling], :active) {
+  opacity: 0;
+  animation: settings-nav-scroll-hint 1.2s var(--settings-nav-scroll-easing, ease-out);
+}
+@keyframes settings-nav-scroll-hint {
+  0%, 83% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-nav { --settings-nav-scroll-easing: step-end; }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;}
+  body {
+    @apply bg-background text-foreground;}
+  html {
+    @apply font-sans;}
+  /* Text selection policy (docs/architecture/ui-design.md#文本选中): the shell,
+     navigation, controls and guidance are UI chrome, so nothing is selectable by
+     default. Content and data opt back in with `select-text` (`select-all` for a
+     short value copied whole); alerts, code and form controls keep native
+     selection here so error text can always be copied into a search or an issue. */
+  html {
+    -webkit-user-select: none;
+    user-select: none;}
+  input,
+  textarea,
+  select,
+  [contenteditable]:not([contenteditable='false']) {
+    -webkit-user-select: text;
+    user-select: text;}
+  [role='alert'],
+  code,
+  pre {
+    -webkit-user-select: text;
+    user-select: text;}
+  /* The app lays out its own scroll areas inside a fixed-height shell, so the
+     document itself never scrolls. Without this, the WebView rubber-bands the
+     whole window on trackpad overscroll, including when an inner list reaches
+     its end and hands the gesture up to the root. */
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;}}
+
+/* The Now page's activity chart: a column grows from the baseline once, on the day's first visit. */
+@theme {
+  --animate-now-bar-grow: now-bar-grow 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  @keyframes now-bar-grow {
+    from {
+      transform: scaleY(0);}}}
+
+/* A returning visit to the Now page: lighter than the first one (a 2px rise, 150ms) and the chart grows faster. */
+@theme {
+  --animate-now-rise: now-rise var(--motion-fast) var(--ease-decel) both;
+  @keyframes now-rise {
+    from {
+      opacity: 0;
+      transform: translateY(2px);}}
+  --animate-now-bar-grow-quick: now-bar-grow 250ms var(--ease-decel) both;
+  /* The time-of-day icon turns in slightly as it fades in. */
+  --animate-now-icon-in: now-icon-in 320ms var(--ease-decel) both;
+  @keyframes now-icon-in {
+    from {
+      opacity: 0;
+      transform: rotate(-12deg);}}
+  /* One sweep of the AI gradient over a finished sentence; only the background moves. */
+  --animate-ai-sheen: ai-sheen 800ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  @keyframes ai-sheen {
+    from {
+      background-position: 100% 0;}
+    to {
+      background-position: 0 0;}}
+  /* An AI sentence replaced by a new one: the old fades out over the new one fading in. */
+  --animate-now-text-in: now-text-in var(--motion-medium) var(--ease-out-soft) both;
+  @keyframes now-text-in {
+    from {
+      opacity: 0;}}
+  --animate-now-text-out: now-text-out var(--motion-medium) var(--ease-out-soft) both;
+  @keyframes now-text-out {
+    to {
+      opacity: 0;}}}
+
+/* The AI working line: a short bright segment glides across a faint track. Only transform moves. */
+@theme {
+  --animate-ai-flow: ai-flow 1.6s var(--ease-out-soft) infinite;
+  @keyframes ai-flow {
+    from {
+      transform: translateX(-100%);}
+    to {
+      transform: translateX(250%);}}}
+
+/* The assistant chat (ai-chat-ui.md 4.3, 4.6, 6): a user message rises a little, the conversation view comes up from below. */
+@theme {
+  --animate-chat-rise: chat-rise var(--motion-medium) var(--ease-decel) both;
+  @keyframes chat-rise {
+    from {
+      opacity: 0;
+      transform: translateY(4px);}}
+  /* Overview and conversation trade places: only transform and opacity, on the live views (no snapshots, so text stays crisp).
+     In takes 250ms, out 170ms; the leaving view keeps its end state until the swap is over. */
+  --animate-view-in-up: view-in-up var(--motion-swap-in) var(--ease-decel) backwards;
+  @keyframes view-in-up {
+    from {
+      opacity: 0;
+      transform: translateY(8px);}}
+  --animate-view-in-down: view-in-down var(--motion-swap-in) var(--ease-decel) backwards;
+  @keyframes view-in-down {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);}}
+  --animate-view-out-up: view-out-up var(--motion-swap-out) var(--ease-out-soft) forwards;
+  @keyframes view-out-up {
+    to {
+      opacity: 0;
+      transform: translateY(-8px);}}
+  --animate-view-out-down: view-out-down var(--motion-swap-out) var(--ease-out-soft) forwards;
+  @keyframes view-out-down {
+    to {
+      opacity: 0;
+      transform: translateY(8px);}}
+  /* The input's rise when the assistant becomes usable: a short lift and fade. */
+  --animate-chat-input-in: chat-input-in var(--motion-view) var(--ease-decel) both;
+  @keyframes chat-input-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);}}}
+
+/* The input's gradient edge: a 1px ring cut out of a pre-drawn gradient. While working only the background drifts. */
+.ai-border {
+  padding: 1px;
+  background: linear-gradient(90deg, var(--ai-1), var(--ai-2), var(--ai-3), var(--ai-2), var(--ai-1));
+  background-size: 200% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);}
+.ai-border[data-flow="true"] {
+  animation: ai-border-drift 4s ease-in-out infinite alternate;}
+@keyframes ai-border-drift {
+  from {
+    background-position: 0 0;}
+  to {
+    background-position: 100% 0;}}
+/* The glow is a fixed blurred copy of the gradient; only its opacity changes. */
+.ai-glow {
+  background: var(--ai-gradient);
+  filter: blur(10px);}
+/* "Thinking": a slow band of the AI gradient across the words. Static under reduced motion. */
+.ai-shimmer {
+  background: linear-gradient(100deg, var(--muted-foreground) 35%, var(--ai-2) 50%, var(--muted-foreground) 65%);
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: ai-shimmer 2.4s linear infinite;}
+@keyframes ai-shimmer {
+  from {
+    background-position: 100% 0;}
+  to {
+    background-position: -50% 0;}}
+@media (prefers-reduced-motion: reduce) {
+  .ai-shimmer {
+    animation: none;
+    background: var(--ai-gradient);
+    background-clip: text;
+    -webkit-background-clip: text;}
+  .ai-border[data-flow="true"] {
+    animation: none;}}
+
+/* Markdown in an AI reply (ai-chat-ui.md 6.2): a block that arrives while the reply streams fades in from 0.4, no displacement. */
+@theme {
+  --animate-md-block-in: md-block-in var(--motion-medium) var(--ease-out-soft) both;
+  @keyframes md-block-in {
+    from {
+      opacity: 0.4;}}}
+/* The streaming caret: the AI sparkle at the end of the text being written, breathing in opacity only.
+   It pauses while the window is hidden and fades out when the reply ends; static under reduced motion. */
+.ai-caret {
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  margin-inline-start: 0.25em;
+  vertical-align: -0.05em;
+  animation: ai-caret-breathe 1.2s ease-in-out infinite alternate;}
+.ai-caret[data-paused="true"] {
+  animation-play-state: paused;}
+.ai-caret[data-state="leaving"] {
+  animation: ai-caret-out var(--motion-medium) var(--ease-out-soft) forwards;}
+@keyframes ai-caret-breathe {
+  from {
+    opacity: 0.35;}
+  to {
+    opacity: 1;}}
+@keyframes ai-caret-out {
+  to {
+    opacity: 0;}}
+@media (prefers-reduced-motion: reduce) {
+  .ai-caret {
+    animation: none;
+    opacity: 0.7;}
+  .ai-caret[data-state="leaving"] {
+    animation: ai-caret-out 100ms linear forwards;}}
+
+/* Startup loading screen: breathing brand mark over the translucent/canvas backdrop. */
+.startup-logo-breathe {
+  animation: startup-logo-breathe 2.2s ease-in-out infinite;
+  will-change: transform, opacity;}
+.startup-logo-glow {
+  animation: startup-logo-glow 2.2s ease-in-out infinite;
+  will-change: transform, opacity;}
+@keyframes startup-logo-breathe {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.96);}
+  50% {
+    opacity: 1;
+    transform: scale(1.02);}}
+@keyframes startup-logo-glow {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.9);}
+  50% {
+    opacity: 0.85;
+    transform: scale(1.12);}}
+@media (prefers-reduced-motion: reduce) {
+  .startup-logo-breathe,
+  .startup-logo-glow {
+    animation: none;}
+  .startup-logo-breathe {
+    opacity: 0.92;}
+  .startup-logo-glow {
+    opacity: 0.5;}}
+
+/* The Now page's ambient backdrop: calm transform/opacity motion, paused when hidden or static. */
+.now-ambient-enter {
+  animation: now-ambient-enter 480ms var(--ease-decel) both;}
+.now-ambient-breathe {
+  animation: now-ambient-breathe 9s ease-in-out infinite alternate;}
+.now-ambient-drift {
+  animation: now-ambient-drift 14s ease-in-out infinite alternate;}
+.now-ambient-drift-slow {
+  animation: now-ambient-drift-slow 19s ease-in-out infinite alternate;}
+.now-ambient-shimmer {
+  animation: now-ambient-shimmer 7s ease-in-out infinite alternate;}
+.now-ambient-ripple {
+  animation: now-ambient-ripple 8.5s ease-in-out infinite alternate;}
+.now-ambient-sway {
+  animation: now-ambient-sway 9.5s ease-in-out infinite alternate;}
+.now-ambient-float {
+  animation: now-ambient-float 8s ease-in-out infinite alternate;}
+.now-ambient-orbit-rock {
+  animation: now-ambient-orbit-rock 18s ease-in-out infinite alternate;}
+.now-ambient-twinkle {
+  animation: now-ambient-twinkle 3.4s ease-in-out infinite alternate;}
+.now-ambient-fall {
+  animation: now-ambient-fall 13s linear infinite;}
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-breathe,
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-drift,
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-drift-slow,
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-shimmer,
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-ripple,
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-sway,
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-float,
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-orbit-rock,
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-twinkle,
+[data-slot="now-ambient"][data-paused="true"] .now-ambient-fall {
+  animation-play-state: paused;}
+@keyframes now-ambient-enter {
+  from {
+    opacity: 0;
+    transform: scale(1.015);}
+  to {
+    opacity: 1;
+    transform: scale(1);}}
+@keyframes now-ambient-breathe {
+  from {
+    opacity: 0.72;
+    transform: scale(0.95) translate3d(0, 0, 0);}
+  to {
+    opacity: 1;
+    transform: scale(1.06) translate3d(0, 10px, 0);}}
+@keyframes now-ambient-drift {
+  from {
+    transform: translate3d(-3.2%, 0, 0);}
+  to {
+    transform: translate3d(3.2%, 8px, 0);}}
+@keyframes now-ambient-drift-slow {
+  from {
+    transform: translate3d(3.2%, 0, 0);}
+  to {
+    transform: translate3d(-3.2%, -8px, 0);}}
+@keyframes now-ambient-shimmer {
+  from {
+    opacity: 0.42;
+    transform: translate3d(-2.6%, 0, 0);}
+  to {
+    opacity: 0.96;
+    transform: translate3d(2.6%, 0, 0);}}
+@keyframes now-ambient-ripple {
+  from {
+    opacity: 0.36;
+    transform: scaleX(0.965) translate3d(2.2%, 0, 0);}
+  to {
+    opacity: 0.94;
+    transform: scaleX(1.035) translate3d(-2.2%, 0, 0);}}
+@keyframes now-ambient-sway {
+  from {
+    transform: rotate(-3.6deg) translate3d(0, 0, 0);}
+  to {
+    transform: rotate(4deg) translate3d(-5px, 4px, 0);}}
+@keyframes now-ambient-float {
+  from {
+    opacity: 0.25;
+    transform: translate3d(-11px, 12px, 0);}
+  to {
+    opacity: 0.92;
+    transform: translate3d(12px, -14px, 0);}}
+@keyframes now-ambient-orbit-rock {
+  from {
+    transform: rotate(-9deg);}
+  to {
+    transform: rotate(9deg);}}
+@keyframes now-ambient-twinkle {
+  from {
+    opacity: 0.18;}
+  to {
+    opacity: 0.95;}}
+@keyframes now-ambient-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -8%, 0);}
+  15%, 85% {
+    opacity: 0.7;}
+  100% {
+    opacity: 0;
+    transform: translate3d(-3%, 18%, 0);}}
+@media (prefers-reduced-motion: reduce) {
+  .now-ambient-enter,
+  .now-ambient-breathe,
+  .now-ambient-drift,
+  .now-ambient-drift-slow,
+  .now-ambient-shimmer,
+  .now-ambient-ripple,
+  .now-ambient-sway,
+  .now-ambient-float,
+  .now-ambient-orbit-rock,
+  .now-ambient-twinkle,
+  .now-ambient-fall {
+    animation: none;}}
+
+/* Welcome Island onboarding choreography: unhurried transform & opacity motion, disabled under reduced motion. */
+:root {
+  --ease-grace: cubic-bezier(0.22, 1, 0.36, 1);}
+.onboarding-ambient-enter {
+  animation: onboarding-ambient-enter 1150ms var(--ease-grace) both;}
+.onboarding-logo-enter {
+  animation: onboarding-logo-enter 820ms var(--ease-grace) both;}
+.onboarding-halo-bloom {
+  animation: onboarding-halo-bloom 1200ms var(--ease-grace) both;}
+.onboarding-stagger-in {
+  animation: onboarding-stagger-in 680ms var(--ease-grace) both;}
+.onboarding-header-in {
+  animation: onboarding-header-in 640ms var(--ease-grace) both;}
+.onboarding-stage-in {
+  animation: onboarding-stage-in 420ms var(--ease-grace) both;}
+.onboarding-stage-leave {
+  animation: onboarding-stage-leave 420ms var(--ease-grace) both;}
+.onboarding-ai-halo {
+  background: var(--ai-gradient);
+  animation: onboarding-ai-halo-breathe 3200ms ease-in-out infinite alternate;}
+.onboarding-prompt-breathe {
+  animation: onboarding-prompt-breathe 2400ms ease-in-out infinite alternate;}
+.onboarding-nav-enter {
+  animation: onboarding-nav-enter 360ms var(--ease-grace) both;}
+@keyframes onboarding-ambient-enter {
+  from {
+    opacity: 0;
+    transform: scale(1.025);}
+  to {
+    opacity: 1;
+    transform: scale(1);}}
+@keyframes onboarding-logo-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.94);}
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);}}
+@keyframes onboarding-halo-bloom {
+  from {
+    opacity: 0;
+    transform: scale(0.82);}
+  to {
+    opacity: 1;
+    transform: scale(1);}}
+@keyframes onboarding-stagger-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);}
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);}}
+@keyframes onboarding-header-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);}
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);}}
+@keyframes onboarding-stage-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);}
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);}}
+@keyframes onboarding-stage-leave {
+  from {
+    opacity: 1;
+    transform: scale(1);}
+  to {
+    opacity: 0;
+    transform: scale(1.012);}}
+@keyframes onboarding-ai-halo-breathe {
+  from {
+    opacity: 0.16;
+    transform: scale(0.96);}
+  to {
+    opacity: 0.28;
+    transform: scale(1.04);}}
+@keyframes onboarding-prompt-breathe {
+  from {
+    opacity: 0.55;}
+  to {
+    opacity: 0.95;}}
+@keyframes onboarding-nav-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);}
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);}}
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-ambient-enter,
+  .onboarding-logo-enter,
+  .onboarding-halo-bloom,
+  .onboarding-stagger-in,
+  .onboarding-header-in,
+  .onboarding-stage-in,
+  .onboarding-stage-leave,
+  .onboarding-ai-halo,
+  .onboarding-prompt-breathe,
+  .onboarding-nav-enter {
+    animation: none;}}
+
+@keyframes profile-scope-in-a {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes profile-scope-in-b {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+[data-profile-swap="a"] {
+  animation: profile-scope-in-a var(--motion-medium) var(--ease-out-soft);
+}
+[data-profile-swap="b"] {
+  animation: profile-scope-in-b var(--motion-medium) var(--ease-out-soft);
+}
+@keyframes profile-label-in {
+  from {
+    opacity: 0;
+    transform: translateX(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.profile-label-enter {
+  animation: profile-label-in 160ms var(--ease-out-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-profile-swap="a"],
+  [data-profile-swap="b"],
+  .profile-label-enter {
+    animation: none;
+  }
+}

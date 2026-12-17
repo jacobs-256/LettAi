@@ -1,0 +1,520 @@
+//! Batched local mail changes shared by UI and tool callers.
+use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::time::{Duration, Instant};
+
+use super::{FlagChange, LettaiCore, MessageFlag};
+use crate::events::{CoreEvent, MailChangeSource, MailStateChangeKind, MailStateChanged};
+use crate::storage::archives::{ArchiveEffects, ArchiveEntry, ArchiveKey};
+use crate::{AppError, ErrorCode};
+
+const UNDO_LIFETIME: Duration = Duration::from_secs(10 * 60);
+const MAX_UNDO_RECEIPTS: usize = 100;
+
+/// Each requested field has its own result: read can be queued while a star is
+/// local-only, and a later field's failure does not erase earlier success.
+#[derive(Clone, Debug)]
+pub struct EmailFlagResult {
+    pub email_id: String,
+    pub is_read: Option<Result<FlagChange, AppError>>,
+    pub is_starred: Option<Result<FlagChange, AppError>>,
+}
+
+#[derive(Clone, Debug, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveOutcome {
+    pub processed_count: u32,
+    pub changed_count: u32,
+    /// For the trusted host UI only. Tool results must not expose this token.
+    pub undo_token: Option<String>,
+    /// Ids a `partial` request skipped, in input order; always empty otherwise.
+    pub skipped_ids: Vec<String>,
+}
+
+/// What a batch flag change did to one message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub enum FlagBatchItemOutcome {
+    Unchanged,
+    Queued,
+    LocalOnly,
+    /// See the item's `code`; other messages are not affected.
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FlagBatchItem {
+    pub email_id: String,
+    pub outcome: FlagBatchItemOutcome,
+    /// Set only when `outcome` is `failed`.
+    pub code: Option<ErrorCode>,
+}
+
+/// Per-message results of a batch read / starred change, in input order with
+/// repeated ids reported once.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FlagBatchOutcome {
+    pub results: Vec<FlagBatchItem>,
+}
+
+struct UndoReceipt {
+    token: String,
+    expires_at: Instant,
+    keys: BTreeSet<ArchiveKey>,
+    entries: Vec<ArchiveEntry>,
+}
+
+#[derive(Default)]
+pub(super) struct ArchiveUndoRegistry {
+    receipts: VecDeque<UndoReceipt>,
+}
+
+impl ArchiveUndoRegistry {
+    fn prune(&mut self) {
+        let now = Instant::now();
+        self.receipts.retain(|r| r.expires_at > now);
+    }
+
+    pub(super) fn invalidate(&mut self, keys: &BTreeSet<ArchiveKey>) {
+        self.prune();
+        self.receipts.retain(|r| r.keys.is_disjoint(keys));
+    }
+
+    fn add(&mut self, entries: Vec<ArchiveEntry>) -> String {
+        while self.receipts.len() >= MAX_UNDO_RECEIPTS {
+            self.receipts.pop_front();
+        }
+        let token = uuid::Uuid::new_v4().to_string();
+        self.receipts.push_back(UndoReceipt {
+            token: token.clone(),
+            expires_at: Instant::now() + UNDO_LIFETIME,
+            keys: entries.iter().map(|entry| entry.key.clone()).collect(),
+            entries,
+        });
+        token
+    }
+}
+
+impl From<crate::storage::LocalChange> for FlagChange {
+    fn from(change: crate::storage::LocalChange) -> Self {
+        match change {
+            crate::storage::LocalChange::Unchanged => Self::Unchanged,
+            crate::storage::LocalChange::Queued => Self::Queued,
+            crate::storage::LocalChange::LocalOnly => Self::LocalOnly,
+        }
+    }
+}
+
+impl LettaiCore {
+    /// Each field is committed independently, with bounded per-item results.
+    /// The account service lock is held for the batch; notifications and
+    /// background write-back wakeups occur only after it is released.
+    pub fn mail_flags(
+        &self,
+        email_ids: &[String],
+        is_read: Option<bool>,
+        is_starred: Option<bool>,
+        source: MailChangeSource,
+    ) -> Result<Vec<EmailFlagResult>, AppError> {
+        if email_ids.is_empty()
+            || email_ids.len() > 500
+            || (is_read.is_none() && is_starred.is_none())
+        {
+            return Err(AppError::new(ErrorCode::Validation));
+        }
+        let mut service = self.accounts()?;
+        let outcome = service.set_messages_flags(email_ids, is_read, is_starred)?;
+        if source == MailChangeSource::User {
+            let _ = service.acknowledge_snooze_by_ids(email_ids);
+        }
+        drop(service);
+        for account in outcome.wake {
+            self.sync.changes_waiting(&account);
+        }
+        self.emit_mail_state(outcome.affected, source, MailStateChangeKind::Flags, None);
+        let results = outcome
+            .results
+            .into_iter()
+            .map(|item| EmailFlagResult {
+                email_id: item.email_id,
+                is_read: item.is_read.map(|res| res.map(FlagChange::from)),
+                is_starred: item.is_starred.map(|res| res.map(FlagChange::from)),
+            })
+            .collect();
+        Ok(results)
+    }
+
+    /// The user's batch read / starred change from the main window. 1 to 500
+    /// distinct ids (`validation`); each message reports its own result, and
+    /// local Sent copies fail with `notFound`.
+    pub fn set_emails_flag(
+        &self,
+        email_ids: &[String],
+        flag: MessageFlag,
+        wanted: bool,
+    ) -> Result<FlagBatchOutcome, AppError> {
+        let mut seen: HashSet<&str> = HashSet::with_capacity(email_ids.len());
+        let mut ids: Vec<String> = Vec::with_capacity(email_ids.len());
+        for id in email_ids {
+            if seen.insert(id.as_str()) {
+                ids.push(id.clone());
+            }
+        }
+        if ids.is_empty() || ids.len() > crate::mail::MAX_SELECTION as usize {
+            return Err(AppError::new(ErrorCode::Validation));
+        }
+        let (read, starred) = match flag {
+            MessageFlag::Read => (Some(wanted), None),
+            MessageFlag::Starred => (None, Some(wanted)),
+        };
+        let results = self
+            .mail_flags(&ids, read, starred, MailChangeSource::User)?
+            .into_iter()
+            .map(|result| {
+                let (outcome, code) = match result.is_read.or(result.is_starred) {
+                    Some(Ok(FlagChange::Unchanged)) => (FlagBatchItemOutcome::Unchanged, None),
+                    Some(Ok(FlagChange::Queued)) => (FlagBatchItemOutcome::Queued, None),
+                    Some(Ok(FlagChange::LocalOnly)) => (FlagBatchItemOutcome::LocalOnly, None),
+                    Some(Err(error)) => (FlagBatchItemOutcome::Failed, Some(error.code)),
+                    None => (FlagBatchItemOutcome::Failed, Some(ErrorCode::Internal)),
+                };
+                FlagBatchItem {
+                    email_id: result.email_id,
+                    outcome,
+                    code,
+                }
+            })
+            .collect();
+        Ok(FlagBatchOutcome { results })
+    }
+
+    /// Marks every cached visible unread message matching `scope` as read in a
+    /// single transaction, waking write-back workers and emitting one state change.
+    pub fn mark_scope_read(
+        &self,
+        scope: crate::mail::MarkReadScope,
+    ) -> Result<crate::mail::MarkScopeReadOutcome, AppError> {
+        self.mark_scope_read_for_accounts(scope, None)
+    }
+
+    /// Narrows the operation to the supplied accounts inside the same transaction.
+    /// `None` adds no restriction, and an empty slice matches no accounts.
+    pub fn mark_scope_read_for_accounts(
+        &self,
+        scope: crate::mail::MarkReadScope,
+        account_ids: Option<&[String]>,
+    ) -> Result<crate::mail::MarkScopeReadOutcome, AppError> {
+        let mut service = self.accounts()?;
+        let (changed_count, affected, wake) = service.mark_scope_read(&scope, account_ids)?;
+        drop(service);
+        for account in wake {
+            self.sync.changes_waiting(&account);
+        }
+        self.emit_mail_state(
+            affected,
+            MailChangeSource::User,
+            MailStateChangeKind::Flags,
+            None,
+        );
+        Ok(crate::mail::MarkScopeReadOutcome { changed_count })
+    }
+
+    /// Change all archive targets atomically. The receipt counts visible
+    /// messages changed, including copies sharing the same archive key.
+    pub fn change_email_archive(
+        &self,
+        email_ids: &[String],
+        archive: bool,
+        source: MailChangeSource,
+    ) -> Result<ArchiveOutcome, AppError> {
+        self.change_email_archive_partial(email_ids, archive, false, source)
+    }
+
+    /// Like [`Self::change_email_archive`]; with `partial`, ids that are not
+    /// visible inbox messages are skipped and reported instead of failing the
+    /// batch. The undo receipt covers only the messages actually changed.
+    pub fn change_email_archive_partial(
+        &self,
+        email_ids: &[String],
+        archive: bool,
+        partial: bool,
+        source: MailChangeSource,
+    ) -> Result<ArchiveOutcome, AppError> {
+        // Every archive / snooze and restoration path takes these locks in fixed order:
+        // service -> archive_undo -> snooze_undo.
+        let mut service = self.accounts()?;
+        let mut registry = self
+            .archive_undo
+            .lock()
+            .map_err(|_| AppError::new(ErrorCode::Internal))?;
+        let mut snooze_registry = self
+            .snooze_undo
+            .lock()
+            .map_err(|_| AppError::new(ErrorCode::Internal))?;
+        let mark_read =
+            archive && source == MailChangeSource::User && self.mark_read_on_archive_or_delete();
+        let changed = service.change_archive_with(email_ids, archive, partial, mark_read)?;
+        // A later explicit operation, even a no-op, supersedes old undo intent.
+        registry.invalidate(&changed.touched_keys);
+        snooze_registry.invalidate(&changed.touched_keys);
+        let undo_token = if !changed.entries.is_empty() {
+            Some(registry.add(changed.entries))
+        } else {
+            None
+        };
+        let outcome = ArchiveOutcome {
+            processed_count: changed.processed_count,
+            changed_count: changed.effects.changed_count,
+            undo_token: undo_token.clone(),
+            skipped_ids: changed.skipped_ids,
+        };
+        drop(snooze_registry);
+        drop(registry);
+        drop(service);
+        for account in changed.wake_accounts {
+            self.sync.changes_waiting(&account);
+        }
+        self.snooze.wake();
+        self.emit_mail_state(
+            changed.effects,
+            source,
+            if archive {
+                MailStateChangeKind::Archive
+            } else {
+                MailStateChangeKind::Unarchive
+            },
+            undo_token,
+        );
+        Ok(outcome)
+    }
+
+    /// Archives every visible inbox message matching `request` in one
+    /// undoable batch, without the 500-item selection cap.
+    pub fn archive_inbox_category(
+        &self,
+        request: crate::mail::ArchiveInboxCategoryRequest,
+        source: MailChangeSource,
+    ) -> Result<ArchiveOutcome, AppError> {
+        let mut service = self.accounts()?;
+        let mut registry = self
+            .archive_undo
+            .lock()
+            .map_err(|_| AppError::new(ErrorCode::Internal))?;
+        let mut snooze_registry = self
+            .snooze_undo
+            .lock()
+            .map_err(|_| AppError::new(ErrorCode::Internal))?;
+        let mark_read = source == MailChangeSource::User && self.mark_read_on_archive_or_delete();
+        let changed = service.archive_inbox_category(&request, mark_read)?;
+        registry.invalidate(&changed.touched_keys);
+        snooze_registry.invalidate(&changed.touched_keys);
+        let undo_token = if !changed.entries.is_empty() {
+            Some(registry.add(changed.entries))
+        } else {
+            None
+        };
+        let outcome = ArchiveOutcome {
+            processed_count: changed.processed_count,
+            changed_count: changed.effects.changed_count,
+            undo_token: undo_token.clone(),
+            skipped_ids: changed.skipped_ids,
+        };
+        drop(snooze_registry);
+        drop(registry);
+        drop(service);
+        for account in changed.wake_accounts {
+            self.sync.changes_waiting(&account);
+        }
+        self.snooze.wake();
+        self.emit_mail_state(
+            changed.effects,
+            source,
+            MailStateChangeKind::Archive,
+            undo_token,
+        );
+        Ok(outcome)
+    }
+
+    /// Trusted host action: restores only this operation's changed keys. A
+    /// later operation on any of them invalidates the entire short-lived token.
+    pub fn undo_archive(&self, token: &str) -> Result<(), AppError> {
+        if uuid::Uuid::parse_str(token).is_err() {
+            return Err(AppError::new(ErrorCode::NotFound));
+        }
+        let mut service = self.accounts()?;
+        let mut registry = self
+            .archive_undo
+            .lock()
+            .map_err(|_| AppError::new(ErrorCode::Internal))?;
+        let mut snooze_registry = self
+            .snooze_undo
+            .lock()
+            .map_err(|_| AppError::new(ErrorCode::Internal))?;
+        registry.prune();
+        let receipt = registry
+            .receipts
+            .iter()
+            .find(|r| r.token == token)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound))?;
+        let affected = service.restore_archive(&receipt.entries)?;
+        let keys = receipt.keys.clone();
+        registry.invalidate(&keys);
+        snooze_registry.invalidate(&keys);
+        drop(snooze_registry);
+        drop(registry);
+        drop(service);
+        self.snooze.wake();
+        self.emit_mail_state(
+            affected,
+            MailChangeSource::User,
+            MailStateChangeKind::UndoArchive,
+            None,
+        );
+        Ok(())
+    }
+
+    pub fn list_mail_tags(&self) -> Result<Vec<crate::mail::MailTag>, AppError> {
+        self.read_accounts()?.list_mail_tags()
+    }
+
+    /// Lists all tag definitions with counts restricted to the supplied accounts.
+    pub fn list_mail_tags_for_accounts(
+        &self,
+        account_ids: Option<&[String]>,
+    ) -> Result<Vec<crate::mail::MailTag>, AppError> {
+        for account_id in account_ids.into_iter().flatten() {
+            crate::accounts::validate_uuid(account_id, "accountIds")?;
+        }
+        self.read_accounts()?
+            .list_mail_tags_for_accounts(account_ids)
+    }
+
+    pub(crate) fn find_mail_tag_by_id_or_name(
+        &self,
+        identifier: &str,
+    ) -> Result<Option<crate::mail::MailTag>, AppError> {
+        self.read_accounts()?
+            .find_mail_tag_by_id_or_name(identifier)
+    }
+
+    pub(crate) fn next_tag_preset_color(&self) -> Result<String, AppError> {
+        self.read_accounts()?.next_tag_preset_color()
+    }
+
+    pub fn create_mail_tag(
+        &self,
+        request: &crate::mail::CreateMailTagRequest,
+        source: MailChangeSource,
+    ) -> Result<crate::mail::MailTag, AppError> {
+        let tag = self.accounts()?.create_mail_tag(request)?;
+        self.notify_e2ee_dirty(
+            crate::e2ee_sync::model::record_kinds::MAIL_TAG,
+            &tag.id,
+            false,
+        );
+        self.emit_tags_catalog_changed(source);
+        Ok(tag)
+    }
+
+    pub fn update_mail_tag(
+        &self,
+        request: &crate::mail::UpdateMailTagRequest,
+        source: MailChangeSource,
+    ) -> Result<crate::mail::MailTag, AppError> {
+        let tag = self.accounts()?.update_mail_tag(request)?;
+        self.notify_e2ee_dirty(
+            crate::e2ee_sync::model::record_kinds::MAIL_TAG,
+            &tag.id,
+            false,
+        );
+        self.emit_tags_catalog_changed(source);
+        Ok(tag)
+    }
+
+    pub fn delete_mail_tag(&self, id: &str, source: MailChangeSource) -> Result<(), AppError> {
+        self.accounts()?.delete_mail_tag(id)?;
+        self.notify_e2ee_dirty(crate::e2ee_sync::model::record_kinds::MAIL_TAG, id, true);
+        self.emit_tags_catalog_changed(source);
+        Ok(())
+    }
+
+    pub fn reorder_mail_tags(
+        &self,
+        tag_ids: &[String],
+        source: MailChangeSource,
+    ) -> Result<Vec<crate::mail::MailTag>, AppError> {
+        let tags = self.accounts()?.reorder_mail_tags(tag_ids)?;
+        for tag in &tags {
+            self.notify_e2ee_dirty(
+                crate::e2ee_sync::model::record_kinds::MAIL_TAG,
+                &tag.id,
+                false,
+            );
+        }
+        self.emit_tags_catalog_changed(source);
+        Ok(tags)
+    }
+
+    pub fn set_email_tags(
+        &self,
+        request: &crate::mail::SetEmailTagsRequest,
+        partial: bool,
+        source: MailChangeSource,
+    ) -> Result<crate::mail::SetEmailTagsOutcome, AppError> {
+        let (outcome, _) = self.set_email_tags_with_restores(request, partial, source)?;
+        Ok(outcome)
+    }
+
+    pub(crate) fn set_email_tags_with_restores(
+        &self,
+        request: &crate::mail::SetEmailTagsRequest,
+        partial: bool,
+        source: MailChangeSource,
+    ) -> Result<
+        (
+            crate::mail::SetEmailTagsOutcome,
+            Vec<crate::storage::tags::TagRestoreEntry>,
+        ),
+        AppError,
+    > {
+        let changed = self.accounts()?.set_email_tags(request, partial)?;
+        self.emit_mail_state(changed.effects, source, MailStateChangeKind::Tags, None);
+        Ok((changed.outcome, changed.restores))
+    }
+
+    fn emit_tags_catalog_changed(&self, source: MailChangeSource) {
+        self.events
+            .emit(&CoreEvent::MailStateChanged(MailStateChanged {
+                account_ids: Vec::new(),
+                email_ids: Vec::new(),
+                source,
+                kind: MailStateChangeKind::Tags,
+                changed_count: 1,
+                undo_token: None,
+            }));
+    }
+
+    pub(super) fn emit_mail_state(
+        &self,
+        effects: ArchiveEffects,
+        source: MailChangeSource,
+        kind: MailStateChangeKind,
+        undo_token: Option<String>,
+    ) {
+        if effects.changed_count != 0 {
+            self.events
+                .emit(&CoreEvent::MailStateChanged(MailStateChanged {
+                    account_ids: effects.account_ids,
+                    email_ids: effects.email_ids,
+                    source,
+                    kind,
+                    changed_count: effects.changed_count,
+                    undo_token,
+                }));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

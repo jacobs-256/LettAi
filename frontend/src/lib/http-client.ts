@@ -1,0 +1,898 @@
+import type {
+  ExportOpenPgpSecretKeyRequest,
+  Account,
+  ActionItemExportInput,
+  ApiResult,
+  BeginOAuthAccount,
+  BeginOAuthReauthorization,
+  ConfirmOAuthMailbox,
+  CreateOAuthAccount,
+  Draft,
+  InlineImage,
+  LocalImportReport,
+  OAuthSignInResult,
+  RemoteImageStatus,
+  StagedSignatureImage,
+  StagedTemplateAttachment,
+  SystemFont,
+  VerificationCodeCopyOutcome,
+  VerificationCodeStatus,
+} from '@/generated/accounts'
+import type { StartupStatus } from '@/generated/startup'
+import type {
+  McpAgent,
+  McpAgentId,
+  McpClientConfig,
+  McpDiagnostic,
+  McpSetupResult,
+  McpStatus,
+} from '@/features/mcp/types'
+import { IDLE_UPDATE, type UpdateSnapshot } from '@/features/updater/types'
+import {
+  getActiveCsrfToken,
+  notifyWebSessionExpired,
+} from '@/features/web-auth/auth-api'
+import { createCoreRpcMethods } from './core-rpc-client'
+import {
+  HOST_EVENTS,
+  LettaiClientError,
+  type AttachmentSaveOutcome,
+  type AutostartSnapshot,
+  type DefaultMailClientSnapshot,
+  type BodyActionItemRequest,
+  type BodyLinkIdentity,
+  type BodyLinkRequest,
+  type BodyLinks,
+  type ClientFailure,
+  type DocumentActions,
+  type DroppedFilesAdded,
+  type LocalSaveOutcome,
+  type LettaiClient,
+  type NativeAddOutcome,
+  type NativeCalendarCapabilities,
+  type NotificationOpen,
+  type OAuthDeviceCodePrompt,
+  type OAuthSessionStart,
+} from './lettai-client'
+import { RECOVERY_KEY_FILE_NAME } from './recovery-key'
+
+export type WebComposerModalState = {
+  draftId: string
+  fresh: boolean
+  scheduledAt?: string | null
+} | null
+
+let webComposerState: WebComposerModalState = null
+const webComposerListeners = new Set<(state: WebComposerModalState) => void>()
+const closeRequestListeners = new Set<(request: { generation: number }) => void>()
+let closeGeneration = 0
+
+export function getWebComposerState(): WebComposerModalState {
+  return webComposerState
+}
+
+export function setWebComposerState(next: WebComposerModalState): void {
+  webComposerState = next
+  webComposerListeners.forEach((fn) => fn(next))
+}
+
+export function requestWebComposerClose(): void {
+  if (!webComposerState) return
+  if (closeRequestListeners.size === 0) {
+    setWebComposerState(null)
+    return
+  }
+  closeGeneration += 1
+  const genNum = closeGeneration
+  closeRequestListeners.forEach((fn) => fn({ generation: genNum }))
+}
+
+export function subscribeWebComposer(listener: (state: WebComposerModalState) => void): () => void {
+  webComposerListeners.add(listener)
+  return () => {
+    webComposerListeners.delete(listener)
+  }
+}
+
+function transportError(message = '与服务器的网络连接中断，请稍后重试。'): ClientFailure {
+  return { code: 'transport', message, field: null }
+}
+
+function unsupportedInWeb<T>(): Promise<T> {
+  return Promise.reject(new LettaiClientError({ code: 'unsupported', message: '', field: null }))
+}
+
+function parseContentDispositionFilename(headerVal: string | null, fallback: string): string {
+  if (!headerVal) return fallback
+  const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(headerVal)
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1])
+    } catch {
+      // fall through
+    }
+  }
+  const quotedMatch = /filename="([^"]+)"/i.exec(headerVal)
+  if (quotedMatch?.[1]) return quotedMatch[1]
+  return fallback
+}
+
+function triggerBrowserDownload(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = filename
+  link.rel = 'noopener'
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000)
+}
+
+function pickBrowserFiles(options: { accept?: string; multiple?: boolean }): Promise<File[] | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = options.multiple ?? true
+    if (options.accept) input.accept = options.accept
+    input.style.position = 'fixed'
+    input.style.left = '-9999px'
+    document.body.appendChild(input)
+
+    let settled = false
+    const finish = (files: File[] | null) => {
+      if (settled) return
+      settled = true
+      window.removeEventListener('focus', onWindowFocus)
+      input.remove()
+      resolve(files && files.length > 0 ? files : null)
+    }
+
+    const onWindowFocus = () => {
+      window.setTimeout(() => {
+        if (!settled) {
+          finish(input.files ? Array.from(input.files) : null)
+        }
+      }, 400)
+    }
+
+    input.addEventListener('change', () => {
+      finish(input.files ? Array.from(input.files) : null)
+    })
+    input.addEventListener('cancel', () => finish(null))
+    window.addEventListener('focus', onWindowFocus, { once: true })
+    input.click()
+  })
+}
+
+function openSafeExternalTab(urlText: string): void {
+  let parsed: URL
+  try {
+    parsed = new URL(urlText)
+  } catch {
+    throw new LettaiClientError({ code: 'validation', message: 'Invalid URL', field: 'url' })
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:' && parsed.protocol !== 'mailto:') {
+    throw new LettaiClientError({ code: 'validation', message: 'Unsupported URL scheme', field: 'url' })
+  }
+  window.open(parsed.toString(), '_blank', 'noopener,noreferrer')
+}
+
+const SSE_RECONNECT_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
+
+type SessionProbe = () => Promise<{ authenticated: boolean }>
+
+export type SseHubOptions = {
+  /** Answers whether the session is still valid after the stream closes; tests replace it. */
+  probeSession?: SessionProbe
+}
+
+const SESSION_PROBE_TIMEOUT_MS = 5_000
+
+/**
+ * `/api/v1/auth/session` answers 200 with `authenticated: false` for an expired
+ * cookie, so the status alone never says whether the session survived. Anything
+ * unreadable counts as alive: a wrong "expired" would log the user out.
+ */
+async function fetchSessionVerdict(): Promise<{ authenticated: boolean }> {
+  const response = await window.fetch('/api/v1/auth/session', {
+    credentials: 'same-origin',
+    signal: AbortSignal.timeout(SESSION_PROBE_TIMEOUT_MS),
+  })
+  if (response.status === 401) return { authenticated: false }
+  if (!response.ok) return { authenticated: true }
+  const envelope = (await response.json()) as { ok?: boolean; data?: { authenticated?: unknown } }
+  if (envelope.ok === false) return { authenticated: true }
+  return { authenticated: envelope.data?.authenticated !== false }
+}
+
+export class SseHub {
+  private source: EventSource | null = null
+  private listeners = new Map<string, Set<(payload: unknown) => void>>()
+  private totalSubscribers = 0
+  private reconnectAttempt = 0
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  private stopped = false
+  /** Some connection has opened, so there is a session whose validity can be checked. */
+  private everOpened = false
+  /** The stream was closed with subscribers still gone; events may have passed. */
+  private missedWhileClosed = false
+  private probingSession = false
+  /** Bumped whenever a connection starts or the hub closes, so a slow probe cannot act on a newer stream. */
+  private generation = 0
+  private readonly probeSession: SessionProbe
+
+  constructor(options: SseHubOptions = {}) {
+    this.probeSession = options.probeSession ?? fetchSessionVerdict
+  }
+
+  subscribe<T>(event: string, listener: (payload: T) => void): () => void {
+    let set = this.listeners.get(event)
+    if (!set) {
+      set = new Set()
+      this.listeners.set(event, set)
+    }
+    const wrapped = (payload: unknown) => listener(payload as T)
+    set.add(wrapped)
+    this.totalSubscribers += 1
+    this.stopped = false
+    this.ensureConnected()
+
+    return () => {
+      const currentSet = this.listeners.get(event)
+      if (currentSet?.delete(wrapped)) {
+        this.totalSubscribers = Math.max(0, this.totalSubscribers - 1)
+      }
+      if (this.totalSubscribers === 0) {
+        // Ordinary component churn, not a logout: the next subscriber reopens the
+        // stream, and whatever happened in between has to be re-read.
+        if (this.everOpened) this.missedWhileClosed = true
+        this.close()
+      }
+    }
+  }
+
+  private ensureConnected(): void {
+    if (this.source || this.stopped || typeof EventSource === 'undefined') return
+    this.generation += 1
+    const es = new EventSource('/api/v1/events', { withCredentials: true })
+    es.addEventListener('lettai-state', (ev: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(String(ev.data)) as { event?: string; payload?: unknown }
+        if (parsed.event) {
+          this.dispatch(parsed.event, parsed.payload)
+        }
+      } catch {
+        // Ignore malformed frame.
+      }
+    })
+    // The server reports whether this connection resumed a stream that had a
+    // gap; otherwise its broadcast buffer may have dropped events while we
+    // were away, so cached mail has to be re-read.
+    es.addEventListener('ready', (ev: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(String(ev.data)) as { reconnected?: unknown }
+        if (parsed.reconnected === true) this.dispatchResync()
+      } catch {
+        // Ignore malformed frame.
+      }
+    })
+    // A lagged broadcast means events were dropped; nothing for this tab can be
+    // trusted until it re-reads state.
+    es.addEventListener('resync', () => this.dispatchResync())
+    es.addEventListener('open', () => {
+      this.everOpened = true
+      // Our own reconnect creates a fresh stream without `Last-Event-ID`, so the
+      // server cannot tell us it was a resume. Treat it as one — and likewise a
+      // stream reopened after every subscriber went away, which has the same gap.
+      const resumed = this.reconnectAttempt > 0 || this.missedWhileClosed
+      this.reconnectAttempt = 0
+      this.missedWhileClosed = false
+      if (resumed) this.dispatchResync()
+    })
+    let reportedClosed = false
+    es.addEventListener('error', () => {
+      // While CONNECTING the browser retries on its own (and resumes with
+      // Last-Event-ID). CLOSED means it gave up — a 401, a proxy error, or a
+      // server restart — and nothing would ever reconnect without help.
+      if (es.readyState !== EventSource.CLOSED) return
+      if (reportedClosed) return
+      reportedClosed = true
+      if (this.source === es) this.source = null
+      void this.handleClosed()
+    })
+    this.source = es
+  }
+
+  private async handleClosed(): Promise<void> {
+    if (this.stopped || this.totalSubscribers === 0) return
+    if (!this.everOpened) {
+      // The signed-out first load never opens; probing it would repeat on every
+      // retry without telling us anything new.
+      this.scheduleReconnect()
+      return
+    }
+    if (this.probingSession) return
+    this.probingSession = true
+    const generation = this.generation
+    try {
+      const verdict = await this.probeSession()
+      // A probe that answers after the tab reconnected or the user signed in
+      // again describes a session that has already been replaced.
+      if (this.stopped || generation !== this.generation) return
+      if (!verdict.authenticated) {
+        // The session is gone: cached mail belongs to the previous session.
+        notifyWebSessionExpired()
+        this.close()
+        return
+      }
+    } catch {
+      // A failed probe is just another transient failure.
+    } finally {
+      this.probingSession = false
+    }
+    if (generation === this.generation) this.scheduleReconnect()
+  }
+
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer !== null || this.stopped || this.totalSubscribers === 0) return
+    const delay = SSE_RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt, SSE_RECONNECT_DELAYS_MS.length - 1)]
+    this.reconnectAttempt += 1
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null
+      this.ensureConnected()
+    }, delay)
+  }
+
+  private dispatchResync(): void {
+    this.dispatch(HOST_EVENTS.resync, undefined)
+  }
+
+  private dispatch(event: string, payload: unknown): void {
+    const set = this.listeners.get(event)
+    if (!set) return
+    set.forEach((fn) => fn(payload))
+  }
+
+  close(): void {
+    this.stopped = true
+    this.generation += 1
+    this.reconnectAttempt = 0
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+    if (this.source) {
+      this.source.close()
+      this.source = null
+    }
+  }
+}
+
+export function createHttpClient(): LettaiClient {
+  const sse = new SseHub()
+  const canceledOAuthSessions = new Set<string>()
+
+  async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+    const method = (init?.method ?? 'GET').toUpperCase()
+    const headers = new Headers(init?.headers)
+    if (!headers.has('Accept')) {
+      headers.set('Accept', 'application/json')
+    }
+    if (method !== 'GET' && method !== 'HEAD') {
+      const csrf = getActiveCsrfToken()
+      if (csrf && !headers.has('X-CSRF-Token')) {
+        headers.set('X-CSRF-Token', csrf)
+      }
+      if (typeof init?.body === 'string' && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json')
+      }
+    }
+
+    let response: Response
+    try {
+      response = await fetch(path, {
+        ...init,
+        method,
+        headers,
+        credentials: 'same-origin',
+      })
+    } catch {
+      throw new LettaiClientError(transportError())
+    }
+
+    if (response.status === 401) {
+      sse.close()
+      notifyWebSessionExpired()
+      throw new LettaiClientError({ code: 'transport', message: '登录状态已过期，请重新登录。', field: null })
+    }
+
+    let envelope: ApiResult<T>
+    try {
+      envelope = (await response.json()) as ApiResult<T>
+    } catch {
+      throw new LettaiClientError(transportError())
+    }
+    if (envelope.ok === false) {
+      throw new LettaiClientError(envelope.error)
+    }
+    return envelope.data
+  }
+
+  async function requestBinary(path: string, init?: RequestInit): Promise<{ blob: Blob; filename: string }> {
+    const method = (init?.method ?? 'GET').toUpperCase()
+    const headers = new Headers(init?.headers)
+    if (method !== 'GET' && method !== 'HEAD') {
+      const csrf = getActiveCsrfToken()
+      if (csrf && !headers.has('X-CSRF-Token')) {
+        headers.set('X-CSRF-Token', csrf)
+      }
+    }
+    let response: Response
+    try {
+      response = await fetch(path, {
+        ...init,
+        method,
+        headers,
+        credentials: 'same-origin',
+      })
+    } catch {
+      throw new LettaiClientError(transportError())
+    }
+    if (response.status === 401) {
+      sse.close()
+      notifyWebSessionExpired()
+      throw new LettaiClientError(transportError('登录状态已过期，请重新登录。'))
+    }
+    if (!response.ok) {
+      try {
+        const errEnv = (await response.json()) as ApiResult<unknown>
+        if (errEnv.ok === false) throw new LettaiClientError(errEnv.error)
+      } catch (inner) {
+        if (inner instanceof LettaiClientError) throw inner
+      }
+      throw new LettaiClientError(transportError())
+    }
+    const blob = await response.blob()
+    const filename = parseContentDispositionFilename(
+      response.headers.get('content-disposition'),
+      'download.bin',
+    )
+    return { blob, filename }
+  }
+
+  function rpc<T>(command: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+    return requestJson<T>(`/api/v1/rpc/${encodeURIComponent(command)}`, {
+      method: 'POST',
+      body: JSON.stringify(args ?? {}),
+      signal,
+    })
+  }
+
+  function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
+    return sse.subscribe<T>(event, listener)
+  }
+
+  return {
+    available: true,
+    ...createCoreRpcMethods({ call: rpc, subscribe }),
+
+    // --- Startup & GET Read Endpoints ---
+    getStartupStatus: () => requestJson<StartupStatus>('/api/v1/startup'),
+    retryStartup: () => requestJson<StartupStatus>('/api/v1/startup/retry', { method: 'POST', body: '{}' }),
+    // Keep GET `/api/v1/accounts` so unmutated reads omit `X-CSRF-Token`.
+    listAccounts: () => requestJson<Account[]>('/api/v1/accounts'),
+
+    // --- Provider Help & Web Device-Flow OAuth ---
+    async openProviderHelp(providerId) {
+      const res = await rpc<{ url: string }>('accounts_open_provider_help', { providerId })
+      openSafeExternalTab(res.url)
+    },
+    async beginOAuthAccount(request: BeginOAuthAccount): Promise<OAuthSessionStart> {
+      const started = await rpc<{
+        sessionId: string
+        authorizationUrl: string
+        deviceCode?: OAuthDeviceCodePrompt
+      }>('accounts_oauth_begin', { request })
+      if (started.deviceCode) {
+        return { sessionId: started.sessionId, deviceCode: started.deviceCode }
+      }
+      openSafeExternalTab(started.authorizationUrl)
+      return { sessionId: started.sessionId }
+    },
+    finishOAuthAccount: async (sessionId) => {
+      try {
+        while (!canceledOAuthSessions.has(sessionId)) {
+          const polled = await rpc<{ status: 'pending' } | { status: 'complete'; result: OAuthSignInResult }>(
+            'accounts_oauth_poll',
+            { request: { sessionId } },
+          )
+          if (canceledOAuthSessions.has(sessionId)) break
+          if (polled.status === 'complete') return polled.result
+        }
+        throw new LettaiClientError({ code: 'oauthSessionExpired', message: '', field: null })
+      } finally {
+        canceledOAuthSessions.delete(sessionId)
+      }
+    },
+    confirmOAuthMailbox: (request: ConfirmOAuthMailbox) =>
+      rpc<OAuthSignInResult>('accounts_oauth_confirm_mailbox', { request }),
+    createOAuthAccount: (request: CreateOAuthAccount) => rpc<Account>('accounts_oauth_create', { request }),
+    cancelOAuthAccount: (sessionId) => {
+      if (canceledOAuthSessions.size > 64) canceledOAuthSessions.clear()
+      canceledOAuthSessions.add(sessionId)
+      return rpc<void>('accounts_oauth_cancel', { request: { sessionId } })
+    },
+    async reauthorizeOAuthAccount(request: BeginOAuthReauthorization): Promise<OAuthSessionStart> {
+      const started = await rpc<{
+        sessionId: string
+        authorizationUrl: string
+        deviceCode?: OAuthDeviceCodePrompt
+      }>('accounts_oauth_reauthorize', { request })
+      if (started.deviceCode) {
+        return { sessionId: started.sessionId, deviceCode: started.deviceCode }
+      }
+      openSafeExternalTab(started.authorizationUrl)
+      return { sessionId: started.sessionId }
+    },
+    finishOAuthReauthorization: async (sessionId) => {
+      try {
+        while (!canceledOAuthSessions.has(sessionId)) {
+          const polled = await rpc<{ status: 'pending' } | { status: 'complete'; result: Account }>(
+            'accounts_oauth_reauthorize_poll',
+            { request: { sessionId } },
+          )
+          if (canceledOAuthSessions.has(sessionId)) break
+          if (polled.status === 'complete') return polled.result
+        }
+        throw new LettaiClientError({ code: 'oauthSessionExpired', message: '', field: null })
+      } finally {
+        canceledOAuthSessions.delete(sessionId)
+      }
+    },
+    // --- Local Folders ---
+    // Folder management (`createLocalFolder`, `renameLocalFolder`, `deleteLocalFolder`,
+    // `saveEmailsToLocal`, `undoLocalImport`) comes from `createCoreRpcMethods` above;
+    // the browser host only adds multipart upload and browser-download helpers.
+    async importLocalMessages(folderId): Promise<LocalImportReport | null> {
+      const files = await pickBrowserFiles({
+        accept: '.eml,.mbox,.mboxrd,.mbx',
+        multiple: true,
+      })
+      if (!files) return null
+      const form = new FormData()
+      for (const file of files) {
+        form.append('files', file, file.name)
+      }
+      return requestJson<LocalImportReport>(
+        `/api/v1/folders/${encodeURIComponent(folderId)}/import`,
+        { method: 'POST', body: form },
+      )
+    },
+    async exportLocalMessage(emailId): Promise<LocalSaveOutcome> {
+      const { blob, filename } = await requestBinary(
+        `/api/v1/emails/${encodeURIComponent(emailId)}/export`,
+      )
+      triggerBrowserDownload(blob, filename === 'download.bin' ? 'mail.eml' : filename)
+      return 'saved'
+    },
+    async exportLocalFolder(folderId): Promise<LocalSaveOutcome> {
+      const { blob, filename } = await requestBinary(
+        `/api/v1/folders/${encodeURIComponent(folderId)}/export`,
+      )
+      triggerBrowserDownload(blob, filename === 'download.bin' ? 'folder.mbox' : filename)
+      return 'saved'
+    },
+
+    // --- Browser Clipboard Verification Code Copy & Attachment Downloads ---
+    async copyVerificationCode(emailId, recognitionId): Promise<VerificationCodeCopyOutcome> {
+      const status = await rpc<VerificationCodeStatus>('emails_verification_code_status', {
+        emailId,
+        allowFetch: false,
+      })
+      if (status.code) {
+        await navigator.clipboard.writeText(status.code)
+      }
+      return rpc<VerificationCodeCopyOutcome>('emails_copy_verification_code', { emailId, recognitionId })
+    },
+    undoVerificationCodeDelete: (batchId) => rpc<void>('emails_undo_verification_code_delete', { batchId }),
+    async saveAttachmentArchive(emailId, attachmentIds): Promise<AttachmentSaveOutcome> {
+      const { blob, filename } = await requestBinary(
+        `/api/v1/emails/${encodeURIComponent(emailId)}/attachments/archive`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ attachmentIds }),
+        },
+      )
+      triggerBrowserDownload(blob, filename === 'download.bin' ? 'attachments.zip' : filename)
+      // The browser starts a download from wherever its own setting points; this
+      // client neither chooses the directory nor learns where the file landed.
+      return { status: 'downloaded' }
+    },
+    async saveAttachment(emailId, attachmentId): Promise<AttachmentSaveOutcome> {
+      const { blob, filename } = await requestBinary(
+        `/api/v1/emails/${encodeURIComponent(emailId)}/attachments/${encodeURIComponent(attachmentId)}/download`,
+      )
+      triggerBrowserDownload(blob, filename)
+      // As above: the outcome only means the browser accepted the download.
+      return { status: 'downloaded' }
+    },
+    revealSavedAttachment: async () => undefined,
+
+    // --- SSE Resync & Isolated Body Sandbox ---
+    onResync: (listener) => sse.subscribe<unknown>(HOST_EVENTS.resync, () => listener()),
+    prepareBody: (emailId, loadRemoteImages = false, translation) =>
+      requestJson<{ documentToken: string }>(`/api/v1/emails/${encodeURIComponent(emailId)}/body/prepare`, {
+        method: 'POST',
+        body: JSON.stringify(translation ? { loadRemoteImages, translation } : { loadRemoteImages }),
+      }),
+    releaseBody: (emailId, documentToken) =>
+      requestJson<void>(`/api/v1/emails/${encodeURIComponent(emailId)}/body/release`, {
+        method: 'POST',
+        body: JSON.stringify({ documentToken }),
+      }),
+    bodyDelivered: (emailId, documentToken) => rpc<boolean>('emails_body_delivered', { emailId, documentToken }),
+    imageStatus: (emailId, documentToken) => rpc<RemoteImageStatus[]>('emails_image_status', { emailId, documentToken }),
+    retryImages: (emailId, documentToken) =>
+      rpc<{ documentToken: string }>('emails_retry_images', { emailId, documentToken }),
+    bodyLinks: (emailId, documentToken) => rpc<BodyLinks>('emails_body_links', { emailId, documentToken }),
+    requestLink: ({ emailId, index, documentToken }: BodyLinkIdentity) =>
+      rpc<void>('links_request', { emailId, index, documentToken }),
+    async openLink({ emailId, index, documentToken, requestId }: BodyLinkIdentity & { requestId: string }) {
+      const res = await rpc<{ url: string }>('links_open', { emailId, index, documentToken, requestId })
+      if (/^mailto:/i.test(res.url)) return { mailto: res.url }
+      openSafeExternalTab(res.url)
+      return { mailto: null }
+    },
+    onLinkRequest: (listener) => sse.subscribe<BodyLinkRequest>(HOST_EVENTS.linkRequest, listener),
+
+    // --- Document Action Items & Browser Export ---
+    listDocumentActions: (emailId, documentToken) =>
+      rpc<DocumentActions>('mail_list_document_actions', { emailId, documentToken }),
+    onActionItemRequest: (listener) =>
+      sse.subscribe<BodyActionItemRequest>(HOST_EVENTS.actionItemRequest, listener),
+    // In the browser both actions hand the same `.ics` download to the browser;
+    // "open in calendar" only differs by what the user does with the file.
+    async openActionItemCalendar(input: ActionItemExportInput): Promise<'saved' | 'cancelled'> {
+      const { blob, filename } = await requestBinary('/api/v1/action-items/ics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input }),
+      })
+      triggerBrowserDownload(blob, filename.endsWith('.ics') ? filename : 'event.ics')
+      return 'saved'
+    },
+    async saveActionItemIcs(input: ActionItemExportInput): Promise<'saved' | 'cancelled'> {
+      const { blob, filename } = await requestBinary('/api/v1/action-items/ics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input }),
+      })
+      triggerBrowserDownload(blob, filename.endsWith('.ics') ? filename : 'event.ics')
+      return 'saved'
+    },
+    async copyActionItemText(input: ActionItemExportInput): Promise<void> {
+      const res = await rpc<{ text: string }>('mail_copy_action_item_text', { input })
+      await navigator.clipboard.writeText(res.text)
+    },
+    getActionItemCapabilities: async (): Promise<NativeCalendarCapabilities> => ({
+      calendarWrite: false,
+      remindersWrite: false,
+    }),
+    addActionItemNative: async (): Promise<NativeAddOutcome> => 'unsupported',
+    openCalendarPrivacySettings: async () => undefined,
+
+    // --- Desktop-Only Shell Settings & Notifications ---
+    listSystemFonts: async (): Promise<SystemFont[]> => [],
+    pickDownloadDirectory: async () => null,
+    clearDownloadDirectory: () => unsupportedInWeb(),
+    // `available: false` is the whole answer: a browser cannot register autostart.
+    getAutostart: async (): Promise<AutostartSnapshot> => ({ enabled: false, available: false }),
+    setAutostart: async (): Promise<AutostartSnapshot> => ({ enabled: false, available: false }),
+    getDefaultMailClient: async (): Promise<DefaultMailClientSnapshot> => ({ isDefault: false, available: false, opensSystemSettings: false }),
+    setDefaultMailClient: async (): Promise<DefaultMailClientSnapshot> => ({ isDefault: false, available: false, opensSystemSettings: false }),
+    onSettingsChanged: async (listener) => sse.subscribe<{ revision: number }>(HOST_EVENTS.settingsChanged, listener),
+    // The browser shows no notifications of its own, so both fail rather than
+    // let the settings pane report a sample that was never delivered.
+    testNotification: () => unsupportedInWeb<void>(),
+    previewSound: () => unsupportedInWeb<void>(),
+    onNotificationOpen: (_listener: (request: NotificationOpen) => void, onReady?: () => void) => {
+      onReady?.()
+      return () => undefined
+    },
+
+    // --- Browser Multipart Uploads & Binary Previews ---
+    prepareDraftBody: (draftId, expectedRevision) =>
+      requestJson<{ documentToken: string }>(`/api/v1/emails/${encodeURIComponent(draftId)}/body/prepare`, {
+        method: 'POST',
+        body: JSON.stringify({ expectedRevision }),
+      }),
+    async addAttachments(draftId, expectedRevision): Promise<Draft | null> {
+      const files = await pickBrowserFiles({ multiple: true })
+      if (!files) return null
+      const form = new FormData()
+      for (const file of files) {
+        form.append('files', file, file.name)
+      }
+      return requestJson<Draft>(
+        `/api/v1/drafts/${encodeURIComponent(draftId)}/attachments?expectedRevision=${expectedRevision}`,
+        { method: 'POST', body: form },
+      )
+    },
+    addDroppedAttachments: async (): Promise<DroppedFilesAdded | null> => null,
+    async addInlineImages(draftId, expectedRevision): Promise<{ draft: Draft; inserted: InlineImage[] } | null> {
+      const files = await pickBrowserFiles({ accept: 'image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp,image/x-icon,image/vnd.microsoft.icon', multiple: true })
+      if (!files) return null
+      const form = new FormData()
+      for (const file of files) {
+        form.append('files', file, file.name)
+      }
+      return requestJson<{ draft: Draft; inserted: InlineImage[] }>(
+        `/api/v1/drafts/${encodeURIComponent(draftId)}/inline-images?expectedRevision=${expectedRevision}`,
+        { method: 'POST', body: form },
+      )
+    },
+    async addInlineImageBytes(draftId, expectedRevision, fileName, bytes) {
+      return requestJson<{ draft: Draft; inserted: InlineImage[] }>(
+        `/api/v1/drafts/${encodeURIComponent(draftId)}/inline-images?expectedRevision=${expectedRevision}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-lettai-file-name': encodeURIComponent(fileName),
+          },
+          body: new Blob([Uint8Array.from(bytes)]),
+        },
+      )
+    },
+    async inlineImagePreview(draftId, attachmentId): Promise<ArrayBuffer> {
+      const { blob } = await requestBinary(
+        `/api/v1/drafts/${encodeURIComponent(draftId)}/inline-images/${encodeURIComponent(attachmentId)}`,
+      )
+      return blob.arrayBuffer()
+    },
+    async saveOpenPgpAttachment(emailId, index): Promise<AttachmentSaveOutcome> {
+      const { blob, filename } = await requestBinary(
+        `/api/v1/emails/${encodeURIComponent(emailId)}/openpgp/attachments/${encodeURIComponent(String(index))}/download`,
+      )
+      triggerBrowserDownload(blob, filename)
+      return { status: 'downloaded' }
+    },
+    prepareOpenPgpBody: (emailId) => rpc<{ documentToken: string }>('openpgp_prepare_body', { emailId }),
+    async saveOpenPgpSecretKeyBackup(request: ExportOpenPgpSecretKeyRequest): Promise<AttachmentSaveOutcome> {
+      // POST, so the passphrase never appears in a URL.
+      const { blob, filename } = await requestBinary('/api/v1/openpgp/keys/backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      })
+      triggerBrowserDownload(blob, filename)
+      return { status: 'downloaded' }
+    },
+    async addSignatureImages(): Promise<StagedSignatureImage[] | null> {
+      const files = await pickBrowserFiles({ accept: 'image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp,image/x-icon,image/vnd.microsoft.icon', multiple: true })
+      if (!files) return null
+      const form = new FormData()
+      for (const file of files) {
+        form.append('files', file, file.name)
+      }
+      return requestJson<StagedSignatureImage[]>('/api/v1/signatures/images', { method: 'POST', body: form })
+    },
+    async addSignatureImageBytes(fileName, bytes): Promise<StagedSignatureImage> {
+      return requestJson<StagedSignatureImage>('/api/v1/signatures/images', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-lettai-file-name': encodeURIComponent(fileName),
+        },
+        body: new Blob([Uint8Array.from(bytes)]),
+      })
+    },
+    async signatureImagePreview(signatureId, imageId): Promise<ArrayBuffer> {
+      const query = signatureId ? `?signatureId=${encodeURIComponent(signatureId)}` : ''
+      const { blob } = await requestBinary(`/api/v1/signatures/images/${encodeURIComponent(imageId)}${query}`)
+      return blob.arrayBuffer()
+    },
+    async addTemplateAttachments(): Promise<StagedTemplateAttachment[] | null> {
+      const files = await pickBrowserFiles({ multiple: true })
+      if (!files) return null
+      const form = new FormData()
+      for (const file of files) {
+        form.append('files', file, file.name)
+      }
+      return requestJson<StagedTemplateAttachment[]>('/api/v1/templates/attachments', { method: 'POST', body: form })
+    },
+    async templateImagePreview(templateId, imageId): Promise<ArrayBuffer> {
+      const query = templateId ? `?templateId=${encodeURIComponent(templateId)}` : ''
+      const { blob } = await requestBinary(`/api/v1/templates/images/${encodeURIComponent(imageId)}${query}`)
+      return blob.arrayBuffer()
+    },
+    onFilesDropped: () => () => undefined,
+
+    // --- Web Composer Modal Lifecycle ---
+    async openComposer(draftId, fresh = false, scheduledAt = null) {
+      setWebComposerState({ draftId, fresh, scheduledAt })
+    },
+    async focusComposer(draftId) {
+      if (webComposerState?.draftId === draftId) return true
+      return false
+    },
+    setInlineComposer: (draftId) => rpc<void>('composer_set_inline', { draftId }),
+    async closeComposer() {
+      setWebComposerState(null)
+    },
+    async cancelComposerClose() {
+      // No-op in browser modal mode; state remains open.
+    },
+    onAppClosing: () => () => undefined,
+    onComposerCloseRequested(listener) {
+      closeRequestListeners.add(listener)
+      return () => {
+        closeRequestListeners.delete(listener)
+      }
+    },
+    onAppCloseCancelled: () => () => undefined,
+
+    // --- Updater (unsupported in browser) & External Links ---
+    getUpdateState: async (): Promise<UpdateSnapshot> => IDLE_UPDATE,
+    acknowledgeUpdateInstalled: async () => undefined,
+    checkForUpdates: async (): Promise<UpdateSnapshot> => IDLE_UPDATE,
+    downloadUpdate: async (): Promise<UpdateSnapshot> => IDLE_UPDATE,
+    cancelUpdate: async (): Promise<UpdateSnapshot> => IDLE_UPDATE,
+    restartToUpdate: async (): Promise<UpdateSnapshot> => IDLE_UPDATE,
+    async openExternalLink(url) {
+      openSafeExternalTab(url)
+    },
+    onUpdateState: () => () => undefined,
+
+    // --- Remote MCP & Browser Diagnostics ---
+    getMcpStatus: () => rpc<McpStatus>('mcp_get_status'),
+    setMcpEnabled: (enabled) => rpc<McpStatus>('mcp_set_enabled', { enabled }),
+    setMcpAllowTrash: (allowTrash) => rpc<McpStatus>('mcp_set_allow_trash', { allowTrash }),
+    getMcpClientConfig: () => rpc<McpClientConfig>('mcp_client_config'),
+    getMcpAgents: async (): Promise<McpAgent[]> => [],
+    async setupMcpAgent(id: McpAgentId): Promise<McpSetupResult> {
+      return {
+        state: 'unavailable',
+        agent: {
+          id,
+          name: id,
+          method: 'manual',
+          configuration: 'unavailable',
+          available: false,
+          snippet: '',
+          docsUrl: '',
+        },
+      }
+    },
+    async removeMcpAgent(id: McpAgentId): Promise<McpSetupResult> {
+      return {
+        state: 'unavailable',
+        agent: {
+          id,
+          name: id,
+          method: 'manual',
+          configuration: 'unavailable',
+          available: false,
+          snippet: '',
+          docsUrl: '',
+        },
+      }
+    },
+    diagnoseMcp: () => unsupportedInWeb<McpDiagnostic>(),
+    reportUiFailure: () => Promise.resolve(),
+    onMcpStatus: (listener) => sse.subscribe<McpStatus>(HOST_EVENTS.mcp, listener),
+    e2eeBackupExport: () => unsupportedInWeb(),
+    e2eeBackupPick: () => unsupportedInWeb(),
+    e2eeBackupPreview: () => unsupportedInWeb(),
+    e2eeBackupImport: () => unsupportedInWeb(),
+    // The phrase never leaves the page here: it is already on screen, so the
+    // browser writes the same text to a download the user keeps.
+    async saveSyncRecoveryKey(text: string): Promise<LocalSaveOutcome> {
+      triggerBrowserDownload(new Blob([text], { type: 'text/plain;charset=utf-8' }), RECOVERY_KEY_FILE_NAME)
+      return 'saved'
+    },
+  }
+}

@@ -1,0 +1,1918 @@
+//! Backend-only consumption of verified OAuth results. No caller-provided subject
+//! or token is accepted by the public account configuration contract.
+use super::*;
+use crate::auth::credential::ProtocolCredential;
+use crate::auth::{
+    GrantBinding, ProviderRegistration, TokenManager, TokenSet, VerifiedAuthorization,
+};
+use rusqlite::OptionalExtension;
+
+pub(crate) fn summary(
+    binding: &GrantBinding,
+    imap: &AuthRecord,
+    smtp: &AuthRecord,
+    account: &Account,
+) -> Result<AccountAuthenticationSummary, AppError> {
+    summary_with_graph(binding, imap, smtp, account, None)
+}
+
+pub(crate) fn summary_with_graph(
+    binding: &GrantBinding,
+    imap: &AuthRecord,
+    smtp: &AuthRecord,
+    account: &Account,
+    graph_base_url: Option<&url::Url>,
+) -> Result<AccountAuthenticationSummary, AppError> {
+    let (imap_summary, smtp_summary) = match &account.connection {
+        MailConnection::Graph { .. } => {
+            let parsed;
+            let url = match graph_base_url {
+                Some(url) => url,
+                None => {
+                    parsed = url::Url::parse(crate::providers::microsoft::GRAPH_BASE_URL)
+                        .map_err(|_| AppError::new(ErrorCode::Internal))?;
+                    &parsed
+                }
+            };
+            let endpoint = TrustEndpoint::graph(url, &account.email_address);
+            let proto = imap.protocol_summary(&endpoint);
+            (proto.clone(), proto)
+        }
+        _ => (
+            ProtocolAuthenticationSummary::from(
+                &imap.summary(&TrustEndpoint::mail("imap", account.connection.imap()?)),
+            ),
+            ProtocolAuthenticationSummary::from(
+                &smtp.summary(&TrustEndpoint::mail("smtp", account.connection.smtp()?)),
+            ),
+        ),
+    };
+    Ok(AccountAuthenticationSummary::OAuth2(
+        OAuthAuthenticationSummary {
+            configuration: OAuth2Configuration {
+                provider_id: binding.provider_id.clone(),
+                issuer: binding.issuer.clone(),
+                client_registration_id: binding.client_registration_id.clone(),
+                authorization_subject: Some(binding.subject.clone()),
+                target_mailbox_resource: Some(binding.mailbox.clone()),
+            },
+            state: OAuthAuthenticationState::Connected,
+            imap: imap_summary,
+            smtp: smtp_summary,
+        },
+    ))
+}
+fn binding_matches_registration(
+    binding: &GrantBinding,
+    registration: &ProviderRegistration,
+) -> bool {
+    binding.provider_id == registration.id
+        && binding.client_id == registration.client_id
+        && binding.client_registration_id == registration.registration_id
+        && binding.resource == registration.resource
+        && binding
+            .scopes
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            == registration
+                .scopes
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+}
+fn registration_matches_policy(
+    registration: &ProviderRegistration,
+    policy: &ProviderRegistration,
+) -> bool {
+    registration.id == policy.id
+        && registration.client_id == policy.client_id
+        && registration.registration_id == policy.registration_id
+        && registration.mail_policy == policy.mail_policy
+        && registration.authorization_endpoint == policy.authorization_endpoint
+        && registration.token_endpoint == policy.token_endpoint
+        && registration
+            .scopes
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            == policy
+                .scopes
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+        && registration.resource == policy.resource
+        && registration.redirect_path == policy.redirect_path
+        && registration.extra_authorize_params == policy.extra_authorize_params
+        && registration.login_hint == policy.login_hint
+        && registration
+            .allowed_targets
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            == policy
+                .allowed_targets
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+}
+#[cfg(test)]
+pub(super) struct TestProviderPolicy {
+    id: String,
+    client_id: String,
+    registration_id: String,
+    authorization_endpoint: url::Url,
+    token_endpoint: url::Url,
+    scopes: Vec<String>,
+    resource: Option<String>,
+    allowed_targets: Vec<crate::auth::TokenTarget>,
+    mail_policy: crate::auth::MailEndpointPolicy,
+    redirect_path: String,
+    extra_authorize_params: Vec<(String, String)>,
+    login_hint: bool,
+}
+#[cfg(test)]
+impl From<&ProviderRegistration> for TestProviderPolicy {
+    fn from(value: &ProviderRegistration) -> Self {
+        Self {
+            id: value.id.clone(),
+            client_id: value.client_id.clone(),
+            registration_id: value.registration_id.clone(),
+            authorization_endpoint: value.authorization_endpoint.clone(),
+            token_endpoint: value.token_endpoint.clone(),
+            scopes: value.scopes.clone(),
+            resource: value.resource.clone(),
+            allowed_targets: value.allowed_targets.clone(),
+            mail_policy: value.mail_policy.clone(),
+            redirect_path: value.redirect_path.clone(),
+            extra_authorize_params: value.extra_authorize_params.clone(),
+            login_hint: value.login_hint,
+        }
+    }
+}
+#[cfg(test)]
+impl TestProviderPolicy {
+    fn matches(&self, value: &ProviderRegistration) -> bool {
+        self.id == value.id
+            && self.mail_policy == value.mail_policy
+            && self.client_id == value.client_id
+            && self.registration_id == value.registration_id
+            && self.authorization_endpoint == value.authorization_endpoint
+            && self.token_endpoint == value.token_endpoint
+            && self
+                .scopes
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                == value
+                    .scopes
+                    .iter()
+                    .collect::<std::collections::BTreeSet<_>>()
+            && self.resource == value.resource
+            && self.redirect_path == value.redirect_path
+            && self.extra_authorize_params == value.extra_authorize_params
+            && self.login_hint == value.login_hint
+            && self
+                .allowed_targets
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+                == value
+                    .allowed_targets
+                    .iter()
+                    .collect::<std::collections::HashSet<_>>()
+    }
+}
+impl AccountService {
+    pub(crate) fn oauth_managers_for_shutdown(&mut self) -> Vec<Arc<TokenManager>> {
+        self.oauth_shutdown
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut all = self
+            .oauth_managers
+            .lock()
+            .map(|managers| managers.values().cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
+        if let Ok(retired) = self.retired_oauth_managers.lock() {
+            all.extend(retired.iter().map(|(_, manager)| manager.clone()));
+        }
+        for manager in &all {
+            // A poisoned admission mutex also rejects every new resolution.
+            let _ = manager.close_admission();
+        }
+        all
+    }
+    fn load_oauth_registration(&self, id: &str) -> Result<ProviderRegistration, AppError> {
+        let text: Option<String> = self
+            .storage
+            .db
+            .query_row(
+                "SELECT configuration_json FROM oauth_client_registrations WHERE id=?1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(text) = text {
+            return serde_json::from_str(&text)
+                .map_err(|_| AppError::new(ErrorCode::StorageIncompatible));
+        }
+        // Synced/restored OAuth accounts may not yet have a local SQLite row in
+        // `oauth_client_registrations`; resolve built-in active + legacy provider
+        // registrations before falling back to SecretMissing (never StorageUnavailable).
+        if let Ok(policy) = crate::providers::oauth::lookup_by_registration_id(id) {
+            return Ok(policy.registration().clone());
+        }
+        Err(AppError::new(ErrorCode::SecretMissing))
+    }
+    #[cfg(test)]
+    pub(crate) fn trust_test_oauth_policy(&mut self, registration: &ProviderRegistration) {
+        self.trusted_oauth_test_providers
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(
+                registration.id.clone(),
+                TestProviderPolicy::from(registration),
+            );
+    }
+    pub(super) fn oauth_cleanup_pending(&self, key: &str) -> bool {
+        self.retired_oauth_managers
+            .lock()
+            .map(|retired| {
+                retired
+                    .iter()
+                    .any(|(retired_key, manager)| retired_key == key && !manager.is_drained())
+            })
+            .unwrap_or(true)
+    }
+    /// Keep an invalidated manager until its owned refresh/persistence work
+    /// drains. Earlier retirements that already drained are dropped first, so
+    /// the list stays bounded and their in-memory grants are released.
+    fn retire_oauth_manager(&self, key: String, manager: Arc<TokenManager>) {
+        manager.invalidate();
+        if let Ok(mut retired) = self.retired_oauth_managers.lock() {
+            // Invalidated managers never start new secret work, so one that is
+            // drained now stays drained.
+            retired.retain(|(_, previous)| !previous.is_drained());
+            retired.push((key, manager));
+        }
+    }
+    pub(super) fn invalidate_oauth_refs(&self, keys: &[String]) {
+        if let Ok(mut managers) = self.oauth_managers.lock() {
+            for key in keys {
+                if let Some(manager) = managers.remove(key) {
+                    self.retire_oauth_manager(key.clone(), manager);
+                }
+            }
+        }
+    }
+    pub(super) fn invalidate_account_oauth(&self, account_id: &str) {
+        if let Ok(mut managers) = self.oauth_managers.lock() {
+            let prefix = format!("lettai/{account_id}/");
+            let keys: Vec<String> = managers
+                .keys()
+                .filter(|key| key.starts_with(&prefix))
+                .cloned()
+                .collect();
+            for key in keys {
+                if let Some(manager) = managers.remove(&key) {
+                    self.retire_oauth_manager(key, manager);
+                }
+            }
+        }
+    }
+    pub(super) fn protocol_credential(
+        &self,
+        profile: &AuthRecord,
+        account: &Account,
+    ) -> Result<ProtocolCredential, sync_plan::PlanError> {
+        self.protocol_credential_with_graph(profile, account, None)
+    }
+
+    pub(super) fn protocol_credential_with_graph(
+        &self,
+        profile: &AuthRecord,
+        account: &Account,
+        graph_base_url: Option<&str>,
+    ) -> Result<ProtocolCredential, sync_plan::PlanError> {
+        if self
+            .oauth_shutdown
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(sync_plan::PlanError::CredentialMissing);
+        }
+        if profile.oauth.is_none() {
+            return self
+                .secrets
+                .get(&profile.secret_ref)?
+                .map(ProtocolCredential::Password)
+                .ok_or(sync_plan::PlanError::CredentialMissing);
+        }
+        let mut managers = self
+            .oauth_managers
+            .lock()
+            .map_err(|_| AppError::new(ErrorCode::Internal))?;
+        let binding = profile
+            .oauth
+            .as_ref()
+            .ok_or(sync_plan::PlanError::CredentialMissing)?;
+        let registration = if let Some(registration) = self
+            .oauth_registrations
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(&binding.client_registration_id)
+            .cloned()
+        {
+            registration
+        } else {
+            let registration = self.load_oauth_registration(&binding.client_registration_id)?;
+            let trusted = crate::providers::oauth::lookup_registration(
+                &binding.provider_id,
+                &binding.client_registration_id,
+            )
+            .ok()
+            .is_some_and(|policy| {
+                registration_matches_policy(&registration, policy.registration())
+            });
+            #[cfg(test)]
+            let trusted = trusted
+                || self
+                    .trusted_oauth_test_providers
+                    .read()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .get(&registration.id)
+                    .is_some_and(|policy| policy.matches(&registration));
+            if !trusted || registration.id != binding.provider_id {
+                return Err(sync_plan::PlanError::CredentialUntrusted);
+            }
+            registration
+        };
+        if !binding_matches_registration(binding, &registration) {
+            return Err(sync_plan::PlanError::CredentialUntrusted);
+        }
+        registration
+            .validate_connection_target(&binding.mailbox, &account.connection, graph_base_url)
+            .map_err(|_| sync_plan::PlanError::CredentialUntrusted)?;
+        if let Some(manager) = managers.get(&profile.secret_ref) {
+            return Ok(ProtocolCredential::ManagedOAuth2(manager.clone()));
+        }
+        let stored = self
+            .secrets
+            .get(&profile.secret_ref)?
+            .ok_or(sync_plan::PlanError::CredentialMissing)?;
+        let tokens = TokenSet::decode_secret(&stored)
+            .map_err(|_| AppError::new(ErrorCode::SecretMissing))?;
+        let provider = crate::providers::oauth::lookup_registration(
+            &registration.id,
+            &registration.registration_id,
+        )
+        .ok();
+        let mut manager = TokenManager::new(
+            registration,
+            self.secrets.clone(),
+            profile.secret_ref.clone(),
+        )
+        .map_err(|_| AppError::new(ErrorCode::Unsupported))?
+        .with_provider(provider);
+        manager
+            .restore(tokens)
+            .map_err(|_| AppError::new(ErrorCode::SecretMissing))?;
+        let manager = Arc::new(manager);
+        managers.insert(profile.secret_ref.clone(), manager.clone());
+        Ok(ProtocolCredential::ManagedOAuth2(manager))
+    }
+    /// Whether `account_id` still has an OAuth grant with a refresh token and
+    /// no recorded reauthorization requirement.
+    pub(crate) fn oauth_grant_usable(&self, account_id: &str) -> bool {
+        let Ok(snapshot) = self.storage.load(account_id) else {
+            return false;
+        };
+        if !matches!(
+            snapshot.account.authentication,
+            AccountAuthenticationSummary::OAuth2(_)
+        ) {
+            return false;
+        }
+        let oauth_profiles: Vec<_> = snapshot
+            .profiles
+            .iter()
+            .filter(|profile| profile.oauth.is_some())
+            .collect();
+        if oauth_profiles.is_empty() {
+            return false;
+        }
+        oauth_profiles.iter().all(|profile| {
+            let manager_usable = self.oauth_managers.lock().ok().and_then(|managers| {
+                managers
+                    .get(&profile.secret_ref)
+                    .map(|manager| manager.is_valid() && !manager.needs_reauthorization())
+            });
+            match manager_usable {
+                Some(usable) => usable,
+                None => self
+                    .secrets
+                    .get(&profile.secret_ref)
+                    .ok()
+                    .flatten()
+                    .and_then(|value| TokenSet::decode_secret(&value).ok())
+                    .is_some_and(|tokens| tokens.refresh_token.is_some()),
+            }
+        })
+    }
+    pub(crate) fn prepare_oauth_reauthorization(
+        &self,
+        account_id: &str,
+        expected_revision: u32,
+    ) -> Result<(CreateAccountRequest, crate::net::NetRoute), AppError> {
+        validate_uuid(account_id, "accountId")?;
+        let account = self.storage.load(account_id)?.account;
+        if account.revision != expected_revision {
+            return Err(AppError::new(ErrorCode::Conflict));
+        }
+        let AccountAuthenticationSummary::OAuth2(auth) = account.authentication else {
+            return Err(AppError::new(ErrorCode::Unsupported));
+        };
+        let mut route = self
+            .image_route(account_id)
+            .map_err(|_| AppError::new(ErrorCode::SecretMissing))?;
+        route.image_proxy_dns = false;
+        Ok((
+            CreateAccountRequest {
+                request_id: new_id(),
+                config: AccountConfigInput {
+                    display_name: account.display_name,
+                    color: account.color,
+                    sender_name: account.sender_name,
+                    use_provider_icon: account.use_provider_icon,
+                    sync_window: account.sync_window,
+                    email_address: account.email_address,
+                    provider_id: account.provider_id,
+                    connection: account.connection,
+                    authentication: AuthenticationInput::OAuth2 {
+                        configuration: auth.configuration,
+                    },
+                    route: RouteInput::Direct,
+                },
+            },
+            route,
+        ))
+    }
+    pub(crate) fn reauthorize_oauth(
+        &mut self,
+        account_id: &str,
+        expected_revision: u32,
+        authorization: VerifiedAuthorization,
+        registration: ProviderRegistration,
+    ) -> Result<Account, AppError> {
+        if self
+            .oauth_shutdown
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(AppError::new(ErrorCode::CoreNotReady));
+        }
+        validate_uuid(account_id, "accountId")?;
+        self.recover()?;
+        let old = self.storage.load(account_id)?;
+        if old.account.revision != expected_revision {
+            return Err(AppError::new(ErrorCode::Conflict));
+        }
+        registration
+            .validate_connection_target(
+                &old.account.email_address,
+                &old.account.connection,
+                old.graph_base_url.as_deref(),
+            )
+            .map_err(|_| AppError::validation("authentication"))?;
+        let old_binding = old
+            .profiles
+            .iter()
+            .find_map(|profile| profile.oauth.as_ref())
+            .ok_or_else(|| AppError::new(ErrorCode::Unsupported))?;
+        let mut binding = authorization.binding;
+        if !binding_matches_registration(&binding, &registration)
+            || !binding_matches_registration(old_binding, &registration)
+            || binding.subject != old_binding.subject
+            || binding.issuer != old_binding.issuer
+            || binding.provider_id != old_binding.provider_id
+            || binding.client_registration_id != old_binding.client_registration_id
+            || !binding
+                .mailbox
+                .eq_ignore_ascii_case(&old.account.email_address)
+            || registration.registration_id != binding.client_registration_id
+        {
+            return Err(AppError::validation("authentication"));
+        }
+        binding.generation = old_binding
+            .generation
+            .checked_add(1)
+            .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?;
+        let mut snapshot = old.clone();
+        let mut writes = Vec::new();
+        for profile in &mut snapshot.profiles {
+            if profile.oauth.is_some() {
+                profile.generation = next_version(profile.generation)?;
+                profile.secret_ref = secret_key(account_id);
+                profile.oauth = Some(binding.clone());
+                writes.push((
+                    profile.secret_ref.clone(),
+                    authorization
+                        .tokens
+                        .encode_secret()
+                        .map_err(|_| AppError::new(ErrorCode::Internal))?,
+                ));
+            }
+        }
+        snapshot.account.revision = next_version(expected_revision)?;
+        snapshot.account.updated_at = now();
+        let imap = snapshot
+            .profile(&old.account.authentication.receive().id)
+            .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?;
+        let smtp = snapshot
+            .profile(&old.account.authentication.submit().id)
+            .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?;
+        snapshot.account.authentication = summary_with_graph(
+            &binding,
+            imap,
+            smtp,
+            &snapshot.account,
+            registration.graph_base_url(),
+        )?;
+        let retained = snapshot.refs();
+        let journal = Journal {
+            id: new_id(),
+            expected_revision: Some(expected_revision),
+            new_refs: writes.iter().map(|(key, _)| key.clone()).collect(),
+            retired_refs: old
+                .refs()
+                .into_iter()
+                .filter(|key| !retained.contains(key))
+                .collect(),
+            snapshot: snapshot.into(),
+            create_request: None,
+            applied: false,
+        };
+        self.storage.db.execute(
+            "INSERT INTO oauth_client_registrations(id,provider_id,configuration_json)
+             VALUES (?1,?2,?3)
+             ON CONFLICT(id) DO UPDATE SET configuration_json=excluded.configuration_json
+             WHERE provider_id=excluded.provider_id",
+            rusqlite::params![
+                registration.registration_id,
+                registration.id,
+                crate::storage::encode(&registration)?
+            ],
+        )?;
+        let account = self.commit(journal, writes)?;
+        self.oauth_registrations
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(registration.registration_id.clone(), registration);
+        Ok(account)
+    }
+    /// The value is produced only by a completed, identity-verified session.
+    /// Moving it here consumes the authorization result exactly once.
+    pub(crate) fn create_oauth(
+        &mut self,
+        mut request: CreateAccountRequest,
+        authorization: VerifiedAuthorization,
+        registration: ProviderRegistration,
+    ) -> Result<Account, AppError> {
+        if self
+            .oauth_shutdown
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(AppError::new(ErrorCode::CoreNotReady));
+        }
+        normalize_oauth_request(&mut request)?;
+        validate_uuid(&request.request_id, "requestId")?;
+        let binding = authorization.binding;
+        registration
+            .validate_connection_target(
+                &binding.mailbox,
+                &request.config.connection,
+                registration.graph_base_url().map(url::Url::as_str),
+            )
+            .map_err(|_| AppError::validation("authentication"))?;
+        if !binding_matches_registration(&binding, &registration)
+            || !binding
+                .mailbox
+                .eq_ignore_ascii_case(&request.config.email_address)
+            || registration.registration_id != binding.client_registration_id
+            || registration.id != binding.provider_id
+        {
+            return Err(AppError::validation("authentication"));
+        }
+        let (mut profile, mut connection) = request.config.split();
+        validate_profile(&mut profile)?;
+        validate_connection(&mut connection)?;
+        if !matches!(
+            connection.authentication,
+            AuthenticationInput::OAuth2 { .. }
+        ) {
+            return Err(AppError::validation("authentication"));
+        }
+        if self.storage.create_request(&request.request_id)?.is_some()
+            || self
+                .storage
+                .create_request_was_removed(&request.request_id)?
+        {
+            return Err(AppError::new(ErrorCode::IdempotencyConflict));
+        }
+        self.recover()?;
+        let id = new_id();
+        let secret_ref = secret_key(&id);
+        let trusted_endpoints = match &connection.connection {
+            MailConnection::Graph { .. } => {
+                let base_url = registration
+                    .graph_base_url()
+                    .ok_or_else(|| AppError::validation("authentication"))?;
+                vec![TrustEndpoint::graph(base_url, &connection.email_address)]
+            }
+            _ => vec![
+                TrustEndpoint::mail("imap", connection.connection.imap()?),
+                TrustEndpoint::mail("smtp", connection.connection.smtp()?),
+            ],
+        };
+        let auth = AuthRecord {
+            id: new_id(),
+            generation: 1,
+            secret_ref: secret_ref.clone(),
+            trusted_endpoints,
+            oauth: Some(binding.clone()),
+        };
+        let mut writes = vec![(
+            secret_ref,
+            authorization
+                .tokens
+                .encode_secret()
+                .map_err(|_| AppError::new(ErrorCode::Internal))?,
+        )];
+        let (route, proxy_secret) = self.build_route(&id, connection.route, None, &mut writes)?;
+        let timestamp = now();
+        let placeholder_endpoint = auth.trusted_endpoints[0].clone();
+        let mut account = Account {
+            id,
+            revision: 1,
+            display_name: profile.display_name,
+            color: profile.color,
+            sender_name: profile.sender_name,
+            use_provider_icon: profile.use_provider_icon,
+            sync_window: profile.sync_window,
+            email_address: connection.email_address,
+            provider_id: connection.provider_id,
+            mailbox_source_id: new_id(),
+            connection: connection.connection,
+            authentication: AccountAuthenticationSummary::Password(PasswordAuthenticationSummary {
+                mode: AuthenticationMode::Shared,
+                imap: auth.summary(&placeholder_endpoint),
+                smtp: auth.summary(&placeholder_endpoint),
+            }),
+            default_route_revision: matches!(route, RouteConfig::Inherit)
+                .then_some(self.default_route_revision()),
+            route,
+            route_revision: 1,
+            connection_status: ConnectionStatus::Unverified,
+            created_at: timestamp.clone(),
+            updated_at: timestamp,
+        };
+        account.authentication = summary_with_graph(
+            &binding,
+            &auth,
+            &auth,
+            &account,
+            registration.graph_base_url(),
+        )?;
+        let journal = Journal {
+            id: new_id(),
+            expected_revision: None,
+            new_refs: writes.iter().map(|(key, _)| key.clone()).collect(),
+            retired_refs: vec![],
+            snapshot: Snapshot {
+                account,
+                profiles: vec![auth],
+                proxy_secret,
+                graph_base_url: registration.graph_base_url().map(|u| u.as_str().to_owned()),
+                local_folder_source_policy: LocalFolderSourcePolicy::default(),
+                confirm_authoritative_destroy: false,
+            }
+            .into(),
+            create_request: Some((request.request_id, format!("oauth:{}", binding.grant_id))),
+            applied: false,
+        };
+        self.storage.db.execute("INSERT INTO oauth_client_registrations(id,provider_id,configuration_json) VALUES (?1,?2,?3) ON CONFLICT(id) DO UPDATE SET configuration_json=excluded.configuration_json WHERE provider_id=excluded.provider_id", rusqlite::params![registration.registration_id, registration.id, crate::storage::encode(&registration)?])?;
+        self.storage.db.execute(
+            "INSERT INTO oauth_client_registrations(id,provider_id,configuration_json)
+             VALUES (?1,?2,?3)
+             ON CONFLICT(id) DO UPDATE SET configuration_json=excluded.configuration_json
+             WHERE provider_id=excluded.provider_id",
+            rusqlite::params![
+                registration.registration_id,
+                registration.id,
+                crate::storage::encode(&registration)?
+            ],
+        )?;
+        let account = self.commit(journal, writes)?;
+        self.oauth_registrations
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(registration.registration_id.clone(), registration);
+        Ok(account)
+    }
+}
+
+pub(crate) fn normalize_oauth_request(request: &mut CreateAccountRequest) -> Result<(), AppError> {
+    let mut connection = request.config.clone().split().1;
+    validate_connection(&mut connection)?;
+    request.config.email_address = connection.email_address;
+    request.config.connection = connection.connection;
+    request.config.route = connection.route;
+    Ok(())
+}
+
+/// The request that creates an account from a signed-in session. The address
+/// is the one the mail server accepted; servers and login names come from the
+/// reviewed registration, and the route is the one chosen for sign-in. Nothing
+/// here is taken from the page except the profile.
+pub(crate) fn create_request(
+    registration: &ProviderRegistration,
+    mailbox: &str,
+    route: RouteInput,
+    request_id: String,
+    profile: AccountProfileInput,
+) -> CreateAccountRequest {
+    let connection = registration.mail_connection(mailbox);
+    CreateAccountRequest {
+        request_id,
+        config: AccountConfigInput {
+            display_name: profile.display_name,
+            color: profile.color,
+            sender_name: profile.sender_name,
+            use_provider_icon: profile.use_provider_icon,
+            sync_window: profile.sync_window,
+            email_address: mailbox.trim().to_owned(),
+            provider_id: Some(registration.id.clone()),
+            connection,
+            authentication: AuthenticationInput::OAuth2 {
+                configuration: OAuth2Configuration {
+                    provider_id: registration.id.clone(),
+                    // Placeholder: the verified issuer replaces it on creation.
+                    issuer: String::new(),
+                    client_registration_id: registration.registration_id.clone(),
+                    authorization_subject: None,
+                    target_mailbox_resource: Some(mailbox.trim().to_owned()),
+                },
+            },
+            route,
+        },
+    }
+}
+
+/// Resolve a temporary authorization route without saving proxy/mail secrets.
+/// `Inherit` resolves through the active application default route so OAuth
+/// sign-in follows the exact same route policy as sync, sending and draft checks.
+pub(crate) fn authorization_route(
+    route: &RouteInput,
+    default_route: crate::net::NetRoute,
+) -> Result<crate::net::NetRoute, AppError> {
+    let mut route = route.clone();
+    validate_route(&mut route)?;
+    match route {
+        RouteInput::Direct => Ok(crate::net::NetRoute::default()),
+        RouteInput::Inherit => Ok(default_route),
+        RouteInput::Custom {
+            proxy_kind,
+            host,
+            port,
+            authentication,
+            ..
+        } => {
+            let auth = authentication
+                .map(|auth| match auth.password {
+                    SecretUpdate::Replace { value } => Ok((auth.username, value)),
+                    SecretUpdate::Keep => Err(AppError::validation("route.authentication")),
+                })
+                .transpose()?;
+            Ok(crate::net::NetRoute {
+                image_proxy_dns: false,
+                proxy: Some(crate::net::ProxyRoute {
+                    kind: proxy_kind,
+                    host,
+                    port,
+                    auth,
+                }),
+                ..crate::net::NetRoute::default()
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::secrets::test_support::MemorySecrets;
+    use serde_json::json;
+    use tempfile::TempDir;
+
+    fn registration() -> ProviderRegistration {
+        ProviderRegistration {
+            id: "fixture".into(),
+            registration_id: "fixture-app".into(),
+            client_id: "public-client".into(),
+            authorization_endpoint: "https://fixture.invalid/authorize".parse().unwrap(),
+            token_endpoint: "https://fixture.invalid/token".parse().unwrap(),
+            device_authorization_endpoint: None,
+            scopes: vec!["mail".into()],
+            allowed_targets: vec![],
+            mail_policy: crate::auth::MailEndpointPolicy::ImapSmtp {
+                imap: crate::auth::MailProtocolPolicy {
+                    host: "imap.example.com".into(),
+                    port: 993,
+                    tls: TlsMode::Implicit,
+                    login: crate::auth::MailLoginPolicy::Fixed("lin".into()),
+                },
+                smtp: crate::auth::MailProtocolPolicy {
+                    host: "smtp.example.com".into(),
+                    port: 465,
+                    tls: TlsMode::Implicit,
+                    login: crate::auth::MailLoginPolicy::Fixed("lin".into()),
+                },
+            },
+            resource: Some("urn:mail".into()),
+            redirect_path: "/callback".into(),
+            extra_authorize_params: vec![],
+            login_hint: false,
+        }
+    }
+    fn verified(subject: &str) -> VerifiedAuthorization {
+        VerifiedAuthorization {
+            binding: GrantBinding {
+                provider_id: "fixture".into(),
+                issuer: "https://fixture.invalid".into(),
+                client_registration_id: "fixture-app".into(),
+                client_id: "public-client".into(),
+                subject: subject.into(),
+                mailbox: "lin@example.com".into(),
+                grant_id: new_id(),
+                generation: 1,
+                resource: Some("urn:mail".into()),
+                scopes: vec!["mail".into()],
+            },
+            tokens: TokenSet {
+                access_token: SecretValue::new("opaque-access-never-public".into()),
+                refresh_token: Some(SecretValue::new("opaque-refresh-never-public".into())),
+                expires_at: u64::MAX,
+                target: None,
+                scopes: vec!["mail".into()],
+            },
+        }
+    }
+    fn request() -> CreateAccountRequest {
+        let mut config = super::super::sync_plan::tests::config(json!({"kind":"direct"}));
+        config["authentication"] = json!({"kind":"oauth2","configuration":{"providerId":"untrusted-front-end","issuer":"https://attacker.invalid","clientRegistrationId":"attacker","authorizationSubject":"attacker-subject","targetMailboxResource":null}});
+        serde_json::from_value(json!({"requestId":new_id(),"config":config})).unwrap()
+    }
+    fn fixture() -> (TempDir, AccountService, Account, Arc<MemorySecrets>) {
+        let dir = TempDir::new().unwrap();
+        let secrets = Arc::new(MemorySecrets::default());
+        let mut service = AccountService::open(dir.path(), secrets.clone()).unwrap();
+        let account = service
+            .create_oauth(request(), verified("stable-subject"), registration())
+            .unwrap();
+        (dir, service, account, secrets)
+    }
+
+    pub(crate) async fn account_for_smtp(
+        core: &crate::LettaiCore,
+        port: u16,
+        token: &'static str,
+    ) -> Account {
+        let (token_port, _server) = super::super::oauth_e2e_tests::refresh_server(token).await;
+        let mut registration = registration();
+        registration.token_endpoint = format!("http://127.0.0.1:{token_port}/token")
+            .parse()
+            .unwrap();
+        registration.mail_policy.smtp_mut().host = "localhost".into();
+        registration.mail_policy.smtp_mut().port = port;
+        let authorization = verified("stable-subject");
+        let mut request = request();
+        let (imap, smtp) = registration.mail_connections(&authorization.binding.mailbox);
+        request.config.connection = MailConnection::ImapSmtp { imap, smtp };
+        core.accounts()
+            .unwrap()
+            .create_oauth(request, authorization, registration)
+            .unwrap()
+    }
+    fn route_input(route: serde_json::Value) -> RouteInput {
+        serde_json::from_value(route).unwrap()
+    }
+    fn profile() -> AccountProfileInput {
+        serde_json::from_value(json!({"displayName":"Work","color":null})).unwrap()
+    }
+    #[test]
+    fn a_new_oauth_account_uses_the_proven_address_and_the_registrations_servers() {
+        use crate::auth::{GrantBinding, VerifiedAuthorization};
+        // 1. Active Microsoft OAuth registrations use Microsoft Graph.
+        for provider in ["microsoft-personal", "microsoft-work"] {
+            let registration = crate::providers::oauth::lookup(provider)
+                .unwrap()
+                .registration()
+                .clone();
+            let request = create_request(
+                &registration,
+                " lin@contoso.com ",
+                route_input(json!({"kind":"inherit"})),
+                new_id(),
+                profile(),
+            );
+            assert_eq!(request.config.email_address, "lin@contoso.com");
+            assert_eq!(request.config.provider_id.as_deref(), Some(provider));
+            let authorization = VerifiedAuthorization {
+                binding: GrantBinding {
+                    provider_id: registration.id.clone(),
+                    issuer: "https://login.microsoftonline.com/t/v2.0".into(),
+                    client_registration_id: registration.registration_id.clone(),
+                    client_id: registration.client_id.clone(),
+                    subject: "t/o".into(),
+                    mailbox: "lin@contoso.com".into(),
+                    grant_id: new_id(),
+                    generation: 1,
+                    resource: registration.resource.clone(),
+                    scopes: registration.scopes.clone(),
+                },
+                tokens: TokenSet {
+                    access_token: SecretValue::new(String::new()),
+                    refresh_token: Some(SecretValue::new("refresh".into())),
+                    expires_at: 0,
+                    target: None,
+                    scopes: registration.scopes.clone(),
+                },
+            };
+            let dir = TempDir::new().unwrap();
+            let mut service =
+                AccountService::open(dir.path(), Arc::new(MemorySecrets::default())).unwrap();
+            let account = service
+                .create_oauth(request, authorization, registration)
+                .unwrap();
+            let shown = service.get(&account.id).unwrap();
+            for saved in [&account, &shown] {
+                assert!(saved.connection.is_graph(), "{provider}");
+                assert!(matches!(saved.route, RouteConfig::Inherit));
+            }
+            let plan = service.graph_plan(&account.id).unwrap().unwrap();
+            assert_eq!(plan.base_url.as_str(), "https://graph.microsoft.com/v1.0");
+        }
+
+        // 2. Legacy v1 IMAP OAuth registrations remain supported with reviewed servers.
+        for (provider, registration_id, smtp_host) in [
+            (
+                "microsoft-personal",
+                "microsoft-personal-v1",
+                "smtp-mail.outlook.com",
+            ),
+            ("microsoft-work", "microsoft-work-v1", "smtp.office365.com"),
+        ] {
+            let registration =
+                crate::providers::oauth::lookup_registration(provider, registration_id)
+                    .unwrap()
+                    .registration()
+                    .clone();
+            let request = create_request(
+                &registration,
+                " lin@contoso.com ",
+                route_input(json!({"kind":"inherit"})),
+                new_id(),
+                profile(),
+            );
+            assert_eq!(request.config.email_address, "lin@contoso.com");
+            assert_eq!(request.config.provider_id.as_deref(), Some(provider));
+            let authorization = VerifiedAuthorization {
+                binding: GrantBinding {
+                    provider_id: registration.id.clone(),
+                    issuer: "https://login.microsoftonline.com/t/v2.0".into(),
+                    client_registration_id: registration.registration_id.clone(),
+                    client_id: registration.client_id.clone(),
+                    subject: "t/o".into(),
+                    mailbox: "lin@contoso.com".into(),
+                    grant_id: new_id(),
+                    generation: 1,
+                    resource: registration.resource.clone(),
+                    scopes: registration.scopes.clone(),
+                },
+                tokens: TokenSet {
+                    access_token: SecretValue::new(String::new()),
+                    refresh_token: Some(SecretValue::new("refresh".into())),
+                    expires_at: 0,
+                    target: None,
+                    scopes: registration.scopes.clone(),
+                },
+            };
+            let dir = TempDir::new().unwrap();
+            let mut service =
+                AccountService::open(dir.path(), Arc::new(MemorySecrets::default())).unwrap();
+            let account = service
+                .create_oauth(request, authorization, registration)
+                .unwrap();
+            let shown = service.get(&account.id).unwrap();
+            for saved in [&account, &shown] {
+                assert_eq!(
+                    saved.connection.imap().unwrap().host,
+                    "outlook.office365.com",
+                    "{provider}"
+                );
+                assert_eq!(
+                    (
+                        saved.connection.imap().unwrap().port,
+                        saved.connection.imap().unwrap().tls
+                    ),
+                    (993, TlsMode::Implicit)
+                );
+                assert_eq!(saved.connection.imap().unwrap().username, "lin@contoso.com");
+                assert_eq!(
+                    saved.connection.smtp().unwrap().host,
+                    smtp_host,
+                    "{provider}"
+                );
+                assert_eq!(
+                    (
+                        saved.connection.smtp().unwrap().port,
+                        saved.connection.smtp().unwrap().tls
+                    ),
+                    (587, TlsMode::StartTls)
+                );
+                assert_eq!(saved.connection.smtp().unwrap().username, "lin@contoso.com");
+                assert!(matches!(saved.route, RouteConfig::Inherit));
+            }
+        }
+    }
+    #[test]
+    fn sign_in_uses_the_same_route_as_saved_accounts() {
+        // `inherit` is the app default route, which is direct today; the saved
+        // account's sync and send route resolves it the same way.
+        let (_dir, service, account, _) = fixture();
+        let saved = service.image_route(&account.id).unwrap();
+        assert!(saved.proxy.is_none());
+        let default_route = service.resolve_default_net_route_app(false).unwrap();
+        for kind in ["direct", "inherit"] {
+            let route =
+                authorization_route(&route_input(json!({"kind": kind})), default_route.clone())
+                    .unwrap();
+            assert!(route.proxy.is_none(), "{kind}");
+            assert!(!route.image_proxy_dns, "{kind}");
+            if kind == "inherit" {
+                assert!(route.system_proxy, "{kind}");
+            } else {
+                assert!(!route.system_proxy, "{kind}");
+            }
+        }
+        // A custom proxy is carried into sign-in; there is no fallback to direct.
+        let route = authorization_route(
+            &route_input(json!({
+                "kind":"custom","proxyKind":"socks5","host":"127.0.0.1","port":1080,
+                "dns":"proxy","authentication":null,"imageProxyDns":false
+            })),
+            default_route.clone(),
+        );
+        match route {
+            Ok(route) => assert_eq!(route.proxy.as_ref().map(|p| p.port), Some(1080)),
+            Err(error) => panic!("custom route rejected: {error:?}"),
+        }
+        // A broken proxy or a proxy secret that was not supplied is an error,
+        // never a quiet direct connection.
+        for bad in [
+            json!({"kind":"custom","proxyKind":"socks5","host":"","port":1080,"dns":"proxy","authentication":null}),
+            json!({"kind":"custom","proxyKind":"socks5","host":"127.0.0.1","port":0,"dns":"proxy","authentication":null}),
+            json!({"kind":"custom","proxyKind":"socks5","host":"127.0.0.1","port":1080,"dns":"proxy",
+                "authentication":{"username":"u","password":{"action":"keep"}}}),
+        ] {
+            assert!(authorization_route(&route_input(bad), default_route.clone()).is_err());
+        }
+    }
+    #[test]
+    fn verified_identity_overrides_untrusted_configuration_and_public_output_has_no_secrets() {
+        let (_dir, service, account, _) = fixture();
+        let AccountAuthenticationSummary::OAuth2(auth) =
+            service.get(&account.id).unwrap().authentication
+        else {
+            panic!("OAuth summary expected")
+        };
+        assert_eq!(
+            auth.configuration.authorization_subject.as_deref(),
+            Some("stable-subject")
+        );
+        assert_eq!(auth.configuration.provider_id, "fixture");
+        let output = serde_json::to_string(&account).unwrap();
+        assert!(!output.contains("opaque-"));
+        assert!(!output.contains("secretRef"));
+        assert!(!output.contains("passwordConfigured"));
+    }
+    #[test]
+    fn password_keep_cannot_reuse_an_oauth_secret_in_shared_or_separate_mode() {
+        let (_dir, mut service, account, _) = fixture();
+        for auth in [
+            json!({"kind":"password","mode":"shared","password":{"action":"keep"}}),
+            json!({"kind":"password","mode":"separate","imapPassword":{"action":"keep"},"smtpPassword":{"action":"replace","value":"fresh-password"}}),
+        ] {
+            let mut config = super::super::sync_plan::tests::config(json!({"kind":"direct"}));
+            config["authentication"] = auth;
+            let request = super::super::sync_plan::tests::connection_update(
+                &account.id,
+                account.revision,
+                config,
+            );
+            assert_eq!(
+                service.update_connection(request).unwrap_err().code,
+                ErrorCode::Validation
+            );
+            assert!(service.get(&account.id).unwrap().authentication.is_oauth());
+        }
+    }
+    #[test]
+    fn reauthorization_checks_subject_and_revision_then_retires_old_manager() {
+        let (_dir, mut service, account, _) = fixture();
+        let plan = service.sync_plan(&account.id).unwrap();
+        let ProtocolCredential::ManagedOAuth2(manager) = plan.login.credential else {
+            panic!("managed credential expected")
+        };
+        assert_eq!(
+            service
+                .reauthorize_oauth(&account.id, 1, verified("wrong-subject"), registration())
+                .unwrap_err()
+                .code,
+            ErrorCode::Validation
+        );
+        assert!(manager.is_valid());
+        let changed = service
+            .reauthorize_oauth(&account.id, 1, verified("stable-subject"), registration())
+            .unwrap();
+        assert_eq!(changed.revision, 2);
+        assert_eq!(changed.authentication.receive().generation, 2);
+        assert!(!manager.is_valid());
+        assert_eq!(
+            service
+                .reauthorize_oauth(&account.id, 1, verified("stable-subject"), registration())
+                .unwrap_err()
+                .code,
+            ErrorCode::Conflict
+        );
+    }
+    #[test]
+    fn the_verified_issuer_may_differ_per_tenant_but_reauthorization_must_keep_it() {
+        // Registration matching ignores the issuer: tenants differ per account.
+        let dir = TempDir::new().unwrap();
+        let mut service =
+            AccountService::open(dir.path(), Arc::new(MemorySecrets::default())).unwrap();
+        let mut tenant = verified("stable-subject");
+        tenant.binding.issuer = "https://login.fixture.invalid/tenant-a/v2.0".into();
+        let account = service
+            .create_oauth(request(), tenant, registration())
+            .unwrap();
+        let AccountAuthenticationSummary::OAuth2(auth) = &account.authentication else {
+            panic!()
+        };
+        assert_eq!(
+            auth.configuration.issuer,
+            "https://login.fixture.invalid/tenant-a/v2.0"
+        );
+        // Same subject under another tenant's issuer is a different identity.
+        let mut other = verified("stable-subject");
+        other.binding.issuer = "https://login.fixture.invalid/tenant-b/v2.0".into();
+        assert_eq!(
+            service
+                .reauthorize_oauth(&account.id, 1, other, registration())
+                .unwrap_err()
+                .code,
+            ErrorCode::Validation
+        );
+        let mut same = verified("stable-subject");
+        same.binding.issuer = "https://login.fixture.invalid/tenant-a/v2.0".into();
+        let changed = service
+            .reauthorize_oauth(&account.id, 1, same, registration())
+            .unwrap();
+        let AccountAuthenticationSummary::OAuth2(auth) = &changed.authentication else {
+            panic!()
+        };
+        assert_eq!(
+            auth.configuration.issuer,
+            "https://login.fixture.invalid/tenant-a/v2.0"
+        );
+    }
+    #[test]
+    fn removal_invalidates_issued_plans_and_missing_secret_is_reauthorization() {
+        let (_dir, mut service, account, secrets) = fixture();
+        let snapshot = service.storage.load(&account.id).unwrap();
+        secrets.delete(&snapshot.profiles[0].secret_ref).unwrap();
+        let AccountAuthenticationSummary::OAuth2(auth) =
+            service.get(&account.id).unwrap().authentication
+        else {
+            panic!()
+        };
+        assert_eq!(auth.state, OAuthAuthenticationState::NeedsReauthorization);
+        secrets
+            .set(
+                &snapshot.profiles[0].secret_ref,
+                &verified("stable-subject").tokens.encode_secret().unwrap(),
+            )
+            .unwrap();
+        let plan = service.sync_plan(&account.id).unwrap();
+        let ProtocolCredential::ManagedOAuth2(manager) = plan.login.credential else {
+            panic!()
+        };
+        service
+            .remove(RemoveAccountRequest {
+                account_id: account.id,
+                expected_revision: 1,
+                confirm_authoritative_destroy: false,
+            })
+            .unwrap();
+        assert!(!manager.is_valid());
+        assert!(
+            secrets
+                .get(&snapshot.profiles[0].secret_ref)
+                .unwrap()
+                .is_none()
+        );
+    }
+    #[test]
+    fn legacy_password_snapshot_without_discriminator_or_oauth_field_still_decodes() {
+        let dir = TempDir::new().unwrap();
+        let mut service =
+            AccountService::open(dir.path(), Arc::new(MemorySecrets::default())).unwrap();
+        let request: CreateAccountRequest = serde_json::from_value(json!({"requestId":new_id(),"config":super::super::sync_plan::tests::config(json!({"kind":"direct"}))})).unwrap();
+        let account = service.create(request).unwrap();
+        let snapshot = service.storage.load(&account.id).unwrap();
+        let mut value = serde_json::to_value(snapshot).unwrap();
+        value["account"]["authentication"]
+            .as_object_mut()
+            .unwrap()
+            .remove("kind");
+        for profile in value["profiles"].as_array_mut().unwrap() {
+            profile.as_object_mut().unwrap().remove("oauth");
+        }
+        let restored: Snapshot = serde_json::from_value(value).unwrap();
+        assert!(!restored.account.authentication.is_oauth());
+        assert!(
+            restored
+                .profiles
+                .iter()
+                .all(|profile| profile.oauth.is_none())
+        );
+    }
+    #[test]
+    fn altered_persisted_provider_endpoints_and_client_id_are_rejected_before_network() {
+        for field in [
+            "token_endpoint",
+            "authorization_endpoint",
+            "client_id",
+            "scopes",
+            "resource",
+            "allowed_targets",
+            "redirect_path",
+        ] {
+            let (dir, service, account, secrets) = fixture();
+            let mut value = serde_json::to_value(registration()).unwrap();
+            value[field] = match field {
+                "scopes" => json!(["other"]),
+                "allowed_targets" => {
+                    json!([{ "resource": "https://attacker.invalid", "scopes": ["other"] }])
+                }
+                _ => json!("https://attacker.invalid/token"),
+            };
+            service
+                .storage
+                .db
+                .execute(
+                    "UPDATE oauth_client_registrations SET configuration_json=?1",
+                    [value.to_string()],
+                )
+                .unwrap();
+            drop(service);
+            let mut reopened = AccountService::open(dir.path(), secrets).unwrap();
+            reopened.trust_test_oauth_policy(&registration());
+            assert!(
+                reopened.sync_plan(&account.id).is_err(),
+                "{field} must fail closed"
+            );
+        }
+    }
+    fn queued(
+        service: &mut AccountService,
+        account: &Account,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> crate::send::types::OutboxItem {
+        let draft = service.draft_create(serde_json::from_value(json!({"accountId":account.id,"to":[{"name":null,"address":"to@example.org"}],"cc":[],"bcc":[],"subject":"test","bodyHtml":"hello","clientMutationId":new_id()})).unwrap(), "", crate::drafts::types::DraftOrigin::User).unwrap();
+        service
+            .queue_send(
+                &crate::send::types::QueueSendRequest {
+                    draft_id: draft.id,
+                    expected_revision: draft.revision,
+                    client_mutation_id: new_id(),
+                    scheduled_at: None,
+                    openpgp: None,
+                },
+                0,
+                now,
+            )
+            .unwrap()
+            .0
+    }
+    #[test]
+    fn send_admission_is_skipped_when_idle_and_reports_unrecoverable_grants_as_required() {
+        use crate::accounts::SendAdmission;
+        let (_dir, mut service, account, secrets) = fixture();
+        let now = chrono::Utc::now();
+        // Nothing due: no snapshot load, plan or token work.
+        assert!(matches!(
+            service.oauth_send_admission(&account.id, now).unwrap(),
+            SendAdmission::NotRequired
+        ));
+        queued(&mut service, &account, now);
+        assert!(matches!(
+            service.oauth_send_admission(&account.id, now).unwrap(),
+            SendAdmission::Ready { revision: 1, .. }
+        ));
+        // A missing grant never recovers by itself: ask for reauthorization
+        // instead of promising an automatic resume.
+        let key = service.storage.load(&account.id).unwrap().profiles[0]
+            .secret_ref
+            .clone();
+        service.invalidate_oauth_refs(std::slice::from_ref(&key));
+        secrets.delete(&key).unwrap();
+        assert!(matches!(
+            service.oauth_send_admission(&account.id, now).unwrap(),
+            SendAdmission::Blocked("authorizationRequired")
+        ));
+        secrets
+            .set(&key, &SecretValue::new("not a token set".into()))
+            .unwrap();
+        assert!(matches!(
+            service.oauth_send_admission(&account.id, now).unwrap(),
+            SendAdmission::Blocked("authorizationRequired")
+        ));
+        service.oauth_managers_for_shutdown();
+        assert!(matches!(
+            service.oauth_send_admission(&account.id, now).unwrap(),
+            SendAdmission::Paused
+        ));
+    }
+    #[test]
+    fn password_alias_jobs_proceed_while_an_earlier_oauth_job_waits_for_a_grant() {
+        use crate::accounts::{Next, SendAdmission, sync_plan::SubmitPlan};
+        let (_dir, mut service, account, secrets) = fixture();
+        let now = chrono::Utc::now();
+        let primary = queued(&mut service, &account, now);
+        let identities = service
+            .identity_save(
+                serde_json::from_value(json!({
+                    "accountId":account.id,"address":"sales@example.net"
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        let alias = identities
+            .into_iter()
+            .find(|identity| !identity.is_primary)
+            .unwrap()
+            .id
+            .unwrap();
+        service.identity_save_smtp(serde_json::from_value(json!({
+            "accountId":account.id,"identityId":alias,
+            "smtp":{"host":"smtp.example.net","port":465,"tls":"implicit","username":"sales"},
+            "password":{"action":"replace","value":"alias-secret"}
+        })).unwrap()).unwrap();
+        service
+            .identity_set_default(crate::SetDefaultIdentityRequest {
+                account_id: account.id.clone(),
+                identity_id: Some(alias),
+            })
+            .unwrap();
+        let later = now + chrono::Duration::seconds(1);
+        let grant_key = service.storage.load(&account.id).unwrap().profiles[0]
+            .secret_ref
+            .clone();
+        secrets.delete(&grant_key).unwrap();
+        // A new draft using the alias can still enter the queue after the
+        // account's OAuth credential has become unavailable.
+        let independent = queued(&mut service, &account, later);
+        assert!(matches!(
+            service.oauth_send_admission(&account.id, later).unwrap(),
+            SendAdmission::Blocked("authorizationRequired")
+        ));
+        let blocked = service
+            .record_oauth_send_blocked(&account.id, "authorizationRequired", later)
+            .unwrap();
+        assert_eq!(blocked.len(), 1);
+        assert_eq!(blocked[0].item.id, primary.id);
+        let SendAdmission::Independent(id) =
+            service.oauth_send_admission(&account.id, later).unwrap()
+        else {
+            panic!("alias must not require the account grant")
+        };
+        assert_eq!(id, independent.id);
+        let Next::Job { job } = service
+            .outbox_step(&account.id, later, Some(&id))
+            .unwrap()
+            .next
+        else {
+            panic!("alias must be claimable")
+        };
+        assert_eq!(job.item.id, independent.id);
+        let SubmitPlan::Smtp {
+            plan,
+            account_server: false,
+        } = service
+            .submit_plan(&account.id, &job.envelope.from, &job.item.id)
+            .unwrap()
+        else {
+            panic!("expected alias SMTP")
+        };
+        assert_eq!(
+            plan.login.credential.secret().unwrap().expose_secret(),
+            "alias-secret"
+        );
+        assert_eq!(service.outbox_read(&primary.id).unwrap().attempts, 0);
+    }
+    #[test]
+    fn retired_managers_are_released_once_drained() {
+        let (_dir, service, account, _) = fixture();
+        let key = service.storage.load(&account.id).unwrap().profiles[0]
+            .secret_ref
+            .clone();
+        for _ in 0..5 {
+            service.sync_plan(&account.id).unwrap();
+            service.invalidate_oauth_refs(std::slice::from_ref(&key));
+        }
+        let retired = service.retired_oauth_managers.lock().unwrap();
+        assert_eq!(retired.len(), 1);
+        assert!(!retired[0].1.is_valid());
+        assert!(retired[0].1.cached_token().is_none());
+    }
+    #[test]
+    fn authorization_wait_keeps_queue_and_attempts_and_pauses_an_existing_retry_window() {
+        use crate::send::types::{OutboxError, OutboxState};
+        let (_dir, mut service, account, _) = fixture();
+        let start = chrono::Utc::now();
+        let item = queued(&mut service, &account, start);
+        service
+            .record_oauth_send_blocked(&account.id, "authorizationRequired", start)
+            .unwrap();
+        let blocked = service.outbox_read(&item.id).unwrap();
+        assert_eq!(blocked.state, OutboxState::Queued);
+        assert_eq!(blocked.attempts, 0);
+        assert_eq!(blocked.error.unwrap().reason, "authorizationRequired");
+        let resume = start + chrono::Duration::days(3);
+        service
+            .clear_oauth_send_blocked(&account.id, resume, None)
+            .unwrap();
+        let super::super::Next::Job { job, .. } =
+            service.outbox_step(&account.id, resume, None).unwrap().next
+        else {
+            panic!()
+        };
+        assert!((job.retry_started_at - resume).num_milliseconds().abs() < 2);
+        service
+            .outbox_requeue(&item.id, resume, &OutboxError::reason("connect"), resume)
+            .unwrap();
+        service
+            .record_oauth_send_blocked(&account.id, "authorizationRequired", resume)
+            .unwrap();
+        let next_resume = resume + chrono::Duration::days(4);
+        service
+            .clear_oauth_send_blocked(&account.id, next_resume, None)
+            .unwrap();
+        let super::super::Next::Job { job, .. } = service
+            .outbox_step(&account.id, next_resume, None)
+            .unwrap()
+            .next
+        else {
+            panic!()
+        };
+        assert_eq!(job.item.attempts, 2);
+        assert!(
+            (job.retry_started_at - next_resume)
+                .num_milliseconds()
+                .abs()
+                < 2
+        );
+    }
+    #[test]
+    fn shutdown_gates_late_plans_and_includes_retired_refresh_owners() {
+        let (_dir, mut service, account, _) = fixture();
+        let plan = service.sync_plan(&account.id).unwrap();
+        let ProtocolCredential::ManagedOAuth2(old) = plan.login.credential else {
+            panic!()
+        };
+        service
+            .reauthorize_oauth(&account.id, 1, verified("stable-subject"), registration())
+            .unwrap();
+        let owners = service.oauth_managers_for_shutdown();
+        assert!(owners.iter().any(|manager| Arc::ptr_eq(manager, &old)));
+        assert!(service.sync_plan(&account.id).is_err());
+    }
+    #[test]
+    fn recovered_connection_journal_invalidates_an_existing_oauth_manager() {
+        let (_dir, mut service, account, _) = fixture();
+        let plan = service.sync_plan(&account.id).unwrap();
+        let ProtocolCredential::ManagedOAuth2(manager) = plan.login.credential else {
+            panic!()
+        };
+        service.storage.db.execute_batch("CREATE TRIGGER fail_oauth_apply BEFORE UPDATE ON accounts BEGIN SELECT RAISE(FAIL, 'fixture write failure'); END;").unwrap();
+        assert!(
+            service
+                .reauthorize_oauth(&account.id, 1, verified("stable-subject"), registration())
+                .is_err()
+        );
+        assert!(manager.is_valid());
+        assert_eq!(service.storage.journals().unwrap().len(), 1);
+        service
+            .storage
+            .db
+            .execute_batch("DROP TRIGGER fail_oauth_apply;")
+            .unwrap();
+        service.recover().unwrap();
+        assert!(!manager.is_valid());
+        assert_eq!(service.get(&account.id).unwrap().revision, 2);
+    }
+    #[test]
+    fn normalization_precedes_mail_policy_and_arbitrary_mail_targets_are_rejected() {
+        let mut request = request();
+        request.config.email_address = "  lin@example.com  ".into();
+        request
+            .config
+            .connection
+            .imap_smtp_mut()
+            .unwrap()
+            .0
+            .username
+            .clear();
+        request
+            .config
+            .connection
+            .imap_smtp_mut()
+            .unwrap()
+            .1
+            .username = "  ".into();
+        normalize_oauth_request(&mut request).unwrap();
+        assert_eq!(request.config.email_address, "lin@example.com");
+        assert_eq!(
+            request.config.connection.imap().unwrap().username,
+            "lin@example.com"
+        );
+        let mut reg = registration();
+        reg.mail_policy.imap_mut().login = crate::auth::MailLoginPolicy::Mailbox;
+        reg.mail_policy.smtp_mut().login = crate::auth::MailLoginPolicy::Mailbox;
+        assert!(
+            reg.validate_mail_target(
+                &request.config.email_address,
+                request.config.connection.imap().unwrap(),
+                request.config.connection.smtp().unwrap()
+            )
+            .is_ok()
+        );
+        for changed in [0, 1, 2, 3] {
+            let mut config = request.config.connection.imap().unwrap().clone();
+            match changed {
+                0 => config.host = "attacker.invalid".into(),
+                1 => config.port = 443,
+                2 => config.tls = TlsMode::StartTls,
+                _ => config.username = "attacker@example.com".into(),
+            };
+            assert!(
+                reg.validate_mail_target(
+                    &request.config.email_address,
+                    &config,
+                    request.config.connection.smtp().unwrap()
+                )
+                .is_err()
+            );
+        }
+    }
+    #[test]
+    fn explicit_retry_restarts_budget_and_reports_authorization_resume() {
+        let (_dir, mut service, account, _) = fixture();
+        let now = chrono::Utc::now();
+        let item = queued(&mut service, &account, now);
+        let super::super::Next::Job { .. } =
+            service.outbox_step(&account.id, now, None).unwrap().next
+        else {
+            panic!()
+        };
+        service
+            .outbox_requeue(
+                &item.id,
+                now,
+                &crate::send::types::OutboxError::reason("connect"),
+                now,
+            )
+            .unwrap();
+        let later = now + chrono::Duration::days(3);
+        service
+            .record_oauth_send_blocked(&account.id, "authorizationRequired", now)
+            .unwrap();
+        service.storage.retry_now(&item.id, later).unwrap();
+        let changed = service
+            .clear_oauth_send_blocked(&account.id, later, None)
+            .unwrap();
+        assert_eq!(changed.len(), 1);
+        assert!(changed[0].item.error.is_none());
+        let super::super::Next::Job { job, .. } =
+            service.outbox_step(&account.id, later, None).unwrap().next
+        else {
+            panic!()
+        };
+        assert!((job.retry_started_at - later).num_milliseconds().abs() < 2);
+    }
+
+    #[tokio::test]
+    async fn removal_retains_durable_cleanup_until_a_racing_rotation_finishes() {
+        use crate::secrets::{SecretStore, SecretStoreError};
+        use std::sync::{
+            Condvar, Mutex,
+            atomic::{AtomicBool, Ordering},
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        struct RacingStore {
+            inner: MemorySecrets,
+            block: AtomicBool,
+            delete_fails: AtomicBool,
+            entered: tokio::sync::Notify,
+            released: Mutex<bool>,
+            release: Condvar,
+        }
+        impl SecretStore for RacingStore {
+            fn get(&self, key: &str) -> Result<Option<SecretValue>, SecretStoreError> {
+                self.inner.get(key)
+            }
+            fn set(&self, key: &str, value: &SecretValue) -> Result<(), SecretStoreError> {
+                if self.block.load(Ordering::SeqCst) {
+                    self.entered.notify_one();
+                    let mut released = self.released.lock().unwrap();
+                    while !*released {
+                        released = self.release.wait(released).unwrap();
+                    }
+                }
+                self.inner.set(key, value)
+            }
+            fn delete(&self, key: &str) -> Result<(), SecretStoreError> {
+                if self.delete_fails.load(Ordering::SeqCst) {
+                    Err(SecretStoreError::Unavailable)
+                } else {
+                    self.inner.delete(key)
+                }
+            }
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 8192];
+            let count = stream.read(&mut request).await.unwrap();
+            assert!(count > 0);
+            let body = r#"{"access_token":"rotated-access","refresh_token":"rotated-refresh","expires_in":3600,"token_type":"Bearer","scope":"mail"}"#;
+            stream
+                .write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+        });
+        let dir = TempDir::new().unwrap();
+        let secrets = Arc::new(RacingStore {
+            inner: MemorySecrets::default(),
+            block: AtomicBool::new(false),
+            delete_fails: AtomicBool::new(false),
+            entered: tokio::sync::Notify::new(),
+            released: Mutex::new(false),
+            release: Condvar::new(),
+        });
+        let mut service = AccountService::open(dir.path(), secrets.clone()).unwrap();
+        let mut reg = registration();
+        reg.token_endpoint = format!("http://127.0.0.1:{port}/token").parse().unwrap();
+        let mut authorization = verified("stable-subject");
+        authorization.tokens.expires_at = 0;
+        let account = service.create_oauth(request(), authorization, reg).unwrap();
+        let key = service.storage.load(&account.id).unwrap().profiles[0]
+            .secret_ref
+            .clone();
+        let plan = service.sync_plan(&account.id).unwrap();
+        let ProtocolCredential::ManagedOAuth2(manager) = plan.login.credential else {
+            panic!()
+        };
+        secrets.block.store(true, Ordering::SeqCst);
+        let entered = secrets.entered.notified();
+        let refreshing = manager.clone();
+        let refresh = tokio::spawn(async move {
+            refreshing
+                .access_token(&crate::net::NetRoute::default())
+                .await
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(3), entered)
+            .await
+            .unwrap();
+        let removal = service
+            .remove(RemoveAccountRequest {
+                account_id: account.id.clone(),
+                expected_revision: 1,
+                confirm_authoritative_destroy: false,
+            })
+            .unwrap();
+        assert!(removal.credentials_pending);
+        assert!(service.storage.removed_secrets().unwrap().contains(&key));
+        secrets.delete_fails.store(true, Ordering::SeqCst);
+        *secrets.released.lock().unwrap() = true;
+        secrets.release.notify_all();
+        assert!(matches!(
+            refresh.await.unwrap(),
+            Err(crate::auth::OAuthError::Storage)
+        ));
+        manager.drain().await;
+        assert!(
+            secrets.get(&key).unwrap().is_some(),
+            "failed compensation leaves key for durable retry"
+        );
+        assert!(service.storage.removed_secrets().unwrap().contains(&key));
+        drop(service);
+        secrets.block.store(false, Ordering::SeqCst);
+        secrets.delete_fails.store(false, Ordering::SeqCst);
+        let reopened = AccountService::open(dir.path(), secrets.clone()).unwrap();
+        assert!(secrets.get(&key).unwrap().is_none());
+        assert!(reopened.storage.removed_secrets().unwrap().is_empty());
+        server.await.unwrap();
+    }
+    #[test]
+    fn trusted_policy_rejects_coordinated_registration_and_binding_tampering() {
+        for field in ["client_id", "registration_id"] {
+            let (dir, service, account, secrets) = fixture();
+            let snapshot = service.storage.load(&account.id).unwrap();
+            let mut binding = snapshot.profiles[0].oauth.clone().unwrap();
+            let mut registration = registration();
+            if field == "client_id" {
+                registration.client_id = "attacker-client".into();
+                binding.client_id = registration.client_id.clone();
+            } else {
+                registration.registration_id = "attacker-registration".into();
+                binding.client_registration_id = registration.registration_id.clone();
+            }
+            service
+                .storage
+                .db
+                .execute(
+                    "UPDATE oauth_client_registrations SET id=?1,configuration_json=?2",
+                    rusqlite::params![
+                        registration.registration_id,
+                        crate::storage::encode(&registration).unwrap()
+                    ],
+                )
+                .unwrap();
+            service
+                .storage
+                .db
+                .execute(
+                    "UPDATE auth_profiles SET oauth_binding_json=?1 WHERE account_id=?2",
+                    rusqlite::params![crate::storage::encode(&binding).unwrap(), account.id],
+                )
+                .unwrap();
+            drop(service);
+            let mut reopened = AccountService::open(dir.path(), secrets).unwrap();
+            reopened.trust_test_oauth_policy(&self::registration());
+            assert!(matches!(
+                reopened.sync_plan(&account.id),
+                Err(super::super::sync_plan::PlanError::CredentialUntrusted)
+            ));
+        }
+    }
+    #[test]
+    fn mail_policy_rejects_coordinated_database_endpoint_and_trust_changes_with_cached_or_restarted_managers()
+     {
+        for protocol in ["imap", "smtp"] {
+            for field in ["host", "port", "tls", "username"] {
+                let (dir, service, account, secrets) = fixture();
+                service.sync_plan(&account.id).unwrap();
+                let mut snapshot = service.storage.load(&account.id).unwrap();
+                let connection = if protocol == "imap" {
+                    snapshot.account.connection.imap_smtp_mut().unwrap().0
+                } else {
+                    snapshot.account.connection.imap_smtp_mut().unwrap().1
+                };
+                match field {
+                    "host" => connection.host = "attacker.invalid".into(),
+                    "port" => connection.port = 443,
+                    "tls" => connection.tls = TlsMode::StartTls,
+                    _ => connection.username = "attacker@example.com".into(),
+                }
+                service.storage.db.execute("UPDATE mail_connections SET host=?3,port=?4,tls=?5,username=?6 WHERE account_id=?1 AND protocol=?2",rusqlite::params![account.id,protocol,connection.host,connection.port,if connection.tls==TlsMode::Implicit{"implicit"}else{"startTls"},connection.username]).unwrap();
+                snapshot.profiles[0].trusted_endpoints = vec![
+                    TrustEndpoint::mail("imap", snapshot.account.connection.imap().unwrap()),
+                    TrustEndpoint::mail("smtp", snapshot.account.connection.smtp().unwrap()),
+                ];
+                service
+                    .storage
+                    .db
+                    .execute(
+                        "UPDATE auth_profiles SET trusted_endpoints_json=?1 WHERE account_id=?2",
+                        rusqlite::params![
+                            crate::storage::encode(&snapshot.profiles[0].trusted_endpoints)
+                                .unwrap(),
+                            account.id
+                        ],
+                    )
+                    .unwrap();
+                assert!(
+                    matches!(
+                        service.sync_plan(&account.id),
+                        Err(super::super::sync_plan::PlanError::CredentialUntrusted)
+                    ),
+                    "cached {protocol}.{field}"
+                );
+                assert!(
+                    matches!(
+                        service.smtp_plan(&account.id),
+                        Err(super::super::sync_plan::PlanError::CredentialUntrusted)
+                    ),
+                    "cached SMTP {protocol}.{field}"
+                );
+                drop(service);
+                let mut reopened = AccountService::open(dir.path(), secrets).unwrap();
+                reopened.trust_test_oauth_policy(&registration());
+                assert!(
+                    matches!(
+                        reopened.sync_plan(&account.id),
+                        Err(super::super::sync_plan::PlanError::CredentialUntrusted)
+                    ),
+                    "restart {protocol}.{field}"
+                );
+                assert!(
+                    matches!(
+                        reopened.smtp_plan(&account.id),
+                        Err(super::super::sync_plan::PlanError::CredentialUntrusted)
+                    ),
+                    "restart SMTP {protocol}.{field}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn update_route_works_for_oauth_and_default_route_updates_inherit_plans() {
+        let (_dir, mut service, account, _secrets) = fixture();
+        service.trust_test_oauth_policy(&registration());
+
+        // Switch OAuth2 account to a custom proxy via update_route without breaking OAuth2 tokens.
+        let custom = service
+            .update_route(UpdateAccountRouteRequest {
+                account_id: account.id.clone(),
+                expected_revision: account.revision,
+                route: route_input(json!({
+                    "kind": "custom",
+                    "proxyKind": "httpConnect",
+                    "host": "127.0.0.1",
+                    "port": 8080,
+                    "dns": "proxy",
+                    "imageProxyDns": true,
+                    "confirmImageProxyDns": true,
+                    "authentication": null
+                })),
+            })
+            .unwrap();
+        assert_eq!(custom.revision, account.revision + 1);
+        assert_eq!(custom.route_revision, account.route_revision + 1);
+        assert!(matches!(
+            service.sync_plan(&account.id).unwrap().route.proxy,
+            Some(crate::net::ProxyRoute {
+                kind: ProxyKind::HttpConnect,
+                port: 8080,
+                ..
+            })
+        ));
+        let custom_img = service.image_route(&account.id).unwrap();
+        assert!(custom_img.proxy.is_some());
+        assert!(custom_img.image_proxy_dns);
+
+        // Switch back to Inherit, then update the global default route and verify revision + resolved plans.
+        let inherited = service
+            .update_route(UpdateAccountRouteRequest {
+                account_id: custom.id.clone(),
+                expected_revision: custom.revision,
+                route: route_input(json!({ "kind": "inherit" })),
+            })
+            .unwrap();
+        let rev_before = service.default_route_revision();
+        assert_eq!(inherited.default_route_revision, Some(rev_before));
+        assert!(service.sync_plan(&account.id).unwrap().route.system_proxy);
+
+        let changed = service.set_default_route(crate::settings::DefaultNetworkRoute::Custom {
+            proxy_kind: ProxyKind::Socks5,
+            host: "127.0.0.1".into(),
+            port: 1080,
+            username: String::new(),
+            image_proxy_dns: true,
+        });
+        assert!(changed);
+        let rev_after = service.default_route_revision();
+        assert!(rev_after > rev_before);
+        assert_eq!(
+            service.get(&account.id).unwrap().default_route_revision,
+            Some(rev_after)
+        );
+        let plan_route = service.sync_plan(&account.id).unwrap().route;
+        assert!(!plan_route.system_proxy);
+        assert_eq!(plan_route.proxy.as_ref().map(|p| p.port), Some(1080));
+        let img_route = service.image_route(&account.id).unwrap();
+        assert!(img_route.proxy.is_some());
+        assert!(img_route.image_proxy_dns);
+    }
+}

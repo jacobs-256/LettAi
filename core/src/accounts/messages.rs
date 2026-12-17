@@ -1,0 +1,760 @@
+//! Validated mail read APIs and thin wrappers around synchronization transactions.
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, SecondsFormat, Utc};
+
+use super::{AccountService, validate_email_id, validate_uuid};
+pub(crate) use crate::storage::messages::{
+    BackfillFolderJob, CachedMessage, CodeSource, FolderSyncCursor, NewMailRows, OverviewScope,
+    SenderCount, SentRecipient, SyncTarget, TopSender,
+};
+use crate::{
+    AppError,
+    mail::{
+        ConversationPage, EmailListQuery, EmailPage, EmailSelection, EmailSummary, MAX_KEEP_IDS,
+        MAX_SELECTION,
+    },
+    storage::messages::{PageCursor, ValidatedEmailQuery},
+    sync::headers::MessageRecord,
+};
+
+/// Fills the local search index for data that predates it, one short
+/// transaction per batch with the service lock released in between, so
+/// searches and writes interleave. Resumes from the stored progress and stops
+/// when the service is dropped.
+pub(crate) fn spawn_search_backfill(
+    service: &std::sync::Arc<std::sync::Mutex<AccountService>>,
+    runtime: &tokio::runtime::Handle,
+) -> tokio::task::AbortHandle {
+    const PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
+    let weak = std::sync::Arc::downgrade(service);
+    let task = runtime.spawn(async move {
+        loop {
+            let Some(service) = weak.upgrade() else {
+                return;
+            };
+            let step = tokio::task::spawn_blocking(move || {
+                let mut service = super::lock_service(&service);
+                service.search_index_backfill_step()
+            })
+            .await;
+            match step {
+                Ok(Ok(false)) => tokio::time::sleep(PAUSE).await,
+                // Finished, failed or panicked: the version check retries at
+                // the next start, and writers keep the index current anyway.
+                _ => return,
+            }
+        }
+    });
+    task.abort_handle()
+}
+
+/// Re-threads messages stored under older threading rules, in short batches
+/// with the service lock released in between. Errors are non-fatal: the rows
+/// stay on the old version and are retried at the next start.
+pub(crate) fn spawn_rethread_backfill(
+    service: &std::sync::Arc<std::sync::Mutex<AccountService>>,
+    runtime: &tokio::runtime::Handle,
+) -> tokio::task::AbortHandle {
+    const PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
+    let weak = std::sync::Arc::downgrade(service);
+    let task = runtime.spawn(async move {
+        loop {
+            let Some(service) = weak.upgrade() else {
+                return;
+            };
+            let step = tokio::task::spawn_blocking(move || {
+                let mut service = super::lock_service(&service);
+                service.rethread_step(RETHREAD_BATCH)
+            })
+            .await;
+            match step {
+                Ok(Ok(processed)) if processed > 0 => tokio::time::sleep(PAUSE).await,
+                _ => return,
+            }
+        }
+    });
+    task.abort_handle()
+}
+
+const RETHREAD_BATCH: usize = 200;
+
+impl AccountService {
+    pub(crate) fn rethread_step(&mut self, limit: usize) -> Result<usize, AppError> {
+        self.storage.rethread_step(limit)
+    }
+
+    pub(crate) fn search_index_backfill_step(&mut self) -> Result<bool, AppError> {
+        self.storage
+            .search_index_backfill_step(crate::storage::search_index::BACKFILL_BATCH)
+    }
+
+    pub fn list_emails(&self, query: &EmailListQuery) -> Result<EmailPage, AppError> {
+        self.storage.list_emails(&validate_query(query)?)
+    }
+
+    /// Inbox mail received after `since` (RFC 3339, already normalized):
+    /// per-account counts and the newest `latest` messages.
+    pub(crate) fn overview_new_mail(
+        &self,
+        scope: &OverviewScope<'_>,
+        since: &str,
+        latest: u32,
+    ) -> Result<NewMailRows, AppError> {
+        self.storage.overview_new_mail(scope, since, latest)
+    }
+
+    /// The top senders of inbox mail received after `since`.
+    pub(crate) fn overview_new_senders(
+        &self,
+        scope: &OverviewScope<'_>,
+        since: &str,
+        limit: u32,
+    ) -> Result<Vec<TopSender>, AppError> {
+        self.storage.overview_new_senders(scope, since, limit)
+    }
+
+    /// The top senders with at least `min_count` unread inbox messages.
+    pub(crate) fn overview_unread_senders(
+        &self,
+        scope: &OverviewScope<'_>,
+        min_count: u32,
+        limit: u32,
+    ) -> Result<Vec<TopSender>, AppError> {
+        self.storage
+            .overview_unread_senders(scope, min_count, limit)
+    }
+
+    pub(crate) fn overview_starred_unread(
+        &self,
+        scope: &OverviewScope<'_>,
+    ) -> Result<u32, AppError> {
+        self.storage.overview_starred_unread(scope)
+    }
+
+    pub(crate) fn overview_priority_unread(
+        &self,
+        scope: &OverviewScope<'_>,
+    ) -> Result<u32, AppError> {
+        self.storage.overview_priority_unread(scope)
+    }
+
+    pub(crate) fn overview_focused_unread(
+        &self,
+        scope: &OverviewScope<'_>,
+        code_cutoff: &str,
+        limit: u32,
+    ) -> Result<Vec<EmailSummary>, AppError> {
+        self.storage
+            .overview_focused_unread(scope, code_cutoff, limit)
+    }
+
+    pub(crate) fn overview_category_unread(
+        &self,
+        scope: &OverviewScope<'_>,
+        code_cutoff: &str,
+    ) -> Result<crate::mail::CategoryUnreadCounts, AppError> {
+        self.storage.overview_category_unread(scope, code_cutoff)
+    }
+
+    pub(crate) fn overview_code_sources(
+        &self,
+        scope: &OverviewScope<'_>,
+        after: &str,
+        limit: u32,
+        max_text_bytes: usize,
+    ) -> Result<Vec<CodeSource>, AppError> {
+        self.storage
+            .overview_code_sources(scope, after, limit, max_text_bytes)
+    }
+
+    pub(crate) fn overview_attachments(
+        &self,
+        scope: &OverviewScope<'_>,
+        after: &str,
+        limit: u32,
+    ) -> Result<Vec<(EmailSummary, Vec<String>)>, AppError> {
+        self.storage.overview_attachments(scope, after, limit)
+    }
+
+    /// Inbox mail received per range `[bounds[i], bounds[i + 1])`, archived
+    /// mail included.
+    pub(crate) fn overview_received(
+        &self,
+        scope: &OverviewScope<'_>,
+        bounds: &[String],
+    ) -> Result<Vec<u32>, AppError> {
+        self.storage.overview_received(scope, bounds)
+    }
+
+    pub(crate) fn overview_inbox_unread(
+        &self,
+        scope: &OverviewScope<'_>,
+        from: &str,
+        to: &str,
+    ) -> Result<(u32, u32), AppError> {
+        self.storage.overview_inbox_unread(scope, from, to)
+    }
+
+    pub(crate) fn overview_sent(
+        &self,
+        scope: &OverviewScope<'_>,
+        from: &str,
+        to: &str,
+    ) -> Result<u32, AppError> {
+        self.storage.overview_sent(scope, from, to)
+    }
+
+    pub(crate) fn overview_history_complete(
+        &self,
+        scope: &OverviewScope<'_>,
+        window_start_by: &str,
+    ) -> Result<bool, AppError> {
+        self.storage
+            .overview_history_complete(scope, window_start_by)
+    }
+
+    pub(crate) fn overview_senders(
+        &self,
+        scope: &OverviewScope<'_>,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<SenderCount>, AppError> {
+        self.storage.overview_senders(scope, from, to)
+    }
+
+    pub(crate) fn overview_sender_name(
+        &self,
+        scope: &OverviewScope<'_>,
+        address: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Option<(String, String)>, AppError> {
+        self.storage.overview_sender_name(scope, address, from, to)
+    }
+
+    pub(crate) fn overview_sent_recipients(
+        &self,
+        scope: &OverviewScope<'_>,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<SentRecipient>, AppError> {
+        self.storage.overview_sent_recipients(scope, from, to)
+    }
+
+    pub(crate) fn overview_sent_to(
+        &self,
+        scope: &OverviewScope<'_>,
+        candidates: &[String],
+    ) -> Result<Vec<String>, AppError> {
+        self.storage.overview_sent_to(scope, candidates)
+    }
+
+    pub(crate) fn known_correspondents(
+        &self,
+        account_id: &str,
+        candidates: &[String],
+    ) -> Result<Vec<String>, AppError> {
+        self.storage.known_correspondents(account_id, candidates)
+    }
+
+    pub(crate) fn overview_own_addresses(&self) -> Result<Vec<String>, AppError> {
+        self.storage.overview_own_addresses()
+    }
+
+    /// The first [`MAX_SELECTION`] messages `list_emails` would show for the
+    /// query, in the same order; its `limit` and `cursor` are ignored.
+    pub fn select_emails(&self, query: &EmailListQuery) -> Result<EmailSelection, AppError> {
+        self.select_emails_up_to(query, MAX_SELECTION)
+    }
+
+    pub(crate) fn select_emails_up_to(
+        &self,
+        query: &EmailListQuery,
+        limit: u32,
+    ) -> Result<EmailSelection, AppError> {
+        let query = EmailListQuery {
+            limit: None,
+            cursor: None,
+            ..query.clone()
+        };
+        let validated = validate_query(&query)?;
+        self.storage.select_emails(&validated.query, limit)
+    }
+
+    pub(crate) fn email_summary(&self, email_id: &str) -> Result<EmailSummary, AppError> {
+        validate_email_id(email_id)?;
+        self.storage.email_summary(email_id)
+    }
+
+    pub fn mail_conversation(&self, email_id: &str) -> Result<ConversationPage, AppError> {
+        validate_email_id(email_id)?;
+        self.storage.mail_conversation(email_id)
+    }
+
+    pub(crate) fn conversation_page(
+        &self,
+        email_id: &str,
+        after: Option<(&str, &str)>,
+        limit: u32,
+    ) -> Result<ConversationPage, AppError> {
+        validate_email_id(email_id)?;
+        self.storage.conversation_page(email_id, after, limit)
+    }
+
+    pub(crate) fn conversation_page_snapshot(
+        &self,
+        email_id: &str,
+        after: Option<(&str, &str)>,
+        limit: u32,
+    ) -> Result<Option<ConversationPage>, AppError> {
+        validate_email_id(email_id)?;
+        self.storage
+            .conversation_page_snapshot(email_id, after, limit)
+    }
+
+    pub(crate) fn sync_folders(
+        &self,
+        account_id: &str,
+        source: &str,
+    ) -> Result<Vec<(String, String)>, AppError> {
+        self.storage.sync_folders(account_id, source)
+    }
+
+    pub(crate) fn folder_role(
+        &self,
+        account_id: &str,
+        source: &str,
+        folder_id: &str,
+    ) -> Result<Option<crate::mail::FolderRole>, AppError> {
+        self.storage.folder_role(account_id, source, folder_id)
+    }
+
+    pub(crate) fn update_folder_counts(
+        &mut self,
+        account_id: &str,
+        source: &str,
+        folder_id: &str,
+        unread: u32,
+        total: u32,
+    ) -> Result<Option<usize>, AppError> {
+        self.storage
+            .update_folder_counts(account_id, source, folder_id, unread, total)
+    }
+
+    pub(crate) fn ensure_generation(
+        &mut self,
+        target: &SyncTarget,
+        window_start: &str,
+    ) -> Result<Option<FolderSyncCursor>, AppError> {
+        self.storage.ensure_generation(target, window_start)
+    }
+
+    pub(crate) fn cached_uids(&self, target: &SyncTarget) -> Result<Vec<CachedMessage>, AppError> {
+        self.storage.cached_uids(target)
+    }
+
+    pub(crate) fn sent_identity_refresh_uids(
+        &self,
+        account: &str,
+        source: &str,
+        folder: &str,
+        policy: &str,
+    ) -> Result<Vec<u32>, AppError> {
+        self.storage
+            .sent_identity_refresh_uids(account, source, folder, policy)
+    }
+
+    pub(crate) fn reconcile_sent_folder(
+        &mut self,
+        account: &str,
+        source: &str,
+        folder: &str,
+    ) -> Result<Option<usize>, AppError> {
+        self.storage.reconcile_sent_folder(account, source, folder)
+    }
+
+    pub(crate) fn store_sent_identity_batch(
+        &mut self,
+        target: &SyncTarget,
+        records: &[MessageRecord],
+        requested: &[u32],
+        policy: &str,
+    ) -> Result<Option<usize>, AppError> {
+        self.storage
+            .store_sent_identity_batch(target, records, requested, policy)
+    }
+
+    pub(crate) fn store_message_batch(
+        &mut self,
+        target: &SyncTarget,
+        records: &[MessageRecord],
+        highest_uid: u32,
+    ) -> Result<Option<usize>, AppError> {
+        self.storage
+            .store_message_batch(target, records, highest_uid)
+    }
+
+    pub(crate) fn new_arrivals(
+        &self,
+        target: &SyncTarget,
+        uids: &[u32],
+        since: &str,
+    ) -> Result<Vec<crate::events::NewMailMessage>, AppError> {
+        self.storage.new_arrivals(target, uids, since)
+    }
+
+    pub(crate) fn begin_backfill(
+        &mut self,
+        target: &SyncTarget,
+        capped: bool,
+    ) -> Result<Option<usize>, AppError> {
+        self.storage.begin_backfill(target, capped)
+    }
+
+    pub(crate) fn finish_backfill(
+        &mut self,
+        target: &SyncTarget,
+        capped: bool,
+    ) -> Result<Option<usize>, AppError> {
+        self.storage.finish_backfill(target, capped)
+    }
+
+    pub(crate) fn mark_deleted(
+        &mut self,
+        target: &SyncTarget,
+        uids: &[u32],
+    ) -> Result<Option<usize>, AppError> {
+        self.storage.mark_deleted(target, uids)
+    }
+
+    pub(crate) fn apply_flags(
+        &mut self,
+        target: &SyncTarget,
+        flags: &[(u32, Vec<String>)],
+    ) -> Result<Option<usize>, AppError> {
+        self.storage.apply_flags(target, flags)
+    }
+
+    pub(crate) fn schedule_account_backfill(
+        &mut self,
+        account_id: &str,
+        window: crate::settings::SyncWindow,
+        today: chrono::NaiveDate,
+    ) -> Result<bool, AppError> {
+        validate_uuid(account_id, "accountId")?;
+        self.storage
+            .schedule_account_backfill(account_id, window, today)
+    }
+
+    pub(crate) fn load_older_folder(
+        &mut self,
+        folder_id: &str,
+        days: i64,
+    ) -> Result<(String, bool), AppError> {
+        validate_uuid(folder_id, "folderId")?;
+        self.storage.load_older_folder(folder_id, days)
+    }
+
+    pub(crate) fn control_account_backfill(
+        &mut self,
+        account_id: &str,
+        action: crate::sync::backfill::BackfillControlAction,
+    ) -> Result<bool, AppError> {
+        validate_uuid(account_id, "accountId")?;
+        self.storage.control_account_backfill(account_id, action)
+    }
+
+    pub(crate) fn next_backfill_folder(
+        &self,
+        account_id: &str,
+        source: &str,
+    ) -> Result<Option<BackfillFolderJob>, AppError> {
+        self.storage.next_backfill_folder(account_id, source)
+    }
+
+    pub(crate) fn update_backfill_progress(
+        &mut self,
+        target: &SyncTarget,
+        fetched_delta: u32,
+        total: Option<u32>,
+        covered_since: Option<&str>,
+        cursor_before: Option<&str>,
+    ) -> Result<Option<usize>, AppError> {
+        self.storage.update_backfill_progress(
+            target,
+            fetched_delta,
+            total,
+            covered_since,
+            cursor_before,
+        )
+    }
+
+    pub(crate) fn complete_backfill_folder(
+        &mut self,
+        target: &SyncTarget,
+        covered_since: &str,
+    ) -> Result<Option<usize>, AppError> {
+        self.storage.complete_backfill_folder(target, covered_since)
+    }
+
+    pub(crate) fn fail_backfill_folder(
+        &mut self,
+        target: &SyncTarget,
+        code: crate::sync::manager::SyncFailureCode,
+    ) -> Result<Option<usize>, AppError> {
+        self.storage.fail_backfill_folder(target, code)
+    }
+
+    pub(crate) fn backfill_tasks(
+        &self,
+    ) -> Result<Vec<crate::sync::backfill::AccountBackfillTask>, AppError> {
+        self.storage.backfill_tasks()
+    }
+}
+
+pub(crate) fn normalized_time(value: &str, field: &str) -> Result<String, AppError> {
+    let time = DateTime::parse_from_rfc3339(value)
+        .map_err(|_| AppError::validation(field))?
+        .with_timezone(&Utc);
+    // The persistent representation has four-digit years, so its lexical order
+    // matches chronological order for every accepted query and cursor value.
+    let formatted = time.to_rfc3339_opts(SecondsFormat::Millis, true);
+    if formatted.len() != 24 {
+        return Err(AppError::validation(field));
+    }
+    Ok(formatted)
+}
+
+fn validate_query(query: &EmailListQuery) -> Result<ValidatedEmailQuery, AppError> {
+    let mut query = query.clone();
+    if let Some(accounts) = &query.account_ids {
+        for account in accounts {
+            validate_uuid(account, "accountIds")?;
+        }
+    }
+    if query.folder_id.is_some() && query.folder_role.is_some() {
+        return Err(AppError::validation("folderId"));
+    }
+    if let Some(folder_id) = &query.folder_id {
+        validate_uuid(folder_id, "folderId")?;
+    }
+    if let Some(tag_id) = &query.tag_id {
+        validate_uuid(tag_id, "tagId")?;
+    }
+    if query.keep_ids.len() > MAX_KEEP_IDS {
+        return Err(AppError::validation("keepIds"));
+    }
+    for id in &query.keep_ids {
+        validate_email_id(id).map_err(|_| AppError::validation("keepIds"))?;
+    }
+    let limit = query.limit.unwrap_or(50);
+    if !(1..=200).contains(&limit) {
+        return Err(AppError::validation("limit"));
+    }
+    query.received_after = query
+        .received_after
+        .as_deref()
+        .map(|value| normalized_time(value, "receivedAfter"))
+        .transpose()?;
+    query.received_before = query
+        .received_before
+        .as_deref()
+        .map(|value| normalized_time(value, "receivedBefore"))
+        .transpose()?;
+    query.text = query
+        .text
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned);
+    query.from_address = query
+        .from_address
+        .as_deref()
+        .map(|value| super::contacts::normalize_sender_address(value, "fromAddress"))
+        .transpose()?;
+    query.from_sender_name = super::contacts::normalize_optional_sender_name(
+        query.from_sender_name.as_deref(),
+        "fromSenderName",
+    )?
+    .map(|(_, key)| key);
+    if query.from_sender_name.is_some() && query.from_address.is_none() {
+        return Err(AppError::validation("fromSenderName"));
+    }
+    let cursor = query
+        .cursor
+        .as_ref()
+        .map(|value| {
+            // Cursor shape is tiny; reject oversized untrusted values before allocating decoded data.
+            if value.len() > 1024 {
+                return Err(AppError::validation("cursor"));
+            }
+            let bytes = URL_SAFE_NO_PAD
+                .decode(value)
+                .map_err(|_| AppError::validation("cursor"))?;
+            let mut cursor: PageCursor =
+                serde_json::from_slice(&bytes).map_err(|_| AppError::validation("cursor"))?;
+            validate_email_id(&cursor.i).map_err(|_| AppError::validation("cursor"))?;
+            cursor.r = normalized_time(&cursor.r, "cursor")?;
+            Ok(cursor)
+        })
+        .transpose()?;
+    Ok(ValidatedEmailQuery {
+        query,
+        cursor,
+        limit,
+    })
+}
+
+impl AccountService {
+    #[cfg(test)]
+    pub(crate) fn set_message_flag(
+        &mut self,
+        message_id: &str,
+        flag: crate::storage::Flag,
+        wanted: bool,
+    ) -> Result<crate::storage::LocalChange, AppError> {
+        validate_email_id(message_id)?;
+        // A local Sent copy has no server message to flag (sending.md section 9.4).
+        if message_id.starts_with(crate::mail::LOCAL_SENT_PREFIX) {
+            return Err(AppError::validation("emailId"));
+        }
+        self.storage.set_message_flag(message_id, flag, wanted)
+    }
+
+    pub(crate) fn set_messages_flags(
+        &mut self,
+        message_ids: &[String],
+        is_read: Option<bool>,
+        is_starred: Option<bool>,
+    ) -> Result<crate::storage::BatchFlagOutcome, AppError> {
+        self.storage
+            .set_messages_flags(message_ids, is_read, is_starred)
+    }
+
+    pub fn list_mail_tags(&self) -> Result<Vec<crate::mail::MailTag>, AppError> {
+        self.storage.list_mail_tags()
+    }
+
+    pub(crate) fn list_mail_tags_for_accounts(
+        &self,
+        account_ids: Option<&[String]>,
+    ) -> Result<Vec<crate::mail::MailTag>, AppError> {
+        self.storage.list_mail_tags_for_accounts(account_ids)
+    }
+
+    pub(crate) fn find_mail_tag_by_id_or_name(
+        &self,
+        identifier: &str,
+    ) -> Result<Option<crate::mail::MailTag>, AppError> {
+        self.storage.find_mail_tag_by_id_or_name(identifier)
+    }
+
+    pub(crate) fn next_tag_preset_color(&self) -> Result<String, AppError> {
+        self.storage.next_tag_preset_color()
+    }
+
+    pub fn create_mail_tag(
+        &mut self,
+        request: &crate::mail::CreateMailTagRequest,
+    ) -> Result<crate::mail::MailTag, AppError> {
+        self.storage.create_mail_tag(request)
+    }
+
+    pub fn update_mail_tag(
+        &mut self,
+        request: &crate::mail::UpdateMailTagRequest,
+    ) -> Result<crate::mail::MailTag, AppError> {
+        self.storage.update_mail_tag(request)
+    }
+
+    pub fn delete_mail_tag(&mut self, id: &str) -> Result<(), AppError> {
+        self.storage.delete_mail_tag(id)
+    }
+
+    pub fn reorder_mail_tags(
+        &mut self,
+        tag_ids: &[String],
+    ) -> Result<Vec<crate::mail::MailTag>, AppError> {
+        self.storage.reorder_mail_tags(tag_ids)
+    }
+
+    pub(crate) fn set_email_tags(
+        &mut self,
+        request: &crate::mail::SetEmailTagsRequest,
+        partial: bool,
+    ) -> Result<crate::storage::tags::TagMutation, AppError> {
+        for id in &request.email_ids {
+            validate_email_id(id).map_err(|_| AppError::validation("emailIds"))?;
+        }
+        self.storage.set_email_tags(request, partial)
+    }
+
+    pub(crate) fn mark_scope_read(
+        &mut self,
+        scope: &crate::mail::MarkReadScope,
+        account_ids: Option<&[String]>,
+    ) -> Result<
+        (
+            u32,
+            crate::storage::archives::ArchiveEffects,
+            std::collections::BTreeSet<String>,
+        ),
+        AppError,
+    > {
+        for account_id in account_ids.into_iter().flatten() {
+            validate_uuid(account_id, "accountIds")?;
+        }
+        self.storage.mark_scope_read(scope, account_ids)
+    }
+
+    pub(crate) fn pending_flag_changes(
+        &self,
+        account_id: &str,
+        limit: usize,
+    ) -> Result<Vec<crate::storage::PendingChange>, AppError> {
+        self.storage.pending_changes(account_id, limit)
+    }
+
+    pub(crate) fn finish_flag_change(
+        &mut self,
+        message_id: &str,
+        flag: crate::storage::Flag,
+        sent: bool,
+    ) -> Result<bool, AppError> {
+        self.storage.finish_change(message_id, flag, sent)
+    }
+
+    pub(crate) fn finish_flag_changes(
+        &mut self,
+        changes: &[crate::storage::PendingChange],
+    ) -> Result<usize, AppError> {
+        self.storage.finish_changes(changes)
+    }
+
+    pub(crate) fn retry_flag_change(
+        &mut self,
+        message_id: &str,
+        flag: crate::storage::Flag,
+    ) -> Result<(), AppError> {
+        self.storage.retry_change(message_id, flag)
+    }
+
+    pub(crate) fn retry_flag_changes(
+        &mut self,
+        changes: &[crate::storage::PendingChange],
+    ) -> Result<(), AppError> {
+        self.storage.retry_changes(changes)
+    }
+
+    pub(crate) fn mark_folder_unflaggable(&mut self, folder_id: &str) -> Result<usize, AppError> {
+        self.storage.mark_folder_unflaggable(folder_id)
+    }
+
+    pub(crate) fn mark_folder_flaggable(&mut self, folder_id: &str) -> Result<(), AppError> {
+        self.storage.mark_folder_flaggable(folder_id)
+    }
+
+    pub(crate) fn is_message_sender_blocked(&self, message_id: &str) -> Result<bool, AppError> {
+        self.storage.is_message_sender_blocked(message_id)
+    }
+}

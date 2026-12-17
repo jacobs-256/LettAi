@@ -1,0 +1,627 @@
+//! Native recovery entries; Linux support depends on the current desktop host.
+
+use std::sync::Mutex;
+
+use lettai_core::SupportedLocale;
+use serde::Deserialize;
+use tauri::{
+    AppHandle, Manager,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+};
+
+use crate::{lifecycle, state::DesktopState, window_chrome};
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::{background, foreground, unread};
+
+const ID: &str = "lettai-tray";
+
+#[derive(Default)]
+pub(crate) struct TrayState {
+    menu: Mutex<Option<TrayMenu>>,
+    #[cfg(target_os = "macos")]
+    mac: macos::Status,
+    #[cfg(target_os = "linux")]
+    host_available: std::sync::atomic::AtomicBool,
+    #[cfg(target_os = "linux")]
+    session_locked: std::sync::atomic::AtomicBool,
+    #[cfg(target_os = "linux")]
+    host_checked: std::sync::atomic::AtomicBool,
+    #[cfg(target_os = "windows")]
+    windows: windows_icon::IconState,
+}
+
+struct TrayMenu {
+    open: MenuItem<tauri::Wry>,
+    compose: MenuItem<tauri::Wry>,
+    sync: MenuItem<tauri::Wry>,
+    settings: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+
+#[derive(Deserialize)]
+struct Labels {
+    open: String,
+    compose: String,
+    sync: String,
+    settings: String,
+    quit: String,
+    /// Tray tooltip with unread mail; `{count}` is replaced.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    unread: String,
+}
+
+fn labels(locale: SupportedLocale) -> Labels {
+    serde_json::from_str(match locale {
+        SupportedLocale::ZhCn => include_str!("../../locales/zh-CN/desktop.json"),
+        SupportedLocale::En => include_str!("../../locales/en/desktop.json"),
+    })
+    .expect("embedded desktop menu resources")
+}
+
+pub(crate) fn setup(app: &AppHandle) {
+    refresh(app);
+    #[cfg(target_os = "linux")]
+    {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                let status =
+                    tauri::async_runtime::spawn_blocking(crate::tray_support::desktop_status)
+                        .await
+                        .unwrap_or_default();
+                let state = app.state::<TrayState>();
+                let first_check = !state.host_checked.load(std::sync::atomic::Ordering::SeqCst);
+                let host_changed = state
+                    .host_available
+                    .swap(status.host_available, std::sync::atomic::Ordering::SeqCst)
+                    != status.host_available;
+                let lock_changed = state
+                    .session_locked
+                    .swap(status.session_locked, std::sync::atomic::Ordering::SeqCst)
+                    != status.session_locked;
+                state
+                    .host_checked
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                if first_check || host_changed || lock_changed {
+                    refresh(&app);
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            }
+        });
+    }
+}
+
+fn background_checked(app: &AppHandle) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        app.state::<TrayState>()
+            .host_checked
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        true
+    }
+}
+
+/// Schedule GTK/AppKit operations on the UI thread. Menu items are updated in
+/// place: AppIndicator does not support replacing a tray's menu.
+pub(crate) fn refresh(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || refresh_on_main(&handle));
+}
+
+fn refresh_on_main(app: &AppHandle) {
+    let Some(state) = app.try_state::<TrayState>() else {
+        return;
+    };
+    let (locale, show_menu_bar, desktop_ready) = lifecycle::tray_options(app);
+    let quitting = crate::compose::is_quitting(app);
+    let labels = labels(locale);
+    let wanted = !cfg!(target_os = "macos") || show_menu_bar;
+    #[cfg(target_os = "linux")]
+    let wanted = wanted && crate::tray_support::appindicator_available();
+    let mut slot = state.menu.lock().unwrap_or_else(|error| error.into_inner());
+    if wanted && slot.is_none() {
+        *slot = create(app, &labels).ok();
+    }
+    let created = slot.is_some();
+    if let Some(menu) = slot.as_ref() {
+        for (item, text) in [
+            (&menu.open, &labels.open),
+            (&menu.compose, &labels.compose),
+            (&menu.sync, &labels.sync),
+            (&menu.settings, &labels.settings),
+            (&menu.quit, &labels.quit),
+        ] {
+            let _ = item.set_text(text);
+        }
+        let _ = menu.compose.set_enabled(desktop_ready && !quitting);
+        let _ = menu.settings.set_enabled(desktop_ready && !quitting);
+        let _ = menu.sync.set_enabled(desktop_ready && !quitting);
+        let _ = menu.quit.set_enabled(!quitting);
+    }
+    #[cfg(target_os = "macos")]
+    let menu_visible = app
+        .tray_by_id(ID)
+        .is_some_and(|icon| icon.set_visible(wanted).is_ok() && wanted);
+    #[cfg(not(target_os = "macos"))]
+    if let Some(icon) = app.tray_by_id(ID) {
+        let _ = icon.set_visible(wanted);
+    }
+    #[cfg(target_os = "windows")]
+    let _ = windows_icon::show(app, &state.windows, &labels);
+    drop(slot);
+    // Read completion before availability, so a concurrent first probe cannot
+    // make an old availability value look like a completed result.
+    let checked = background_checked(app);
+    #[cfg(target_os = "linux")]
+    let available = created
+        && state
+            .host_available
+            .load(std::sync::atomic::Ordering::SeqCst);
+    #[cfg(target_os = "windows")]
+    let available = created;
+    #[cfg(target_os = "macos")]
+    let available = {
+        let _ = created;
+        true
+    }; // The Dock is restored whenever the menu bar cannot provide recovery.
+    #[cfg(target_os = "macos")]
+    macos::apply(app, &state.mac, menu_visible);
+    lifecycle::set_background_available(app, available, checked);
+}
+
+fn create(app: &AppHandle, labels: &Labels) -> tauri::Result<TrayMenu> {
+    let item = |id, label: &str| MenuItem::with_id(app, id, label, true, None::<&str>);
+    let items = TrayMenu {
+        open: item("tray-open", &labels.open)?,
+        compose: item("tray-compose", &labels.compose)?,
+        sync: item("tray-sync", &labels.sync)?,
+        settings: item("tray-settings", &labels.settings)?,
+        quit: item("tray-quit", &labels.quit)?,
+    };
+    let separator = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &items.open,
+            &items.compose,
+            &items.sync,
+            &items.settings,
+            &separator,
+            &items.quit,
+        ],
+    )?;
+    #[cfg(target_os = "macos")]
+    let image =
+        tauri::image::Image::from_bytes(include_bytes!("../icons/tray/trayTemplate@2x.png"))?;
+    // The bounded app tile stays legible on both light and dark notification
+    // areas; the menu bar uses the OS-tinted template instead.
+    #[cfg(not(target_os = "macos"))]
+    let image = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
+    TrayIconBuilder::with_id(ID)
+        .icon(image)
+        .icon_as_template(cfg!(target_os = "macos"))
+        .tooltip("LettAi")
+        .menu(&menu)
+        .show_menu_on_left_click(!cfg!(target_os = "windows"))
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "tray-open" => window_chrome::focus_main_window(app),
+            "tray-quit" => crate::compose::request_quit(app),
+            "tray-settings" => desktop_action(app, "settings"),
+            "tray-compose" => desktop_action(app, "compose"),
+            "tray-sync" => refresh_mail(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|icon, event| {
+            if cfg!(target_os = "windows")
+                && matches!(
+                    event,
+                    TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    }
+                )
+            {
+                window_chrome::focus_main_window(icon.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(items)
+}
+
+fn desktop_action(app: &AppHandle, action: &str) {
+    if !lifecycle::tray_options(app).2 || crate::compose::is_quitting(app) {
+        return;
+    }
+    lifecycle::dispatch_desktop_action(app, serde_json::json!(action));
+}
+
+fn refresh_mail(app: &AppHandle) {
+    if crate::compose::is_quitting(app) {
+        return;
+    }
+    let state = app.state::<DesktopState>().inner().clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = state
+            .run(|core| {
+                for account in core.accounts_list()? {
+                    core.accounts_refresh_sync(&account.id)?;
+                }
+                Ok(())
+            })
+            .await;
+    });
+}
+
+/// Lock knowledge only defers automatic recovery; explicit Open still works.
+pub(crate) fn session_locked(app: &AppHandle) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        app.state::<TrayState>()
+            .session_locked
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        false
+    }
+}
+
+/// The unread number behind the tray dot and tooltip (Windows). Zero also
+/// ends a flash: there is nothing left to look at. Reports what the icon did:
+/// with no icon (not created yet, or gone after Explorer restarted) the
+/// number stays in `IconState` and the repaint pass puts it there.
+#[cfg(target_os = "windows")]
+pub(crate) async fn set_unread(app: &AppHandle, count: u32) -> crate::badge::Painted {
+    let Some(state) = app.try_state::<TrayState>() else {
+        return crate::badge::Painted::Absent;
+    };
+    state
+        .windows
+        .unread
+        .store(count, std::sync::atomic::Ordering::SeqCst);
+    let handle = app.clone();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let _ = app.run_on_main_thread(move || {
+        let painted = match handle.try_state::<TrayState>() {
+            Some(state) => {
+                if count == 0 {
+                    windows_icon::stop(&handle, &state.windows);
+                }
+                let labels = labels(lifecycle::tray_options(&handle).0);
+                windows_icon::show(&handle, &state.windows, &labels)
+            }
+            None => crate::badge::Painted::Absent,
+        };
+        let _ = tx.send(painted);
+    });
+    rx.await.unwrap_or(crate::badge::Painted::Absent)
+}
+
+/// Repaints the tray from the number it already holds, without changing it
+/// and without ending a new-mail flash. Used where a surface may have been
+/// lost rather than changed: the tray icon is added back later, or the
+/// taskbar button is recreated.
+#[cfg(target_os = "windows")]
+pub(crate) async fn repaint(app: &AppHandle) -> crate::badge::Painted {
+    let handle = app.clone();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let _ = app.run_on_main_thread(move || {
+        let painted = match handle.try_state::<TrayState>() {
+            Some(state) => {
+                let labels = labels(lifecycle::tray_options(&handle).0);
+                windows_icon::show(&handle, &state.windows, &labels)
+            }
+            None => crate::badge::Painted::Absent,
+        };
+        let _ = tx.send(painted);
+    });
+    rx.await.unwrap_or(crate::badge::Painted::Absent)
+}
+
+/// Starts flashing the tray icon for new mail when the setting is on, the
+/// mail would be announced (notifications on, account not muted) and the
+/// main window is not in front. Windows only; elsewhere it does nothing.
+pub(crate) fn new_mail(app: &AppHandle, mail: &lettai_core::NewMail) {
+    #[cfg(target_os = "windows")]
+    {
+        let app = app.clone();
+        let mail = mail.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let Some((settings, _)) = app
+                .try_state::<DesktopState>()
+                .and_then(|state| state.notification_settings())
+            else {
+                return;
+            };
+            if settings.tray_flash
+                && mail.for_delivery(&settings).is_some()
+                && !crate::notifications::window_in_front(&app)
+            {
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || windows_icon::start(&handle));
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, mail);
+}
+
+/// The main window came to the front: whatever the flash announced is in view.
+pub(crate) fn stop_flashing(app: &AppHandle) {
+    #[cfg(target_os = "windows")]
+    {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(state) = handle.try_state::<TrayState>() {
+                windows_icon::stop(&handle, &state.windows);
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
+}
+
+/// Turning the flash (or notifications) off also stops a flash in progress.
+pub(crate) fn settings_changed(app: &AppHandle, snapshot: &lettai_core::SettingsSnapshot) {
+    let notifications = &snapshot.settings.notifications;
+    if !notifications.enabled || !notifications.tray_flash {
+        stop_flashing(app);
+    }
+}
+
+/// The Windows tray picture: the app tile, with a blue dot while there is
+/// unread mail, blinking for new mail when asked to. Every change runs on
+/// the main thread, so a flash tick and the stop that ends it cannot cross.
+#[cfg(target_os = "windows")]
+mod windows_icon {
+    use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Duration;
+
+    use tauri::{AppHandle, Manager, image::Image};
+
+    use super::{ID, Labels, TrayState};
+    use crate::unread_icons;
+
+    const FLASH_INTERVAL: Duration = Duration::from_millis(500);
+
+    #[derive(Default)]
+    pub(super) struct IconState {
+        pub(super) unread: AtomicU32,
+        /// The running flash, by generation; `None` while steady.
+        flash: Mutex<Option<u64>>,
+        generations: AtomicU64,
+    }
+
+    struct Frames {
+        size: u32,
+        plain: Vec<u8>,
+        dotted: Vec<u8>,
+        blank: Vec<u8>,
+    }
+
+    /// The notification area's icon size in pixels: 16 at 100% scaling,
+    /// 20 at 125%, 24 at 150%, 32 at 200%. Read once, at the scaling LettAi
+    /// started with.
+    #[allow(unsafe_code)]
+    fn tray_size() -> usize {
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
+        // SAFETY: GetSystemMetrics only reads a system value.
+        let size = unsafe { GetSystemMetrics(SM_CXSMICON) };
+        usize::try_from(size)
+            .ok()
+            .filter(|size| (12..=256).contains(size))
+            .unwrap_or(16)
+    }
+
+    /// The tray pictures, drawn once at the real tray size from the 256-pixel
+    /// app tile: handing Windows a 32-pixel icon to shrink blurs the logo.
+    fn frames() -> Option<&'static Frames> {
+        static FRAMES: OnceLock<Option<Frames>> = OnceLock::new();
+        FRAMES
+            .get_or_init(|| {
+                let image = Image::from_bytes(include_bytes!("../icons/128x128@2x.png")).ok()?;
+                let source = image.width() as usize;
+                if source != image.height() as usize {
+                    return None;
+                }
+                let size = tray_size();
+                let plain = unread_icons::downscale(image.rgba(), source, size);
+                Some(Frames {
+                    size: size as u32,
+                    dotted: unread_icons::with_dot(&plain, size),
+                    plain,
+                    blank: unread_icons::blank(size),
+                })
+            })
+            .as_ref()
+    }
+
+    fn steady(frames: &Frames, unread: u32) -> &[u8] {
+        if unread > 0 {
+            &frames.dotted
+        } else {
+            &frames.plain
+        }
+    }
+
+    fn set_picture(app: &AppHandle, frames: &Frames, pixels: &[u8]) -> bool {
+        app.tray_by_id(ID).is_some_and(|icon| {
+            icon.set_icon(Some(Image::new_owned(
+                pixels.to_vec(),
+                frames.size,
+                frames.size,
+            )))
+            .is_ok()
+        })
+    }
+
+    fn flashing(state: &IconState) -> bool {
+        state
+            .flash
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
+    }
+
+    /// The tooltip, and the steady picture unless a flash owns it. Reports
+    /// whether the icon took it: without a tray icon (not created yet, or
+    /// gone after Explorer restarted) nothing is painted, and the number
+    /// stays in `IconState` for the next attempt.
+    pub(super) fn show(
+        app: &AppHandle,
+        state: &IconState,
+        labels: &Labels,
+    ) -> crate::badge::Painted {
+        use crate::badge::Painted;
+
+        let unread = state.unread.load(Ordering::SeqCst);
+        let Some(icon) = app.tray_by_id(ID) else {
+            return Painted::Absent;
+        };
+        let tooltip = if unread == 0 {
+            "LettAi".to_owned()
+        } else {
+            labels.unread.replace("{count}", &unread.to_string())
+        };
+        let tooltip = icon.set_tooltip(Some(tooltip)).is_ok();
+        // A flash owns the picture while it runs; the tooltip is still ours.
+        let picture = flashing(state)
+            || frames().is_none_or(|frames| set_picture(app, frames, steady(frames, unread)));
+        if tooltip && picture {
+            Painted::Shown
+        } else {
+            Painted::Failed
+        }
+    }
+
+    /// Main thread only. A flash already running just keeps going. Nothing
+    /// starts while the main window is in front (focus may have arrived
+    /// since the caller checked), without a tray icon, or without pictures.
+    pub(super) fn start(app: &AppHandle) {
+        let Some(tray) = app.try_state::<TrayState>() else {
+            return;
+        };
+        if crate::notifications::window_in_front(app)
+            || app.tray_by_id(ID).is_none()
+            || frames().is_none()
+        {
+            return;
+        }
+        let state = &tray.windows;
+        let generation = {
+            let mut flash = state
+                .flash
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if flash.is_some() {
+                return;
+            }
+            let generation = state.generations.fetch_add(1, Ordering::SeqCst) + 1;
+            *flash = Some(generation);
+            generation
+        };
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut lit = false;
+            loop {
+                let handle = app.clone();
+                let tick = app.run_on_main_thread(move || {
+                    let Some(tray) = handle.try_state::<TrayState>() else {
+                        return;
+                    };
+                    let state = &tray.windows;
+                    let current = *state
+                        .flash
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    if current != Some(generation) {
+                        return;
+                    }
+                    // The window came forward without a focus event reaching
+                    // us, or the tray went away: the flash has no job left.
+                    let Some(frames) = frames() else {
+                        stop(&handle, state);
+                        return;
+                    };
+                    if crate::notifications::window_in_front(&handle)
+                        || handle.tray_by_id(ID).is_none()
+                    {
+                        stop(&handle, state);
+                        return;
+                    }
+                    let pixels = if lit {
+                        steady(frames, state.unread.load(Ordering::SeqCst))
+                    } else {
+                        &frames.blank
+                    };
+                    set_picture(&handle, frames, pixels);
+                });
+                if tick.is_err() {
+                    return;
+                }
+                tokio::time::sleep(FLASH_INTERVAL).await;
+                let Some(tray) = app.try_state::<TrayState>() else {
+                    return;
+                };
+                let current = *tray
+                    .windows
+                    .flash
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                if current != Some(generation) {
+                    return;
+                }
+                lit = !lit;
+            }
+        });
+    }
+
+    /// Main thread only: ends a flash and puts the steady picture back.
+    pub(super) fn stop(app: &AppHandle, state: &IconState) {
+        let was = state
+            .flash
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if was.is_some()
+            && let Some(frames) = frames()
+        {
+            set_picture(
+                app,
+                frames,
+                steady(frames, state.unread.load(Ordering::SeqCst)),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn both_native_menus_have_all_recovery_and_quit_actions() {
+        for locale in [SupportedLocale::ZhCn, SupportedLocale::En] {
+            let labels = labels(locale);
+            for text in [
+                labels.open,
+                labels.compose,
+                labels.sync,
+                labels.settings,
+                labels.quit,
+            ] {
+                assert!(!text.trim().is_empty());
+            }
+        }
+    }
+}

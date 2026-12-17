@@ -1,0 +1,2765 @@
+//! Per-account background workers for all selectable folder headers.
+//!
+//! Each account gets one task that owns its IMAP connections. Workers never
+//! hold the account database lock across network I/O: they read a sync plan,
+//! talk to the server unlocked, then store the result in a short transaction.
+
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, SystemTime};
+
+use serde::{Deserialize, Serialize};
+use tokio::runtime::Handle;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
+use ts_rs::TS;
+
+use super::cadence::{Activity, Cadence, FRONT_WAKE_MIN_GAP};
+use super::diagnostics::RoundDiagnostics;
+use super::idle::{self, IdleControl, IdleHealth};
+use super::{
+    backfill::{self, BackfillTurn},
+    folders, messages, writeback,
+};
+use crate::accounts::AccountService;
+use crate::accounts::sync_plan::PlanError;
+use crate::error::{AppError, ErrorCode};
+use crate::events::{CoreEvent, Events, NewMailMessage};
+use crate::imap::{self, ImapError, Session};
+use crate::net::NetError;
+use crate::settings::SyncWindow;
+
+const FOLDER_REFRESH_INTERVAL: Duration = Duration::from_secs(10 * 60);
+/// Bounded retry attempts when IMAP refuses an OAuth login while the grant
+/// itself is still valid (enough rounds to span multiple refresh cooldowns).
+pub(super) const MAX_OAUTH_REJECTION_RETRIES: u32 = 8;
+/// Retry delay after consecutive transient failures: exponential from 1s,
+/// capped at 5 minutes, with jitter so accounts do not retry in lockstep
+/// (docs/architecture/mail-sync.md §2).
+fn backoff(failures: u32) -> Duration {
+    let base = Duration::from_secs(1u64 << failures.min(9)).min(Duration::from_secs(300));
+    // Up to 25% extra; the clock's sub-second part is random enough for spreading retries.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.subsec_nanos());
+    base + base.mul_f64(f64::from(nanos % 1000) / 4000.0)
+}
+
+fn now_rfc3339() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncPhase {
+    Syncing,
+    Idle,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncFailureCode {
+    /// The server rejected the login. Not retried until the account changes.
+    Authentication,
+    /// An OAuth mailbox must be signed in again. Not retried until then.
+    SignInRequired,
+    /// Provider security policy; only an explicit refresh/settings change retries.
+    ProviderPolicy,
+    /// The saved password was confirmed for other settings and needs re-entry.
+    CredentialUntrusted,
+    CredentialMissing,
+    Network,
+    Proxy,
+    Tls,
+    /// The system refused the server certificate. Not retried until the
+    /// account changes (for example, the user trusts the certificate).
+    Certificate,
+    Timeout,
+    /// The server lacks something required, such as STARTTLS.
+    Unsupported,
+    Protocol,
+    /// A folder refused opening or folder commands with a completed `NO`/`BAD`.
+    FolderUnavailable,
+    FlagsIncomplete,
+    Storage,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncFailure {
+    pub code: SyncFailureCode,
+    pub message: String,
+    /// Sanitized protocol or network reason, for display only.
+    pub detail: Option<String>,
+    /// Whether the worker will try again on its own.
+    pub will_retry: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum FolderSyncPhase {
+    Waiting,
+    Syncing,
+    Idle,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderSyncState {
+    pub folder_id: String,
+    pub phase: FolderSyncPhase,
+    pub last_synced_at: Option<String>,
+    pub failure: Option<SyncFailure>,
+    /// RFC 3339 time the current run of failures began; cleared on success.
+    /// Survives round boundaries so a host can wait before showing a
+    /// retryable failure that may just be a network blip.
+    pub failure_since: Option<String>,
+    pub data_revision: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSyncState {
+    pub account_id: String,
+    pub mailbox_source_id: Option<String>,
+    /// Incremented synchronously whenever account settings restart the worker.
+    pub generation: u32,
+    /// Event order within the worker generation.
+    pub sequence: u32,
+    /// Complete LIST commits; consumers refresh the folder tree on change.
+    pub folder_revision: u32,
+    pub folders: Vec<FolderSyncState>,
+    pub phase: SyncPhase,
+    /// RFC 3339 time of the last entirely successful round in this session.
+    pub last_synced_at: Option<String>,
+    pub failure: Option<SyncFailure>,
+    /// RFC 3339 time the current run of retryable failures began; cleared by a
+    /// fully successful round or a new worker generation.
+    pub failure_since: Option<String>,
+}
+
+/// What a finished write-back round tells the host. Not part of the sync state:
+/// it is a one-off, so a late or missed delivery only means a missed notice.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FlagWriteBack {
+    pub account_id: String,
+    /// Changes the server confirmed; the list's "waiting" markers may clear.
+    #[ts(type = "number")]
+    pub sent: u32,
+    /// Starred changes kept on this device only because the folder cannot store
+    /// the flag.
+    #[ts(type = "number")]
+    pub local_only_stars: u32,
+}
+
+/// Scheduled deletions a write-back round carried out or gave back. Lists of
+/// the account refetch; a non-zero `given_back` means messages the user
+/// deleted are showing again and the host should say so.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MessagesDeleted {
+    pub account_id: String,
+    #[ts(type = "number")]
+    pub deleted: u32,
+    #[ts(type = "number")]
+    pub given_back: u32,
+}
+
+/// Scheduled moves a write-back round carried out or gave back. Lists of the
+/// account refetch; a non-zero `given_back` means messages the user moved show
+/// in their source folder again and the host should say so.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MessagesMoved {
+    pub account_id: String,
+    #[ts(type = "number")]
+    pub moved: u32,
+    #[ts(type = "number")]
+    pub given_back: u32,
+}
+
+#[derive(Clone)]
+pub(super) struct WorkerToken {
+    pub(super) account_id: String,
+    pub(super) source: String,
+    pub(super) backend: crate::accounts::backend::MailBackend,
+    revision: u32,
+    generation: u32,
+}
+
+impl WorkerToken {
+    pub(super) fn is_ews(&self) -> bool {
+        self.backend == crate::accounts::backend::MailBackend::Ews
+    }
+    pub(super) fn is_graph(&self) -> bool {
+        self.backend == crate::accounts::backend::MailBackend::Graph
+    }
+}
+
+pub(super) struct Shared {
+    service: Weak<Mutex<AccountService>>,
+    states: Mutex<HashMap<String, AccountSyncState>>,
+    global_sync_window: Mutex<SyncWindow>,
+    pub(super) events: Events,
+    /// The same signal `SyncManager::changes_waiting` rings, so a sync round
+    /// that queued rule work can wake the writer without holding the manager.
+    write_wakes: Mutex<HashMap<String, Arc<tokio::sync::Notify>>>,
+}
+
+impl Shared {
+    pub(super) fn global_sync_window(&self) -> SyncWindow {
+        self.global_sync_window
+            .lock()
+            .map_or(SyncWindow::Days30, |guard| *guard)
+    }
+
+    pub(super) fn remember_writer(&self, account_id: &str, wake: Arc<tokio::sync::Notify>) {
+        if let Ok(mut wakes) = self.write_wakes.lock() {
+            wakes.insert(account_id.to_owned(), wake);
+        }
+    }
+
+    pub(super) fn changes_waiting(&self, account_id: &str) {
+        if self.states.lock().is_ok_and(|states| {
+            states
+                .get(account_id)
+                .and_then(|state| state.failure.as_ref())
+                .is_some_and(|failure| failure.code == SyncFailureCode::ProviderPolicy)
+        }) {
+            return;
+        }
+        if let Ok(wakes) = self.write_wakes.lock()
+            && let Some(wake) = wakes.get(account_id)
+        {
+            wake.notify_one();
+        }
+    }
+
+    pub(super) fn set_global_sync_window(&self, window: SyncWindow) {
+        if let Ok(mut guard) = self.global_sync_window.lock() {
+            *guard = window;
+        }
+    }
+
+    pub(super) fn bump_folder_revision(&self, token: &WorkerToken, folder_id: &str) {
+        self.folder_update(token, folder_id, |folder| {
+            folder.data_revision = folder.data_revision.saturating_add(1);
+        });
+    }
+
+    pub(super) fn emit_backfill_tasks(&self) {
+        let Some(service) = self.service.upgrade() else {
+            return;
+        };
+        let tasks = crate::accounts::lock_service(&service)
+            .backfill_tasks()
+            .unwrap_or_default();
+        self.events.emit(&CoreEvent::Backfill(tasks));
+    }
+
+    fn active(state: &AccountSyncState, token: &WorkerToken) -> bool {
+        state.generation == token.generation
+            && state.mailbox_source_id.as_deref() == Some(token.source.as_str())
+    }
+
+    fn update(&self, token: &WorkerToken, change: impl FnOnce(&mut AccountSyncState)) {
+        let state = {
+            let Ok(mut states) = self.states.lock() else {
+                return;
+            };
+            let Some(state) = states.get_mut(&token.account_id) else {
+                return;
+            };
+            if !Self::active(state, token) {
+                return;
+            }
+            // A policy refusal remains visible until an explicit restart. A
+            // concurrent header round cannot hide a write-back refusal with Idle.
+            let policy = state
+                .failure
+                .as_ref()
+                .filter(|failure| failure.code == SyncFailureCode::ProviderPolicy)
+                .cloned();
+            change(state);
+            if let Some(policy) = policy {
+                state.phase = SyncPhase::Failed;
+                state.failure = Some(policy);
+            }
+            state.sequence = state.sequence.saturating_add(1);
+            state.clone()
+        };
+        // The monotonic token lets consumers reject any reordered delivery.
+        self.events.emit(&CoreEvent::Sync(state));
+    }
+
+    fn policy_blocked(&self, token: &WorkerToken) -> bool {
+        self.states.lock().is_ok_and(|states| {
+            states.get(&token.account_id).is_some_and(|state| {
+                Self::active(state, token)
+                    && state
+                        .failure
+                        .as_ref()
+                        .is_some_and(|failure| failure.code == SyncFailureCode::ProviderPolicy)
+            })
+        })
+    }
+
+    fn block_policy(&self, token: &WorkerToken) {
+        self.update(token, |state| {
+            state.phase = SyncPhase::Failed;
+            state.failure = Some(failure(SyncFailureCode::ProviderPolicy, None, false));
+        });
+    }
+
+    pub(super) fn folder_update(
+        &self,
+        token: &WorkerToken,
+        folder_id: &str,
+        change: impl FnOnce(&mut FolderSyncState),
+    ) {
+        self.update(token, |state| {
+            if let Some(folder) = state
+                .folders
+                .iter_mut()
+                .find(|folder| folder.folder_id == folder_id)
+            {
+                change(folder);
+            }
+        });
+    }
+
+    pub(super) fn writeback_done(&self, token: &WorkerToken, report: &writeback::WriteBackReport) {
+        let still_current = self.states.lock().is_ok_and(|states| {
+            states
+                .get(&token.account_id)
+                .is_some_and(|state| Self::active(state, token))
+        });
+        if !still_current {
+            return;
+        }
+        if report.sent > 0 || report.local_only_stars > 0 {
+            self.events.emit(&CoreEvent::FlagWriteBack(FlagWriteBack {
+                account_id: token.account_id.clone(),
+                sent: report.sent as u32,
+                local_only_stars: report.local_only_stars as u32,
+            }));
+        }
+        if report.deleted > 0 || report.deletions_given_back > 0 {
+            self.events.emit(&CoreEvent::Deletions(MessagesDeleted {
+                account_id: token.account_id.clone(),
+                deleted: report.deleted as u32,
+                given_back: report.deletions_given_back as u32,
+            }));
+        }
+        if report.moved > 0 || report.moves_given_back > 0 {
+            self.events.emit(&CoreEvent::Moves(MessagesMoved {
+                account_id: token.account_id.clone(),
+                moved: report.moved as u32,
+                given_back: report.moves_given_back as u32,
+            }));
+        }
+    }
+
+    /// Tells the host about new mail found in one folder of a current worker.
+    pub(super) async fn announce(
+        self: &Arc<Self>,
+        token: &WorkerToken,
+        arrivals: Vec<NewMailMessage>,
+    ) {
+        if arrivals.is_empty() {
+            return;
+        }
+        let id = token.account_id.clone();
+        let account_id = token.account_id.clone();
+        let Ok(Some(mail)) = with_store(self, token, move |service| {
+            let account = service.get(&id)?;
+            service.prepare_new_mail(&account_id, account.display_name, arrivals)
+        })
+        .await
+        else {
+            return;
+        };
+        self.events.emit(&CoreEvent::NewMail(mail));
+    }
+
+    fn begin_round(&self, token: &WorkerToken) {
+        self.update(token, |state| {
+            state.phase = SyncPhase::Syncing;
+            state.failure = None;
+            for folder in &mut state.folders {
+                // Idle describes a successful attempt in this round. Retain
+                // last success and cache revisions, but let an early account
+                // failure apply to every folder still waiting for its attempt.
+                folder.phase = FolderSyncPhase::Waiting;
+                folder.failure = None;
+            }
+        });
+    }
+
+    pub(super) fn reconcile_targets(
+        &self,
+        token: &WorkerToken,
+        targets: &[(String, String)],
+        listed: bool,
+    ) {
+        self.update(token, |state| {
+            let mut old: HashMap<_, _> = state
+                .folders
+                .drain(..)
+                .map(|folder| (folder.folder_id.clone(), folder))
+                .collect();
+            state.folders = targets
+                .iter()
+                .map(|(id, _)| {
+                    old.remove(id).unwrap_or_else(|| FolderSyncState {
+                        folder_id: id.clone(),
+                        phase: FolderSyncPhase::Waiting,
+                        last_synced_at: None,
+                        failure: None,
+                        failure_since: None,
+                        data_revision: 0,
+                    })
+                })
+                .collect();
+            if listed {
+                state.folder_revision = state.folder_revision.saturating_add(1);
+            }
+        });
+    }
+}
+
+/// Which cached `STATUS` snapshots should be discarded on the next round so
+/// flags (such as `\Flagged`) that `STATUS` cannot reflect are reconciled.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Reconcile {
+    pub(super) all: bool,
+    pub(super) inbox: bool,
+}
+
+/// Signal into an account's sync worker, optionally forcing a full flag/header
+/// reconciliation instead of skipping folders whose `STATUS` looks unchanged.
+#[derive(Default)]
+pub(super) struct SyncWake {
+    notify: tokio::sync::Notify,
+    reconcile_all: AtomicBool,
+    reconcile_inbox: AtomicBool,
+    pending_hot_wake: AtomicBool,
+}
+
+impl SyncWake {
+    pub(super) fn notify(&self) {
+        self.pending_hot_wake.store(true, Ordering::Release);
+        self.notify.notify_one();
+    }
+
+    pub(super) fn notify_reconcile_all(&self) {
+        self.reconcile_all.store(true, Ordering::Release);
+        self.pending_hot_wake.store(true, Ordering::Release);
+        self.notify.notify_one();
+    }
+
+    pub(super) fn notify_reconcile_inbox(&self) {
+        self.reconcile_inbox.store(true, Ordering::Release);
+        self.pending_hot_wake.store(true, Ordering::Release);
+        self.notify.notify_one();
+    }
+
+    pub(super) fn notify_backfill(&self) {
+        self.notify.notify_one();
+    }
+
+    pub(super) fn has_pending_hot_wake(&self) -> bool {
+        self.pending_hot_wake.load(Ordering::Acquire)
+    }
+
+    pub(super) fn notified(&self) -> tokio::sync::futures::Notified<'_> {
+        self.notify.notified()
+    }
+
+    pub(super) fn take_reconcile(&self) -> Reconcile {
+        self.pending_hot_wake.store(false, Ordering::Release);
+        Reconcile {
+            all: self.reconcile_all.swap(false, Ordering::AcqRel),
+            inbox: self.reconcile_inbox.swap(false, Ordering::AcqRel),
+        }
+    }
+}
+
+fn apply_reconcile(
+    memory: &mut messages::FolderMemory,
+    targets: &[(String, String)],
+    reconcile: Reconcile,
+) {
+    if reconcile.all {
+        memory.clear();
+    } else if reconcile.inbox {
+        for (folder_id, remote_name) in targets {
+            if remote_name.eq_ignore_ascii_case("INBOX") {
+                memory.remove(folder_id);
+            }
+        }
+    }
+}
+
+pub(crate) struct SyncManager {
+    shared: Arc<Shared>,
+    runtime: Handle,
+    /// Serializes registration with removal, including delayed starts from a
+    /// create or connection update that committed before the removal.
+    retired: Mutex<HashSet<String>>,
+    workers: Mutex<HashMap<String, JoinHandle<()>>>,
+    /// Ends the wait between rounds early when the user asks for a refresh.
+    wakers: Arc<Mutex<HashMap<String, Arc<SyncWake>>>>,
+    /// One write-back worker per account, beside its sync worker.
+    writers: Mutex<HashMap<String, Writer>>,
+    /// IDLE watchers, shared with the sleep ticker.
+    watchers: Arc<Mutex<HashMap<String, Watcher>>>,
+    sleep_watch: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// How the app is being used, as the host last said. Every worker watches
+    /// it: coming to the front starts a round at once.
+    activity: tokio::sync::watch::Sender<Activity>,
+}
+
+/// An account's write-back task and the signal that wakes it.
+type Writer = (JoinHandle<()>, Arc<tokio::sync::Notify>);
+
+/// An account's IDLE watcher task and the handle to signal it.
+type Watcher = (JoinHandle<()>, Arc<IdleControl>);
+
+/// How long a stopping watcher gets for DONE + LOGOUT before it is aborted.
+const WATCHER_GRACE: Duration = Duration::from_secs(5);
+
+/// The machine slept: every connection is probably dead and the polls it
+/// interrupted are overdue. Reconnect IDLE at once and run a sync round.
+fn wake_after_sleep(
+    watchers: &Mutex<HashMap<String, Watcher>>,
+    wakers: &Mutex<HashMap<String, Arc<SyncWake>>>,
+) {
+    if let Ok(watchers) = watchers.lock() {
+        for (_, control) in watchers.values() {
+            control.reconnect.notify_one();
+        }
+    }
+    if let Ok(wakers) = wakers.lock() {
+        for wake in wakers.values() {
+            wake.notify_reconcile_all();
+        }
+    }
+}
+
+impl SyncManager {
+    pub(crate) fn new(
+        service: Arc<Mutex<AccountService>>,
+        runtime: Handle,
+        events: Events,
+    ) -> Self {
+        Self {
+            shared: Arc::new(Shared {
+                service: Arc::downgrade(&service),
+                states: Mutex::new(HashMap::new()),
+                global_sync_window: Mutex::new(SyncWindow::Days30),
+                events,
+                write_wakes: Mutex::new(HashMap::new()),
+            }),
+            runtime,
+            retired: Mutex::new(HashSet::new()),
+            workers: Mutex::new(HashMap::new()),
+            wakers: Arc::new(Mutex::new(HashMap::new())),
+            writers: Mutex::new(HashMap::new()),
+            watchers: Arc::new(Mutex::new(HashMap::new())),
+            sleep_watch: Mutex::new(None),
+            activity: tokio::sync::watch::channel(Activity::default()).0,
+        }
+    }
+
+    /// Starts the one ticker that notices the machine sleeping. Separate from
+    /// `new` so the clocks stay injectable and tests do not run a ticker.
+    pub(crate) fn watch_for_sleep(&self) {
+        let watchers = self.watchers.clone();
+        let wakers = self.wakers.clone();
+        let ticker = self.runtime.spawn(idle::sleep_ticker(
+            SystemTime::now,
+            Instant::now,
+            move || wake_after_sleep(&watchers, &wakers),
+        ));
+        if let Ok(mut slot) = self.sleep_watch.lock()
+            && let Some(old) = slot.replace(ticker)
+        {
+            old.abort();
+        }
+    }
+
+    /// What the workers were last told; in front until a host says otherwise.
+    pub(crate) fn activity(&self) -> Activity {
+        *self.activity.borrow()
+    }
+
+    /// Tells every worker how the app is being used. Only a real change wakes
+    /// them, so a host may repeat itself freely.
+    pub(crate) fn set_activity(&self, activity: Activity) {
+        self.activity.send_if_modified(|current| {
+            let changed = *current != activity;
+            *current = activity;
+            changed
+        });
+    }
+
+    /// Tells the account's write-back worker that a local change is waiting.
+    pub(crate) fn changes_waiting(&self, account_id: &str) {
+        if self.shared.states.lock().is_ok_and(|states| {
+            states
+                .get(account_id)
+                .and_then(|state| state.failure.as_ref())
+                .is_some_and(|failure| failure.code == SyncFailureCode::ProviderPolicy)
+        }) {
+            return;
+        }
+        if let Ok(writers) = self.writers.lock()
+            && let Some((_, wake)) = writers.get(account_id)
+        {
+            wake.notify_one();
+        }
+    }
+
+    fn start_writer(&self, account_id: &str, token: WorkerToken) {
+        let Ok(mut writers) = self.writers.lock() else {
+            return;
+        };
+        if let Some((worker, _)) = writers.remove(account_id) {
+            worker.abort();
+        }
+        let wake = Arc::new(tokio::sync::Notify::new());
+        // A change made before the worker existed (or before a restart) is
+        // picked up by the first round.
+        wake.notify_one();
+        self.shared.remember_writer(account_id, wake.clone());
+        let service = self.shared.service.clone();
+        let shared = self.shared.clone();
+        let sync_wakers = self.wakers.clone();
+        let account = account_id.to_owned();
+        let signal = wake.clone();
+        let handle = self.runtime.spawn(async move {
+            let mut failures = 0u32;
+            let mut oauth_rejections = 0u32;
+            loop {
+                signal.notified().await;
+                loop {
+                    let Some(service) = service.upgrade() else {
+                        return;
+                    };
+                    // A stale worker (account edited, generation replaced) stops.
+                    let live = shared.states.lock().is_ok_and(|states| {
+                        states
+                            .get(&token.account_id)
+                            .is_some_and(|state| Shared::active(state, &token))
+                    });
+                    if !live || shared.policy_blocked(&token) {
+                        return;
+                    }
+                    let end = writeback::run_round(&service, &account).await;
+                    if let writeback::RoundEnd::Done(report)
+                    | writeback::RoundEnd::Retry(report)
+                    | writeback::RoundEnd::OAuthRejected(report) = &end
+                    {
+                        if report.has_news() {
+                            shared.writeback_done(&token, report);
+                        }
+                        // The messages land in Trash and folder counts move;
+                        // let the header sync pick that up now.
+                        if (report.deleted > 0 || report.moved > 0)
+                            && let Some(sync) = sync_wakers
+                                .lock()
+                                .ok()
+                                .and_then(|wakers| wakers.get(&account).cloned())
+                        {
+                            sync.notify();
+                        }
+                    }
+                    match end {
+                        writeback::RoundEnd::Done(report) => {
+                            failures = 0;
+                            oauth_rejections = 0;
+                            // Read / starred changes made while a message was
+                            // moving wait for it to land, and a backlog larger
+                            // than one write-back batch continues right away.
+                            if report.moved > 0 || report.has_more {
+                                continue;
+                            }
+                            // A deletion still in its undo window wakes the
+                            // worker when it falls due.
+                            let Some(due) = report.next_deletion_in else {
+                                break;
+                            };
+                            tokio::select! {
+                                () = tokio::time::sleep(due) => {}
+                                () = signal.notified() => {}
+                            }
+                        }
+                        writeback::RoundEnd::Retry(_) => {
+                            let wait = writeback::retry_delay(failures);
+                            failures = failures.saturating_add(1);
+                            // A new change ends the wait early.
+                            tokio::select! {
+                                () = tokio::time::sleep(wait) => {}
+                                () = signal.notified() => {}
+                            }
+                        }
+                        writeback::RoundEnd::OAuthRejected(_) => {
+                            if oauth_rejections >= MAX_OAUTH_REJECTION_RETRIES {
+                                break;
+                            }
+                            oauth_rejections = oauth_rejections.saturating_add(1);
+                            let wait = writeback::retry_delay(failures);
+                            failures = failures.saturating_add(1);
+                            tokio::select! {
+                                () = tokio::time::sleep(wait) => {}
+                                () = signal.notified() => {}
+                            }
+                        }
+                        writeback::RoundEnd::Blocked => break,
+                        writeback::RoundEnd::ProviderPolicy => {
+                            shared.block_policy(&token);
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+        writers.insert(account_id.to_owned(), (handle, wake));
+    }
+
+    fn oauth_grant_still_usable(&self, account_id: &str) -> bool {
+        let Some(service) = self.shared.service.upgrade() else {
+            return false;
+        };
+        let service = crate::accounts::lock_service(&service);
+        service.oauth_grant_usable(account_id)
+    }
+
+    /// Starts the next round of an account's worker now instead of after its
+    /// wait or backoff. A recognized provider policy—or a stopped
+    /// `signInRequired` failure whose OAuth grant still has a usable refresh
+    /// token—is explicitly retried by starting a fresh generation, including
+    /// flag write-back. Other stopped login/setup failures still require a
+    /// connection settings or sign-in change.
+    pub(crate) fn refresh(&self, account_id: &str) -> bool {
+        let stopped_code = self.shared.states.lock().ok().and_then(|states| {
+            states
+                .get(account_id)
+                .and_then(|state| state.failure.as_ref())
+                .filter(|failure| !failure.will_retry)
+                .map(|failure| failure.code)
+        });
+        let should_restart = match stopped_code {
+            Some(SyncFailureCode::ProviderPolicy) => true,
+            Some(SyncFailureCode::SignInRequired) => self.oauth_grant_still_usable(account_id),
+            _ => false,
+        };
+        if should_restart {
+            // This is the explicit user recovery path. New flags and activity
+            // changes never restart a worker stopped by a security policy or
+            // exhausted OAuth rejections.
+            self.restart(account_id);
+            return true;
+        }
+        let running = self.workers.lock().is_ok_and(|workers| {
+            workers
+                .get(account_id)
+                .is_some_and(|worker| !worker.is_finished())
+        });
+        let wake = self
+            .wakers
+            .lock()
+            .ok()
+            .and_then(|wakers| wakers.get(account_id).cloned());
+        match (running, wake) {
+            (true, Some(wake)) => {
+                wake.notify_reconcile_all();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Automation may only wake an existing normal worker. In particular it
+    /// cannot invoke the interactive provider-policy or `signInRequired`
+    /// recovery in `refresh`.
+    pub(crate) fn refresh_for_agent(&self, account_id: &str) -> bool {
+        let allowed = self.shared.states.lock().is_ok_and(|states| {
+            !states
+                .get(account_id)
+                .and_then(|state| state.failure.as_ref())
+                .is_some_and(|failure| {
+                    matches!(
+                        failure.code,
+                        SyncFailureCode::ProviderPolicy
+                            | SyncFailureCode::Authentication
+                            | SyncFailureCode::SignInRequired
+                            | SyncFailureCode::CredentialMissing
+                            | SyncFailureCode::CredentialUntrusted
+                    )
+                })
+        });
+        if !allowed {
+            return false;
+        }
+        let running = self.workers.lock().is_ok_and(|workers| {
+            workers
+                .get(account_id)
+                .is_some_and(|worker| !worker.is_finished())
+        });
+        if !running {
+            return false;
+        }
+        let wake = self
+            .wakers
+            .lock()
+            .ok()
+            .and_then(|wakers| wakers.get(account_id).cloned());
+        if let Some(wake) = wake {
+            wake.notify_reconcile_all();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Wakes a running worker for one more round. Unlike `refresh` it never
+    /// restarts anything, so a worker stopped by policy or a login failure
+    /// stays stopped.
+    pub(crate) fn wake(&self, account_id: &str) {
+        if let Some(wake) = self
+            .wakers
+            .lock()
+            .ok()
+            .and_then(|wakers| wakers.get(account_id).cloned())
+        {
+            wake.notify();
+        }
+    }
+
+    pub(crate) fn set_global_sync_window(&self, window: SyncWindow) {
+        self.shared.set_global_sync_window(window);
+    }
+
+    pub(crate) fn global_sync_window(&self) -> SyncWindow {
+        self.shared.global_sync_window()
+    }
+
+    pub(crate) fn wake_backfill(&self, account_id: &str) {
+        if let Some(wake) = self
+            .wakers
+            .lock()
+            .ok()
+            .and_then(|wakers| wakers.get(account_id).cloned())
+        {
+            wake.notify_backfill();
+        }
+    }
+
+    pub(crate) fn emit_backfill_tasks(&self) {
+        self.shared.emit_backfill_tasks();
+    }
+
+    /// Starts, or restarts with fresh settings, the worker for an account.
+    /// An old connection is never reused after the account changes.
+    pub(crate) fn restart(&self, account_id: &str) {
+        let Ok(retired) = self.retired.lock() else {
+            return;
+        };
+        if retired.contains(account_id) {
+            return;
+        }
+        let Ok(mut workers) = self.workers.lock() else {
+            return;
+        };
+        if let Some(worker) = workers.remove(account_id) {
+            worker.abort();
+        }
+        let Some(service) = self.shared.service.upgrade() else {
+            return;
+        };
+        let service = crate::accounts::lock_service(&service);
+        let Ok(account) = service.sync_identity(account_id) else {
+            return;
+        };
+        // A backend without a server (the local container) has no round to run
+        // and no IDLE connection to watch: only its write-back loop starts, to
+        // consume the local deletion queue after the undo window.
+        let Ok(capabilities) = service.account_capabilities(account_id) else {
+            return;
+        };
+        // POP3 has its own serial worker and must never enter the IMAP round,
+        // the write-back loop or the IDLE watcher: one account may hold only
+        // one POP3 connection at a time. It gets no sync state here either.
+        if account.backend == crate::accounts::backend::MailBackend::Pop3 {
+            return;
+        }
+        let syncs_with_server = capabilities.supports_sync;
+        let token = {
+            let Ok(mut states) = self.shared.states.lock() else {
+                return;
+            };
+            let generation = states
+                .get(account_id)
+                .map_or(1, |state| state.generation.saturating_add(1));
+            states.insert(
+                account_id.to_owned(),
+                AccountSyncState {
+                    account_id: account_id.to_owned(),
+                    mailbox_source_id: Some(account.mailbox_source_id.clone()),
+                    generation,
+                    sequence: 0,
+                    folder_revision: 0,
+                    folders: Vec::new(),
+                    phase: if syncs_with_server {
+                        SyncPhase::Syncing
+                    } else {
+                        SyncPhase::Idle
+                    },
+                    last_synced_at: None,
+                    failure: None,
+                    failure_since: None,
+                },
+            );
+            WorkerToken {
+                account_id: account_id.to_owned(),
+                source: account.mailbox_source_id,
+                backend: account.backend,
+                revision: account.revision,
+                generation,
+            }
+        };
+        drop(service);
+        if !syncs_with_server {
+            drop(workers);
+            self.start_writer(account_id, token);
+            return;
+        }
+        let shared = self.shared.clone();
+        let wake = Arc::new(SyncWake::default());
+        if let Ok(mut wakers) = self.wakers.lock() {
+            wakers.insert(account_id.to_owned(), wake.clone());
+        }
+        let is_imap_idle_capable = !token.is_ews() && !token.is_graph();
+        let writer_token = token.clone();
+        let watcher_token = token.clone();
+        let watcher_wake = wake.clone();
+        let (health, health_receiver) = tokio::sync::watch::channel(IdleHealth::Starting);
+        let health = Arc::new(health);
+        workers.insert(
+            account_id.to_owned(),
+            self.runtime.spawn(run(
+                shared,
+                token,
+                wake,
+                self.activity.subscribe(),
+                health_receiver,
+            )),
+        );
+        drop(workers);
+        self.start_writer(account_id, writer_token);
+        if is_imap_idle_capable {
+            self.start_watcher(account_id, watcher_token, watcher_wake, health);
+        }
+    }
+
+    /// Starts the IDLE watcher next to the sync worker, on the same lifecycle:
+    /// whatever restarts or retires the worker does the same to the watcher.
+    fn start_watcher(
+        &self,
+        account_id: &str,
+        token: WorkerToken,
+        sync_wake: Arc<SyncWake>,
+        health: Arc<tokio::sync::watch::Sender<IdleHealth>>,
+    ) {
+        let Ok(mut watchers) = self.watchers.lock() else {
+            return;
+        };
+        if let Some(old) = watchers.remove(account_id) {
+            self.stop_watcher(old);
+        }
+        let control = Arc::new(IdleControl::default());
+        let context = idle::WatchContext {
+            health,
+            sync_wake,
+            control: control.clone(),
+            timing: idle::Timing::default(),
+        };
+        let shared = self.shared.clone();
+        let task = self.runtime.spawn(idle::run(shared, token, context));
+        watchers.insert(account_id.to_owned(), (task, control));
+    }
+
+    /// Asks a watcher to leave the connection cleanly (DONE, LOGOUT); aborts
+    /// it if that takes too long. Returns the handle for callers that wait.
+    fn stop_watcher(&self, (task, control): Watcher) -> tokio::task::AbortHandle {
+        control.stop.notify_one();
+        let handle = task.abort_handle();
+        let backstop = task.abort_handle();
+        self.runtime.spawn(async move {
+            tokio::time::sleep(WATCHER_GRACE).await;
+            backstop.abort();
+        });
+        handle
+    }
+
+    /// Called after releasing the service lock: restart takes workers before
+    /// service, while body registration takes service before flights.
+    pub(crate) fn retire(&self, account_id: &str) {
+        let mut retired = self
+            .retired
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        retired.insert(account_id.to_owned());
+        self.stop_workers(account_id);
+    }
+
+    /// Stops an account's workers without retiring the id, for an account that
+    /// changed to a backend `SyncManager` does not serve.
+    pub(crate) fn stop(&self, account_id: &str) {
+        self.stop_workers(account_id);
+    }
+
+    fn stop_workers(&self, account_id: &str) {
+        if let Some(worker) = self
+            .workers
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(account_id)
+        {
+            worker.abort();
+        }
+        if let Some((worker, _)) = self
+            .writers
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(account_id)
+        {
+            worker.abort();
+        }
+        let watcher = self
+            .watchers
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(account_id);
+        if let Some(watcher) = watcher {
+            self.stop_watcher(watcher);
+        }
+        self.wakers
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(account_id);
+        self.shared
+            .states
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(account_id);
+    }
+
+    pub(crate) fn states(&self) -> Vec<AccountSyncState> {
+        self.shared
+            .states
+            .lock()
+            .map(|states| states.values().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Whether the account still owns any sync, write-back or IDLE task.
+    #[cfg(test)]
+    pub(crate) fn has_worker(&self, account_id: &str) -> bool {
+        self.workers
+            .lock()
+            .is_ok_and(|workers| workers.contains_key(account_id))
+            || self
+                .writers
+                .lock()
+                .is_ok_and(|writers| writers.contains_key(account_id))
+            || self
+                .watchers
+                .lock()
+                .is_ok_and(|watchers| watchers.contains_key(account_id))
+    }
+}
+
+impl SyncManager {
+    /// Stops every sync, write-back and IDLE task; the core is closing. IDLE
+    /// watchers get a short grace period to say DONE and LOGOUT. Returns the
+    /// stopped tasks so the caller can wait for them to finish.
+    pub(crate) fn shutdown(&self) -> Vec<tokio::task::AbortHandle> {
+        let mut stopped = Vec::new();
+        if let Ok(mut workers) = self.workers.lock() {
+            for (_, worker) in workers.drain() {
+                worker.abort();
+                stopped.push(worker.abort_handle());
+            }
+        }
+        if let Ok(mut writers) = self.writers.lock() {
+            for (_, (worker, _)) in writers.drain() {
+                worker.abort();
+                stopped.push(worker.abort_handle());
+            }
+        }
+        let watchers: Vec<Watcher> = self
+            .watchers
+            .lock()
+            .map(|mut watchers| watchers.drain().map(|(_, watcher)| watcher).collect())
+            .unwrap_or_default();
+        for watcher in watchers {
+            stopped.push(self.stop_watcher(watcher));
+        }
+        if let Ok(mut slot) = self.sleep_watch.lock()
+            && let Some(ticker) = slot.take()
+        {
+            ticker.abort();
+            stopped.push(ticker.abort_handle());
+        }
+        stopped
+    }
+}
+
+impl Drop for SyncManager {
+    fn drop(&mut self) {
+        let _ = self.shutdown();
+    }
+}
+
+pub(super) enum Outcome {
+    Synced,
+    /// All folders attempted; failures remain visible until the next round.
+    Partial(SyncFailure),
+    /// Retry after backoff.
+    Transient(SyncFailure),
+    /// Server rejected OAuth while the grant may still be valid; retried up to
+    /// `MAX_OAUTH_REJECTION_RETRIES` rounds before stopping as `SignInRequired`.
+    OAuthRejected,
+    /// Wait for the account to change; retrying cannot help and may lock the account.
+    Blocked(SyncFailure),
+    /// The account no longer exists.
+    Gone,
+}
+
+fn resolve_oauth_rejection(outcome: Outcome, oauth_rejections: &mut u32) -> Outcome {
+    match outcome {
+        Outcome::OAuthRejected if *oauth_rejections < MAX_OAUTH_REJECTION_RETRIES => {
+            *oauth_rejections = oauth_rejections.saturating_add(1);
+            Outcome::Transient(failure(
+                SyncFailureCode::Protocol,
+                Some(ImapError::OAuthRejected.to_string()),
+                true,
+            ))
+        }
+        Outcome::OAuthRejected => {
+            Outcome::Blocked(failure(SyncFailureCode::SignInRequired, None, false))
+        }
+        other => other,
+    }
+}
+
+/// What the worker does after a round: wait the schedule's time, or retry a
+/// failure after its own backoff.
+enum Pause {
+    Cadence,
+    Backoff(Duration),
+}
+
+/// Folder and listing revisions summed: moves whenever a round changed anything
+/// a reader could see, so a round that did not move it was a quiet one.
+pub(super) fn revision_total(shared: &Shared, token: &WorkerToken) -> u64 {
+    shared.states.lock().map_or(0, |states| {
+        states
+            .get(&token.account_id)
+            .filter(|state| Shared::active(state, token))
+            .map_or(0, |state| {
+                u64::from(state.folder_revision)
+                    + state
+                        .folders
+                        .iter()
+                        .map(|folder| u64::from(folder.data_revision))
+                        .sum::<u64>()
+            })
+    })
+}
+
+/// Tells the cadence whether a round that just succeeded found anything: it did
+/// when the revision total the readers refetch on has moved since `before`.
+pub(super) fn record_round(
+    cadence: &mut Cadence,
+    shared: &Shared,
+    token: &WorkerToken,
+    before: u64,
+) {
+    cadence.record(revision_total(shared, token) != before);
+}
+
+async fn run(
+    shared: Arc<Shared>,
+    token: WorkerToken,
+    wake: Arc<SyncWake>,
+    mut activity: tokio::sync::watch::Receiver<Activity>,
+    mut idle_health: tokio::sync::watch::Receiver<IdleHealth>,
+) {
+    let mut failures = 0u32;
+    let mut oauth_rejections = 0u32;
+    let mut last_folder_refresh = None;
+    let mut memory = messages::FolderMemory::new();
+    let mut cadence = Cadence::default();
+    let sink = shared.events.diagnostics();
+    let mut failed_at: Option<Instant> = None;
+    loop {
+        if shared.policy_blocked(&token) {
+            return;
+        }
+        let reconcile = wake.take_reconcile();
+        if reconcile.all {
+            memory.clear();
+        }
+        shared.begin_round(&token);
+        let before = revision_total(&shared, &token);
+        let diagnostics = sink
+            .as_ref()
+            .map(|sink| RoundDiagnostics::new(sink.clone(), &token));
+        if let (Some(log), Some(previous)) = (&diagnostics, failed_at) {
+            log.retry(previous.elapsed());
+        }
+        let outcome = resolve_oauth_rejection(
+            sync_once(
+                &shared,
+                &token,
+                &mut last_folder_refresh,
+                &mut memory,
+                reconcile,
+                diagnostics.as_ref(),
+            )
+            .await,
+            &mut oauth_rejections,
+        );
+        if let Some(log) = &diagnostics {
+            match &outcome {
+                Outcome::Synced if failed_at.take().is_some() => log.recovered(),
+                Outcome::Partial(failure)
+                | Outcome::Transient(failure)
+                | Outcome::Blocked(failure) => {
+                    log.failure(failure);
+                    failed_at = Some(Instant::now());
+                }
+                _ => {}
+            }
+        }
+        let pause = match outcome {
+            Outcome::Synced => {
+                failures = 0;
+                oauth_rejections = 0;
+                let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+                shared.update(&token, |state| {
+                    state.phase = SyncPhase::Idle;
+                    state.last_synced_at = Some(now);
+                    state.failure = None;
+                    state.failure_since = None;
+                });
+                record_round(&mut cadence, &shared, &token, before);
+                Pause::Cadence
+            }
+            Outcome::Partial(failure) => {
+                failures = 0;
+                oauth_rejections = 0;
+                shared.update(&token, |state| {
+                    state.phase = SyncPhase::Failed;
+                    state.failure = Some(failure);
+                    // A folder-scoped refusal is not weather: it starts the clock
+                    // too, so a long outage cannot hide behind an early partial.
+                    state.failure_since.get_or_insert_with(now_rfc3339);
+                });
+                // Something is wrong in one folder: not a quiet mailbox, so no backing off.
+                cadence.record(true);
+                Pause::Cadence
+            }
+            Outcome::Transient(failure) => {
+                let wait = backoff(failures);
+                failures = failures.saturating_add(1);
+                shared.update(&token, |state| {
+                    state.phase = SyncPhase::Failed;
+                    state.failure = Some(failure);
+                    // Kept across retries: the host waits for this run of
+                    // failures to last long enough to be worth showing.
+                    state.failure_since.get_or_insert_with(now_rfc3339);
+                });
+                Pause::Backoff(wait)
+            }
+            Outcome::OAuthRejected => {
+                unreachable!("resolve_oauth_rejection maps OAuthRejected before matching")
+            }
+            Outcome::Blocked(failure) => {
+                shared.update(&token, |state| {
+                    state.phase = SyncPhase::Failed;
+                    state.failure = Some(failure);
+                });
+                return;
+            }
+            // The account was removed, or the core closed.
+            Outcome::Gone => {
+                if let Ok(mut states) = shared.states.lock()
+                    && states
+                        .get(&token.account_id)
+                        .is_some_and(|state| Shared::active(state, &token))
+                {
+                    states.remove(&token.account_id);
+                }
+                return;
+            }
+        };
+        if matches!(pause, Pause::Cadence) && !wake.has_pending_hot_wake() {
+            match backfill::run_budgeted(&shared, &token, &wake).await {
+                BackfillTurn::Done => {}
+                BackfillTurn::Interrupted => {
+                    cadence.reset();
+                    continue;
+                }
+                BackfillTurn::ContinueSoon => {
+                    tokio::select! {
+                        () = tokio::time::sleep(Duration::from_millis(200)) => {}
+                        () = wake.notified() => {}
+                    }
+                    continue;
+                }
+            }
+        }
+        if !wait_for_next_round(&pause, &mut cadence, &wake, &mut activity, &mut idle_health).await
+        {
+            return;
+        }
+    }
+}
+
+/// Sleeps until the next round is due. The deadline is measured from when the
+/// round ended and re-derived whenever the app's activity changes, so going to
+/// the background lengthens the wait that is already running. Ends early for a manual refresh, and for the app coming to the
+/// front (which also wipes the background's quiet streak). Returns false when
+/// the manager is gone and the worker should stop.
+async fn wait_for_next_round(
+    pause: &Pause,
+    cadence: &mut Cadence,
+    wake: &SyncWake,
+    activity: &mut tokio::sync::watch::Receiver<Activity>,
+    idle_health: &mut tokio::sync::watch::Receiver<IdleHealth>,
+) -> bool {
+    let ended = Instant::now();
+    let mut health_open = true;
+    loop {
+        let current = *activity.borrow_and_update();
+        let idle_live = *idle_health.borrow_and_update() == IdleHealth::Live;
+        // A failed round retries on its own backoff whatever the app is doing.
+        let wait = match pause {
+            Pause::Backoff(wait) => *wait,
+            Pause::Cadence => cadence.wait_with(current, idle_live),
+        };
+        tokio::select! {
+            () = tokio::time::sleep_until(ended + wait) => return true,
+            () = wake.notified() => {
+                cadence.reset();
+                return true;
+            }
+            // IDLE coming up or going down changes the poll interval; a lost
+            // IDLE must not leave this wait sitting on the long one.
+            changed = idle_health.changed(), if health_open => {
+                health_open = changed.is_ok();
+            }
+            changed = activity.changed() => {
+                if changed.is_err() {
+                    return false;
+                }
+                if current != Activity::Active && *activity.borrow() == Activity::Active {
+                    cadence.reset();
+                    // Right away, but not within seconds of the last round; a manual
+                    // refresh during that short hold still goes through at once.
+                    tokio::select! {
+                        () = tokio::time::sleep_until(ended + FRONT_WAKE_MIN_GAP) => {}
+                        () = wake.notified() => {}
+                    }
+                    return true;
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) enum SyncError {
+    Imap(ImapError),
+    Storage(AppError),
+    Stale,
+    Closed,
+}
+
+impl From<ImapError> for SyncError {
+    fn from(error: ImapError) -> Self {
+        Self::Imap(error)
+    }
+}
+
+impl From<AppError> for SyncError {
+    fn from(error: AppError) -> Self {
+        Self::Storage(error)
+    }
+}
+
+/// Guard inside the blocking closure, after the service lock is acquired.
+/// Aborting an async worker does not cancel already queued spawn_blocking work.
+pub(super) async fn with_store<T: Send + 'static>(
+    shared: &Arc<Shared>,
+    token: &WorkerToken,
+    operation: impl FnOnce(&mut AccountService) -> Result<T, AppError> + Send + 'static,
+) -> Result<T, SyncError> {
+    let service = shared.service.upgrade().ok_or(SyncError::Closed)?;
+    let shared = shared.clone();
+    let token = token.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut service = crate::accounts::lock_service(&service);
+        let account = service.sync_identity(&token.account_id)?;
+        if account.mailbox_source_id != token.source || account.revision != token.revision {
+            return Err(SyncError::Stale);
+        }
+        let states = shared
+            .states
+            .lock()
+            .map_err(|_| AppError::new(ErrorCode::Internal))?;
+        if !states
+            .get(&token.account_id)
+            .is_some_and(|state| Shared::active(state, &token))
+        {
+            return Err(SyncError::Stale);
+        }
+        if states
+            .get(&token.account_id)
+            .and_then(|state| state.failure.as_ref())
+            .is_some_and(|failure| failure.code == SyncFailureCode::ProviderPolicy)
+        {
+            return Err(SyncError::Imap(ImapError::ProviderPolicy));
+        }
+        // Keep the generation guard until the short transaction is finished.
+        operation(&mut service).map_err(SyncError::Storage)
+    })
+    .await
+    .map_err(|_| AppError::new(ErrorCode::Internal))?
+}
+
+fn folders_due(last_refresh: Option<Instant>) -> bool {
+    last_refresh.is_none_or(|last| last.elapsed() >= FOLDER_REFRESH_INTERVAL)
+}
+
+async fn sync_once(
+    shared: &Arc<Shared>,
+    token: &WorkerToken,
+    last_folder_refresh: &mut Option<Instant>,
+    memory: &mut messages::FolderMemory,
+    reconcile: Reconcile,
+    diagnostics: Option<&RoundDiagnostics>,
+) -> Outcome {
+    if token.is_ews() {
+        return super::ews::sync_once(shared, token).await;
+    }
+    if token.is_graph() {
+        return super::graph::sync_once(shared, token).await;
+    }
+    let id = token.account_id.clone();
+    let plan = match with_store(shared, token, move |service| Ok(service.sync_plan(&id))).await {
+        Ok(Ok(plan)) => plan,
+        Ok(Err(PlanError::Account(error))) if error.code == ErrorCode::NotFound => {
+            return Outcome::Gone;
+        }
+        Ok(Err(PlanError::CredentialUntrusted)) => {
+            return Outcome::Blocked(failure(SyncFailureCode::CredentialUntrusted, None, false));
+        }
+        Ok(Err(PlanError::CredentialMissing)) => {
+            return Outcome::Blocked(failure(SyncFailureCode::CredentialMissing, None, false));
+        }
+        Ok(Err(PlanError::Account(error))) => return from_sync_error(error.into()),
+        Err(error) => return from_sync_error(error),
+    };
+    if plan.mailbox_source_id != token.source {
+        return Outcome::Gone;
+    }
+    let id = token.account_id.clone();
+    let source = token.source.clone();
+    let cached = match with_store(shared, token, move |service| {
+        service.sync_folders(&id, &source)
+    })
+    .await
+    {
+        Ok(targets) => targets,
+        Err(error) => return from_sync_error(error),
+    };
+    apply_reconcile(memory, &cached, reconcile);
+    shared.reconcile_targets(token, &cached, false);
+    if shared.policy_blocked(token) {
+        return classify(ImapError::ProviderPolicy);
+    }
+    let mut session = match imap::open_session(&plan.route, &plan.login).await {
+        Ok(session) => session,
+        Err(error) => return classify(error),
+    };
+    let listed = folders_due(*last_folder_refresh);
+    if listed {
+        let result = async {
+            let remote = session.mail_folders().await?;
+            let records = folders::interpret(&remote);
+            let id = token.account_id.clone();
+            let source = token.source.clone();
+            if !with_store(shared, token, move |service| {
+                service.store_folders(&id, &source, &records)
+            })
+            .await?
+            {
+                return Err(SyncError::Stale);
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(error) = result {
+            return from_sync_error(error);
+        }
+        *last_folder_refresh = Some(Instant::now());
+        memory.clear_rejected_examine();
+    }
+    let id = token.account_id.clone();
+    let source = token.source.clone();
+    let targets = match with_store(shared, token, move |service| {
+        service.sync_folders(&id, &source)
+    })
+    .await
+    {
+        Ok(targets) => targets,
+        Err(error) => return from_sync_error(error),
+    };
+    memory.retain_targets(&targets);
+    shared.reconcile_targets(token, &targets, listed);
+    sync_targets(shared, token, targets, session, memory, diagnostics, || {
+        imap::open_session(&plan.route, &plan.login)
+    })
+    .await
+}
+
+/// Each target is attempted once per round. A poisoned session is dropped,
+/// then reconnects (with bounded exponential backoff) resume at the next target.
+/// Persistent account outages retain that position rather than restarting INBOX.
+async fn sync_targets<F, Fut>(
+    shared: &Arc<Shared>,
+    token: &WorkerToken,
+    targets: Vec<(String, String)>,
+    mut session: Session,
+    memory: &mut messages::FolderMemory,
+    diagnostics: Option<&RoundDiagnostics>,
+    mut connect: F,
+) -> Outcome
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<Session, ImapError>>,
+{
+    if let Some(log) = diagnostics {
+        log.attach(&mut session);
+    }
+    let mut session = Some(session);
+    let mut reconnect_failures = 0u32;
+    let mut failed = None;
+    let mut isolated_rejection = None;
+    let mut any_succeeded = false;
+    let has_targets = !targets.is_empty();
+    for (folder_id, remote_name) in targets {
+        if shared.policy_blocked(token) {
+            return classify(ImapError::ProviderPolicy);
+        }
+        let is_inbox = remote_name.eq_ignore_ascii_case("INBOX");
+        if !is_inbox && let Some(cached_failure) = memory.rejected_examine(&folder_id).cloned() {
+            shared.folder_update(token, &folder_id, |folder| {
+                folder.phase = FolderSyncPhase::Failed;
+                folder.failure = Some(cached_failure.clone());
+                folder.failure_since.get_or_insert_with(now_rfc3339);
+            });
+            isolated_rejection.get_or_insert(cached_failure);
+            continue;
+        }
+        while session.is_none() {
+            if shared.policy_blocked(token) {
+                return classify(ImapError::ProviderPolicy);
+            }
+            let delay = backoff(reconnect_failures.saturating_sub(1));
+            tokio::time::sleep(delay).await;
+            if shared.policy_blocked(token) {
+                return classify(ImapError::ProviderPolicy);
+            }
+            if let Some(log) = diagnostics {
+                log.retry(delay);
+            }
+            match connect().await {
+                Ok(mut connected) => {
+                    if let Some(log) = diagnostics {
+                        log.attach(&mut connected);
+                    }
+                    session = Some(connected);
+                    shared.update(token, |state| {
+                        state.phase = SyncPhase::Syncing;
+                        state.failure = failed.clone();
+                    });
+                }
+                Err(error) => match classify(error) {
+                    Outcome::Transient(failure) => {
+                        if let Some(log) = diagnostics {
+                            log.failure(&failure);
+                        }
+                        reconnect_failures = reconnect_failures.saturating_add(1);
+                        shared.update(token, |state| {
+                            state.phase = SyncPhase::Failed;
+                            state.failure = Some(failure);
+                            state.failure_since.get_or_insert_with(now_rfc3339);
+                        });
+                    }
+                    outcome => return outcome,
+                },
+            }
+        }
+        shared.folder_update(token, &folder_id, |folder| {
+            folder.phase = FolderSyncPhase::Syncing;
+            folder.failure = None;
+        });
+        let mut round = messages::FolderRound::default();
+        let result = messages::sync_folder(
+            shared,
+            token,
+            &folder_id,
+            &remote_name,
+            session.as_mut().expect("connected session"),
+            memory,
+            &mut round,
+        )
+        .await;
+        let changed = round.changed;
+        if round.rules_wake {
+            shared.changes_waiting(&token.account_id);
+        }
+        // Stored arrivals are announced even if the round failed afterwards:
+        // the cursor already moved past them, so they never come up again.
+        shared.announce(token, round.arrivals).await;
+        match result {
+            Ok(()) => {
+                any_succeeded = true;
+                reconnect_failures = 0;
+                // The folder is synced; some mails just kept their last known flags.
+                // Say so quietly and without retrying the connection: 2925 answers a
+                // flags fetch with no data, and reconnecting every round would only
+                // annoy it further.
+                let warning = (round.unresolved_flags > 0).then(|| {
+                    failure(
+                        SyncFailureCode::FlagsIncomplete,
+                        Some(format!(
+                            "{} mails kept their last known flags",
+                            round.unresolved_flags
+                        )),
+                        true,
+                    )
+                });
+                shared.folder_update(token, &folder_id, |folder| {
+                    folder.phase = FolderSyncPhase::Idle;
+                    folder.last_synced_at = Some(
+                        chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                    );
+                    // Some mails kept their last known flags: a retryable
+                    // warning, not a failure of the round.
+                    folder.failure = warning.clone();
+                    if warning.is_some() {
+                        folder.failure_since.get_or_insert_with(now_rfc3339);
+                    } else {
+                        folder.failure_since = None;
+                    }
+                    // Readers refetch on a new revision, so it only moves when data did.
+                    if changed {
+                        folder.data_revision = folder.data_revision.saturating_add(1);
+                    }
+                });
+            }
+            Err(SyncError::Imap(error)) => {
+                let is_rejected = matches!(error, ImapError::Rejected);
+                let usable = error.session_usable();
+                let command = session.as_mut().and_then(Session::take_rejected_command);
+                let outcome = if is_rejected {
+                    Outcome::Transient(failure(
+                        SyncFailureCode::FolderUnavailable,
+                        Some(error.to_string()),
+                        true,
+                    ))
+                } else {
+                    classify(error)
+                };
+                if let Some(log) = diagnostics
+                    && let Outcome::Transient(failure) | Outcome::Blocked(failure) = &outcome
+                    && matches!(
+                        failure.code,
+                        SyncFailureCode::Protocol | SyncFailureCode::FolderUnavailable
+                    )
+                {
+                    log.folder_failure(
+                        super::diagnostics::folder_alias(&folder_id),
+                        failure.code,
+                        command.clone(),
+                    );
+                }
+                let failure = match outcome {
+                    Outcome::Transient(failure) => failure,
+                    Outcome::Blocked(failure) => {
+                        shared.folder_update(token, &folder_id, |folder| {
+                            folder.phase = FolderSyncPhase::Failed;
+                            folder.failure = Some(failure.clone());
+                            folder.failure_since.get_or_insert_with(now_rfc3339);
+                            folder.data_revision = folder.data_revision.saturating_add(1);
+                        });
+                        return Outcome::Blocked(failure);
+                    }
+                    outcome => return outcome,
+                };
+                shared.folder_update(token, &folder_id, |folder| {
+                    folder.phase = FolderSyncPhase::Failed;
+                    folder.failure = Some(failure.clone());
+                    folder.failure_since.get_or_insert_with(now_rfc3339);
+                    folder.data_revision = folder.data_revision.saturating_add(1);
+                });
+                if is_rejected && !is_inbox {
+                    if command.as_deref() == Some("EXAMINE") {
+                        memory.remember_rejected_examine(folder_id, failure.clone());
+                    }
+                    isolated_rejection.get_or_insert(failure);
+                } else {
+                    failed.get_or_insert(failure);
+                }
+                if !usable {
+                    session = None;
+                    reconnect_failures = reconnect_failures.saturating_add(1);
+                }
+            }
+            Err(error) => {
+                if let SyncError::Storage(error) = &error {
+                    let failure =
+                        failure(SyncFailureCode::Storage, Some(error.message.clone()), true);
+                    shared.folder_update(token, &folder_id, |folder| {
+                        folder.phase = FolderSyncPhase::Failed;
+                        folder.failure = Some(failure);
+                        folder.data_revision = folder.data_revision.saturating_add(1);
+                    });
+                }
+                return from_sync_error(error);
+            }
+        }
+    }
+    if let Some(session) = session {
+        let _ = session.logout().await;
+    }
+    let account_failure = if any_succeeded || !has_targets {
+        failed
+    } else {
+        failed.or(isolated_rejection)
+    };
+    account_failure.map_or(Outcome::Synced, Outcome::Partial)
+}
+
+pub(super) fn from_sync_error(error: SyncError) -> Outcome {
+    match error {
+        SyncError::Imap(error) => classify(error),
+        SyncError::Storage(error) if error.code == ErrorCode::NotFound => Outcome::Gone,
+        SyncError::Storage(error) => {
+            Outcome::Transient(failure(SyncFailureCode::Storage, Some(error.message), true))
+        }
+        SyncError::Stale | SyncError::Closed => Outcome::Gone,
+    }
+}
+
+pub(super) fn classify(error: ImapError) -> Outcome {
+    let detail = Some(error.to_string());
+    match error {
+        ImapError::ProviderPolicy => {
+            Outcome::Blocked(failure(SyncFailureCode::ProviderPolicy, None, false))
+        }
+        ImapError::Authentication(_) => {
+            Outcome::Blocked(failure(SyncFailureCode::Authentication, detail, false))
+        }
+        // The fixed message says everything a person can act on.
+        ImapError::SignInRequired => {
+            Outcome::Blocked(failure(SyncFailureCode::SignInRequired, None, false))
+        }
+        ImapError::OAuthRejected => Outcome::OAuthRejected,
+        ImapError::Unsupported(_) => {
+            Outcome::Blocked(failure(SyncFailureCode::Unsupported, detail, false))
+        }
+        ImapError::Net(NetError::Proxy(_)) => {
+            Outcome::Transient(failure(SyncFailureCode::Proxy, detail, true))
+        }
+        ImapError::Net(NetError::Tls(_)) => {
+            Outcome::Transient(failure(SyncFailureCode::Tls, detail, true))
+        }
+        ImapError::Net(NetError::Certificate(_)) => {
+            Outcome::Blocked(failure(SyncFailureCode::Certificate, None, false))
+        }
+        ImapError::Net(NetError::Connect(_)) => {
+            Outcome::Transient(failure(SyncFailureCode::Network, detail, true))
+        }
+        ImapError::Net(NetError::Timeout) | ImapError::Timeout => {
+            Outcome::Transient(failure(SyncFailureCode::Timeout, detail, true))
+        }
+        ImapError::Protocol(_)
+        | ImapError::Mailbox(_)
+        | ImapError::Rejected
+        | ImapError::TooLarge => {
+            Outcome::Transient(failure(SyncFailureCode::Protocol, detail, true))
+        }
+    }
+}
+
+pub(crate) fn failure(
+    code: SyncFailureCode,
+    detail: Option<String>,
+    will_retry: bool,
+) -> SyncFailure {
+    let message = match code {
+        SyncFailureCode::Authentication => "服务器拒绝了登录，请检查用户名和密码或授权码。",
+        SyncFailureCode::SignInRequired => "邮箱登录已过期，请在账号设置中重新登录。",
+        SyncFailureCode::ProviderPolicy => "服务商安全策略拒绝访问，请按服务商指引处理后手动重试。",
+        SyncFailureCode::CredentialUntrusted => {
+            "服务器或登录身份已改变，请在账号设置中重新输入密码。"
+        }
+        SyncFailureCode::CredentialMissing => "找不到已保存的密码，请在账号设置中重新输入。",
+        SyncFailureCode::Network => "无法连接到邮件服务器。",
+        SyncFailureCode::Proxy => "无法通过代理连接到邮件服务器。",
+        SyncFailureCode::Tls => "无法与邮件服务器建立安全连接。",
+        SyncFailureCode::Certificate => "邮件服务器的证书无法验证，请在账号设置中检查连接。",
+        SyncFailureCode::Timeout => "邮件服务器响应超时。",
+        SyncFailureCode::Unsupported => "邮件服务器不支持所需的功能。",
+        SyncFailureCode::Protocol => "邮件服务器返回了无法识别的响应。",
+        SyncFailureCode::FolderUnavailable => "邮件服务器拒绝访问此文件夹。",
+        SyncFailureCode::FlagsIncomplete => "部分邮件状态暂未更新。",
+        SyncFailureCode::Storage => "无法保存同步结果。",
+    };
+    SyncFailure {
+        code,
+        message: message.into(),
+        detail,
+        will_retry,
+    }
+}
+
+#[cfg(test)]
+#[path = "messages_tests.rs"]
+mod message_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::accounts::sync_plan::tests::config;
+    use crate::secrets::test_support::MemorySecrets;
+    use crate::secrets::{SecretStore, SecretStoreError, SecretValue};
+    use futures_util::FutureExt;
+    use serde_json::json;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use tempfile::TempDir;
+
+    #[derive(Default)]
+    struct LockableSecrets {
+        inner: MemorySecrets,
+        locked: AtomicBool,
+        reads: AtomicUsize,
+    }
+
+    impl SecretStore for LockableSecrets {
+        fn get(&self, key: &str) -> Result<Option<SecretValue>, SecretStoreError> {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            if self.locked.load(Ordering::SeqCst) {
+                Err(SecretStoreError::Locked)
+            } else {
+                self.inner.get(key)
+            }
+        }
+
+        fn set(&self, key: &str, value: &SecretValue) -> Result<(), SecretStoreError> {
+            self.inner.set(key, value)
+        }
+
+        fn delete(&self, key: &str) -> Result<(), SecretStoreError> {
+            self.inner.delete(key)
+        }
+    }
+
+    #[tokio::test]
+    async fn local_container_starts_only_a_write_back_loop() {
+        let directory = TempDir::new().unwrap();
+        let mut service =
+            AccountService::open(directory.path(), Arc::new(MemorySecrets::default())).unwrap();
+        let folder = service.create_local_folder("Local", None).unwrap();
+        let account_id = folder.account_id.clone();
+        let service = Arc::new(Mutex::new(service));
+        let manager = SyncManager::new(
+            service.clone(),
+            Handle::current(),
+            Arc::new(|_: &CoreEvent| {}),
+        );
+        manager.restart(&account_id);
+        // No server, no sync round and no IDLE watcher; the write-back loop is
+        // what turns due local deletions into Trash moves and tombstones.
+        assert_eq!(manager.writers.lock().unwrap().len(), 1);
+        assert!(manager.workers.lock().unwrap().is_empty());
+        assert!(manager.watchers.lock().unwrap().is_empty());
+        let states = manager.states();
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0].phase, SyncPhase::Idle);
+        assert_eq!(states[0].mailbox_source_id.as_deref(), Some("local"));
+        manager.retire(&account_id);
+    }
+
+    #[tokio::test]
+    async fn retired_account_rejects_delayed_sync_and_writeback_starts() {
+        let directory = TempDir::new().unwrap();
+        let mut service =
+            AccountService::open(directory.path(), Arc::new(MemorySecrets::default())).unwrap();
+        let account = service
+            .create(
+                serde_json::from_value(json!({
+                    "requestId": uuid::Uuid::new_v4().to_string(),
+                    "config": config(json!({"kind": "direct"}))
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        let service = Arc::new(Mutex::new(service));
+        let manager = SyncManager::new(
+            service.clone(),
+            Handle::current(),
+            Arc::new(|_: &CoreEvent| {}),
+        );
+        manager.restart(&account.id);
+        assert_eq!(manager.states().len(), 1);
+        assert_eq!(manager.writers.lock().unwrap().len(), 1);
+        manager.retire(&account.id);
+        manager.restart(&account.id);
+        manager.changes_waiting(&account.id);
+        assert!(!manager.refresh(&account.id));
+        assert!(manager.states().is_empty());
+        assert!(manager.workers.lock().unwrap().is_empty());
+        assert!(manager.writers.lock().unwrap().is_empty());
+        assert!(manager.wakers.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn provider_policy_only_explicit_refresh_restarts_and_old_results_cannot_reblock() {
+        let directory = TempDir::new().unwrap();
+        let mut service =
+            AccountService::open(directory.path(), Arc::new(MemorySecrets::default())).unwrap();
+        let account = service.create(serde_json::from_value(json!({
+            "requestId": uuid::Uuid::new_v4().to_string(), "config": config(json!({"kind":"direct"}))
+        })).unwrap()).unwrap();
+        let service = Arc::new(Mutex::new(service));
+        let manager = SyncManager::new(
+            service.clone(),
+            Handle::current(),
+            Arc::new(|_: &CoreEvent| {}),
+        );
+        manager.restart(&account.id);
+        // No task is polled on this current-thread runtime: use its actual
+        // generation and real wake signals without making network connections.
+        let state = manager.states().pop().unwrap();
+        let old = WorkerToken {
+            account_id: account.id.clone(),
+            source: account.mailbox_source_id.clone(),
+            backend: crate::accounts::backend::MailBackend::ImapSmtp,
+            revision: account.revision,
+            generation: state.generation,
+        };
+        let sync_signal = manager.wakers.lock().unwrap()[&account.id].clone();
+        let _ = sync_signal.notified().now_or_never();
+        assert!(manager.refresh_for_agent(&account.id));
+        assert!(sync_signal.notified().now_or_never().is_some());
+        assert_eq!(
+            sync_signal.take_reconcile(),
+            Reconcile {
+                all: true,
+                inbox: false,
+            }
+        );
+        assert_eq!(manager.states().pop().unwrap().generation, old.generation);
+        manager.shared.block_policy(&old);
+        let signal = manager.writers.lock().unwrap()[&account.id].1.clone();
+        assert!(signal.notified().now_or_never().is_some()); // drain initial round
+        manager.changes_waiting(&account.id);
+        assert!(signal.notified().now_or_never().is_none());
+        manager.set_activity(Activity::Background);
+        manager.set_activity(Activity::Active);
+        manager.shared.update(&old, |state| {
+            state.phase = SyncPhase::Idle;
+            state.failure = None;
+        });
+        assert!(manager.shared.policy_blocked(&old));
+        let failed = manager.states().pop().unwrap();
+        assert_eq!(failed.phase, SyncPhase::Failed);
+        assert!(!failed.failure.unwrap().will_retry);
+        manager.workers.lock().unwrap()[&account.id].abort();
+        let wake = Arc::new(SyncWake::default());
+        super::run(
+            manager.shared.clone(),
+            old.clone(),
+            wake,
+            manager.activity.subscribe(),
+            IdleHealth::watch_closed(),
+        )
+        .await;
+        assert!(manager.shared.policy_blocked(&old));
+
+        // An agent request never takes the interactive recovery path or
+        // creates a new generation, even when repeated.
+        for _ in 0..3 {
+            assert!(!manager.refresh_for_agent(&account.id));
+            assert_eq!(manager.states().pop().unwrap().generation, old.generation);
+            assert!(manager.shared.policy_blocked(&old));
+        }
+
+        assert!(manager.refresh(&account.id));
+        let current = manager.states().pop().unwrap();
+        assert!(current.generation > old.generation);
+        assert!(current.failure.is_none());
+        manager.shared.block_policy(&old);
+        assert!(
+            manager.states().pop().unwrap().failure.is_none(),
+            "late old policy cannot stop a new generation"
+        );
+        manager.shared.block_policy(&WorkerToken {
+            generation: current.generation,
+            ..old.clone()
+        });
+        manager.restart(&account.id); // connection-update recovery uses this same path
+        assert!(manager.states().pop().unwrap().failure.is_none());
+        manager.shared.block_policy(&old);
+        assert!(manager.states().pop().unwrap().failure.is_none());
+        manager.shutdown();
+    }
+
+    #[tokio::test]
+    async fn worker_identity_guards_do_not_read_credentials() {
+        let directory = TempDir::new().unwrap();
+        let secrets = Arc::new(LockableSecrets::default());
+        let mut service = AccountService::open(directory.path(), secrets.clone()).unwrap();
+        let account = service
+            .create(
+                serde_json::from_value(json!({
+                    "requestId": uuid::Uuid::new_v4().to_string(),
+                    "config": config(json!({"kind": "direct"}))
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        let service = Arc::new(Mutex::new(service));
+        let manager = SyncManager::new(
+            service.clone(),
+            Handle::current(),
+            Arc::new(|_: &CoreEvent| {}),
+        );
+        secrets.reads.store(0, Ordering::SeqCst);
+        secrets.locked.store(true, Ordering::SeqCst);
+
+        manager.restart(&account.id);
+        assert_eq!(secrets.reads.load(Ordering::SeqCst), 0);
+        let state = manager
+            .states()
+            .pop()
+            .expect("worker created from metadata");
+        // On this current-thread runtime none of the background tasks have been polled.
+        // Abort all three before yielding so background credential/network work cannot
+        // affect the identity guard assertions below.
+        let worker = manager.workers.lock().unwrap().remove(&account.id).unwrap();
+        let (writer, _) = manager.writers.lock().unwrap().remove(&account.id).unwrap();
+        let (watcher, _) = manager
+            .watchers
+            .lock()
+            .unwrap()
+            .remove(&account.id)
+            .unwrap();
+        let tasks = [worker, writer, watcher];
+        for task in &tasks {
+            task.abort();
+        }
+        for task in tasks {
+            assert!(task.await.unwrap_err().is_cancelled());
+        }
+        let token = WorkerToken {
+            account_id: account.id.clone(),
+            source: account.mailbox_source_id.clone(),
+            backend: crate::accounts::backend::MailBackend::ImapSmtp,
+            revision: account.revision,
+            generation: state.generation,
+        };
+        let id = account.id;
+        let source = account.mailbox_source_id;
+        let folders = with_store(&manager.shared, &token, move |service| {
+            service.sync_folders(&id, &source)
+        })
+        .await
+        .unwrap();
+        assert!(folders.is_empty());
+        assert_eq!(secrets.reads.load(Ordering::SeqCst), 0);
+
+        manager
+            .shared
+            .states
+            .lock()
+            .unwrap()
+            .get_mut(&token.account_id)
+            .unwrap()
+            .generation += 1;
+        assert!(matches!(
+            with_store(&manager.shared, &token, |_| Ok(())).await,
+            Err(SyncError::Stale)
+        ));
+        assert_eq!(secrets.reads.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn inbox_ticks_do_not_repeat_folder_listing_until_ten_minutes() {
+        assert!(folders_due(None));
+        let refreshed = Instant::now();
+        let step = Duration::from_secs(60);
+        for _ in 0..9 {
+            tokio::time::advance(step).await;
+            assert!(!folders_due(Some(refreshed)));
+        }
+        tokio::time::advance(step).await;
+        assert!(folders_due(Some(refreshed)));
+    }
+
+    /// Runs `wait_for_next_round` on a paused clock. `Instant` jumps forward as the
+    /// runtime idles, so a ten-minute wait costs no real time.
+    struct Waiting {
+        done: tokio::task::JoinHandle<bool>,
+        started: Instant,
+        activity: tokio::sync::watch::Sender<Activity>,
+        wake: Arc<SyncWake>,
+        health: tokio::sync::watch::Sender<IdleHealth>,
+    }
+
+    impl Waiting {
+        fn start(pause: Pause, cadence: Cadence, activity: Activity) -> Self {
+            Self::start_with_idle(pause, cadence, activity, IdleHealth::Starting)
+        }
+
+        fn start_with_idle(
+            pause: Pause,
+            mut cadence: Cadence,
+            activity: Activity,
+            idle: IdleHealth,
+        ) -> Self {
+            let (sender, mut receiver) = tokio::sync::watch::channel(activity);
+            let (health, mut health_receiver) = tokio::sync::watch::channel(idle);
+            let wake = Arc::new(SyncWake::default());
+            let task_wake = wake.clone();
+            let started = Instant::now();
+            let done = tokio::spawn(async move {
+                wait_for_next_round(
+                    &pause,
+                    &mut cadence,
+                    &task_wake,
+                    &mut receiver,
+                    &mut health_receiver,
+                )
+                .await
+            });
+            Self {
+                done,
+                started,
+                activity: sender,
+                wake,
+                health,
+            }
+        }
+
+        /// How long the wait lasted, or `None` if it is still going after `limit`.
+        async fn finished_within(&mut self, limit: Duration) -> Option<Duration> {
+            tokio::time::timeout(limit, &mut self.done)
+                .await
+                .ok()
+                .map(|result| {
+                    assert!(result.unwrap());
+                    self.started.elapsed()
+                })
+        }
+    }
+
+    fn quiet_cadence(rounds: u32) -> Cadence {
+        let mut cadence = Cadence::default();
+        for _ in 0..rounds {
+            cadence.record(false);
+        }
+        cadence
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn in_front_the_next_round_comes_after_twenty_seconds() {
+        let mut waiting = Waiting::start(Pause::Cadence, Cadence::default(), Activity::Active);
+        let waited = waiting.finished_within(Duration::from_secs(60)).await;
+        assert_eq!(waited, Some(Duration::from_secs(20)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn with_live_idle_the_front_polls_every_three_minutes() {
+        let mut waiting = Waiting::start_with_idle(
+            Pause::Cadence,
+            Cadence::default(),
+            Activity::Active,
+            IdleHealth::Live,
+        );
+        let waited = waiting.finished_within(Duration::from_secs(600)).await;
+        assert_eq!(waited, Some(Duration::from_secs(180)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn losing_idle_shortens_the_wait_that_is_already_running() {
+        let mut waiting = Waiting::start_with_idle(
+            Pause::Cadence,
+            Cadence::default(),
+            Activity::Active,
+            IdleHealth::Live,
+        );
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        waiting.health.send(IdleHealth::Reconnecting).unwrap();
+        // The deadline counts from the end of the round: 20 s in all, not 3 minutes.
+        let waited = waiting.finished_within(Duration::from_secs(60)).await;
+        assert_eq!(waited, Some(Duration::from_secs(20)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn any_state_but_live_keeps_the_plain_polling_rhythm() {
+        for health in [
+            IdleHealth::Starting,
+            IdleHealth::Reconnecting,
+            IdleHealth::Unsupported,
+            IdleHealth::Disabled,
+        ] {
+            let mut waiting = Waiting::start_with_idle(
+                Pause::Cadence,
+                Cadence::default(),
+                Activity::Active,
+                health,
+            );
+            let waited = waiting.finished_within(Duration::from_secs(60)).await;
+            assert_eq!(waited, Some(Duration::from_secs(20)), "{health:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_watcher_that_ended_does_not_stop_the_wait_from_finishing() {
+        let mut waiting = Waiting::start_with_idle(
+            Pause::Cadence,
+            Cadence::default(),
+            Activity::Active,
+            IdleHealth::Disabled,
+        );
+        // Dropping the sender is what a watcher that ended for good looks like.
+        let (placeholder, _) = tokio::sync::watch::channel(IdleHealth::Disabled);
+        drop(std::mem::replace(&mut waiting.health, placeholder));
+        let waited = waiting.finished_within(Duration::from_secs(60)).await;
+        assert_eq!(waited, Some(Duration::from_secs(20)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn going_to_the_background_lengthens_the_wait_that_is_already_running() {
+        let mut waiting = Waiting::start(Pause::Cadence, Cadence::default(), Activity::Active);
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        waiting.activity.send(Activity::Background).unwrap();
+        // The deadline counts from the end of the round: 3 minutes, not 10 s + 3 min and not 20 s.
+        assert!(
+            waiting
+                .finished_within(Duration::from_secs(150))
+                .await
+                .is_none()
+        );
+        let waited = waiting.finished_within(Duration::from_secs(60)).await;
+        assert_eq!(waited, Some(Duration::from_secs(180)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_quiet_background_waits_longer_each_time_up_to_ten_minutes() {
+        for (quiet_rounds, expected) in [(0, 180), (3, 360), (4, 600), (30, 600)] {
+            let mut waiting = Waiting::start(
+                Pause::Cadence,
+                quiet_cadence(quiet_rounds),
+                Activity::Background,
+            );
+            let waited = waiting.finished_within(Duration::from_secs(900)).await;
+            assert_eq!(
+                waited,
+                Some(Duration::from_secs(expected)),
+                "{quiet_rounds} quiet rounds"
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn out_of_sight_it_keeps_checking_so_mail_behind_a_locked_screen_is_found() {
+        // A locked screen is background, not a pause: the round still comes, on the
+        // slow rhythm, which is what lets a new-mail notification reach the user.
+        let mut waiting = Waiting::start(Pause::Cadence, Cadence::default(), Activity::Active);
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        waiting.activity.send(Activity::Background).unwrap();
+        let waited = waiting.finished_within(Duration::from_secs(600)).await;
+        assert_eq!(waited, Some(Duration::from_secs(180)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn coming_to_the_front_starts_a_round_at_once_instead_of_waiting_out_the_background() {
+        // Back after 12 seconds of a ten-minute background wait: no further delay.
+        let mut waiting = Waiting::start(Pause::Cadence, quiet_cadence(30), Activity::Background);
+        tokio::time::sleep(Duration::from_secs(12)).await;
+        waiting.activity.send(Activity::Active).unwrap();
+        let waited = waiting.finished_within(Duration::from_secs(1)).await;
+        assert_eq!(waited, Some(Duration::from_secs(12)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn flicking_back_to_the_front_right_after_a_round_waits_for_the_minimum_gap() {
+        let mut waiting = Waiting::start(Pause::Cadence, quiet_cadence(30), Activity::Background);
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        waiting.activity.send(Activity::Active).unwrap();
+        assert!(
+            waiting
+                .finished_within(Duration::from_secs(5))
+                .await
+                .is_none()
+        );
+        let waited = waiting.finished_within(Duration::from_secs(10)).await;
+        assert_eq!(waited, Some(FRONT_WAKE_MIN_GAP));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_manual_refresh_during_that_short_hold_is_not_delayed() {
+        let mut waiting = Waiting::start(Pause::Cadence, quiet_cadence(30), Activity::Background);
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        waiting.activity.send(Activity::Active).unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        waiting.wake.notify_reconcile_all();
+        let waited = waiting.finished_within(Duration::from_secs(1)).await;
+        assert_eq!(waited, Some(Duration::from_secs(4)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn coming_to_the_front_clears_the_quiet_streak_for_the_next_time_in_the_background() {
+        let mut cadence = quiet_cadence(30);
+        assert_eq!(
+            cadence.wait(Activity::Background),
+            super::super::cadence::BACKGROUND_CAP
+        );
+        let (sender, mut receiver) = tokio::sync::watch::channel(Activity::Background);
+        let wake = SyncWake::default();
+        let (_health, mut health_receiver) = tokio::sync::watch::channel(IdleHealth::Starting);
+        // The pinned future borrows the cadence; the block ends that borrow before it is read again.
+        {
+            let round = wait_for_next_round(
+                &Pause::Cadence,
+                &mut cadence,
+                &wake,
+                &mut receiver,
+                &mut health_receiver,
+            );
+            tokio::pin!(round);
+            tokio::select! {
+                _ = &mut round => panic!("the background wait is minutes long"),
+                () = tokio::time::sleep(Duration::from_secs(5)) => {}
+            }
+            sender.send(Activity::Active).unwrap();
+            assert!(round.await);
+        }
+        // Going back out of sight starts from the short background wait again.
+        assert_eq!(
+            cadence.wait(Activity::Background),
+            super::super::cadence::BACKGROUND_BASE
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_manual_refresh_ends_the_wait_in_any_state() {
+        for activity in [Activity::Active, Activity::Background] {
+            let mut waiting = Waiting::start(Pause::Cadence, quiet_cadence(30), activity);
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            waiting.wake.notify_reconcile_all();
+            let waited = waiting.finished_within(Duration::from_secs(1)).await;
+            assert_eq!(waited, Some(Duration::from_secs(1)), "{activity:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn refresh_marks_full_reconcile_while_plain_wake_does_not() {
+        let directory = TempDir::new().unwrap();
+        let mut service =
+            AccountService::open(directory.path(), Arc::new(MemorySecrets::default())).unwrap();
+        let account = service
+            .create(
+                serde_json::from_value(json!({
+                    "requestId": uuid::Uuid::new_v4().to_string(),
+                    "config": config(json!({"kind": "direct"}))
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        let service = Arc::new(Mutex::new(service));
+        let manager = SyncManager::new(
+            service.clone(),
+            Handle::current(),
+            Arc::new(|_: &CoreEvent| {}),
+        );
+        manager.restart(&account.id);
+        let signal = manager.wakers.lock().unwrap()[&account.id].clone();
+        let _ = signal.notified().now_or_never();
+        let _ = signal.take_reconcile();
+
+        manager.wake(&account.id);
+        assert!(signal.notified().now_or_never().is_some());
+        assert_eq!(signal.take_reconcile(), Reconcile::default());
+
+        assert!(manager.refresh(&account.id));
+        assert!(signal.notified().now_or_never().is_some());
+        assert_eq!(
+            signal.take_reconcile(),
+            Reconcile {
+                all: true,
+                inbox: false,
+            }
+        );
+        assert_eq!(
+            signal.take_reconcile(),
+            Reconcile::default(),
+            "taking the flag clears it for subsequent ordinary polls"
+        );
+        manager.shutdown();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_round_keeps_its_own_backoff_whatever_the_app_is_doing() {
+        for activity in [Activity::Active, Activity::Background] {
+            let mut waiting = Waiting::start(
+                Pause::Backoff(Duration::from_secs(40)),
+                quiet_cadence(30),
+                activity,
+            );
+            let waited = waiting.finished_within(Duration::from_secs(900)).await;
+            assert_eq!(waited, Some(Duration::from_secs(40)), "{activity:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_worker_stops_when_the_manager_is_gone() {
+        let waiting = Waiting::start(Pause::Cadence, Cadence::default(), Activity::Background);
+        let Waiting { done, activity, .. } = {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            waiting.activity.send(Activity::Background).ok();
+            waiting
+        };
+        drop(activity);
+        assert!(!done.await.unwrap(), "no sender left: the worker must stop");
+    }
+
+    #[test]
+    fn login_and_setup_problems_wait_for_the_user_instead_of_retrying() {
+        for error in [
+            ImapError::Authentication("NO".into()),
+            ImapError::SignInRequired,
+            ImapError::ProviderPolicy,
+            ImapError::Unsupported("STARTTLS".into()),
+        ] {
+            assert!(matches!(
+                classify(error),
+                Outcome::Blocked(SyncFailure {
+                    will_retry: false,
+                    ..
+                })
+            ));
+        }
+        assert!(matches!(
+            classify(ImapError::OAuthRejected),
+            Outcome::OAuthRejected
+        ));
+        for error in [
+            ImapError::Net(NetError::Connect("refused".into())),
+            ImapError::Net(NetError::Proxy("refused".into())),
+            ImapError::Net(NetError::Tls("bad certificate".into())),
+            ImapError::Timeout,
+        ] {
+            assert!(matches!(
+                classify(error),
+                Outcome::Transient(SyncFailure {
+                    will_retry: true,
+                    ..
+                })
+            ));
+        }
+    }
+
+    #[test]
+    fn oauth_rejection_retries_up_to_cap_then_escalates_to_signin_required() {
+        let mut rejections = 0;
+        for round in 0..MAX_OAUTH_REJECTION_RETRIES {
+            let resolved = resolve_oauth_rejection(Outcome::OAuthRejected, &mut rejections);
+            assert!(
+                matches!(
+                    resolved,
+                    Outcome::Transient(SyncFailure {
+                        code: SyncFailureCode::Protocol,
+                        will_retry: true,
+                        ..
+                    })
+                ),
+                "round {round}"
+            );
+        }
+        assert_eq!(rejections, MAX_OAUTH_REJECTION_RETRIES);
+        let escalated = resolve_oauth_rejection(Outcome::OAuthRejected, &mut rejections);
+        assert!(matches!(
+            escalated,
+            Outcome::Blocked(SyncFailure {
+                code: SyncFailureCode::SignInRequired,
+                will_retry: false,
+                ..
+            })
+        ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn refresh_restarts_stopped_signin_required_only_when_oauth_grant_is_usable() {
+        use crate::accounts::types::{AccountConfigInput, RouteInput};
+        use crate::auth::{GrantBinding, TokenSet, VerifiedAuthorization};
+        let directory = TempDir::new().unwrap();
+        let secrets = Arc::new(MemorySecrets::default());
+        let mut service = AccountService::open(directory.path(), secrets.clone()).unwrap();
+        let registration = crate::providers::oauth::lookup("microsoft-personal")
+            .unwrap()
+            .registration()
+            .clone();
+        let connection = registration.mail_connection("lin@outlook.com");
+        let request = crate::accounts::types::CreateAccountRequest {
+            request_id: uuid::Uuid::new_v4().to_string(),
+            config: AccountConfigInput {
+                display_name: "Outlook".into(),
+                color: None,
+                sender_name: None,
+                use_provider_icon: true,
+                sync_window: None,
+                email_address: "lin@outlook.com".into(),
+                provider_id: Some(registration.id.clone()),
+                connection,
+                authentication: crate::accounts::types::AuthenticationInput::OAuth2 {
+                    configuration: crate::accounts::types::OAuth2Configuration {
+                        provider_id: registration.id.clone(),
+                        issuer: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0".into(),
+                        client_registration_id: registration.registration_id.clone(),
+                        authorization_subject: Some("9188040d-6c67-4c5b-b112-36a304b66dad/00000000-0000-0000-0000-000000000001".into()),
+                        target_mailbox_resource: Some("lin@outlook.com".into()),
+                    },
+                },
+                route: RouteInput::Direct,
+            },
+        };
+        let authorization = VerifiedAuthorization {
+            binding: GrantBinding {
+                provider_id: registration.id.clone(),
+                issuer:
+                    "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0"
+                        .into(),
+                client_registration_id: registration.registration_id.clone(),
+                client_id: registration.client_id.clone(),
+                subject:
+                    "9188040d-6c67-4c5b-b112-36a304b66dad/00000000-0000-0000-0000-000000000001"
+                        .into(),
+                mailbox: "lin@outlook.com".into(),
+                grant_id: uuid::Uuid::new_v4().to_string(),
+                generation: 1,
+                resource: registration.resource.clone(),
+                scopes: registration.scopes.clone(),
+            },
+            tokens: TokenSet {
+                access_token: SecretValue::new("access".into()),
+                refresh_token: Some(SecretValue::new("refresh".into())),
+                expires_at: 3600,
+                target: None,
+                scopes: registration.scopes.clone(),
+            },
+        };
+        let account = service
+            .create_oauth(request, authorization, registration.clone())
+            .unwrap();
+        assert!(service.oauth_grant_usable(&account.id));
+        let service = Arc::new(Mutex::new(service));
+        let manager = SyncManager::new(
+            service.clone(),
+            Handle::current(),
+            Arc::new(|_: &CoreEvent| {}),
+        );
+        manager.restart(&account.id);
+        let initial_gen = manager.states().pop().unwrap().generation;
+        // Simulate worker exhausted retries and stopped with SignInRequired
+        // while the stored refresh token is still intact.
+        let worker = manager.workers.lock().unwrap().remove(&account.id).unwrap();
+        worker.abort();
+        let _ = worker.await;
+        {
+            let mut states = manager.shared.states.lock().unwrap();
+            let state = states.get_mut(&account.id).unwrap();
+            state.phase = SyncPhase::Failed;
+            state.failure = Some(failure(SyncFailureCode::SignInRequired, None, false));
+        }
+
+        assert!(!manager.refresh_for_agent(&account.id));
+        assert!(manager.refresh(&account.id));
+        let restarted = manager.states().pop().unwrap();
+        assert!(restarted.generation > initial_gen);
+        assert!(restarted.failure.is_none());
+
+        // When the grant itself has no refresh token (simulating a persisted
+        // invalid_grant cleanup), refresh must NOT restart a stopped
+        // SignInRequired worker.
+        let revoked_auth = VerifiedAuthorization {
+            binding: GrantBinding {
+                provider_id: registration.id.clone(),
+                issuer:
+                    "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0"
+                        .into(),
+                client_registration_id: registration.registration_id.clone(),
+                client_id: registration.client_id.clone(),
+                subject:
+                    "9188040d-6c67-4c5b-b112-36a304b66dad/00000000-0000-0000-0000-000000000001"
+                        .into(),
+                mailbox: "lin@outlook.com".into(),
+                grant_id: uuid::Uuid::new_v4().to_string(),
+                generation: 1,
+                resource: registration.resource.clone(),
+                scopes: registration.scopes.clone(),
+            },
+            tokens: TokenSet {
+                access_token: SecretValue::new(String::new()),
+                refresh_token: None,
+                expires_at: 0,
+                target: None,
+                scopes: registration.scopes.clone(),
+            },
+        };
+        let revoked_account = {
+            let mut service = crate::accounts::lock_service(&service);
+            let updated = service
+                .reauthorize_oauth(&account.id, account.revision, revoked_auth, registration)
+                .unwrap();
+            assert!(!service.oauth_grant_usable(&account.id));
+            updated
+        };
+        let _ = revoked_account;
+        let worker = manager.workers.lock().unwrap().remove(&account.id);
+        if let Some(worker) = worker {
+            worker.abort();
+            let _ = worker.await;
+        }
+        let gen_before_revoked = manager.states().pop().unwrap().generation;
+        {
+            let mut states = manager.shared.states.lock().unwrap();
+            let state = states.get_mut(&account.id).unwrap();
+            state.phase = SyncPhase::Failed;
+            state.failure = Some(failure(SyncFailureCode::SignInRequired, None, false));
+        }
+        assert!(!manager.refresh(&account.id));
+        assert_eq!(
+            manager.states().pop().unwrap().generation,
+            gen_before_revoked
+        );
+        manager.shutdown();
+    }
+
+    #[test]
+    fn backoff_grows_from_one_second_to_five_minutes() {
+        let within = |failures, low: u64, high: f64| {
+            let wait = backoff(failures).as_secs_f64();
+            assert!(
+                wait >= low as f64 && wait <= high,
+                "attempt {failures}: {wait}s"
+            );
+        };
+        within(0, 1, 1.25);
+        within(1, 2, 2.5);
+        within(5, 32, 40.0);
+        within(9, 300, 375.0);
+        within(u32::MAX, 300, 375.0);
+    }
+
+    #[test]
+    fn proxy_failures_are_reported_as_proxy_problems() {
+        let Outcome::Transient(failure) = classify(ImapError::Net(NetError::Proxy("407".into())))
+        else {
+            panic!("proxy failure should be transient");
+        };
+        assert_eq!(failure.code, SyncFailureCode::Proxy);
+        assert!(failure.detail.unwrap().contains("407"));
+    }
+
+    #[tokio::test]
+    async fn proxy_response_secrets_do_not_reach_sync_state_or_trigger_direct_fallback() {
+        use crate::accounts::types::ProxyKind;
+        use crate::net::{self, NetRoute, ProxyRoute};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        for (response, detail) in [
+            (
+                "HTTP/1.1 403 private-password-marker\r\nX-Private: private-header-marker\r\n\r\n",
+                "proxy failed: proxy refused the tunnel (HTTP 403)",
+            ),
+            (
+                "HTTP/1.1 407 private-password-marker\r\nX-Private: private-header-marker\r\n\r\n",
+                "proxy failed: proxy authentication required or rejected",
+            ),
+            (
+                "HTTP/1.1 200private-password-marker\r\nX-Private: private-header-marker\r\n\r\n",
+                "proxy failed: invalid HTTP proxy response",
+            ),
+        ] {
+            let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let target_port = target.local_addr().unwrap().port();
+            let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let proxy_port = proxy.local_addr().unwrap().port();
+            let server = tokio::spawn(async move {
+                let (mut socket, _) = proxy.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(socket.read_u8().await.unwrap());
+                    assert!(request.len() < 4096);
+                }
+                socket.write_all(response.as_bytes()).await.unwrap();
+            });
+            let route = NetRoute {
+                image_proxy_dns: false,
+                proxy: Some(ProxyRoute {
+                    kind: ProxyKind::HttpConnect,
+                    host: "127.0.0.1".into(),
+                    port: proxy_port,
+                    auth: None,
+                }),
+                ..NetRoute::default()
+            };
+            let error = net::connect(&route, "127.0.0.1", target_port)
+                .await
+                .expect_err("proxy rejection must stop the connection");
+            let Outcome::Transient(failure) = classify(error.into()) else {
+                panic!("proxy rejection should remain retryable");
+            };
+            assert_eq!(failure.code, SyncFailureCode::Proxy);
+            assert!(failure.will_retry);
+            assert_eq!(failure.detail.as_deref(), Some(detail));
+            let state_payload = serde_json::to_string(&failure).unwrap();
+            assert!(!state_payload.contains("private-password-marker"));
+            assert!(!state_payload.contains("private-header-marker"));
+            server.await.unwrap();
+            assert!(matches!(
+                target.into_std().unwrap().accept(),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock
+            ));
+        }
+    }
+}

@@ -1,0 +1,695 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@/test/render'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import type { ConversationPage, EmailDetail, EmailPage, EmailSummary, Folder } from '@/generated/accounts'
+import { exampleAccount, exampleEwsAccount, exampleFolderSyncState, exampleSyncState, testClient } from '@/features/accounts/test-fixtures'
+import { LettaiClientError } from '@/lib/lettai-client'
+import { Toaster } from '@/components/ui/toast'
+import { withTitleBar } from '@/test/title-bar'
+import { createBodyDownloadQueue } from './body-download-queue'
+import { Workbench } from './workbench'
+
+const account = exampleAccount({ emailAddress: 'Work@Example.com' })
+const inbox: Folder = {
+  id: 'inbox', accountId: account.id, parentId: null, name: 'INBOX', role: 'inbox',
+  selectable: true, countsKnown: true, unreadCount: 0, totalCount: 0, archivedCount: 0, origin: 'remote', archivedUnreadCount: 0,
+}
+
+function email(id: string, hour: number, overrides: Partial<EmailSummary> = {}): EmailSummary {
+  return {
+    senderGroup: null,
+    id, accountId: account.id, folderId: inbox.id, subject: id === 'm1' ? '团建地点' : `回复：团建地点`,
+    from: { name: '王芳', address: 'wang@example.com' }, preview: `预览 ${id}`,
+    receivedAt: `2026-10-18T${String(hour).padStart(2, '0')}:00:00.000Z`, isRead: true, isStarred: false,
+    hasAttachment: false, bodyState: 'ready', previewState: 'ready', offlineState: 'offlineReady', pendingChanges: false, matchSnippet: null,
+    to: { addresses: [], total: 0 }, localOnly: false, archived: false, ...overrides,
+  }
+}
+
+const mine = { name: '我自己', address: 'work@example.com' }
+
+const detail = (summary: EmailSummary): EmailDetail => ({
+  summary, to: [], cc: [], replyTo: [], attachments: [], receivedAs: null, bodyFailure: null,
+  body: { text: `正文 ${summary.id}`, hasHtml: false, truncated: false, remoteImagesBlocked: 0 },
+})
+
+const page = (items: EmailSummary[]): EmailPage => ({
+  items, nextCursor: null,
+  coverage: { headersComplete: true, bodiesComplete: false, indexedBodies: 0, syncedAfter: '2026-09-18', syncedBefore: null, windowCapped: false, historyReachedEnd: false },
+})
+
+function setup(thread: EmailSummary[], listed: EmailSummary, options: { possiblyIncomplete?: boolean } = {}) {
+  const client = testClient([account])
+  client.listFolders.mockResolvedValue([inbox])
+  client.listSyncStates.mockResolvedValue([exampleSyncState({ folders: [exampleFolderSyncState('inbox')] })])
+  client.listEmails.mockResolvedValue(page([listed]))
+  client.getEmail.mockImplementation(async (id) => {
+    const found = thread.find((item) => item.id === id) ?? listed
+    return detail(found)
+  })
+  client.getConversation.mockImplementation(async (): Promise<ConversationPage> => ({
+    messages: thread, possiblyIncomplete: options.possiblyIncomplete ?? false,
+  }))
+  return client
+}
+
+async function open(client: ReturnType<typeof setup>) {
+  render(<>{withTitleBar(<Workbench client={client} />)}<Toaster /></>)
+  const list = await screen.findByRole('list', { name: '邮件列表' })
+  await userEvent.click(within(list).getAllByRole('listitem')[0])
+}
+
+/** Collapsed rows in the reader; the list may show the same message as a row of its own. */
+const collapsedRows = (id: string) => screen.queryAllByRole('button', { name: new RegExp(`预览 ${id}$`) })
+  .filter((button) => !button.closest('[aria-label="邮件列表"]'))
+
+/** The conversation's single scroll container. */
+const threadViewport = () => screen.getByRole('group', { name: '这段对话里的邮件' }).parentElement!
+
+/** jsdom has no layout: give each message card a fixed box so the landing scroll is observable. */
+function mockCardLayout(boxes: Record<string, [top: number, bottom: number]>) {
+  const base = Element.prototype.getBoundingClientRect
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const box = boxes[(this as HTMLElement).dataset?.messageId ?? '']
+    if (!box) return base.call(this)
+    return DOMRect.fromRect({ x: 0, y: box[0], width: 400, height: box[1] - box[0] })
+  })
+}
+
+/**
+ * Same, but content coordinates move with the reader's scrollTop the way a real
+ * browser reports them, so scroll compensation can be observed.
+ */
+function mockThreadLayout(boxes: Record<string, [top: number, bottom: number]>) {
+  const base = Element.prototype.getBoundingClientRect
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const box = boxes[(this as HTMLElement).dataset?.messageId ?? '']
+    if (!box) return base.call(this)
+    const top = box[0] - threadViewport().scrollTop
+    return DOMRect.fromRect({ x: 0, y: top, width: 400, height: box[1] - box[0] })
+  })
+}
+
+async function setThreadOrder(client: ReturnType<typeof setup>, threadOrder: 'oldestFirst' | 'newestFirst') {
+  const snapshot = await client.getSettings()
+  await client.updateSettings({
+    appearance: { ...snapshot.settings.appearance, threadOrder },
+  })
+  client.updateSettings.mockClear()
+}
+
+const threeMessages = () => [
+  email('m1', 8),
+  email('m2', 9, { from: mine, subject: 'Re: 团建地点' }),
+  email('m3', 10, { isRead: false }),
+]
+
+describe('conversation reader', () => {
+  it('does not archive an inbox sibling opened inside a server archive thread', async () => {
+    const thread = [email('m1', 9), email('m2', 10, { folderId: 'archive' })]
+    const client = setup(thread, thread[1])
+    client.listAccounts.mockResolvedValue([exampleEwsAccount(account)])
+    client.listFolders.mockResolvedValue([inbox, { ...inbox, id: 'archive', name: 'Stored', role: 'archive' }])
+    client.listEmails.mockImplementation(async (query) => page(query.folderRole === 'archive' ? [thread[1]] : []))
+    render(withTitleBar(<Workbench client={client} />))
+    await userEvent.click(await screen.findByRole('button', { name: '更多' }))
+    await userEvent.click(screen.getByRole('button', { name: '归档' }))
+    await userEvent.click(await screen.findByRole('tab', { name: '服务器' }))
+    await userEvent.click(within(await screen.findByRole('list', { name: '邮件列表' })).getByRole('listitem'))
+    await screen.findByText('正文 m2')
+    const sibling = await screen.findByText('正文 m1')
+    await userEvent.click(sibling)
+    expect(sibling.closest('article')).toHaveAttribute('data-active', 'true')
+    await userEvent.keyboard('e')
+    expect(client.archiveEmails).not.toHaveBeenCalled()
+    expect(client.unarchiveEmails).not.toHaveBeenCalled()
+  })
+
+  it('shows the thread header once, count, and expands all messages by default for short threads', async () => {
+    const thread = threeMessages()
+    await open(setup(thread, thread[2]))
+    expect(await screen.findByRole('tablist', { name: '阅读方式' })).toBeInTheDocument()
+    expect(screen.getByText('3 封')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { name: '团建地点' })).toHaveLength(1)
+    // Short threads (<= 10 messages) expand every card by default.
+    expect(await screen.findByText('正文 m1')).toBeInTheDocument()
+    expect(await screen.findByText('正文 m2')).toBeInTheDocument()
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+    expect(screen.getByText('正文 m3').closest('article')).toHaveAttribute('data-active', 'true')
+  })
+
+  it('transfers active selection when clicking an expanded card without collapsing or remounting, and collapses cleanly via the collapse button', async () => {
+    const thread = threeMessages()
+    const client = setup(thread, thread[2])
+    await open(client)
+    const m3Body = await screen.findByText('正文 m3')
+    const m3Card = m3Body.closest('article')!
+    const m1Body = await screen.findByText('正文 m1')
+    const m1Card = m1Body.closest('article')!
+    const asked = client.getConversation.mock.calls.length
+
+    // Clicking non-active m1 card body activates it without collapsing or remounting m3.
+    await userEvent.click(m1Body)
+    expect(m1Card).toHaveAttribute('data-active', 'true')
+    expect(m3Card).not.toHaveAttribute('data-active')
+    expect(screen.getByText('正文 m3').closest('article')).toBe(m3Card)
+    expect(client.getConversation.mock.calls.slice(0, asked).every(([id]) => id === 'm3')).toBe(true)
+    expect(client.getConversation.mock.calls.every(([id]) => id === 'm3')).toBe(true)
+
+    // Clicking non-active m3 card header activates it without collapsing it.
+    const m3Header = m3Card.querySelector('[data-card-header="true"]') as HTMLElement
+    await userEvent.click(m3Header)
+    expect(m3Card).toHaveAttribute('data-active', 'true')
+    expect(m1Card).not.toHaveAttribute('data-active')
+    expect(screen.getByText('正文 m3')).toBeInTheDocument()
+
+    // Clicking non-active m1 card header activates m1 without collapsing it.
+    const m1Header = m1Card.querySelector('[data-card-header="true"]') as HTMLElement
+    await userEvent.click(m1Header)
+    expect(m1Card).toHaveAttribute('data-active', 'true')
+    expect(screen.getByText('正文 m1')).toBeInTheDocument()
+
+    // Clicking m1's explicit collapse button collapses only m1 and shifts focus back to an open card.
+    await userEvent.click(within(m1Card).getByRole('button', { name: '收起这封邮件' }))
+    await waitFor(() => expect(collapsedRows('m1')).toHaveLength(1))
+    expect(screen.getByText('正文 m3')).toBeInTheDocument()
+    // Re-expanding collapsed m1 brings it back alongside m3.
+    await userEvent.click(collapsedRows('m1')[0])
+    expect(await screen.findByText('正文 m1')).toBeInTheDocument()
+    expect(screen.getByText('正文 m3')).toBeInTheDocument()
+  })
+
+  it('auto-expands unread messages when opening a thread and marks them read', async () => {
+    const thread = threeMessages()
+    thread[0] = { ...thread[0], isRead: false }
+    const client = setup(thread, thread[2])
+    await open(client)
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+    expect(await screen.findByText('正文 m1')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(client.setFlag).toHaveBeenCalledWith('m1', 'read', true)
+      expect(client.setFlag).toHaveBeenCalledWith('m3', 'read', true)
+    })
+  })
+
+  it('auto-expands unread messages in a thread without marking them read when auto-mark-as-read is off', async () => {
+    const thread = threeMessages()
+    thread[0] = { ...thread[0], isRead: false }
+    const client = setup(thread, thread[2])
+    const snapshot = await client.getSettings()
+    await client.updateSettings({ mail: { ...snapshot.settings.mail, autoMarkAsRead: false } })
+    await open(client)
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+    expect(await screen.findByText('正文 m1')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(client.setFlag).not.toHaveBeenCalled()
+    // Manual mark-read from the toolbar still works.
+    const markReadButtons = screen.getAllByRole('button', { name: '标为已读' })
+      .filter((button) => !button.closest('[aria-label="邮件列表"]'))
+    expect(markReadButtons).toHaveLength(1)
+    await userEvent.click(markReadButtons[0])
+    await waitFor(() => expect(client.setFlag).toHaveBeenCalledWith('m3', 'read', true))
+  })
+
+  it('does not retroactively mark a previously active unread card read after re-enabling and clicking another card', async () => {
+    const thread = threeMessages()
+    const client = setup(thread, thread[2])
+    let notifySettings: (event: { revision: number }) => void = () => undefined
+    client.onSettingsChanged.mockImplementation(async (listener) => { notifySettings = listener; return () => undefined })
+    const snapshot = await client.getSettings()
+    await client.updateSettings({ mail: { ...snapshot.settings.mail, autoMarkAsRead: false } })
+    await open(client)
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+    expect(await screen.findByText('正文 m1')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(client.setFlag).not.toHaveBeenCalled()
+
+    // Turn auto-mark-as-read back on while the thread stays open, then focus another card.
+    const next = await client.updateSettings({ mail: { ...snapshot.settings.mail, autoMarkAsRead: true } })
+    const beforeCalls = client.getSettings.mock.calls.length
+    act(() => notifySettings({ revision: next.revision }))
+    await waitFor(() => expect(client.getSettings.mock.calls.length).toBeGreaterThan(beforeCalls))
+    await userEvent.click(screen.getByText('正文 m1'))
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(client.setFlag).not.toHaveBeenCalledWith('m3', 'read', true)
+  })
+
+  it('keeps the root and adjacent message visible and folds long middle runs on threads over 10 messages', async () => {
+    const thread = Array.from({ length: 12 }, (_, index) => email(`m${index + 1}`, index + 1))
+    await open(setup(thread, thread[11]))
+    await screen.findByText('正文 m12')
+    // Latest 5 (m8..m12) are expanded; m1 (root) and m7 (adjacent to m8) stay visible; m2..m6 fold into one pill.
+    expect(collapsedRows('m1')).toHaveLength(1)
+    expect(collapsedRows('m2')).toHaveLength(0)
+    expect(collapsedRows('m6')).toHaveLength(0)
+    expect(collapsedRows('m7')).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: '展开中间的 5 封邮件' }))
+    expect(collapsedRows('m2')).toHaveLength(1)
+    expect(collapsedRows('m6')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: '展开中间的 5 封邮件' })).not.toBeInTheDocument()
+  })
+
+  it('collapses all back to the active message and expands all again from the thread toolbar', async () => {
+    const thread = threeMessages()
+    await open(setup(thread, thread[2]))
+    await screen.findByText('正文 m3')
+    await userEvent.click(screen.getByRole('button', { name: '全部折叠' }))
+    await waitFor(() => expect(collapsedRows('m1')).toHaveLength(1))
+    expect(collapsedRows('m2')).toHaveLength(1)
+    expect(screen.getByText('正文 m3')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '全部展开' }))
+    expect(await screen.findByText('正文 m1')).toBeInTheDocument()
+    expect(await screen.findByText('正文 m2')).toBeInTheDocument()
+    expect(screen.getByText('正文 m3')).toBeInTheDocument()
+  })
+
+  it('keeps the conversation open and migrates the anchor when deleting the anchor message', async () => {
+    const thread = threeMessages()
+    const client = setup(thread, thread[2])
+    const trash: Folder = {
+      id: 'trash', accountId: account.id, parentId: null, name: 'Trash', role: 'trash',
+      selectable: true, countsKnown: true, unreadCount: 0, totalCount: 0, archivedCount: 0, origin: 'remote', archivedUnreadCount: 0,
+    }
+    client.listFolders.mockResolvedValue([inbox, trash])
+    client.deleteEmails.mockResolvedValue({ batchId: 'b1', skippedIds: [], permanent: false, undoUntil: new Date(Date.now() + 5000).toISOString() })
+    client.getConversation.mockImplementation(async (seedId): Promise<ConversationPage> => ({
+      messages: seedId === 'm2' ? thread.slice(0, 2) : thread,
+      possiblyIncomplete: false,
+    }))
+    await open(client)
+    await screen.findByText('正文 m3')
+    const m3Card = screen.getByText('正文 m3').closest('article')!
+    // jsdom has no layout, so pointerdown at (0, 0) is claimed by the panel resize handle;
+    // fireEvent.click opens Base UI menus just as in mail-rail.test.tsx.
+    fireEvent.click(within(m3Card).getByRole('button', { name: '更多操作' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: '删除' }))
+    // Anchor migrated from m3 to m2; conversation stays open with surviving messages.
+    expect(await screen.findByText('正文 m2')).toBeInTheDocument()
+    expect(screen.queryByText('正文 m3')).not.toBeInTheDocument()
+    expect(screen.getByText('2 封')).toBeInTheDocument()
+  })
+
+  it('switches to the single reader and back', async () => {
+    const thread = threeMessages()
+    await open(setup(thread, thread[2]))
+    await screen.findByText('正文 m3')
+    await userEvent.click(screen.getByRole('tab', { name: '单封' }))
+    expect(screen.queryByText('正文 m1')).not.toBeInTheDocument()
+    expect(screen.getByText('正文 m3')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: '对话' }))
+    expect(await screen.findByText('正文 m1')).toBeInTheDocument()
+  })
+
+  it('keeps the normal reader for a one-message thread', async () => {
+    const only = email('m1', 8)
+    await open(setup([only], only))
+    expect(await screen.findByText('正文 m1')).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: '阅读方式' })).not.toBeInTheDocument()
+    expect(screen.queryByText('1 封')).not.toBeInTheDocument()
+  })
+
+  it('keeps the normal reader when the thread cannot be read', async () => {
+    const thread = threeMessages()
+    const client = setup(thread, thread[2])
+    client.getConversation.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+    await open(client)
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: '阅读方式' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the normal reader for a local-only copy', async () => {
+    const thread = threeMessages()
+    thread[2] = { ...thread[2], localOnly: true }
+    await open(setup(thread, thread[2]))
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: '阅读方式' })).not.toBeInTheDocument()
+  })
+
+  it('says quietly when earlier messages may be missing', async () => {
+    const thread = threeMessages()
+    await open(setup(thread, thread[2], { possiblyIncomplete: true }))
+    expect(await screen.findByText('本机可能没有这段对话的全部邮件')).toBeInTheDocument()
+  })
+
+  it('limits concurrent body downloads per account and prioritizes visible cards', async () => {
+    const queue = createBodyDownloadQueue(2)
+    let active = 0
+    let peak = 0
+    const order: string[] = []
+    const resolvers: (() => void)[] = []
+    const makeTask = (name: string) => () => new Promise<string>((resolve) => {
+      active += 1
+      peak = Math.max(peak, active)
+      order.push(name)
+      resolvers.push(() => { active -= 1; resolve(name) })
+    })
+    const p1 = queue.enqueue({ accountId: 'a1', priority: 0, run: makeTask('t1') })
+    const p2 = queue.enqueue({ accountId: 'a1', priority: 0, run: makeTask('t2') })
+    const p3 = queue.enqueue({ accountId: 'a1', priority: 0, run: makeTask('t3-low') })
+    const p4 = queue.enqueue({ accountId: 'a1', priority: 2, run: makeTask('t4-high') })
+    await vi.waitFor(() => expect(resolvers).toHaveLength(2))
+    expect(peak).toBe(2)
+    resolvers.shift()!()
+    await vi.waitFor(() => expect(order).toHaveLength(3))
+    // High-priority visible card runs ahead of low-priority offscreen card.
+    expect(order[2]).toBe('t4-high')
+    while (resolvers.length > 0) resolvers.shift()!()
+    await vi.waitFor(() => expect(order).toHaveLength(4))
+    while (resolvers.length > 0) resolvers.shift()!()
+    expect(await Promise.all([p1, p2, p3, p4])).toEqual(['t1', 't2', 't3-low', 't4-high'])
+  })
+
+  it('keeps the conversation stream open when activating a local-only sent card inside a thread', async () => {
+    const thread = threeMessages()
+    thread[1] = { ...thread[1], localOnly: true }
+    await open(setup(thread, thread[2]))
+    await screen.findByText('正文 m3')
+    const m2Body = await screen.findByText('正文 m2')
+    await userEvent.click(m2Body)
+    // Thread stream stays intact rather than collapsing back to single reader.
+    expect(m2Body.closest('article')).toHaveAttribute('data-active', 'true')
+    expect(screen.getByText('正文 m3')).toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: '阅读方式' })).toBeInTheDocument()
+  })
+
+  it('shifts active focus to another open card when collapsing the active card, without stealing focus when collapsing a non-active card', async () => {
+    const thread = threeMessages()
+    await open(setup(thread, thread[2]))
+    await screen.findByText('正文 m3')
+    const m1Body = await screen.findByText('正文 m1')
+    await userEvent.click(m1Body)
+    // m1 is now active; collapsing non-active m3 keeps m1 active.
+    const m3Card = screen.getByText('正文 m3').closest('article')!
+    const m1Card = m1Body.closest('article')!
+    expect(m1Card).toHaveAttribute('data-active', 'true')
+    await userEvent.click(within(m3Card).getByRole('button', { name: '收起这封邮件' }))
+    await waitFor(() => expect(collapsedRows('m3')).toHaveLength(1))
+    expect(screen.getByText('正文 m1').closest('article')).toHaveAttribute('data-active', 'true')
+
+    // Activate m2, then collapse active m2 -> focus moves back to open m1.
+    const m2Body = await screen.findByText('正文 m2')
+    await userEvent.click(m2Body)
+    const m2Card = m2Body.closest('article')!
+    expect(m2Card).toHaveAttribute('data-active', 'true')
+    await userEvent.click(within(m2Card).getByRole('button', { name: '收起这封邮件' }))
+    await waitFor(() => expect(collapsedRows('m2')).toHaveLength(1))
+    expect(screen.getByText('正文 m1').closest('article')).toHaveAttribute('data-active', 'true')
+  })
+
+  it('acts on a non-active card from its portaled More menu without stealing selection (mark unread and delete)', async () => {
+    const thread = threeMessages()
+    thread[2] = { ...thread[2], isRead: true }
+    const trash: Folder = {
+      id: 'trash', accountId: account.id, parentId: null, name: 'Trash', role: 'trash',
+      selectable: true, countsKnown: true, unreadCount: 0, totalCount: 0, archivedCount: 0, origin: 'remote', archivedUnreadCount: 0,
+    }
+    const client = setup(thread, thread[2])
+    client.listFolders.mockResolvedValue([inbox, trash])
+    client.deleteEmails.mockResolvedValue({
+      batchId: 'del-m1', skippedIds: [], permanent: false, undoUntil: new Date(Date.now() + 5_000).toISOString(),
+    })
+    await open(client)
+    await screen.findByText('正文 m3')
+    const m1Card = (await screen.findByText('正文 m1')).closest('article')!
+    const m3Card = screen.getByText('正文 m3').closest('article')!
+    expect(m3Card).toHaveAttribute('data-active', 'true')
+
+    // Mark non-active m1 unread via its More menu -> m3 stays active and m1 is NOT immediately re-marked read.
+    fireEvent.click(within(m1Card).getByRole('button', { name: '更多操作' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '标为未读' }))
+    await waitFor(() => expect(client.setFlag).toHaveBeenCalledWith('m1', 'read', false))
+    expect(m3Card).toHaveAttribute('data-active', 'true')
+    expect(m1Card).not.toHaveAttribute('data-active')
+    expect(client.setFlag).not.toHaveBeenCalledWith('m1', 'read', true)
+
+    // Delete non-active m1 via its More menu -> m3 stays active and conversation remains open.
+    fireEvent.click(within(m1Card).getByRole('button', { name: '更多操作' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: '删除' }))
+    await waitFor(() => expect(client.deleteEmails).toHaveBeenCalledWith(['m1'], false))
+    expect(screen.getByText('正文 m3').closest('article')).toHaveAttribute('data-active', 'true')
+    expect(screen.getByRole('tablist', { name: '阅读方式' })).toBeInTheDocument()
+  })
+
+  it('keeps the active card expanded when clicking Expand All on a thread over 16 messages', async () => {
+    const thread = Array.from({ length: 18 }, (_, index) => email(`m${index + 1}`, (index % 20) + 1))
+    await open(setup(thread, thread[0]))
+    expect(await screen.findByText('正文 m1')).toBeInTheDocument()
+    expect(screen.getByText('正文 m1').closest('article')).toHaveAttribute('data-active', 'true')
+
+    await userEvent.click(screen.getByRole('button', { name: '全部展开' }))
+    await waitFor(() => expect(screen.getByText('正文 m1')).toBeInTheDocument())
+    expect(screen.getByText('正文 m1').closest('article')).toHaveAttribute('data-active', 'true')
+    expect(screen.getByText('正文 m18')).toBeInTheDocument()
+  })
+
+  it('opens a short, fully read conversation on the message the user opened', async () => {
+    const thread = threeMessages().map((message) => ({ ...message, isRead: true }))
+    mockCardLayout({ m1: [100, 600], m2: [612, 1000], m3: [1012, 1400] })
+    await open(setup(thread, thread[2]))
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+    // The newest card is brought to the top instead of leaving the oldest message in view.
+    await waitFor(() => expect(threadViewport().scrollTop).toBe(1004))
+  })
+
+  it('opens a short conversation at the first unread message, not the oldest', async () => {
+    const thread = threeMessages()
+    thread[1] = { ...thread[1], isRead: false }
+    mockCardLayout({ m1: [100, 600], m2: [612, 1000], m3: [1012, 1400] })
+    await open(setup(thread, thread[2]))
+    expect(await screen.findByText('正文 m2')).toBeInTheDocument()
+    await waitFor(() => expect(threadViewport().scrollTop).toBe(604))
+  })
+
+  it('shows the newest message first when the reader is set to newest-on-top', async () => {
+    const thread = threeMessages()
+    const client = setup(thread, thread[2])
+    await setThreadOrder(client, 'newestFirst')
+    await open(client)
+    await screen.findByText('正文 m3')
+    expect(screen.getAllByRole('article').map((article) => article.getAttribute('data-message-id')))
+      .toEqual(['m3', 'm2', 'm1'])
+  })
+
+  it('toggles conversation order from the toolbar icon button, updates scroll position, and persists the setting', async () => {
+    const thread = threeMessages().map((message) => ({ ...message, isRead: true }))
+    mockCardLayout({ m1: [100, 600], m2: [612, 1000], m3: [1012, 1400] })
+    const client = setup(thread, thread[2])
+    await open(client)
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+    await waitFor(() => expect(threadViewport().scrollTop).toBe(1004))
+    expect(screen.getAllByRole('article').map((article) => article.getAttribute('data-message-id')))
+      .toEqual(['m1', 'm2', 'm3'])
+
+    const savedThreadOrders = () => client.updateSettings.mock.calls
+      .map(([patch]) => patch.appearance?.threadOrder)
+      .filter((order): order is 'oldestFirst' | 'newestFirst' => order !== undefined)
+
+    await userEvent.click(screen.getByRole('button', { name: '排序：最新在下，点击切换到最新在上' }))
+    await waitFor(() => expect(screen.getAllByRole('article').map((article) => article.getAttribute('data-message-id')))
+      .toEqual(['m3', 'm2', 'm1']))
+    expect(threadViewport().scrollTop).toBe(0)
+    await waitFor(() => expect(savedThreadOrders()).toEqual(['newestFirst']))
+
+    await userEvent.click(screen.getByRole('button', { name: '排序：最新在上，点击切换到最新在下' }))
+    await waitFor(() => expect(screen.getAllByRole('article').map((article) => article.getAttribute('data-message-id')))
+      .toEqual(['m1', 'm2', 'm3']))
+    expect(threadViewport().scrollTop).toBe(1004)
+    await waitFor(() => expect(savedThreadOrders()).toEqual(['newestFirst', 'oldestFirst']))
+  })
+
+  it('shows the sort order icon button even for a two-message thread while hiding expand/collapse all', async () => {
+    const thread = [email('m1', 8), email('m2', 9)]
+    await open(setup(thread, thread[1]))
+    await screen.findByText('正文 m2')
+    expect(screen.getByRole('button', { name: '排序：最新在下，点击切换到最新在上' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '全部折叠' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '全部展开' })).not.toBeInTheDocument()
+  })
+
+  it('rolls back conversation order and reports an error when saving the toggled order fails', async () => {
+    const thread = threeMessages()
+    const client = setup(thread, thread[2])
+    const originalUpdate = client.updateSettings.getMockImplementation()!
+    client.updateSettings.mockImplementation(async (patch) => {
+      if (patch.appearance) {
+        throw new LettaiClientError({ code: 'storageUnavailable', message: '写入失败', field: null })
+      }
+      return originalUpdate(patch)
+    })
+    await open(client)
+    await screen.findByText('正文 m3')
+
+    await userEvent.click(screen.getByRole('button', { name: '排序：最新在下，点击切换到最新在上' }))
+    await waitFor(() => expect(screen.getAllByRole('article').map((article) => article.getAttribute('data-message-id')))
+      .toEqual(['m1', 'm2', 'm3']))
+    expect((await screen.findAllByText('未能保存设置')).length).toBeGreaterThan(0)
+  })
+
+  it('keeps a newest-on-top conversation at the top when opening', async () => {
+    const thread = threeMessages()
+    mockCardLayout({ m1: [100, 600], m2: [612, 1000], m3: [1012, 1400] })
+    const client = setup(thread, thread[2])
+    await setThreadOrder(client, 'newestFirst')
+    await open(client)
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+    await waitFor(() => expect(threadViewport().scrollTop).toBe(0))
+  })
+
+  it('keeps the reading position when a reply arrives above a scrolling reader', async () => {
+    const thread = threeMessages()
+    const boxes: Record<string, [number, number]> = { m3: [100, 500], m2: [512, 900], m1: [912, 1200] }
+    mockThreadLayout(boxes)
+    const client = setup(thread, thread[2])
+    await setThreadOrder(client, 'newestFirst')
+    let current = [...thread]
+    client.getConversation.mockImplementation(async (): Promise<ConversationPage> => ({
+      messages: current, possiblyIncomplete: false,
+    }))
+    await open(client)
+    await screen.findByText('正文 m1')
+    const viewport = threadViewport()
+    await act(async () => { viewport.scrollTop = 400 })
+
+    // A new reply is inserted above; everything else moves down by its height.
+    boxes.m4 = [100, 200]
+    boxes.m3 = [200, 600]
+    boxes.m2 = [612, 1000]
+    boxes.m1 = [1012, 1300]
+    current = [...thread, email('m4', 11)]
+    client.onMailStateChanged.mock.calls[0]?.[0]?.({
+      kind: 'flags', source: 'user', accountIds: [account.id], emailIds: ['m4'],
+      changedCount: 1, undoToken: null,
+    })
+
+    expect(await screen.findByRole('button', { name: /预览 m4$/ })).toBeInTheDocument()
+    await waitFor(() => expect(viewport.scrollTop).toBe(500))
+  })
+
+  it('lets a reply arrive at the top when the reader is already there', async () => {
+    const thread = threeMessages()
+    const boxes: Record<string, [number, number]> = { m3: [100, 500], m2: [512, 900], m1: [912, 1200] }
+    mockThreadLayout(boxes)
+    const client = setup(thread, thread[2])
+    await setThreadOrder(client, 'newestFirst')
+    let current = [...thread]
+    client.getConversation.mockImplementation(async (): Promise<ConversationPage> => ({
+      messages: current, possiblyIncomplete: false,
+    }))
+    await open(client)
+    await screen.findByText('正文 m1')
+    const viewport = threadViewport()
+    await act(async () => { viewport.scrollTop = 40 })
+
+    boxes.m4 = [100, 200]
+    boxes.m3 = [200, 600]
+    boxes.m2 = [612, 1000]
+    boxes.m1 = [1012, 1300]
+    current = [...thread, email('m4', 11)]
+    client.onMailStateChanged.mock.calls[0]?.[0]?.({
+      kind: 'flags', source: 'user', accountIds: [account.id], emailIds: ['m4'],
+      changedCount: 1, undoToken: null,
+    })
+
+    expect(await screen.findByRole('button', { name: /预览 m4$/ })).toBeInTheDocument()
+    await waitFor(() => expect(viewport.scrollTop).toBe(40))
+  })
+
+  it('keeps the conversation open when background sync refreshes the thread before the active card reports notFound', async () => {
+    const thread = threeMessages()
+    let currentThread = [...thread]
+    let rejectM3: ((err: Error) => void) | null = null
+    let m3Gone = false
+    const client = setup(thread, thread[2])
+    client.getConversation.mockImplementation(async (): Promise<ConversationPage> => ({
+      messages: currentThread, possiblyIncomplete: false,
+    }))
+    client.getEmail.mockImplementation(async (id) => {
+      if (id === 'm3' && m3Gone) {
+        return new Promise<EmailDetail>((_, reject) => { rejectM3 = reject })
+      }
+      const found = thread.find((item) => item.id === id) ?? thread[2]
+      return detail(found)
+    })
+    await open(client)
+    expect(await screen.findByText('正文 m3')).toBeInTheDocument()
+
+    // Simulate background sync removing m3: conversation list updates first, then detail reports notFound.
+    const callsBefore = client.getConversation.mock.calls.length
+    currentThread = [thread[0], thread[1]]
+    m3Gone = true
+    const onChanged = client.onMailStateChanged.mock.calls[0]?.[0]
+    expect(onChanged).toBeTypeOf('function')
+    onChanged?.({
+      kind: 'flags', source: 'user', accountIds: [account.id], emailIds: ['m3'],
+      changedCount: 1, undoToken: null,
+    })
+
+    // Wait for the refreshed conversation list (without m3) to settle first.
+    await waitFor(() => expect(client.getConversation.mock.calls.length).toBeGreaterThan(callsBefore))
+    await waitFor(() => expect(rejectM3).not.toBeNull())
+    // Now m3 detail fails with notFound.
+    rejectM3!(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+
+    // Conversation migrates focus to surviving m2 instead of closing the reader.
+    await waitFor(() => expect(screen.getByText('正文 m2').closest('article')).toHaveAttribute('data-active', 'true'))
+    expect(screen.getByRole('tablist', { name: '阅读方式' })).toBeInTheDocument()
+  })
+
+  it('keeps ReaderToolbar mounted as the same DOM node and shows fallback subject when switching conversations', async () => {
+    const threadA = [
+      email('a1', 8, { subject: '项目方案评审' }),
+      email('a2', 9, { subject: 'Re: 项目方案评审' }),
+    ]
+    const threadBHead = email('b1', 10, { subject: '下周排期确认' })
+    const threadB = [
+      threadBHead,
+      email('b2', 11, { subject: 'Re: 下周排期确认' }),
+    ]
+
+    let resolveConvB: ((value: ConversationPage) => void) | null = null
+    let resolveDetailB: ((value: EmailDetail) => void) | null = null
+    const client = testClient([account])
+    client.listFolders.mockResolvedValue([inbox])
+    client.listSyncStates.mockResolvedValue([exampleSyncState({ folders: [exampleFolderSyncState('inbox')] })])
+    client.listEmails.mockResolvedValue(page([threadA[1], threadB[1]]))
+    client.getConversation.mockImplementation(async (id) => {
+      if (id === 'b2') {
+        return new Promise<ConversationPage>((resolve) => { resolveConvB = resolve })
+      }
+      return { messages: threadA, possiblyIncomplete: false }
+    })
+    client.getEmail.mockImplementation(async (id) => {
+      if (id === 'b2') {
+        return new Promise<EmailDetail>((resolve) => { resolveDetailB = resolve })
+      }
+      const found = [...threadA, ...threadB].find((item) => item.id === id) ?? threadA[1]
+      return detail(found)
+    })
+
+    render(<>{withTitleBar(<Workbench client={client} />)}<Toaster /></>)
+    const list = await screen.findByRole('list', { name: '邮件列表' })
+    const rows = within(list).getAllByRole('listitem')
+
+    await userEvent.click(rows[0])
+    expect(await screen.findByText('正文 a2')).toBeInTheDocument()
+    const toolbarBefore = screen.getByRole('toolbar', { name: '邮件操作' })
+
+    // Switch to the second conversation while both getConversation and getEmail are still pending.
+    await userEvent.click(rows[1])
+    expect(screen.getByRole('toolbar', { name: '邮件操作' })).toBe(toolbarBefore)
+    await waitFor(() => expect(resolveConvB).not.toBeNull())
+    expect(screen.getByRole('toolbar', { name: '邮件操作' })).toBe(toolbarBefore)
+    // Tabs remain pinned and single-message EmailView does not transiently mount while thread resolves.
+    expect(screen.getByRole('tablist', { name: '阅读方式' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Re: 下周排期确认' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '展开收件人详情' })).not.toBeInTheDocument()
+
+    // Resolve conversation & detail for thread B and verify toolbar identity never remounted.
+    act(() => {
+      resolveConvB?.({ messages: threadB, possiblyIncomplete: false })
+      resolveDetailB?.(detail(threadB[1]))
+    })
+    expect(await screen.findByText('正文 b2')).toBeInTheDocument()
+    expect(screen.getByRole('toolbar', { name: '邮件操作' })).toBe(toolbarBefore)
+  })
+})

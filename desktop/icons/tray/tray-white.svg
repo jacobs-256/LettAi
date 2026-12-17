@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><g transform="translate(512 512) scale(1.64) translate(-512 -512)"><g>
+    <path fill="#fff" d="M300 488H700Q736 488 736 524V724Q736 760 700 760H300Q264 760 264 724V524Q264 488 300 488Z"/>
+    <path fill="#fff" fill-opacity="0.58" d="M292 512L512 668L732 512L684 470L512 598L340 470Z"/>
+    <path fill="#F8FAFC" d="M690,222L720.4,299.6L798,330L720.4,360.4L690,438L659.6,360.4L582,330L659.6,299.6Z"/>
+  </g></g></svg>

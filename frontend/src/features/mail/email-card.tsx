@@ -1,0 +1,735 @@
+import type { SwipeActions } from './inbox-swipe'
+import { previewText } from './preview-text'
+import { t } from '@/i18n'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Archive02Icon, ArchiveRestoreIcon, ArrowRight01Icon, Attachment01Icon, Cancel01Icon, Clock01Icon, Delete02Icon, FlashIcon, News01Icon, Notification03Icon, StarIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import type { Account, EmailSummary, ListDensity, MailboxLabel, MailTag, PreviewLines, SnippetSegment } from '@/generated/accounts'
+import { IconButton } from '@/components/icon-button'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { displayName, formatFullTime, formatListTime, formatScheduledTime, recipientsLabel } from './format'
+import { EmailRowTags } from './tag-badge'
+import { LocalOnlyMarker } from './local-only-marker'
+import { OfflineReadyMarker } from './offline-ready-marker'
+import { SenderAvatar } from './sender-avatar'
+import { AccountAvatar } from '@/features/accounts/account-avatar'
+import { AccountBar, AccountTag } from '@/features/accounts/account-mark'
+import { readyVerificationCode, type ReadyVerificationCode, type VerificationCodes } from './use-verification-codes'
+
+const PREVIEW_CLAMP: Record<Exclude<PreviewLines, 'none'>, string> = {
+  one: 'line-clamp-1',
+  two: 'line-clamp-2',
+  three: 'line-clamp-3',
+}
+
+const PREVIEW_HEIGHT: Record<Exclude<PreviewLines, 'none'>, string> = {
+  one: 'h-4',
+  two: 'h-8',
+  three: 'h-12',
+}
+
+const BAR_HEIGHT: Record<ListDensity, string> = {
+  compact: 'h-[56%]',
+  default: 'h-[58%]',
+  comfortable: 'h-[60%]',
+}
+
+const ROW_DENSITY: Record<ListDensity, {
+  row: string
+  content: string
+  header: string
+  avatar: string | undefined
+  mailboxBadge: string
+  actions: string
+  groupArrow: string
+}> = {
+  compact: {
+    row: 'py-1.5',
+    content: 'gap-0.5',
+    header: 'gap-0.5',
+    avatar: 'size-7 [&_[data-slot=avatar-fallback]]:text-xs',
+    mailboxBadge: 'size-[16px] text-[8px]',
+    actions: 'top-0.5',
+    groupArrow: 'bottom-1.5',
+  },
+  default: {
+    row: 'py-2',
+    content: 'gap-1',
+    header: 'gap-0.5',
+    avatar: undefined,
+    mailboxBadge: 'size-[18px] text-[9px]',
+    actions: 'top-1',
+    groupArrow: 'bottom-2',
+  },
+  comfortable: {
+    row: 'py-3',
+    content: 'gap-2',
+    header: 'gap-1',
+    avatar: undefined,
+    mailboxBadge: 'size-[18px] text-[9px]',
+    actions: 'top-2',
+    groupArrow: 'bottom-3',
+  },
+}
+
+const ACTION_FADE_MS = 150
+/** Anti-misclick guard: buttons of a freshly shown toolbar ignore the pointer this long so a click aimed at the row still opens it. */
+const ACTION_ARM_MS = 200
+/** Anti-misclick guard when a row shifts under a stationary pointer (e.g. after deleting or archiving the row above), preventing accidental double-click actions on the next message. */
+export const SHIFT_ACTION_ARM_MS = 300
+const QUICK_ACTION_CLASS = 'size-6 min-h-[24px] min-w-[24px] bg-transparent transition-colors hover:bg-transparent dark:hover:bg-transparent active:not-aria-[haspopup]:translate-y-0 [&_svg]:size-3.5'
+
+export type RowHoverController = {
+  enterFromShift: () => void
+  leaveFromShift: () => void
+}
+
+type EmailCardProps = {
+  email: EmailSummary
+  swipes?: SwipeActions
+  sentView: boolean
+  account: Account | null
+  selected: boolean
+  listDensity?: ListDensity
+  previewLines: PreviewLines
+  /** Show the check that marks a message whose complete original is on this device. */
+  showOfflineMarker?: boolean
+  /** How a multi-account view names the owning mailbox on each row. */
+  mailboxLabel?: MailboxLabel
+  index: number
+  /** Zero-based position among emails, excluding date headings. */
+  position?: number
+  count: number
+  timeLabel?: string
+  dateGroupLabel?: string
+  style: React.CSSProperties
+  ref: React.Ref<HTMLDivElement>
+  onFlag?: (email: EmailSummary, flag: 'read' | 'starred', wanted: boolean) => void
+  onArchive?: (email: EmailSummary, archive: boolean) => void
+  onUnsnooze?: (email: EmailSummary) => void
+  snoozedView?: boolean
+  onDelete?: (email: EmailSummary) => void
+  onRemoveLocal?: (email: EmailSummary) => void
+  canArchive?: (email: EmailSummary) => boolean
+  verification?: VerificationCodes
+  /** Whether this list supports multi-select via clicking the sender avatar. */
+  canSelect?: boolean
+  /** The list is picking messages: rows toggle instead of opening, and quick actions step aside. */
+  selectionMode?: boolean
+  /** Whether this row is among the picked ones (selection mode only). */
+  picked?: boolean
+  /** The list's right-click menu is open for this row: keep the row lit while it is. */
+  menuOpen?: boolean
+  /** Registers this row's hover controller with the list for shift-under-pointer handoff. */
+  registerHover?: (emailId: string, controller: RowHoverController | null) => void
+  /** Tells the list this row is now hovered by the pointer at viewport coordinates. */
+  onPointerHoverStart?: (emailId: string, point: { x: number; y: number }) => void
+  /** Tells the list the pointer left this row. */
+  onPointerHoverEnd?: (emailId: string) => void
+  /** Local tags lookup for fixed-height row micro-pills. */
+  tagsById?: ReadonlyMap<string, MailTag>
+  /** When viewing a single tag view, hide that tag's own micro-pill on rows. */
+  activeTagId?: string | null
+  /** A click on the row; Cmd/Ctrl asks to toggle it, Shift to pick the range up to it. */
+  onSelect: (intent: RowClick) => void
+}
+
+export type RowClick = { toggle: boolean; range: boolean }
+
+/** A message row with its state slot and quick actions kept outside the main link. */
+export function EmailCard({ email, swipes, sentView, account, selected: opened, listDensity = 'default', previewLines, showOfflineMarker = true, mailboxLabel = 'name', index, position = index, count, timeLabel, dateGroupLabel, style, ref, onFlag, onArchive, onUnsnooze, snoozedView = false, onDelete, onRemoveLocal, canArchive, verification, canSelect = false, selectionMode = false, picked = false, menuOpen = false, registerHover, onPointerHoverStart, onPointerHoverEnd, tagsById, activeTagId = null, onSelect }: EmailCardProps) {
+  useTranslation()
+  const density = ROW_DENSITY[listDensity]
+  // While picking messages the opened-message highlight and the quick actions step aside.
+  // A group row stands for a whole sender or category: it opens a list, never a message, so it has
+  // no opened state, no quick actions and nothing to pick.
+  const group = email.senderGroup
+  const groupDisplayName = group
+    ? (group.customName?.trim() || group.displayName?.trim() || displayName(email.from))
+    : null
+  // In a sent view the row is about who the mail went to. The avatar follows
+  // the same person, so it never shows the account owner on every row.
+  const counterpart = sentView
+    ? email.to.addresses[0] ?? email.from
+    : group && groupDisplayName
+      ? { name: groupDisplayName === group.address ? null : groupDisplayName, address: group.address }
+      : email.from
+  const categoryGroup = email.categoryGroup ?? null
+  const isGroup = Boolean(group || categoryGroup)
+  const avatarSelectable = canSelect && !isGroup
+  const selected = opened && !selectionMode && !isGroup
+  const canChangeFlags = !selectionMode && !isGroup && Boolean(onFlag) && !email.localOnly
+  const canChangeArchive = !selectionMode && !isGroup && !snoozedView && Boolean(onArchive && !email.localOnly && canArchive?.(email))
+  const canQuickUnsnooze = !selectionMode && !isGroup && snoozedView && Boolean(onUnsnooze && email.snoozedUntil && !email.localOnly)
+  const canDelete = !selectionMode && !isGroup && Boolean(onDelete) && !email.localOnly
+  const canRemoveLocal = !selectionMode && !isGroup && Boolean(onRemoveLocal) && email.localOnly
+  const proposedCode = !selectionMode && !isGroup && !email.localOnly ? readyVerificationCode(verification?.status(email.id)) : null
+  const hasActions = canChangeFlags || canChangeArchive || canQuickUnsnooze || canDelete || canRemoveLocal || Boolean(proposedCode)
+  const [actionsMounted, setActionsMounted] = useState(false)
+  const [actionsVisible, setActionsVisible] = useState(false)
+  const [actionsArmed, setActionsArmed] = useState(false)
+  const [hoverOrigin, setHoverOrigin] = useState<'enter' | 'shift'>('enter')
+  // A result arriving under the pointer must not replace a button the user was
+  // about to press. Adopt a new code only when a new toolbar session opens.
+  const [actionCode, setActionCode] = useState<ReadyVerificationCode | null>(null)
+  const wantsActionsVisible = useRef(false)
+  const actionsMountedRef = useRef(false)
+  const pointerHovered = useRef(false)
+  const pointerDown = useRef(false)
+  const keyboardFocus = useRef(false)
+  const rowRef = useRef<HTMLDivElement | null>(null)
+  const hideTimer = useRef<number | null>(null)
+  const armTimer = useRef<number | null>(null)
+  const setRowNode = (node: HTMLDivElement | null) => {
+    rowRef.current = node
+    if (typeof ref === 'function') ref(node)
+    else if (ref) ref.current = node
+  }
+  const clearHideTimer = () => {
+    if (hideTimer.current !== null) {
+      window.clearTimeout(hideTimer.current)
+      hideTimer.current = null
+    }
+  }
+  const clearArmTimer = () => {
+    if (armTimer.current !== null) {
+      window.clearTimeout(armTimer.current)
+      armTimer.current = null
+    }
+  }
+  const armAfter = (delayMs: number) => {
+    clearArmTimer()
+    setActionsArmed(false)
+    armTimer.current = window.setTimeout(() => {
+      armTimer.current = null
+      setActionsArmed(true)
+    }, delayMs)
+  }
+  const showActions = (origin: 'enter' | 'shift' = 'enter') => {
+    if (!hasActions) return
+    wantsActionsVisible.current = true
+    clearHideTimer()
+    if (actionsMountedRef.current) {
+      setActionsVisible(true)
+      // A row that just shifted under a stationary pointer must re-arm even if its
+      // previous fade-out had not finished yet, so a fast double click stays safe.
+      if (origin === 'shift') {
+        setHoverOrigin('shift')
+        armAfter(SHIFT_ACTION_ARM_MS)
+      }
+    } else {
+      actionsMountedRef.current = true
+      setActionCode(proposedCode)
+      setHoverOrigin(origin)
+      setActionsVisible(false)
+      setActionsMounted(true)
+      armAfter(origin === 'shift' ? SHIFT_ACTION_ARM_MS : ACTION_ARM_MS)
+    }
+  }
+  const hideActions = () => {
+    wantsActionsVisible.current = false
+    setActionsVisible(false)
+    clearHideTimer()
+    if (!actionsMountedRef.current) return
+    hideTimer.current = window.setTimeout(() => {
+      clearArmTimer()
+      actionsMountedRef.current = false
+      setActionsArmed(false)
+      setActionsMounted(false)
+      hideTimer.current = null
+    }, ACTION_FADE_MS)
+  }
+  const latestHover = useRef({ showActions, hideActions })
+  useLayoutEffect(() => {
+    latestHover.current = { showActions, hideActions }
+  })
+  useLayoutEffect(() => {
+    if (!registerHover) return
+    const controller: RowHoverController = {
+      enterFromShift: () => {
+        pointerHovered.current = true
+        latestHover.current.showActions('shift')
+      },
+      leaveFromShift: () => {
+        pointerHovered.current = false
+        pointerDown.current = false
+        if (!keyboardFocus.current || !rowRef.current?.contains(document.activeElement)) {
+          latestHover.current.hideActions()
+        }
+      },
+    }
+    registerHover(email.id, controller)
+    return () => { registerHover(email.id, null) }
+  }, [email.id, registerHover])
+  useEffect(() => {
+    if (!actionsMounted) return
+    // Paint the transparent controls once before fading them in.
+    let revealFrame = window.requestAnimationFrame(() => {
+      revealFrame = window.requestAnimationFrame(() => {
+        if (wantsActionsVisible.current) setActionsVisible(true)
+      })
+    })
+    return () => window.cancelAnimationFrame(revealFrame)
+  }, [actionsMounted])
+  useEffect(() => () => {
+    clearHideTimer()
+    clearArmTimer()
+  }, [])
+  const actionVisibility = cn(
+    'transition-opacity duration-150 ease-out motion-reduce:transition-none',
+    actionsVisible ? 'opacity-100' : 'opacity-0',
+  )
+  const starButton = (
+    <IconButton
+      data-row-action
+      label={email.isStarred ? t('mail:unstar') : t('mail:star')}
+      aria-pressed={email.isStarred}
+      className={cn(QUICK_ACTION_CLASS, email.isStarred && 'text-amber-500 hover:text-amber-500')}
+      onClick={() => onFlag?.(email, 'starred', !email.isStarred)}
+    >
+      <HugeiconsIcon icon={StarIcon} fill={email.isStarred ? 'currentColor' : 'none'} />
+    </IconButton>
+  )
+  const readButton = (
+    <IconButton
+      data-row-action
+      label={email.isRead ? t('mail:markUnread') : t('mail:markRead')}
+      className={cn(QUICK_ACTION_CLASS, 'text-foreground/50 hover:text-foreground/70')}
+      onClick={() => onFlag?.(email, 'read', !email.isRead)}
+    >
+      {/* The reader's state ring: empty when read, with the blue dot when unread. */}
+      <span aria-hidden className="flex size-3 items-center justify-center rounded-full border border-current">
+        {!email.isRead && <span className="size-1.5 rounded-full bg-blue-500 dark:bg-blue-400" />}
+      </span>
+    </IconButton>
+  )
+  const archiveButton = (
+    <IconButton
+      data-row-action
+      label={email.archived ? t('mail:unarchive') : t('mail:archive')}
+      className={QUICK_ACTION_CLASS}
+      onClick={() => onArchive?.(email, !email.archived)}
+    >
+      <HugeiconsIcon icon={email.archived ? ArchiveRestoreIcon : Archive02Icon} />
+    </IconButton>
+  )
+  const unsnoozeButton = (
+    <IconButton
+      data-row-action
+      label={t('mail:unsnooze')}
+      className={QUICK_ACTION_CLASS}
+      onClick={() => onUnsnooze?.(email)}
+    >
+      <HugeiconsIcon icon={Cancel01Icon} />
+    </IconButton>
+  )
+  // A starred message keeps a small star beside its subject, whatever the preview setting.
+  const starMarker = email.isStarred && !isGroup && (
+    <HugeiconsIcon icon={StarIcon} aria-label={t('mail:starred')} fill="currentColor" className="size-3.5 shrink-0 text-amber-500" />
+  )
+  const priorityMarker = email.isPriority && !email.isBlocked && !isGroup && (
+    <HugeiconsIcon icon={FlashIcon} aria-label={t('mail:prioritySender')} className="size-3.5 shrink-0 text-amber-600/80 dark:text-amber-400/80" />
+  )
+  // In a view spanning accounts the owning mailbox is named after the sender,
+  // shown as a leading vertical color bar, or marked by a badge on the avatar.
+  const mailboxNameMode = account && !isGroup && mailboxLabel === 'name'
+  const mailboxBar = account && !isGroup && mailboxLabel === 'bar'
+  const mailboxBadge = account && !isGroup && mailboxLabel === 'icon'
+  const mailboxName = `${account?.displayName ?? ''} <${account?.emailAddress ?? ''}>`
+  const categoryTitle = categoryGroup
+    ? t(categoryGroup.category === 'notifications' ? 'mail:categoryNotifications' : 'mail:categoryNewsletters')
+    : null
+  const categorySendersLine = categoryGroup && categoryGroup.senders.length > 0
+    ? categoryGroup.senders.join(t('mail:categorySenderSeparator'))
+    : null
+  const categoryPreviewLine = categoryGroup
+    ? [email.subject || t('mail:noSubject'), previewText(email)].filter(Boolean).join(' — ')
+    : null
+  const hideTime = hasActions && actionsVisible
+  return (
+    <div
+      ref={setRowNode}
+      role="listitem"
+      aria-setsize={count}
+      aria-posinset={position + 1}
+      aria-current={selected ? 'true' : undefined}
+      data-index={index}
+      data-swipe-id={swipes?.left || swipes?.right ? email.id : undefined}
+      data-swipe-left={swipes?.left?.label}
+      data-swipe-right={swipes?.right?.label}
+      style={style}
+      onMouseEnter={(event) => {
+        pointerHovered.current = true
+        onPointerHoverStart?.(email.id, { x: event.clientX, y: event.clientY })
+        showActions('enter')
+      }}
+      onMouseMove={(event) => {
+        if (!pointerHovered.current) {
+          pointerHovered.current = true
+          onPointerHoverStart?.(email.id, { x: event.clientX, y: event.clientY })
+          showActions('enter')
+        }
+      }}
+      onMouseLeave={(event) => {
+        pointerHovered.current = false
+        pointerDown.current = false
+        onPointerHoverEnd?.(email.id)
+        if (!keyboardFocus.current || !event.currentTarget.contains(document.activeElement)) hideActions()
+      }}
+      onPointerDownCapture={() => {
+        pointerDown.current = true
+        keyboardFocus.current = false
+      }}
+      onPointerUpCapture={() => { pointerDown.current = false }}
+      onPointerCancelCapture={() => { pointerDown.current = false }}
+      onFocusCapture={() => {
+        // A pointer click leaves DOM focus behind, but only keyboard focus
+        // should keep quick actions open once the pointer leaves the row.
+        keyboardFocus.current = !pointerDown.current
+        showActions('enter')
+      }}
+      onKeyDownCapture={() => {
+        keyboardFocus.current = true
+        showActions('enter')
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          keyboardFocus.current = false
+          pointerDown.current = false
+          if (!pointerHovered.current) hideActions()
+        }
+      }}
+      onMouseDown={(event) => {
+        // Shift+click picks a range; it must not also select the text in between.
+        if (event.shiftKey) event.preventDefault()
+      }}
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest('[data-row-action]')) return
+        onSelect({ toggle: event.metaKey || event.ctrlKey, range: event.shiftKey })
+      }}
+      data-picked={selectionMode && !isGroup && picked ? '' : undefined}
+      data-menu-open={menuOpen ? '' : undefined}
+      data-sender-group={group ? '' : undefined}
+      data-category-group={categoryGroup ? categoryGroup.category : undefined}
+      data-density={listDensity}
+      className={cn(
+        'mail-row group/row absolute inset-x-3 cursor-pointer rounded-lg text-left text-sm transition-colors focus-within:bg-foreground/5',
+        selectionMode && !isGroup
+          ? 'mail-pick has-focus-visible:outline-2 has-focus-visible:outline-ring has-focus-visible:-outline-offset-1'
+          : 'hover:bg-foreground/5',
+        menuOpen && 'bg-foreground/5',
+        selected && 'mail-selected',
+      )}
+    >
+      {swipes && (['left', 'right'] as const).map((side) => {
+        const action = swipes[side]
+        return action && (
+          <button key={side} type="button" inert data-row-action data-swipe-hint={side} data-destructive={action.destructive || undefined}
+            className="mail-swipe-hint absolute inset-0 items-center">
+            <span className="flex w-[88px] flex-col items-center gap-0.5 text-xs font-medium">
+              <HugeiconsIcon icon={action.icon} className="size-4" />{t(action.label)}
+            </span>
+          </button>
+        )
+      })}
+      <div className={cn('mail-row-surface relative flex items-center gap-1 rounded-[inherit] pr-3 pl-1', density.row)}>
+        {mailboxBar && account.color && (
+          <AccountBar
+            data-slot="mailbox-bar"
+            color={account.color}
+            title={mailboxName}
+            className={cn(
+              'pointer-events-none absolute top-1/2 w-[3px] -translate-y-1/2',
+              BAR_HEIGHT[listDensity],
+              selectionMode ? 'left-1' : 'left-0.5',
+            )}
+          />
+        )}
+        <span className="group/avatar-slot relative order-2 mr-2 shrink-0">
+          {avatarSelectable && !selectionMode ? (
+            <button
+              type="button"
+              tabIndex={-1}
+              data-row-action
+              data-slot="email-avatar-select"
+              aria-label={t('mail:selectMessage')}
+              onMouseDown={(event) => {
+                // Keep pointer clicks from leaving sticky DOM focus on a tabIndex=-1 button,
+                // and prevent Shift+click from selecting list text.
+                event.preventDefault()
+              }}
+              onClick={(event) => {
+                event.stopPropagation()
+                onSelect({ toggle: true, range: event.shiftKey })
+              }}
+              className="mail-avatar-select group/avatar-pick relative block cursor-pointer rounded-full outline-none"
+            >
+              <SenderAvatar sender={counterpart} accountId={email.accountId} className={density.avatar} />
+              <span
+                aria-hidden
+                data-slot="email-avatar-check"
+                className="mail-avatar-check mail-avatar-check-idle pointer-events-none absolute inset-0 flex scale-90 items-center justify-center rounded-full opacity-0 group-hover/avatar-pick:scale-100 group-hover/avatar-pick:opacity-100"
+              >
+                <HugeiconsIcon icon={Tick02Icon} strokeWidth={2.75} className="size-4" />
+              </span>
+            </button>
+          ) : avatarSelectable ? (
+            // In selection mode, the main row button already carries the single `checkbox`
+            // role and row click handler; keep the avatar visual-only so screen readers do
+            // not encounter two duplicate toggle controls per row.
+            <span
+              data-slot="email-avatar-select"
+              className="mail-avatar-select group/avatar-pick relative block cursor-pointer rounded-full"
+            >
+              <SenderAvatar sender={counterpart} accountId={email.accountId} className={density.avatar} />
+              <span
+                aria-hidden
+                data-slot="email-avatar-check"
+                className={cn(
+                  'mail-avatar-check pointer-events-none absolute inset-0 flex items-center justify-center rounded-full',
+                  picked
+                    ? 'mail-avatar-check-picked scale-100 opacity-100'
+                    : 'mail-avatar-check-idle scale-90 opacity-0 group-hover/avatar-pick:scale-100 group-hover/avatar-pick:opacity-100',
+                )}
+              >
+                <HugeiconsIcon icon={Tick02Icon} strokeWidth={2.75} className="size-4" />
+              </span>
+            </span>
+          ) : categoryGroup ? (
+            <span
+              aria-hidden
+              data-slot="category-group-icon"
+              className={cn(
+                'flex items-center justify-center rounded-full',
+                listDensity === 'compact' ? 'size-7' : 'size-8',
+                categoryGroup.category === 'notifications'
+                  ? 'bg-blue-500/12 text-blue-600 dark:bg-blue-400/15 dark:text-blue-400'
+                  : 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-400',
+              )}
+            >
+              <HugeiconsIcon
+                icon={categoryGroup.category === 'notifications' ? Notification03Icon : News01Icon}
+                className="size-4"
+              />
+            </span>
+          ) : (
+            <SenderAvatar sender={counterpart} accountId={email.accountId} className={density.avatar} />
+          )}
+          {mailboxBadge && account && (
+            <span
+              role="img"
+              aria-label={t('mail:mailboxLabel', { name: mailboxName })}
+              title={mailboxName}
+              className={cn(
+                'row-backing pointer-events-none absolute -right-1 -bottom-1 inline-flex items-center justify-center rounded-full p-px transition-opacity duration-150 motion-reduce:transition-none',
+                selectionMode && picked ? 'opacity-0' : avatarSelectable && 'group-hover/avatar-slot:opacity-0',
+              )}
+            >
+              <AccountAvatar displayName={account.displayName} color={account.color} providerId={account.providerId} useProviderIcon={account.useProviderIcon} className={density.mailboxBadge} />
+            </span>
+          )}
+        </span>
+        <button
+          type="button"
+          data-email-id={isGroup ? undefined : email.id}
+          role={selectionMode && !isGroup ? 'checkbox' : undefined}
+          aria-checked={selectionMode && !isGroup ? picked : undefined}
+          aria-description={dateGroupLabel}
+          aria-label={categoryGroup
+            ? t(categoryGroup.unread > 0 ? 'mail:categoryGroupLabelUnread' : 'mail:categoryGroupLabel', {
+                name: categoryTitle,
+                total: categoryGroup.total,
+                unread: categoryGroup.unread,
+              })
+            : group
+              ? t(group.unread > 0 ? 'mail:senderGroupLabelUnread' : 'mail:senderGroupLabel', { name: groupDisplayName ?? displayName(email.from), total: group.total, unread: group.unread })
+              : undefined}
+          className="order-3 flex min-w-0 flex-1 items-center gap-3 text-left outline-none"
+        >
+          {(mailboxBar || mailboxBadge) && <span className="sr-only">{t('mail:mailboxLabel', { name: mailboxName })}</span>}
+          <div className={cn('flex min-w-0 flex-1 flex-col items-start', density.content)}>
+            <div className={cn('flex w-full flex-col', density.header)}>
+              <div className={cn('flex items-center gap-2', (!mailboxNameMode || email.localOnly || email.archived) ? 'pr-16' : 'pr-1')}>
+                {/* Sender first; in cross-account name mode, sender + mailbox flow as one
+                    stream that fades smoothly under the right-hand timestamp (matching .row-actions). */}
+                <span className={cn('flex min-w-0 flex-1 items-center gap-1.5', mailboxNameMode && 'overflow-hidden whitespace-nowrap')}>
+                  <span className={cn(
+                    categoryGroup && categoryGroup.unread > 0 ? 'font-medium' : 'font-normal',
+                    mailboxNameMode ? 'shrink-0' : 'min-w-0 shrink truncate',
+                  )}>
+                    {categoryTitle ?? (sentView ? recipientsLabel(email.to) : (groupDisplayName ?? displayName(email.from)))}
+                  </span>
+                  {categoryGroup && (
+                    <>
+                      <span className="shrink-0 text-xs text-muted-foreground">{t('mail:senderGroupCount', { count: categoryGroup.total })}</span>
+                      {categoryGroup.unread > 0 && (
+                        <span className="shrink-0 text-xs text-blue-600 dark:text-blue-400">{t('mail:senderGroupUnread', { count: categoryGroup.unread })}</span>
+                      )}
+                    </>
+                  )}
+                  {group && !categoryGroup && (
+                    <>
+                      <span className="shrink-0 text-xs text-muted-foreground">{t('mail:senderGroupCount', { count: group.total })}</span>
+                      {group.unread > 0 && (
+                        <span className="shrink-0 text-xs text-blue-600 dark:text-blue-400">{t('mail:senderGroupUnread', { count: group.unread })}</span>
+                      )}
+                    </>
+                  )}
+                  {mailboxNameMode && (
+                    <AccountTag
+                      name={account.displayName}
+                      color={account.color}
+                      title={mailboxName}
+                      variant="inline"
+                      className="shrink-0"
+                    />
+                  )}
+                </span>
+                {email.localOnly && !isGroup && <LocalOnlyMarker className="shrink-0" />}
+                {email.archived && !isGroup && <span className="shrink-0 text-xs text-muted-foreground">{t('mail:archivedMarker')}</span>}
+                {email.snoozePending && !isGroup && (
+                  <span
+                    data-slot="snooze-awakened-badge"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-amber-500/12 px-1.5 py-0.5 text-[0.6875rem] font-medium text-amber-700 dark:text-amber-400"
+                  >
+                    <HugeiconsIcon icon={Clock01Icon} className="size-3" aria-hidden="true" />
+                    <span>{t('mail:snoozeAwakenedBadge')}</span>
+                  </span>
+                )}
+                {email.snoozedUntil && !snoozedView && !isGroup && (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs text-primary tabular-nums">
+                    <HugeiconsIcon icon={Clock01Icon} className="size-3" aria-hidden="true" />
+                    <span>{formatScheduledTime(new Date(email.snoozedUntil))}</span>
+                  </span>
+                )}
+              </div>
+              {/* The blue dot is the only visual read-state marker in the row. */}
+              <div className={cn('flex min-w-0 items-center gap-1.5 text-xs text-foreground/75', isGroup && 'pr-5')}>
+                {priorityMarker}
+                {starMarker}
+                {!isGroup && <EmailRowTags tagIds={email.tagIds} tagsById={tagsById} activeTagId={activeTagId} />}
+                <span className="min-w-0 truncate">
+                  {categoryGroup
+                    ? categorySendersLine
+                      ? previewLines === 'none'
+                        ? `${categorySendersLine} · ${email.subject || t('mail:noSubject')}`
+                        : categorySendersLine
+                      : (email.subject || t('mail:noSubject'))
+                    : (email.subject || t('mail:noSubject'))}
+                </span>
+                {!categoryGroup && email.hasAttachment && (
+                  <HugeiconsIcon icon={Attachment01Icon} aria-label={t('mail:hasAttachment')} className="size-3.5 shrink-0 text-muted-foreground" />
+                )}
+                {showOfflineMarker && !isGroup && email.offlineState === 'offlineReady' && <OfflineReadyMarker className="ml-auto shrink-0" />}
+              </div>
+            </div>
+            {/* The slot is always reserved, even without a preview, so every row has one height. */}
+            {previewLines !== 'none' && (
+              <p className={cn(PREVIEW_CLAMP[previewLines], PREVIEW_HEIGHT[previewLines], 'w-full overflow-hidden text-xs text-muted-foreground', isGroup && 'pr-5')}>
+                {categoryGroup
+                  ? categoryPreviewLine
+                  : email.matchSnippet
+                    ? <SnippetText segments={email.matchSnippet} />
+                    : previewText(email)}
+              </p>
+            )}
+          </div>
+        </button>
+        {/* A fixed narrow strip, the same on every row so the dots line up. It only
+            shows the unread dot; read rows leave it empty. */}
+        <div data-slot="email-state" className="order-1 flex h-2 w-3 shrink-0 items-center justify-center">
+          {(categoryGroup ? categoryGroup.unread > 0 : group ? group.unread > 0 : !email.isRead) && (
+            <span role="img" aria-label={t('mail:unread')} className="pointer-events-none size-2 rounded-full bg-blue-500 dark:bg-blue-400" />
+          )}
+        </div>
+        <div className={cn('order-4 absolute right-3 flex h-7 items-center justify-end', density.actions)}>
+          <time
+            dateTime={snoozedView && email.snoozedUntil ? email.snoozedUntil : email.receivedAt}
+            title={formatFullTime(snoozedView && email.snoozedUntil ? email.snoozedUntil : email.receivedAt)}
+            aria-hidden={hideTime || undefined}
+            className={cn(
+              'row-backing row-time pointer-events-none relative flex h-full shrink-0 items-center gap-1 pl-1.5 text-xs tabular-nums transition-opacity duration-150 ease-out motion-reduce:transition-none',
+              hideTime ? 'opacity-0' : 'opacity-100',
+              snoozedView && email.snoozedUntil ? 'text-primary' : selected ? 'text-foreground' : 'text-muted-foreground',
+            )}
+          >
+            {snoozedView && email.snoozedUntil && <HugeiconsIcon icon={Clock01Icon} className="size-3" aria-hidden="true" />}
+            {timeLabel ?? formatListTime(email.receivedAt)}
+          </time>
+          {hasActions && actionsMounted && (
+            <div
+              data-slot="email-quick-actions"
+              data-row-action={hoverOrigin === 'shift' && !actionsArmed ? '' : undefined}
+              data-armed={actionsArmed ? '' : undefined}
+              onClickCapture={(event) => {
+                if (!actionsArmed && hoverOrigin === 'shift' && event.detail > 0) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                }
+              }}
+              className={cn(
+                'row-backing row-actions absolute right-0 flex h-7 items-center',
+                // Until armed, an ordinary hover lets clicks fall through to the row; a row
+                // that shifted under a stationary pointer absorbs toolbar clicks instead so
+                // a double click neither acts on nor opens the next message.
+                !actionsArmed && (hoverOrigin === 'shift' ? '[&>*]:pointer-events-none' : 'pointer-events-none'),
+                actionVisibility,
+              )}
+            >
+              {actionCode && verification && !selectionMode && !group && !email.localOnly ? (
+                <Button data-row-action variant="ghost" size="sm"
+                  className="h-6 min-h-[24px] px-1.5 text-xs"
+                  aria-label={t('mail:verificationCopy')}
+                  disabled={verification.busy(email.id)}
+                  onClick={() => void verification.copy(email.id, actionCode.recognitionId)}>
+                  {verification.busy(email.id) ? t('mail:verificationCopying')
+                    : verification.copied(email.id, actionCode.recognitionId) ? t('mail:verificationCopiedShort')
+                      : t('mail:verificationCopy')}
+                </Button>
+              ) : <>
+                {canChangeFlags && starButton}
+                {canChangeFlags && readButton}
+                {canChangeArchive && archiveButton}
+                {canQuickUnsnooze && unsnoozeButton}
+              </>}
+              {canDelete && (
+                <IconButton
+                  data-row-action
+                  label={t('mail:delete')}
+                  className={cn(QUICK_ACTION_CLASS, 'ml-2 text-destructive hover:text-destructive')}
+                  onClick={() => onDelete?.(email)}
+                >
+                  <HugeiconsIcon icon={Delete02Icon} />
+                </IconButton>
+              )}
+              {canRemoveLocal && (
+                <IconButton
+                  data-row-action
+                  label={t('mail:removeLocalCopy')}
+                  className={cn(QUICK_ACTION_CLASS, 'ml-2 text-destructive hover:text-destructive')}
+                  onClick={() => onRemoveLocal?.(email)}
+                >
+                  <HugeiconsIcon icon={Delete02Icon} />
+                </IconButton>
+              )}
+            </div>
+          )}
+        </div>
+        {isGroup && (
+          // Out of the flow, so the row keeps the height of any other row.
+          <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden className={cn('pointer-events-none absolute right-2 size-4 text-muted-foreground', density.groupArrow)} />
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** What the preview slot shows while the body is fetched or unavailable. */
+/** Search hits use a faint wash and stronger text, while other segments remain plain text. */
+function SnippetText({ segments }: { segments: SnippetSegment[] }) {
+  return segments.map((segment, index) => segment.hit
+    ? <mark key={index} className="rounded-xs bg-foreground/10 text-foreground">{segment.text}</mark>
+    : <span key={index}>{segment.text}</span>)
+}

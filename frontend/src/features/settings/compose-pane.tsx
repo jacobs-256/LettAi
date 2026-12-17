@@ -1,0 +1,87 @@
+import { useTranslation } from 'react-i18next'
+import { t } from '@/i18n'
+import { useQuery } from '@tanstack/react-query'
+import { Delayed } from '@/components/ui/delayed'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Spinner } from '@/components/ui/spinner'
+import { loadMailTree } from '@/features/mail/mail-tree'
+import { sortAccountsForDisplay } from '@/features/accounts/account-order'
+import { canSend } from '@/features/accounts/account-status'
+import type { ComposeOpenMode } from '@/generated/accounts'
+import type { LettaiClient } from '@/lib/lettai-client'
+import { mailKeys } from '@/lib/query-client'
+import { SettingsGroup, SettingsLoadError, SettingsPage, SettingsRow, SettingsSaveError, SettingsSegmentedControl } from './settings-layout'
+import { useSettings, useUpdateCompose } from './settings-queries'
+import { SignaturesSection } from './signatures-pane'
+import { TemplatesSection } from './templates-pane'
+
+/** Empty value: no fixed account; views across accounts use the open message's account or the last sender. */
+const AUTOMATIC = '__automatic__'
+
+export function ComposePane({ client }: { client: LettaiClient }) {
+  useTranslation()
+  const UNDO_CHOICES: Record<string, string> = {
+    '0': t('settings:undoOff'),
+    '5': t('settings:undoFive'),
+    '10': t('settings:undoTen'),
+    '20': t('settings:undoTwenty'),
+    '30': t('settings:undoThirty'),
+  }
+  const OPEN_MODES: Record<ComposeOpenMode, string> = {
+    window: t('settings:composeOpenWindow'),
+    inline: t('settings:composeOpenInline'),
+  }
+  const settings = useSettings(client)
+  const update = useUpdateCompose(client)
+  const accounts = useQuery({ queryKey: mailKeys.tree(), queryFn: () => loadMailTree(client), select: (tree) => tree.accounts })
+  if (settings.isPending) return <Delayed><div className="flex justify-center p-10"><Spinner className="size-5" /></div></Delayed>
+  if (settings.isError) return <SettingsLoadError error={settings.error} onRetry={() => void settings.refetch()} disabled={settings.isFetching} />
+
+  const compose = settings.data.settings.compose
+  // A receive-only mailbox (POP3 without SMTP, or the local container) can never
+  // be the sender, so it is not offered as the default one.
+  const list = sortAccountsForDisplay((accounts.data ?? []).filter(canSend), settings.data.settings.layout.accountOrder)
+  // An account that was deleted since reads as automatic, which is also what the core does with it.
+  const accountValue = list.some((account) => account.id === compose.defaultAccountId) ? compose.defaultAccountId : AUTOMATIC
+  const accountItems: Record<string, string> = { [AUTOMATIC]: t('settings:automaticSender'), ...Object.fromEntries(list.map((account) => [account.id, `${account.displayName}（${account.emailAddress}）`])) }
+
+  return <SettingsPage>
+    <SettingsGroup title={t('settings:write')}>
+      <SettingsRow label={t('settings:senderAccount')} htmlFor="compose.defaultAccount"
+        description={t('settings:senderAccountDescription')}>
+        <Select value={accountValue} items={accountItems}
+          onValueChange={(value: string | null) => value && update.mutate({ defaultAccountId: value === AUTOMATIC ? '' : value })}>
+          <SelectTrigger id="compose.defaultAccount" className="w-56"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {Object.entries(accountItems).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+      <SettingsRow label={t('settings:composeOpenMode')}
+        description={t('settings:composeOpenModeDescription')}>
+        <SettingsSegmentedControl
+          ariaLabel={t('settings:composeOpenMode')}
+          value={compose.openMode}
+          options={(Object.keys(OPEN_MODES) as ComposeOpenMode[]).map((value) => ({ value, label: OPEN_MODES[value] }))}
+          onChange={(openMode) => update.mutate({ openMode })}
+        />
+      </SettingsRow>
+      <SettingsSaveError update={update} fields={['defaultAccountId', 'openMode']} />
+    </SettingsGroup>
+    <SettingsGroup title={t('settings:send')}>
+      <SettingsRow label={t('settings:undo')} htmlFor="compose.undoSend"
+        description={t('settings:undoDescription')}>
+        <Select value={String(compose.undoSendSeconds)} items={UNDO_CHOICES}
+          onValueChange={(value: string | null) => value && update.mutate({ undoSendSeconds: Number(value) })}>
+          <SelectTrigger id="compose.undoSend" className="w-40"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {Object.entries(UNDO_CHOICES).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+      <SettingsSaveError update={update} fields={['undoSendSeconds']} />
+    </SettingsGroup>
+    <SignaturesSection client={client} />
+    <TemplatesSection client={client} />
+  </SettingsPage>
+}

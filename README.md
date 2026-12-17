@@ -1,0 +1,194 @@
+<div align="center">
+
+<img src="branding/logo.svg" alt="LettAi logo" width="112" />
+
+# LettAi
+
+The local-first, AI-native email client—lightweight, fast, and built to unite all your inboxes effortlessly.
+
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square&labelColor=1f1f22)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/jacobs-256/LettAi?include_prereleases&sort=semver&style=flat-square&labelColor=1f1f22)](https://github.com/jacobs-256/LettAi/releases)
+[![Platform: Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square&labelColor=1f1f22)](https://github.com/jacobs-256/LettAi/releases)
+<br />
+
+English | [简体中文](README.zh-CN.md)
+
+[Website](https://github.com/jacobs-256/LettAi) · [Docs](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/) · [Releases](https://github.com/jacobs-256/LettAi/releases)
+
+</div>
+
+<img src="docs/assets/screenshots/en/inbox-light.webp" alt="LettAi main window (light)" width="860">
+
+<img src="docs/assets/screenshots/en/inbox-dark.webp" alt="LettAi main window (dark)" width="860">
+
+## Features
+
+### Unified Inbox & Reliable Sending
+
+- **Every account, one inbox** — Add as many mailboxes as you like and read them together. Gmail, iCloud, Outlook, Microsoft 365, self-hosted Exchange, QQ Mail, and 163 work out of the box; any other IMAP/SMTP server can be added manually. POP3 mailboxes can be added manually too, receive-only or with their own outgoing server.
+- **Fast and light** — Built on a Rust core and the system WebView, with no bundled browser engine. LettAi opens straight into locally cached mail without waiting on the network.
+- **Writing and sending you can trust** — A dedicated composer window supports rich text, attachments, pasted screenshots, and continuous draft saving. Sends go through a queue with optional undo, automatic retries for eligible failures, and protection against resending mail the server may already have accepted.
+- **At home on your desktop** — IMAP IDLE for prompt inbox updates, new-mail notifications, an unread badge on the app icon, background operation, launch at login, in-app updates, light/dark themes, and an English/Chinese interface.
+
+### Built-in AI & Translation
+
+- **AI native** — The built-in assistant finds what needs a reply across all accounts, drafts responses, and helps tidy your inbox. It explains its actions, cites source messages, and asks before making changes—or you can connect your own tools via the local MCP server.
+- **Translate in place** — Translate messages without disturbing their layout, either out of the box or with your own DeepL, Microsoft, or Google key. Nothing is sent until you agree.
+
+### Local-First & Safe Reading
+
+- **Local first** — Mail, drafts, and attachments live on your computer, with local full-text search and zero LettAi accounts, cloud relays, or telemetry.
+- **Safe reading** — Message bodies render in an isolated sandbox that cannot reach the app, and remote images stay blocked until you allow them.
+
+## Screenshots
+
+**Reading**
+
+| Light | Dark |
+| :---: | :---: |
+| <img src="docs/assets/screenshots/en/reading-light.webp" alt="Reading a message (light)" width="430"> | <img src="docs/assets/screenshots/en/reading-dark.webp" alt="Reading a message (dark)" width="430"> |
+
+**Now**
+
+| Light | Dark |
+| :---: | :---: |
+| <img src="docs/assets/screenshots/en/now-light.webp" alt="The Now page (light)" width="430"> | <img src="docs/assets/screenshots/en/now-dark.webp" alt="The Now page (dark)" width="430"> |
+
+**Assistant conversation**
+
+| Light | Dark |
+| :---: | :---: |
+| <img src="docs/assets/screenshots/en/chat-light.webp" alt="An assistant conversation (light)" width="430"> | <img src="docs/assets/screenshots/en/chat-dark.webp" alt="An assistant conversation (dark)" width="430"> |
+
+**Composing, with AI rewriting**
+
+| Light | Dark |
+| :---: | :---: |
+| <img src="docs/assets/screenshots/en/compose-light.webp" alt="The composer window (light)" width="430"> | <img src="docs/assets/screenshots/en/compose-dark.webp" alt="The composer window (dark)" width="430"> |
+
+## Supported Mailboxes
+
+LettAi includes dedicated setup entries for these services, with server settings filled in automatically:
+
+- **Browser sign-in (OAuth):** Outlook, Microsoft 365
+- **Password / app-specific password / authorization code:** Gmail, iCloud Mail, Exchange (self-hosted), QQ Mail, 163 Mail, 126 Mail, Yeah Mail, 139 Mail, Sina Free Mail, Feishu Mail, Lark Mail, Alibaba Cloud Mail, Alibaba Mail (Enterprise)
+
+<p align="center">
+  <img src="frontend/src/assets/providers/gmail.svg" alt="Gmail" height="28">
+  <img src="frontend/src/assets/providers/icloud-mail.png" alt="iCloud Mail" height="28">
+  <img src="frontend/src/assets/providers/outlook.svg" alt="Outlook" height="28">
+  <img src="frontend/src/assets/providers/microsoft.svg" alt="Microsoft 365" height="28">
+  <img src="frontend/src/assets/providers/exchange.png" alt="Microsoft Exchange" height="28">
+  <img src="frontend/src/assets/providers/qqmail.png" alt="QQ Mail" height="28">
+  <img src="frontend/src/assets/providers/netease-163.png" alt="NetEase 163 Mail" height="28">
+  <img src="frontend/src/assets/providers/netease-126.png" alt="NetEase 126 Mail" height="28">
+  <img src="frontend/src/assets/providers/netease-yeah.png" alt="NetEase Yeah Mail" height="28">
+  <img src="frontend/src/assets/providers/mail-139.png" alt="139 Mail" height="28">
+  <img src="frontend/src/assets/providers/sina-mail.png" alt="Sina Free Mail" height="28">
+  <img src="frontend/src/assets/providers/feishu.png" alt="Feishu Mail" height="28">
+  <img src="frontend/src/assets/providers/lark.png" alt="Lark Mail" height="28">
+  <img src="frontend/src/assets/providers/alimail.png" alt="Alibaba Mail" height="28">
+</p>
+
+Gmail · iCloud Mail · Outlook · Microsoft 365 · Exchange (self-hosted) · QQ Mail · 163 Mail · 126 Mail · Yeah Mail · 139 Mail · Sina Free Mail · Feishu Mail · Lark Mail · Alibaba Cloud Mail · Alibaba Mail (Enterprise)
+
+Mailboxes that are not on this list but support IMAP and SMTP can still be added by entering their server settings by hand. Setup details and requirements for each service are in the [account setup guide](docs/guides/README.md).
+
+<sub>Provider names and logos are trademarks of their respective owners and are shown only to identify the service.</sub>
+
+## Download
+
+Published builds are on the [Releases](https://github.com/jacobs-256/LettAi/releases) page:
+
+| Platform | File |
+| --- | --- |
+| macOS (Apple silicon) | `LettAi_<version>_macos-arm64.dmg` |
+| macOS (Intel) | `LettAi_<version>_macos-x64.dmg` |
+| Windows (x64) | `LettAi_<version>_windows-x64-setup.exe` |
+| Windows (ARM64) | `LettAi_<version>_windows-arm64-setup.exe` |
+| Linux (x64) | `.AppImage`, `.deb` or `.rpm` (`linux-x64`) |
+| Linux (ARM64) | `.AppImage`, `.deb` or `.rpm` (`linux-arm64`) |
+
+Check each release for available Windows ARM64 and Linux packages. Linux x64 and ARM64 packages require Ubuntu 22.04, Debian 12, Deepin 23, openKylin 2.0, or later (`glibc 2.35+`).
+
+The macOS build is signed with a Developer ID and notarized, so it opens normally after download. The Windows and Linux builds are not code-signed yet, so your system may block the first launch; the install notes in each release explain how to open them. The macOS, Windows and AppImage builds can update themselves from within the app. These builds have not been verified on every platform yet.
+
+### Homebrew (macOS)
+
+Install the notarized macOS app with [Homebrew](https://brew.sh/) on Apple silicon or Intel:
+
+```sh
+brew install --cask lettai
+```
+
+For account setup, sending, MCP and upgrade precautions, see the [getting started guide](docs/guides/README.md).
+
+### Build from source
+
+Prerequisites:
+
+- [Bun](https://bun.sh/), using the version pinned in [package.json](package.json)
+- Rust via rustup, which installs the toolchain pinned in [rust-toolchain.toml](rust-toolchain.toml)
+- [Tauri platform dependencies](https://v2.tauri.app/start/prerequisites/)
+
+```sh
+bun install --frozen-lockfile
+bun run desktop:dev           # run the desktop app in development mode
+bun run desktop:dev:isolated  # same, with its own data, passwords and app identity
+# Build unsigned local installers without the project's updater signing key
+bun tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+bun run check                 # run version, i18n, generated types, typecheck, lint, test, build and Rust checks
+```
+
+See [docs/development/README.md](docs/development/README.md) for the full list of commands.
+
+## Self-host LettAi Server
+
+Build the server from this repository to use LettAi in a browser. LettAi Server supports multiple users, local sign-in or OIDC, and optional remote MCP. The [self-hosting guide](docs/guides/en/self-hosting.md) covers Compose, two HTTPS origins, backups and amd64 / arm64 builds.
+
+## Privacy & Data
+
+| Data | Where it lives or goes | Control |
+| --- | --- | --- |
+| Mail, drafts & attachments | Local database & files (unencrypted cache) | No LettAi account, cloud relay, or telemetry |
+| Passwords & API keys | System keychain (Keychain / Credential Manager / Secret Service) | Never displayed back in the app |
+| Mail connections & updates | Your mail servers (including Microsoft identity `login.microsoftonline.com` and Microsoft Graph `graph.microsoft.com` over HTTPS for Outlook / Microsoft 365 browser sign-in, plus sync, send, on-demand reading, and optional recent inbox prefetch on desktop); GitHub first, then the CNB mirror if GitHub is unreachable (launch & hourly update checks; plus a handshake-only check to GitHub when you run the manual connectivity test in Network or Sync & Backup settings) | Application default and per-account / per-feature SOCKS5/HTTP proxy (no direct fallback); prefetch and auto-download can be disabled |
+| Remote images & avatars | External image hosts | Remote images ask first; avatar lookups are off by default |
+| OpenPGP key lookup | The address's own mail domain and keys.openpgp.org (the address looked up) | Only when you search; uses the chosen account's proxy |
+| Translation | Your chosen translation service (subject & body text only) | Sent only after you agree; saved translations stay local |
+| End-to-end encrypted config sync & backup | Your chosen storage backend (WebDAV / S3 / GitHub Gist / Gitee / Gitea / GitLab / CNB) or local `.lettaibak` file | Off by default; encrypted on-device before upload; mail bodies, drafts, and OAuth tokens never sync; non-OAuth passwords & API keys are opt-in (off by default); optional desktop GitHub CLI (`gh`) reuse without storing tokens; dedicated proxy never falls back to direct |
+| AI assistant & summaries | Your configured model provider (or local Ollama) | Sent only after first-time consent; attachments & image contents are never sent |
+| Local MCP server | Connected local MCP clients | Off by default; disabling revokes access; Trash permission is also off by default (requires a confirmation dialog to enable; moves to Trash only, never empties Trash or permanently deletes mail, and resets when MCP turns off) |
+
+- **Mail you send carries its own images.** Pictures inserted into the body travel inside the message; displaying them does not require downloading from an external image server.
+- **AI details:** After consent, your prompt along with the text, subject, sender, recipients, date, and attachment names of involved mail or drafts are sent to the provider you configured (scoped to the mailboxes you allow). Opening AI settings also fetches a public model catalog from [models.dev](https://models.dev). Chats and summaries stay on this computer, and consent can be withdrawn in Settings.
+- **MCP details:** Enabling MCP grants connected local clients access to all accounts, draft management, local file attachments, attachment export, and direct sending without per-message confirmation (a client may forward mail content to its AI provider). Moving mail to Trash stays off by default, requires a separate confirmation dialog, never allows emptying Trash or permanent deletion, and clears automatically when the MCP server is turned off.
+
+In a self-hosted instance, mail and settings live on the instance disk. Mailbox credentials are encrypted per user. The instance administrator controls its authentication provider, outgoing connections and backups. See the [privacy guide](docs/guides/en/privacy.md) for the full breakdown.
+
+## Known Limitations
+
+- Archive is local to this computer. Moving messages to arbitrary server folders and synchronizing local drafts to the server are not implemented, and local sent copies do not upload.
+- Initial synchronization starts with a fixed 30-day window and fills up to the newest 1,000 messages per folder per round, retaining previously cached messages. Search covers local content; unopened message bodies may be missing from results, and attachments are searched by name, not by their contents.
+- Browser sign-in for Gmail and other providers is planned. Self-hosted Web deployments run as a single instance with local storage.
+
+## Documentation
+
+Design and development documentation is written in Chinese; the user guide, contributing, security, and conduct documents are available in both English and Chinese.
+
+| Audience | Documents |
+| --- | --- |
+| **Users** | [Online docs](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/) · [Getting started](docs/guides/README.md) ([简体中文](docs/guides/zh-CN/README.md)) · [Privacy](docs/guides/en/privacy.md) |
+| **Contributors** | [Documentation index](docs/README.md) · [Architecture overview](docs/architecture/overview.md) · [Product scope](docs/product/README.md) · [AI design](docs/ai-runtime/README.md) · [Development guide](docs/development/README.md) · [Roadmap](docs/roadmap/README.md) |
+
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first; all participants are expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md). To report a security issue, follow [SECURITY.md](SECURITY.md) and report it privately.
+
+## License
+
+LettAi is licensed under the [Apache License 2.0](LICENSE).
+
+LettAi is a derivative of MailX by GuqierMcl (https://github.com/GuqierMcl/MailX). It is not affiliated with or endorsed by that project. Required attribution is in [NOTICE](NOTICE).
+
+Copyright 2026 GuqierMcl and MailX contributors.

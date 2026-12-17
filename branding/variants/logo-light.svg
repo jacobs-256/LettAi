@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="light-lettai-title light-lettai-description">
+  <title id="light-lettai-title">LettAi</title>
+  <desc id="light-lettai-description">An open envelope and a four-point spark on a soft mist rounded square.</desc>
+  <defs>
+    <linearGradient id="light-lettai-plate" x1="512" y1="65" x2="512" y2="959" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4FBFA"/>
+      <stop offset="65%" stop-color="#E7F4F1"/>
+      <stop offset="100%" stop-color="#D5E8E4"/>
+    </linearGradient>
+    <linearGradient id="light-lettai-rim" x1="512" y1="65" x2="512" y2="959" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F1115" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#0F1115" stop-opacity="0.13"/>
+    </linearGradient>
+  </defs>
+  <rect x="65" y="65" width="894" height="894" rx="207" fill="url(#light-lettai-plate)"/>
+  <rect x="69" y="69" width="886" height="886" rx="203" fill="none" stroke="url(#light-lettai-rim)" stroke-width="8"/>
+  <g>
+    <path fill="#10292C" d="M300 488H700Q736 488 736 524V724Q736 760 700 760H300Q264 760 264 724V524Q264 488 300 488Z"/>
+    <path fill="#5E8A86" d="M292 512L512 668L732 512L684 470L512 598L340 470Z"/>
+    <path fill="#F8FAFC" d="M690,222L720.4,299.6L798,330L720.4,360.4L690,438L659.6,360.4L582,330L659.6,299.6Z"/>
+  </g>
+</svg>

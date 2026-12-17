@@ -1,0 +1,261 @@
+import { useTranslation } from 'react-i18next'
+import { t } from '@/i18n'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
+import { AiMagicIcon, ArrowRight01Icon, CloudSyncIcon, ComputerIcon, FilterIcon, GlobalIcon, HardDriveIcon, InboxIcon, KeyboardIcon, LanguagesIcon, MagicWand01Icon, McpServerIcon, Notification03Icon, PaintBoardIcon, PencilEdit02Icon, Shield01Icon, SquareLock02Icon, SunriseIcon, Tag01Icon, UserMultiple02Icon } from '@hugeicons/core-free-icons'
+import {
+  Sidebar,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+} from '@/components/ui/sidebar'
+import type { LettaiClient } from '@/lib/lettai-client'
+import { SecurityPane } from './security-pane'
+import { EncryptionPane } from './encryption-pane'
+import { AiPane } from './ai-pane'
+import { TranslationPane } from './translation-pane'
+import { AppearancePane } from './appearance-pane'
+import { NotificationsPane } from './notifications-pane'
+import { NowPane } from './now-pane'
+import { ComposePane } from './compose-pane'
+import { ContactsPane, type ContactsTab } from './contacts-pane'
+import { GeneralPane } from './general-pane'
+import { NetworkPane } from './network-pane'
+import { MailEnhancementsPane } from './mail-enhancements-pane'
+import { LocalFoldersPane } from './local-folders-pane'
+import { ReceivingPane } from './receiving-pane'
+import { TagsPane } from './tags-pane'
+import { RulesPane } from './rules-pane'
+import { McpPane } from './mcp-pane'
+import { SyncBackupPane } from './sync-backup-pane'
+import { AboutPane } from './about-pane'
+import { ShortcutsPane } from './shortcuts-pane'
+import { cn } from '@/lib/utils'
+
+/** `about` has no entry in the navigation; it opens from the LettAi name and version at its foot. */
+export type SettingsSection = 'general' | 'network' | 'appearance' | 'now' | 'shortcuts' | 'notifications' | 'receiving' | 'compose' | 'contacts' | 'mailEnhancements' | 'localFolders' | 'tags' | 'rules' | 'security' | 'encryption' | 'translation' | 'ai' | 'mcp' | 'syncBackup' | 'about'
+/** Where the settings pane opens. */
+export type SettingsTarget = { section: SettingsSection; contactsTab?: ContactsTab }
+
+
+
+type SettingsDialogProps = {
+  client: LettaiClient
+  target: SettingsTarget | null
+  onClose: () => void
+  onOpenAccounts?: () => void
+  onReplayOnboarding?: () => void
+  onViewContact?: (person: { address: string; senderName?: string | null; name: string | null }) => void
+}
+
+/** Application preferences, filling the layout to the right of the mailbox navigation. Email accounts have their own dialog. */
+export function SettingsDialog({ client, target, onClose, onOpenAccounts, onReplayOnboarding, onViewContact }: SettingsDialogProps) {
+  useTranslation()
+  type NavItem = { id: SettingsSection; name: string; icon: IconSvgElement }
+  const GROUPS: { id: string; heading: string; items: NavItem[] }[] = [
+    {
+      id: 'app',
+      heading: t('settings:groupApp'),
+      items: [
+        { id: 'general', name: t('settings:general'), icon: ComputerIcon },
+        { id: 'network', name: t('settings:networkNav'), icon: GlobalIcon },
+        { id: 'appearance', name: t('settings:appearance'), icon: PaintBoardIcon },
+        { id: 'now', name: t('settings:now'), icon: SunriseIcon },
+        { id: 'shortcuts', name: t('settings:shortcuts'), icon: KeyboardIcon },
+        { id: 'notifications', name: t('settings:notifications'), icon: Notification03Icon },
+      ],
+    },
+    {
+      id: 'mail',
+      heading: t('settings:groupMail'),
+      items: [
+        { id: 'receiving', name: t('settings:receiving'), icon: InboxIcon },
+        { id: 'compose', name: t('settings:compose'), icon: PencilEdit02Icon },
+        { id: 'mailEnhancements', name: t('settings:mailEnhancements'), icon: MagicWand01Icon },
+        { id: 'translation', name: t('settings:translation'), icon: LanguagesIcon },
+        { id: 'contacts', name: t('settings:contacts'), icon: UserMultiple02Icon },
+        { id: 'tags', name: t('settings:tags'), icon: Tag01Icon },
+        { id: 'rules', name: t('settings:rules'), icon: FilterIcon },
+        { id: 'localFolders', name: t('settings:localFolders'), icon: HardDriveIcon },
+        { id: 'security', name: t('settings:security'), icon: Shield01Icon },
+        { id: 'encryption', name: t('settings:encryption'), icon: SquareLock02Icon },
+      ],
+    },
+    { id: 'integrations', heading: t('settings:groupIntegrations'), items: [
+      { id: 'ai', name: t('settings:ai'), icon: AiMagicIcon },
+      { id: 'mcp', name: t('settings:mcp'), icon: McpServerIcon },
+      { id: 'syncBackup', name: t('settings:syncBackupNav'), icon: CloudSyncIcon },
+    ] },
+  ]
+  const [section, setSection] = useState<SettingsSection>('general')
+  const [contactsTabRequest, setContactsTabRequest] = useState<{ tab: ContactsTab; nonce: number } | undefined>(undefined)
+
+  // Reset the view whenever the dialog is opened with a new target.
+  const [openedFor, setOpenedFor] = useState<SettingsTarget | null>(null)
+  if (target !== openedFor) {
+    setOpenedFor(target)
+    if (target) {
+      setSection(target.section)
+      setContactsTabRequest((prev) => (
+        target.contactsTab ? { tab: target.contactsTab, nonce: (prev?.nonce ?? 0) + 1 } : undefined
+      ))
+    }
+  }
+  const selectSection = (next: SettingsSection) => {
+    setSection(next)
+    setContactsTabRequest(undefined)
+  }
+
+  const sectionName = section === 'about' ? t('settings:about') : GROUPS.flatMap((group) => group.items).find((item) => item.id === section)?.name
+  const navRef = useRef<HTMLElement>(null)
+  const [fade, setFade] = useState({ top: false, bottom: false })
+  const updateFade = () => {
+    const el = navRef.current
+    if (!el) return
+    const top = el.scrollTop > 1
+    const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 1
+    setFade((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }))
+  }
+  useEffect(() => {
+    if (!target) return
+    const el = navRef.current
+    if (!el) return
+    updateFade()
+    const observer = new ResizeObserver(updateFade)
+    observer.observe(el)
+    for (const child of el.children) observer.observe(child)
+    return () => observer.disconnect()
+  }, [target])
+  useEffect(() => {
+    if (!target) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const node = event.target
+      if (node instanceof Element && node.closest('[role="dialog"], [role="listbox"], [role="menu"]')) return
+      event.preventDefault()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [target, onClose])
+
+  if (!target) return null
+
+  return (
+    <div role="region" aria-labelledby="settings-title" data-slot="settings-pane" className="relative flex h-full min-h-0 w-full flex-col bg-background">
+      <p className="sr-only">{t('settings:dialogDescription')}</p>
+        {/* Narrow windows turn the side navigation into a top strip instead of hiding it. */}
+        <SidebarProvider
+          style={{ '--sidebar-width': '13.5rem' } as CSSProperties}
+          className="settings-sidebar grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto]"
+        >
+          <Sidebar collapsible="none"
+            className="h-auto w-full shrink-0 flex-row items-center border-b md:col-start-1 md:row-start-1 md:h-full md:w-(--sidebar-width) md:flex-col md:items-stretch md:border-b-0">
+            <SidebarHeader className="shrink-0 px-4 py-3 md:px-4 md:pt-5 md:pb-2">
+              <h2 id="settings-title" className="text-base font-semibold">{t('settings:title')}</h2>
+            </SidebarHeader>
+            <nav
+              ref={navRef}
+              role="navigation"
+              aria-label={t('settings:title')}
+              onScroll={updateFade}
+              style={navFadeMask(fade)}
+              className="base-ui-disable-scrollbar flex min-h-0 min-w-0 flex-1 flex-row overflow-x-auto overflow-y-hidden md:flex-col md:overflow-x-hidden md:overflow-y-auto"
+            >
+              <div className="flex w-max md:w-full md:flex-col md:pb-2">
+                {GROUPS.map((group) => (
+                  <SidebarGroup key={group.id} className="w-auto shrink-0 py-2 md:w-full md:px-2.5 md:pt-2.5 md:pb-1" data-testid={`settings-nav-group-${group.id}`}>
+                    {/* The strip in narrow windows has no room for headings. */}
+                    <SidebarGroupLabel className="hidden md:flex">{group.heading}</SidebarGroupLabel>
+                    <NavMenu items={group.items} section={section} onSelect={selectSection} />
+                  </SidebarGroup>
+                ))}
+              </div>
+            </nav>
+          </Sidebar>
+          <main className="flex min-h-0 min-w-0 transform-gpu flex-col overflow-hidden bg-(--settings-canvas) md:col-start-2 md:row-span-2 md:row-start-1">
+            <header className="flex shrink-0 items-center gap-2 px-6 pt-5 pb-3 md:pt-6 md:pb-4">
+              <h2 className="text-lg font-semibold tracking-tight">{sectionName}</h2>
+            </header>
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              {section === 'general' && <GeneralPane client={client} />}
+              {section === 'network' && <NetworkPane client={client} onNavigate={selectSection} onOpenAccounts={onOpenAccounts} />}
+              {section === 'appearance' && <AppearancePane client={client} />}
+              {section === 'now' && <NowPane client={client} />}
+              {section === 'shortcuts' && <ShortcutsPane client={client} />}
+              {section === 'notifications' && (
+                <NotificationsPane
+                  client={client}
+                  onManageMutedSenders={() => {
+                    setContactsTabRequest((prev) => ({ tab: 'muted', nonce: (prev?.nonce ?? 0) + 1 }))
+                    setSection('contacts')
+                  }}
+                />
+              )}
+              {section === 'receiving' && <ReceivingPane client={client} />}
+              {section === 'compose' && <ComposePane client={client} />}
+              {section === 'contacts' && <ContactsPane client={client} initialTabRequest={contactsTabRequest} onViewContact={onViewContact} />}
+              {section === 'mailEnhancements' && <MailEnhancementsPane client={client} />}
+              {section === 'localFolders' && <LocalFoldersPane client={client} />}
+              {section === 'tags' && <TagsPane client={client} />}
+              {section === 'rules' && <RulesPane client={client} />}
+              {section === 'security' && <SecurityPane client={client} />}
+              {section === 'encryption' && <EncryptionPane client={client} />}
+              {section === 'translation' && <TranslationPane client={client} onNavigate={selectSection} />}
+              {section === 'ai' && <AiPane client={client} assistantChat onNavigate={selectSection} />}
+              {section === 'mcp' && <McpPane client={client} />}
+              {section === 'syncBackup' && <SyncBackupPane client={client} />}
+              {section === 'about' && <AboutPane client={client} onReplayOnboarding={onReplayOnboarding} />}
+            </div>
+          </main>
+          <footer className="min-w-0 bg-sidebar px-2.5 pt-2 pb-3 md:col-start-1 md:row-start-2">
+            <button
+              type="button"
+              aria-label={t('settings:about')}
+              aria-current={section === 'about' ? 'page' : undefined}
+              onClick={() => selectSection('about')}
+              className={cn(
+                'group/about flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+                section === 'about' && 'bg-primary text-primary-foreground hover:bg-primary/90',
+              )}
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className={cn('text-sm font-medium', section === 'about' ? 'text-primary-foreground' : 'text-sidebar-foreground/80')}>LettAi</span>
+                <span className={cn('text-xs break-all tabular-nums', section === 'about' ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{__APP_VERSION__}</span>
+              </span>
+              <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden className={cn('size-4 shrink-0', section === 'about' ? 'text-primary-foreground/80' : 'text-muted-foreground')} />
+            </button>
+          </footer>
+        </SidebarProvider>
+    </div>
+  )
+}
+
+function navFadeMask({ top, bottom }: { top: boolean; bottom: boolean }): CSSProperties | undefined {
+  if (!top && !bottom) return undefined
+  const stops = `${top ? 'transparent, black 20px' : 'black, black'}, ${bottom ? 'black calc(100% - 20px), transparent' : 'black, black'}`
+  const gradient = `linear-gradient(to bottom, ${stops})`
+  return { maskImage: gradient, WebkitMaskImage: gradient }
+}
+
+function NavMenu({ items, section, onSelect }: { items: { id: SettingsSection; name: string; icon: IconSvgElement }[]; section: SettingsSection; onSelect: (section: SettingsSection) => void }) {
+  return (
+    <SidebarGroupContent>
+      <SidebarMenu className="flex-row gap-0.5 md:flex-col">
+        {items.map((item) => (
+          <SidebarMenuItem key={item.id} className="shrink-0">
+            <SidebarMenuButton isActive={item.id === section} onClick={() => onSelect(item.id)} className="h-8.5 gap-2.5 rounded-lg px-2.5 text-[0.8125rem]">
+              <HugeiconsIcon icon={item.icon} />
+              <span>{item.name}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        ))}
+      </SidebarMenu>
+    </SidebarGroupContent>
+  )
+}

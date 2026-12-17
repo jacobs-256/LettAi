@@ -1,0 +1,71 @@
+import type { IconSvgElement } from '@hugeicons/react'
+import { Delete02Icon, Folder01Icon, InboxIcon, SentIcon, SpamIcon } from '@hugeicons/core-free-icons'
+import type { Account, AccountSyncState, CreateMailTagRequest, Folder, FolderRole, MailTag, UpdateMailTagRequest } from '@/generated/accounts'
+import { isMac } from '@/lib/host'
+import type { OpenIntent } from '@/features/outbox/use-compose'
+import type { LettaiClient } from '@/lib/lettai-client'
+import type { Mailbox } from './mailbox'
+import type { MarkScopeReadRequest } from './use-mark-scope-read'
+
+/** Shown in the tooltip; the shortcut itself is handled by the workbench. */
+export const COMPOSE_SHORTCUT = isMac ? '⌘N' : 'Ctrl N'
+
+/**
+ * Icons of the folders under an account. Server drafts and archive folders look
+ * like any other folder there: the top's 草稿 and 归档 are LettAi's local views.
+ */
+export const ROLE_ICONS: Record<FolderRole, IconSvgElement> = {
+  inbox: InboxIcon,
+  drafts: Folder01Icon,
+  sent: SentIcon,
+  archive: Folder01Icon,
+  junk: SpamIcon,
+  trash: Delete02Icon,
+  other: Folder01Icon,
+}
+
+export type MailSidebarProps = {
+  profileScopeKey?: string | null
+  accounts: Account[]
+  folders: Folder[]
+  loading: boolean
+  /** Latest sync state by account id; missing means no sync has reported yet. */
+  syncStates: Record<string, AccountSyncState>
+  mailbox: Mailbox
+  onSelect: (mailbox: Mailbox) => void
+  onOpenAccounts: (accountId?: string) => void
+  onOpenSettings: () => void
+  /** The settings page is showing in the content island, so the mailbox highlight moves to Settings. */
+  settingsOpen?: boolean
+  /** The account page is showing in the content island, so the mailbox highlight moves to Accounts. */
+  accountsOpen?: boolean
+  /** Shift-click passes `{ flip: true }`: this once, the other open mode. */
+  onCompose: (intent?: OpenIntent) => void
+  /** Unfinished drafts; the entry is always there. */
+  draftCount: number
+  /** Unfinished draft counts keyed by accountId, for per-account Drafts tooltips. */
+  draftCountsByAccount?: Record<string, number>
+  /** Unfinished sends (queued, sending, failed, unknown); the entry only appears when there are some. */
+  outboxCount: number
+  /** Unfinished send counts keyed by accountId, for expanding Outbox by account. */
+  outboxCountsByAccount?: Record<string, number>
+  /** Whether there are locally blocked senders (shows "Blocked" under More). */
+  showBlocked?: boolean
+  /** Starts the account's next sync round now. */
+  onRefresh: (accountId: string) => Promise<void>
+  /** Updates the account's identification color directly from the sidebar menu. */
+  onChangeAccountColor?: (account: Account, color: string | null) => Promise<void>
+  /** Local folder management; omitted leaves the group read-only. */
+  client?: LettaiClient
+  /** Re-reads accounts and folders after a local folder changes. */
+  onFoldersChanged?: () => void
+  /** Marks all unread mail in a folder subtree, account, archived view, or unified role as read. */
+  onMarkScopeRead?: (request: MarkScopeReadRequest) => void
+  /** Empties one Junk or Trash folder. Omitted hides the menu item. */
+  onEmptyFolder?: (folder: Folder) => void
+  /** Local user tags; the sidebar group stays hidden until at least one tag exists. */
+  tags?: MailTag[]
+  onCreateTag?: (request: CreateMailTagRequest) => Promise<MailTag>
+  onUpdateTag?: (request: UpdateMailTagRequest) => Promise<MailTag>
+  onDeleteTag?: (id: string) => Promise<void>
+}

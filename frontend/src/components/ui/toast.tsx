@@ -1,0 +1,268 @@
+"use client"
+
+import { useEffect } from "react"
+import { t } from '@/i18n'
+import { useTranslation } from 'react-i18next'
+
+import { Toast as ToastPrimitive } from "@base-ui/react/toast"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Alert02Icon, CheckmarkCircle02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { cn } from "cn"
+
+/**
+ * The one place toasts are configured. Everything that needs to tell the user
+ * something short goes through `toast`, from React or not:
+ *
+ *   toast.info('…'); toast.success('…'); toast.error('…', { description: '…' })
+ *
+ * Position is a single constant below, default bottom right.
+ */
+const toastManager = ToastPrimitive.createToastManager()
+
+/** Where toasts appear. Change here and every toast in the app follows. */
+const VIEWPORT_POSITION = "bottom-4 right-4 items-end"
+
+const TIMEOUT_MS = { info: 5000, success: 3000, error: 8000 } as const
+const MAX_VISIBLE = 4
+
+type DeadlineEntry = {
+  expiresAt: number
+  remainingMs: number
+}
+
+const deadlines = new Map<string, DeadlineEntry>()
+const instantCloseIds = new Set<string>()
+let sweepTimer: ReturnType<typeof setTimeout> | null = null
+let viewportPaused = false
+let viewportHovered = false
+let viewportFocused = false
+
+function isDocumentVisible(): boolean {
+  return typeof document === "undefined" || document.visibilityState !== "hidden"
+}
+
+function clearSweepTimer() {
+  if (sweepTimer !== null) {
+    clearTimeout(sweepTimer)
+    sweepTimer = null
+  }
+}
+
+function scheduleNextSweep() {
+  clearSweepTimer()
+  if (viewportPaused || deadlines.size === 0) return
+  let minExpiresAt = Number.POSITIVE_INFINITY
+  for (const entry of deadlines.values()) {
+    if (entry.expiresAt < minExpiresAt) minExpiresAt = entry.expiresAt
+  }
+  const delay = Math.max(minExpiresAt - Date.now(), 0)
+  sweepTimer = setTimeout(() => {
+    sweepTimer = null
+    sweepExpiredToasts(false)
+  }, delay)
+}
+
+function sweepExpiredToasts(instant = false) {
+  if (viewportPaused) return
+  const now = Date.now()
+  const useInstant = instant || !isDocumentVisible()
+  const expiredIds: string[] = []
+  for (const [id, entry] of deadlines) {
+    if (entry.expiresAt <= now) expiredIds.push(id)
+  }
+  for (const id of expiredIds) {
+    deadlines.delete(id)
+    if (useInstant) instantCloseIds.add(id)
+    toastManager.close(id)
+  }
+  scheduleNextSweep()
+}
+
+function syncViewportPause() {
+  const shouldPause = (viewportHovered || viewportFocused) && isDocumentVisible()
+  if (shouldPause && !viewportPaused) {
+    viewportPaused = true
+    clearSweepTimer()
+    const now = Date.now()
+    for (const entry of deadlines.values()) {
+      entry.remainingMs = Math.max(entry.expiresAt - now, 0)
+    }
+  } else if (!shouldPause && viewportPaused) {
+    viewportPaused = false
+    const now = Date.now()
+    for (const entry of deadlines.values()) {
+      entry.expiresAt = now + entry.remainingMs
+    }
+    sweepExpiredToasts(false)
+  }
+}
+
+type Kind = keyof typeof TIMEOUT_MS
+type Options = {
+  description?: string
+  timeout?: number
+  /** One button on the toast; clicking runs it and dismisses the toast. */
+  action?: { label: string; onClick: () => void }
+}
+
+function show(kind: Kind, title: string, options: Options = {}) {
+  const action = options.action
+  const timeout = options.timeout ?? TIMEOUT_MS[kind]
+  const id: string = toastManager.add({
+    title,
+    description: options.description,
+    type: kind,
+    // Disable Base UI's internal timer so our wall-clock tracker is the single source
+    // of truth and does not freeze indefinitely on window blur / minimize to tray.
+    timeout: 0,
+    // An error interrupts a screen reader; the others wait their turn.
+    priority: kind === "error" ? "high" : "low",
+    onClose: () => {
+      if (deadlines.delete(id)) scheduleNextSweep()
+    },
+    onRemove: () => {
+      deadlines.delete(id)
+      instantCloseIds.delete(id)
+      scheduleNextSweep()
+    },
+    actionProps: action
+      ? { children: action.label, onClick: () => { toast.close(id); action.onClick() } }
+      : undefined,
+  })
+  if (timeout > 0) {
+    deadlines.set(id, { expiresAt: Date.now() + timeout, remainingMs: timeout })
+    scheduleNextSweep()
+  }
+  return id
+}
+
+const toast = {
+  info: (title: string, options?: Options) => show("info", title, options),
+  success: (title: string, options?: Options) => show("success", title, options),
+  error: (title: string, options?: Options) => show("error", title, options),
+  close: (id?: string) => {
+    if (id === undefined) {
+      deadlines.clear()
+      clearSweepTimer()
+    } else {
+      deadlines.delete(id)
+      scheduleNextSweep()
+    }
+    toastManager.close(id)
+  },
+}
+
+const ICONS = { info: InformationCircleIcon, success: CheckmarkCircle02Icon, error: Alert02Icon }
+const ICON_COLOR = { info: "text-muted-foreground", success: "text-emerald-600 dark:text-emerald-400", error: "text-destructive" }
+
+function ToastList() {
+  useTranslation()
+  const { toasts } = ToastPrimitive.useToastManager()
+  return toasts.map((item) => {
+    const kind = (item.type && item.type in ICONS ? item.type : "info") as Kind
+    return (
+      <ToastPrimitive.Root
+        key={item.id}
+        toast={item}
+        data-slot="toast"
+        className={cn(
+          "pointer-events-auto flex w-80 max-w-[calc(100vw-2rem)] items-start gap-3 rounded-lg bg-popover p-3 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+          instantCloseIds.has(item.id) ? "transition-none" : "transition-all duration-200",
+          "data-starting-style:translate-y-2 data-starting-style:opacity-0 data-ending-style:translate-x-4 data-ending-style:opacity-0 data-limited:opacity-0",
+        )}
+      >
+        <HugeiconsIcon icon={ICONS[kind]} className={cn("mt-0.5 size-4 shrink-0", ICON_COLOR[kind])} />
+        <ToastPrimitive.Content className={cn("flex min-w-0 flex-1 flex-col gap-0.5", kind === "error" && "select-text")}>
+          <ToastPrimitive.Title className="text-sm font-medium" />
+          <ToastPrimitive.Description className="text-xs text-muted-foreground" />
+        </ToastPrimitive.Content>
+        <ToastPrimitive.Action
+          className="-my-0.5 shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary outline-hidden hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
+        />
+        <ToastPrimitive.Close
+          aria-label={t('common:dismissToast')}
+          className="-mt-1 -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-hidden hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          ×
+        </ToastPrimitive.Close>
+      </ToastPrimitive.Root>
+    )
+  })
+}
+
+/** Mount once, near the app root. */
+function Toaster() {
+  const { t } = useTranslation('common')
+
+  useEffect(() => {
+    const handleBlur = () => {
+      viewportHovered = false
+      viewportFocused = false
+      syncViewportPause()
+      scheduleNextSweep()
+    }
+    const handleFocus = () => {
+      sweepExpiredToasts(true)
+      syncViewportPause()
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        viewportHovered = false
+        viewportFocused = false
+        syncViewportPause()
+        sweepExpiredToasts(true)
+      } else {
+        sweepExpiredToasts(true)
+        syncViewportPause()
+      }
+    }
+
+    window.addEventListener("blur", handleBlur)
+    window.addEventListener("focus", handleFocus)
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+
+    return () => {
+      window.removeEventListener("blur", handleBlur)
+      window.removeEventListener("focus", handleFocus)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+      viewportHovered = false
+      viewportFocused = false
+      viewportPaused = false
+      clearSweepTimer()
+    }
+  }, [])
+
+  return (
+    <ToastPrimitive.Provider toastManager={toastManager} limit={MAX_VISIBLE}>
+      <ToastPrimitive.Portal>
+        <ToastPrimitive.Viewport
+          data-slot="toast-viewport"
+          aria-label={t('notifications')}
+          onMouseEnter={() => {
+            viewportHovered = true
+            syncViewportPause()
+          }}
+          onMouseLeave={() => {
+            viewportHovered = false
+            syncViewportPause()
+          }}
+          onFocusCapture={() => {
+            viewportFocused = true
+            syncViewportPause()
+          }}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              viewportFocused = false
+              syncViewportPause()
+            }
+          }}
+          className={cn("pointer-events-none fixed z-[100] flex flex-col gap-2", VIEWPORT_POSITION)}
+        >
+          <ToastList />
+        </ToastPrimitive.Viewport>
+      </ToastPrimitive.Portal>
+    </ToastPrimitive.Provider>
+  )
+}
+
+export { Toaster, toast }

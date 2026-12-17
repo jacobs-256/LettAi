@@ -1,0 +1,16 @@
+services:
+  lettai:
+    image: ${LETTAI_IMAGE:-lettai-server:local}
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
+    environment:
+      LETTAI_PUBLIC_ORIGIN: ${LETTAI_PUBLIC_ORIGIN:?set the main HTTPS origin}
+      LETTAI_BODY_ORIGIN: ${LETTAI_BODY_ORIGIN:?set the separate body HTTPS origin}
+      LETTAI_TRUSTED_PROXIES: ${LETTAI_TRUSTED_PROXIES:?set the proxy peer IP as seen from the container}
+      LETTAI_MASTER_KEY_FILE: /run/secrets/lettai_master_key
+    volumes:
+      - ./lettai-data:/data
+      - ./secrets/lettai-master-key:/run/secrets/lettai_master_key:ro
+    restart: unless-stopped

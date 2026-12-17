@@ -1,0 +1,1040 @@
+import { DEFAULT_MAIL_SETTINGS } from '@/features/mail/mail-defaults'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@/test/render'
+import userEvent from '@testing-library/user-event'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { describe, expect, it } from 'vitest'
+import type { AccountSyncState, EmailDetail, EmailPage, EmailSummary, FlagWriteBack, Folder } from '@/generated/accounts'
+import { exampleAccount, exampleEwsAccount, exampleFolderSyncState, exampleSyncState, testClient } from '@/features/accounts/test-fixtures'
+import { DEFAULT_LAYOUT } from '@/features/shell/layout-defaults'
+import { DEFAULT_APPEARANCE } from '@/lib/appearance'
+import { DEFAULT_BADGE, DEFAULT_NOTIFICATIONS } from '@/features/notifications/defaults'
+import { DEFAULT_NOW } from '@/features/now/modules/defaults'
+import { LettaiClientError } from '@/lib/lettai-client'
+import { createQueryClient, identityKeys, mailKeys } from '@/lib/query-client'
+import { searchFor } from '@/test/search'
+import { withTitleBar } from '@/test/title-bar'
+import { Workbench } from './workbench'
+import { expandAccount } from '@/test/sidebar'
+
+const DEFAULT_SETTINGS = { profiles: { profiles: [], activeProfileId: null, shortcutSlots: [] }, network: { route: { kind: 'system' as const } }, mail: DEFAULT_MAIL_SETTINGS, appearance: DEFAULT_APPEARANCE, security: { remoteImages: 'ask' as const, senderAvatars: false }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' as const }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: false, senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false } }, translation: { provider: null, microsoftRegion: '', route: { kind: 'direct' as const }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline' as const, comparisonStyle: 'quote' as const, consentedProvider: null, consentedAi: null } }
+const account = exampleAccount()
+const inbox: Folder = {
+  id: 'inbox', accountId: account.id, parentId: null, name: 'INBOX', role: 'inbox',
+  selectable: true, countsKnown: true, unreadCount: 0, totalCount: 0, archivedCount: 0, origin: 'remote', archivedUnreadCount: 0,
+}
+
+function email(id: string, overrides: Partial<EmailSummary> = {}): EmailSummary {
+  return {
+    senderGroup: null,
+    id, accountId: account.id, folderId: inbox.id, subject: `邮件 ${id}`,
+    from: { name: '发件人', address: 'sender@example.com' }, preview: '',
+    receivedAt: '2026-10-18T08:00:00.000Z', isRead: false, isStarred: false,
+    hasAttachment: false, bodyState: 'missing', previewState: 'missing', offlineState: 'headersOnly', pendingChanges: false, matchSnippet: null, to: { addresses: [], total: 0 }, localOnly: false, archived: false, ...overrides,
+  }
+}
+
+function detail(summary: EmailSummary): EmailDetail {
+  return { summary, to: [], cc: [], replyTo: [], body: null, receivedAs: null, bodyFailure: null, attachments: [] }
+}
+
+function page(items: EmailSummary[] = [], nextCursor: string | null = null, headersComplete = true): EmailPage {
+  return {
+    items, nextCursor,
+    coverage: { headersComplete, bodiesComplete: false, indexedBodies: 0, syncedAfter: '2026-09-18', syncedBefore: null, windowCapped: false, historyReachedEnd: false },
+  }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((complete) => { resolve = complete })
+  return { promise, resolve }
+}
+
+function setup(items: EmailSummary[] = []) {
+  const client = testClient([account])
+  client.listFolders.mockResolvedValue([inbox, { ...inbox, id: 'sent', name: 'Sent', role: 'sent' }])
+  client.listSyncStates.mockResolvedValue([exampleSyncState({ folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('sent')] })])
+  client.listEmails.mockResolvedValue(page(items))
+  client.getEmail.mockImplementation(async (id) => detail(items.find((item) => item.id === id)!))
+  let listener: (state: AccountSyncState) => void = () => undefined
+  client.onSyncState.mockImplementation((next) => {
+    listener = next
+    return () => undefined
+  })
+  let revision = 1
+  const emit = (state: AccountSyncState) => act(() => listener(state))
+  const idle = () => emit(exampleSyncState({ sequence: ++revision, folders: [exampleFolderSyncState('inbox', { dataRevision: revision }), exampleFolderSyncState('sent')] }))
+  return { client, idle, emit }
+}
+
+const rows = () => within(screen.getByRole('list', { name: '邮件列表' })).getAllByRole('listitem')
+/** Like `rows`, but an empty list (which renders an empty state instead of a list) counts as no rows. */
+const listedRows = () => screen.queryAllByRole('listitem').filter((row) => row.closest('[aria-label="邮件列表"]'))
+
+describe('synced inbox headers', () => {
+  it('discards the server menu and scroll on fallback to a cached local archive', async () => {
+    const { client, emit } = setup()
+    client.listAccounts.mockResolvedValue([exampleEwsAccount(account)])
+    const archive = { ...inbox, id: 'server', role: 'archive' as const, name: 'Stored' }
+    client.listFolders.mockResolvedValue([inbox, archive])
+    const local = email('local', { archived: true })
+    const remote = email('remote', { folderId: archive.id })
+    client.listEmails.mockImplementation(async (query) => query.folderRole === 'archive'
+      ? page([remote]) : query.archive === 'only' ? page([local]) : page())
+    render(withTitleBar(<Workbench client={client} />))
+    await userEvent.click(await screen.findByRole('button', { name: '更多' }))
+    await userEvent.click(screen.getByRole('button', { name: '归档' }))
+    await screen.findByText(local.subject)
+    await userEvent.click(screen.getByRole('tab', { name: '服务器' }))
+    await screen.findByText(remote.subject)
+
+    // Let a sender lookup outlive the archive where it started.
+    const lookup = deferred<Awaited<ReturnType<typeof client.inspectContactAggregation>>>()
+    const preview = await client.inspectContactAggregation.getMockImplementation()!(remote.from.address, remote.from.name)
+    client.inspectContactAggregation.mockReturnValueOnce(lookup.promise)
+    fireEvent.contextMenu(rows()[0])
+    await userEvent.click(await screen.findByRole('menuitem', { name: '查看此联系人的邮件' }))
+    expect(client.inspectContactAggregation).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('menu', { name: '邮件菜单' })).not.toBeInTheDocument())
+    const viewport = () => screen.getByRole('list', { name: '邮件列表' }).closest('[data-slot="scroll-area-viewport"]')!
+    viewport().scrollTop = 80
+    fireEvent.contextMenu(rows()[0])
+    const menu = await screen.findByRole('menu', { name: '邮件菜单' })
+    expect(within(menu).getByRole('menuitem', { name: '删除' })).toBeInTheDocument()
+    client.listFolders.mockResolvedValue([inbox, { ...archive, role: 'other' }])
+    emit(exampleSyncState({ sequence: 2, folderRevision: 1 }))
+    await screen.findByText(local.subject)
+    expect(menu).not.toBeInTheDocument()
+    expect(viewport().scrollTop).toBe(0)
+    await act(async () => lookup.resolve(preview))
+    expect(screen.queryByText(remote.subject)).not.toBeInTheDocument()
+    expect(client.listEmails.mock.calls.some(([query]) => query.fromAddress)).toBe(false)
+    expect(client.setFlag).not.toHaveBeenCalled()
+    expect(client.deleteEmails).not.toHaveBeenCalled()
+  })
+
+  it('drops late server pages and selection on archive fallback, even when the folder returns', async () => {
+    const { client, emit } = setup()
+    client.listAccounts.mockResolvedValue([exampleEwsAccount(account)])
+    const archive = { ...inbox, id: 'server', role: 'archive' as const, name: 'Stored' }
+    client.listFolders.mockResolvedValue([inbox, archive])
+    const later = deferred<EmailPage>()
+    const remote = email('remote', { folderId: archive.id })
+    const local = email('local', { archived: true })
+    client.listEmails.mockImplementation(async (query) => {
+      if (query.folderRole === 'archive') return query.cursor ? later.promise : page([remote], 'next')
+      return query.archive === 'only' ? page([local]) : page()
+    })
+    const cache = createQueryClient()
+    render(<QueryClientProvider client={cache}>{withTitleBar(<Workbench client={client} />)}</QueryClientProvider>)
+    await userEvent.click(await screen.findByRole('button', { name: '更多' }))
+    await userEvent.click(screen.getByRole('button', { name: '归档' }))
+    await screen.findByText(local.subject)
+    await userEvent.click(screen.getByRole('tab', { name: '服务器' }))
+    await screen.findByText(remote.subject)
+    expect(screen.queryByText(local.subject)).not.toBeInTheDocument()
+    await waitFor(() => expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({ accountIds: [account.id], cursor: 'next', folderRole: 'archive' })))
+    await userEvent.click(screen.getByRole('tab', { name: '本机' }))
+    await act(async () => later.resolve(page([email('late', { folderId: archive.id })])))
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toHaveTextContent(local.subject)
+
+    await userEvent.click(screen.getByRole('tab', { name: '服务器' }))
+    await screen.findByText(remote.subject)
+    client.listFolders.mockRejectedValueOnce(new Error('offline'))
+    await act(async () => { await cache.invalidateQueries({ queryKey: mailKeys.tree() }) })
+    expect(screen.getByRole('tab', { name: '服务器' })).toHaveAttribute('aria-selected', 'true')
+    await act(async () => { await cache.invalidateQueries({ queryKey: mailKeys.tree() }) })
+    await screen.findByText(remote.subject)
+    await userEvent.click(screen.getByRole('button', { name: '选择' }))
+    await userEvent.click(rows()[0])
+    const toolbar = within(screen.getByRole('toolbar', { name: '所选邮件的操作' }))
+    expect(toolbar.getByRole('button', { name: '归档' })).toBeDisabled()
+    await userEvent.click(toolbar.getByRole('button', { name: '全选' }))
+    expect(client.selectEmails).toHaveBeenCalledWith(expect.objectContaining({ accountIds: [account.id], folderRole: 'archive', archive: null }))
+    client.listFolders.mockResolvedValue([inbox, { ...archive, role: 'other' }])
+    emit(exampleSyncState({ sequence: 2, folderRevision: 1 }))
+    await screen.findByText(local.subject)
+    expect(screen.queryByRole('toolbar', { name: '所选邮件的操作' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: '服务器' })).not.toBeInTheDocument()
+    client.listFolders.mockResolvedValue([inbox, archive])
+    emit(exampleSyncState({ sequence: 3, folderRevision: 2 }))
+    expect(await screen.findByRole('tab', { name: '本机' })).toHaveAttribute('aria-selected', 'true')
+    expect(client.archiveEmails).not.toHaveBeenCalled()
+    expect(client.unarchiveEmails).not.toHaveBeenCalled()
+    expect(client.moveEmails).not.toHaveBeenCalled()
+  })
+
+  it('invalidates cached identity suggestions after Sent data and role changes with settings closed', async () => {
+    const cache = createQueryClient()
+    const { client, emit } = setup([email('first')])
+    render(<QueryClientProvider client={cache}>{withTitleBar(<Workbench client={client} />)}</QueryClientProvider>)
+    await screen.findByRole('list', { name: '邮件列表' })
+    const key = identityKeys.suggestions()
+    cache.setQueryData(key, [])
+    emit(exampleSyncState({ sequence: 2, folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('sent', { dataRevision: 1 })] }))
+    await waitFor(() => expect(cache.getQueryState(key)?.isInvalidated).toBe(true))
+    cache.setQueryData(key, [])
+    client.listFolders.mockResolvedValue([inbox, { ...inbox, id: 'sent', name: 'Sent', role: 'other' }])
+    emit(exampleSyncState({ sequence: 3, folderRevision: 1, folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('sent', { dataRevision: 1 })] }))
+    await waitFor(() => expect(cache.getQueryState(key)?.isInvalidated).toBe(true))
+    expect(client.listIdentitySuggestions).not.toHaveBeenCalled()
+  })
+
+  it('refreshes receivedAs in the open reader and stales inactive details when identities change', async () => {
+    const cache = createQueryClient()
+    const item = email('first', { isRead: true, bodyState: 'ready' })
+    const { client } = setup([item])
+    const loaded: EmailDetail = { ...detail(item), body: { text: 'Read this', hasHtml: false, truncated: false, remoteImagesBlocked: 0 } }
+    client.getEmail.mockResolvedValue(loaded)
+    render(<QueryClientProvider client={cache}>{withTitleBar(<Workbench client={client} />)}</QueryClientProvider>)
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    await screen.findByText('Read this')
+    const inactive = [...mailKeys.email('another'), 'other-source']
+    cache.setQueryData(inactive, loaded)
+    client.getEmail.mockResolvedValue({ ...loaded, receivedAs: 'desk@example.net' })
+    act(() => client.onIdentitiesChanged.mock.calls[0][0]([]))
+    expect(await screen.findByText('发给 desk@example.net')).toBeInTheDocument()
+    expect(cache.getQueryState(inactive)?.isInvalidated).toBe(true)
+  })
+
+  it('uses the saved owning provider for policy help and waits for an explicit body retry', async () => {
+    const item = email('policy', { bodyState: 'failed', from: { name: null, address: 'sender@163.com' } })
+    const { client } = setup([item])
+    client.listAccounts.mockResolvedValue([exampleAccount({ providerId: 'netease126', emailAddress: 'synthetic@126.com' })])
+    client.getEmail.mockResolvedValue({ ...detail(item), bodyFailure: 'providerPolicy' })
+    client.fetchBody.mockResolvedValue({ ...detail({ ...item, bodyState: 'ready' }), body: { text: 'after explicit retry', hasHtml: false, truncated: false, remoteImagesBlocked: 0 } })
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    expect(await screen.findByText(/阻止了正文下载/)).toBeInTheDocument()
+    expect(client.fetchBody).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: '查看官方帮助' }))
+    expect(client.openProviderHelp).toHaveBeenCalledWith('netease126')
+    await userEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText('after explicit retry')).toBeInTheDocument()
+    expect(client.fetchBody).toHaveBeenCalledExactlyOnceWith(item.id)
+  })
+
+  it('requests 100 headers, auto-loads the cursor page near the end and hides load more', async () => {
+    const items = Array.from({ length: 103 }, (_, index) => email(String(index)))
+    const { client } = setup(items)
+    client.listEmails.mockImplementation(async (query) => query.cursor ? page(items.slice(100)) : page(items.slice(0, 100), 'page-two'))
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    expect(client.listEmails).toHaveBeenCalledWith(expect.objectContaining({ limit: 100, cursor: null, folderRole: 'inbox' }))
+    // The rows fill the viewport, so the list asks for the next page without a click.
+    await waitFor(() => expect(rows()).toHaveLength(103))
+    expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 100, cursor: 'page-two', folderRole: 'inbox' }))
+    expect(new Set(rows().map((row) => row.textContent)).size).toBe(103)
+    expect(screen.queryByRole('button', { name: '加载更多' })).not.toBeInTheDocument()
+  })
+
+  it('retains both loaded pages and the selection when a body completes and refreshes previews', async () => {
+    const first = email('first')
+    const last = email('last')
+    const { client } = setup([first, last])
+    let ready = false
+    client.listEmails.mockImplementation(async (query) => query.cursor
+      ? page([{ ...last, preview: ready ? 'new preview' : '', bodyState: ready ? 'ready' : 'missing' }])
+      : page([first], 'second-page'))
+    const pending = deferred<EmailDetail>()
+    client.fetchBody.mockReturnValue(pending.promise)
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    await userEvent.click(rows()[1])
+    await screen.findByRole('status', { name: '正在加载正文' })
+    ready = true
+    await act(async () => pending.resolve({ ...detail({ ...last, preview: 'new preview', bodyState: 'ready' }),
+      body: { text: 'downloaded body', hasHtml: false, truncated: false, remoteImagesBlocked: 0 } }))
+    expect(await screen.findByText('downloaded body')).toBeInTheDocument()
+    await waitFor(() => expect(rows()[1]).toHaveTextContent('new preview'))
+    expect(rows()).toHaveLength(2)
+    expect(rows()[1]).toHaveAttribute('aria-current', 'true')
+    expect(client.fetchBody).toHaveBeenCalledTimes(1)
+    expect(client.listEmails.mock.calls.slice(-2).map(([query]) => query.cursor)).toEqual([null, 'second-page'])
+  })
+
+  it('reloads folders once for a burst of folder changes, and not at all when revisions stay put', async () => {
+    const { client, emit } = setup([email('one')])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await waitFor(() => expect(client.listFolders).toHaveBeenCalledTimes(1))
+
+    // A round that changed nothing repeats the same revisions.
+    emit(exampleSyncState({ sequence: 2, folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('sent')] }))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(client.listFolders).toHaveBeenCalledTimes(1)
+
+    for (const [sequence, revision] of [[3, 2], [4, 3], [5, 4]]) {
+      emit(exampleSyncState({ sequence, folders: [exampleFolderSyncState('inbox', { dataRevision: revision }), exampleFolderSyncState('sent', { dataRevision: revision })] }))
+    }
+    await waitFor(() => expect(client.listFolders).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(client.listFolders).toHaveBeenCalledTimes(2)
+  })
+
+  it('refetches a cached list that changed while another mailbox was shown', async () => {
+    const { client, idle } = setup([email('before')])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByText('邮件 before')
+    await userEvent.click(screen.getByRole('button', { name: '已发送' }))
+    await screen.findByRole('heading', { name: '已发送' })
+
+    // New inbox mail arrives while Sent is on screen.
+    client.listEmails.mockResolvedValue(page([email('after'), email('before')]))
+    idle()
+    await userEvent.click(screen.getByRole('button', { name: '收件箱' }))
+    expect(await screen.findByText('邮件 after')).toBeInTheDocument()
+  })
+
+  it('serves an unchanged mailbox from cache when switching back', async () => {
+    const { client } = setup([email('cached')])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByText('邮件 cached')
+    await userEvent.click(screen.getByRole('button', { name: '已发送' }))
+    await screen.findByRole('heading', { name: '已发送' })
+    const calls = client.listEmails.mock.calls.length
+    await userEvent.click(screen.getByRole('button', { name: '收件箱' }))
+    expect(screen.getByText('邮件 cached')).toBeInTheDocument()
+    expect(client.listEmails).toHaveBeenCalledTimes(calls)
+  })
+
+  it('refreshes the first page and folders on idle without clearing the selected header or flashing skeletons', async () => {
+    const selected = email('selected')
+    const { client, idle } = setup([selected])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    await screen.findByRole('heading', { name: selected.subject })
+    // Opening an unread message marks it read and refreshes folder counts.
+    await waitFor(() => expect(client.listFolders).toHaveBeenCalledTimes(2))
+    const refreshed = deferred<EmailPage>()
+    client.listEmails.mockReturnValueOnce(refreshed.promise)
+    idle()
+    expect(rows()[0]).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('heading', { name: selected.subject })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: '正在加载邮件' })).not.toBeInTheDocument()
+    await act(async () => refreshed.resolve(page([email('new'), { ...selected, isRead: true }])))
+    // Query results reach components on the next notification tick.
+    await waitFor(() => expect(rows()[1]).toHaveAttribute('aria-current', 'true'))
+    expect(within(rows()[1]).queryByLabelText('未读')).not.toBeInTheDocument()
+    expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: null, limit: 100 }))
+    // Folder reloads are coalesced, so they land shortly after the event.
+    await waitFor(() => expect(client.listFolders).toHaveBeenCalledTimes(3), { timeout: 3000 })
+    expect(client.getEmail).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('正文暂时无法加载。')).toBeInTheDocument()
+  })
+
+  it('keeps the opened message when a refreshed list no longer contains it, and only drops the highlight', async () => {
+    const opened = email('removed')
+    const { client, idle } = setup([opened])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    await screen.findByRole('heading', { name: opened.subject })
+    client.listEmails.mockResolvedValue(page([email('remaining')]))
+    idle()
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('邮件 remaining'))
+    // The list moved on; the reader did not.
+    expect(rows()[0]).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('heading', { name: opened.subject })).toBeInTheDocument()
+    expect(screen.queryByText('未选择邮件')).not.toBeInTheDocument()
+  })
+
+  it('ignores a pagination response that arrives after a sync refresh', async () => {
+    const { client, idle } = setup([email('initial')])
+    const pendingPage = deferred<EmailPage>()
+    let refreshed = false
+    client.listEmails.mockImplementation((query) => query.cursor
+      ? pendingPage.promise
+      : Promise.resolve(refreshed ? page([email('fresh')]) : page([email('initial')], 'old-cursor')))
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    // The near-end list requests the old cursor page by itself and leaves it pending.
+    await waitFor(() => expect(client.listEmails).toHaveBeenCalledWith(expect.objectContaining({ cursor: 'old-cursor' })))
+    refreshed = true
+    idle()
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('邮件 fresh'))
+    await act(async () => pendingPage.resolve(page([email('stale')], 'stale-cursor')))
+    expect(rows()).toHaveLength(1)
+    expect(screen.queryByText('邮件 stale')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '加载更多' })).not.toBeInTheDocument()
+  })
+
+  it('ignores an older query response after changing to unread', async () => {
+    const { client } = setup()
+    const pendingAll = deferred<EmailPage>()
+    client.listEmails.mockImplementation((query) => query.unread ? Promise.resolve(page([email('unread')])) : pendingAll.promise)
+    render(withTitleBar(<Workbench client={client} />))
+    await userEvent.click(await screen.findByRole('tab', { name: '未读' }))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await act(async () => pendingAll.resolve(page([email('old', { isRead: true })])))
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toHaveTextContent('邮件 unread')
+    expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({ unread: true, cursor: null, limit: 100 }))
+  })
+
+  it('retries the same All Unread page and refreshes it when a custom folder changes', async () => {
+    const { client, emit } = setup()
+    const custom = { ...inbox, id: 'rules', name: 'Rules', role: 'other' as const }
+    client.listFolders.mockResolvedValue([inbox, custom])
+    let failing = true
+    client.listEmails.mockImplementation(async (query) => {
+      if (!query.unread) return page([email('first')])
+      if (!query.cursor) return page([email('first')], 'more')
+      if (failing) throw new Error('offline')
+      return page([email('first'), email('second', { folderId: custom.id })])
+    })
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(screen.getByRole('button', { name: '未读' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('操作未完成，请重试。')
+    expect(rows()).toHaveLength(1)
+    failing = false
+    await userEvent.click(screen.getByRole('button', { name: '加载更多' }))
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    client.listEmails.mockClear()
+    emit(exampleSyncState({ sequence: 2, folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('rules', { dataRevision: 1 })] }))
+    await waitFor(() => expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'more', unread: true, folderRole: null })))
+  })
+
+  it('keeps existing rows and retries the same cursor after a pagination failure', async () => {
+    const { client } = setup([email('first')])
+    let failing = true
+    client.listEmails.mockImplementation(async (query) => {
+      if (!query.cursor) return page([email('first')], 'retry-cursor')
+      if (failing) throw new Error('private transport detail')
+      return page([email('second')])
+    })
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('操作未完成，请重试。')
+    expect(rows()).toHaveLength(1)
+    // A failed load is retried only by the button, never automatically.
+    const calls = client.listEmails.mock.calls.length
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(client.listEmails).toHaveBeenCalledTimes(calls)
+    failing = false
+    await userEvent.click(screen.getByRole('button', { name: '加载更多' }))
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'retry-cursor' }))
+  })
+
+  it('distinguishes waiting, syncing, failed and completed empty folders without inferring progress from coverage', async () => {
+    const { client, emit } = setup()
+    client.listEmails.mockResolvedValue(page([], null, false))
+    client.listSyncStates.mockResolvedValue([exampleSyncState({ folders: [exampleFolderSyncState('inbox', { phase: 'syncing' }), exampleFolderSyncState('sent', { phase: 'waiting' })] })])
+    render(withTitleBar(<Workbench client={client} />))
+    expect(await screen.findByText('正在同步邮件…')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '已发送' }))
+    expect(await screen.findByText('等待同步邮件…')).toBeInTheDocument()
+    expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({ folderId: null, folderRole: 'sent' }))
+    emit(exampleSyncState({ sequence: 2, folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('sent', { phase: 'failed', failure: { code: 'protocol', message: '此文件夹暂时不可用。', detail: null, willRetry: true } })] }))
+    expect(await screen.findByText('邮件同步失败')).toBeInTheDocument()
+    expect(screen.getByText('邮箱服务器返回了无法识别的回复。')).toBeInTheDocument()
+    emit(exampleSyncState({ sequence: 3, folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('sent')] }))
+    expect(await screen.findByText('这里还没有邮件')).toBeInTheDocument()
+    // Incomplete coverage alone cannot label an idle folder as still syncing.
+    expect(screen.queryByText('正在同步邮件…')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '收件箱' }))
+    expect(await screen.findByText('这里还没有邮件')).toBeInTheDocument()
+  })
+
+  it('does not show a loading skeleton when an empty completed inbox refreshes', async () => {
+    const { client, idle } = setup()
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByText('这里还没有邮件')
+    const pending = deferred<EmailPage>()
+    client.listEmails.mockReturnValueOnce(pending.promise)
+    idle()
+    expect(screen.getByText('这里还没有邮件')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: '正在加载邮件' })).not.toBeInTheDocument()
+    await act(async () => pending.resolve(page()))
+  })
+
+  it('shows a missing subject, reserves an empty preview slot and shows a controlled body download failure', async () => {
+    const { client } = setup([email('empty-fields', { subject: '', preview: '', previewState: 'ready' })])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    expect(within(rows()[0]).getByText('（无主题）')).toBeInTheDocument()
+    // The preview slot stays reserved (empty) so every row keeps one height.
+    expect(rows()[0].querySelector('p')).toBeEmptyDOMElement()
+    await userEvent.click(rows()[0])
+    expect(await screen.findByRole('heading', { name: '（无主题）' })).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('正文暂时无法加载。')
+    expect(screen.queryByRole('region', { name: '附件' })).not.toBeInTheDocument()
+  })
+
+  it('starts a search with the first-page cursor and preserves the page limit', async () => {
+    const { client } = setup([email('first')])
+    client.listEmails.mockImplementation(async (query) => query.cursor ? page() : page([email('first')], 'unused-cursor'))
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    client.listEmails.mockResolvedValueOnce(page())
+    await searchFor('  收件人  ')
+    await screen.findByText('没有匹配的邮件')
+    expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({ text: '收件人', cursor: null, limit: 100 }))
+  })
+
+  it('keeps search, extra pages and selection when an unrelated folder finishes', async () => {
+    const items = Array.from({ length: 103 }, (_, index) => email(String(index)))
+    const { client, emit } = setup(items)
+    client.listEmails.mockImplementation(async (query) => query.cursor ? page(items.slice(100)) : page(items.slice(0, 100), 'page-two'))
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await searchFor('邮件')
+    // The palette runs its own short search while the text is typed, so a call with
+    // this text alone does not mean the list has switched: on a slow runner the old
+    // 103 rows are still shown, not dimmed yet, and the row clicked next is replaced.
+    // Only the list asks for the second page, after its first page has rendered.
+    await waitFor(() => expect(client.listEmails).toHaveBeenCalledWith(expect.objectContaining({ text: '邮件', cursor: 'page-two' })))
+    await waitFor(() => {
+      expect(screen.getByRole('list', { name: '邮件列表' })).not.toHaveAttribute('aria-busy')
+      expect(rows()).toHaveLength(103)
+    })
+    await userEvent.click(rows()[102])
+    // Opening the row loads its detail and its conversation; allow a slow runner.
+    await screen.findByRole('heading', { name: items[102].subject }, { timeout: 3000 })
+    await waitFor(() => expect(client.listFolders).toHaveBeenCalledTimes(2))
+    const calls = client.listEmails.mock.calls.length
+    emit(exampleSyncState({ sequence: 2, folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('sent', { dataRevision: 1 })] }))
+    await waitFor(() => expect(client.listFolders).toHaveBeenCalledTimes(3), { timeout: 3000 })
+    expect(client.listEmails).toHaveBeenCalledTimes(calls)
+    expect(rows()).toHaveLength(103)
+    expect(rows()[102]).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: '搜索邮件' })).toHaveTextContent('邮件')
+    // Two of the waits above allow 3 s each on a slow runner; the whole test needs more than the 5 s default.
+  }, 15_000)
+
+  it('shows committed folder results before the account finishes and refreshes all loaded pages', async () => {
+    let items = Array.from({ length: 103 }, (_, index) => email(String(index)))
+    const { client, emit } = setup(items)
+    client.listEmails.mockImplementation(async (query) => query.cursor ? page(items.slice(100)) : page(items.slice(0, 100), 'page-two'))
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await waitFor(() => expect(rows()).toHaveLength(103))
+    await userEvent.click(rows()[102])
+    // Opening the row loads its detail and its conversation; allow a slow runner.
+    await screen.findByRole('heading', { name: items[102].subject }, { timeout: 3000 })
+    items = [email('new'), ...items.map((item) => ({ ...item, isRead: true }))]
+    emit(exampleSyncState({ phase: 'syncing', sequence: 2, folders: [exampleFolderSyncState('inbox', { dataRevision: 1 }), exampleFolderSyncState('sent', { phase: 'syncing' })] }))
+    await waitFor(() => expect(rows()).toHaveLength(104))
+    expect(rows()[0]).toHaveTextContent('邮件 new')
+    expect(rows()[103]).toHaveAttribute('aria-current', 'true')
+    expect(within(rows()[103]).queryByLabelText('未读')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '邮件 102' })).toBeInTheDocument()
+    expect(screen.queryByText('正在同步邮件…')).not.toBeInTheDocument()
+  })
+
+  it('rejects stale source and task events without replacing cache or the current status', async () => {
+    const { client, emit } = setup([email('cached')])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    emit(exampleSyncState({ generation: 2, sequence: 1, folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('sent')] }))
+    const calls = client.listEmails.mock.calls.length
+    for (const stale of [
+      exampleSyncState({ mailboxSourceId: 'old-source', generation: 10, sequence: 10 }),
+      exampleSyncState({ generation: 1, sequence: 100 }),
+      exampleSyncState({ generation: 2, sequence: 0 }),
+    ]) {
+      emit({ ...stale, folders: [exampleFolderSyncState('inbox', { phase: 'failed', dataRevision: 99 })] })
+    }
+    expect(client.listEmails).toHaveBeenCalledTimes(calls)
+    expect(rows()[0]).toHaveTextContent('邮件 cached')
+    expect(screen.queryByText('邮件同步失败')).not.toBeInTheDocument()
+  })
+
+  it('keeps cached rows on sync failure and distinguishes a capped idle window from syncing', async () => {
+    const { client, emit } = setup([email('cached')])
+    client.listEmails.mockResolvedValue({ ...page([email('cached')], null, false), coverage: { ...page().coverage, headersComplete: false, windowCapped: true } })
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    expect(screen.getByText(/同步覆盖受限/)).toBeInTheDocument()
+    expect(screen.queryByText('正在同步邮件…')).not.toBeInTheDocument()
+    emit(exampleSyncState({ sequence: 2, folders: [exampleFolderSyncState('inbox', { phase: 'failed', failure: { code: 'protocol', message: '目录暂时不可用。', detail: null, willRetry: true } })] }))
+    expect(rows()[0]).toHaveTextContent('邮件 cached')
+    // A failure no longer inserts a banner above the rows (it made the list jump);
+    // the empty and filtered states below still explain it.
+    expect(screen.queryByRole('status', { name: '邮件同步状态' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/邮件同步失败/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: '未读' }))
+    client.listEmails.mockResolvedValue(page([], null, false))
+    await searchFor('没有')
+    expect(await screen.findByText('没有匹配的邮件')).toBeInTheDocument()
+    expect(screen.getByText(/邮件同步失败/)).toBeInTheDocument()
+  })
+
+  it('does not let a late state query overwrite a newer event', async () => {
+    const { client, emit } = setup()
+    const snapshot = deferred<AccountSyncState[]>()
+    client.listSyncStates.mockReturnValue(snapshot.promise)
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByText('等待同步邮件…')
+    emit(exampleSyncState({ sequence: 5, folders: [exampleFolderSyncState('inbox', { phase: 'syncing' })] }))
+    expect(await screen.findByText('正在同步邮件…')).toBeInTheDocument()
+    await act(async () => snapshot.resolve([exampleSyncState({ sequence: 1, folders: [exampleFolderSyncState('inbox', { phase: 'failed' })] })]))
+    expect(screen.getByText('正在同步邮件…')).toBeInTheDocument()
+    expect(screen.queryByText('邮件同步失败')).not.toBeInTheDocument()
+  })
+
+  it('recovers missed directory notifications from the state query without repeated tree refreshes', async () => {
+    const { client, emit } = setup()
+    const oldFolders = deferred<Folder[]>()
+    const sent: Folder = { ...inbox, id: 'sent', name: 'Sent', role: 'sent' }
+    client.listFolders.mockReturnValueOnce(oldFolders.promise).mockResolvedValue([sent])
+    const fresh = exampleSyncState({ sequence: 20, folderRevision: 1, folders: [exampleFolderSyncState('sent', { dataRevision: 2 })] })
+    client.listSyncStates.mockResolvedValue([fresh])
+    render(withTitleBar(<Workbench client={client} />))
+    await waitFor(() => expect(client.listFolders).toHaveBeenCalledTimes(1))
+    // The initial account identity is not known yet, so this event cannot be accepted.
+    emit(fresh)
+    await act(async () => oldFolders.resolve([]))
+    await waitFor(() => expect(client.listFolders).toHaveBeenCalledTimes(2))
+    emit({ ...fresh, sequence: 21 })
+    expect(client.listFolders).toHaveBeenCalledTimes(2)
+    expect(client.listSyncStates).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes directory and message results when a new task reuses the same revision numbers', async () => {
+    const { client, emit } = setup([email('before-restart')])
+    const archive: Folder = { ...inbox, id: 'archive', name: 'Removed', role: 'other' }
+    client.listFolders.mockResolvedValue([inbox, archive])
+    client.listSyncStates.mockResolvedValue([exampleSyncState({
+      generation: 1, sequence: 20, folderRevision: 1,
+      folders: [exampleFolderSyncState('inbox', { dataRevision: 1 }), exampleFolderSyncState('archive', { dataRevision: 1 })],
+    })])
+    render(withTitleBar(<Workbench client={client} />))
+    await expandAccount(account.displayName)
+    await screen.findByRole('button', { name: 'Removed' })
+    await screen.findByText('邮件 before-restart')
+    await waitFor(() => expect(client.listFolders).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    client.listFolders.mockResolvedValue([inbox])
+    client.listEmails.mockResolvedValue(page([email('after-restart')]))
+    emit(exampleSyncState({
+      generation: 2, sequence: 20, folderRevision: 1,
+      folders: [exampleFolderSyncState('inbox', { dataRevision: 1 })],
+    }))
+    await screen.findByText('邮件 after-restart')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Removed' })).not.toBeInTheDocument())
+    expect(client.listFolders).toHaveBeenCalledTimes(3)
+    expect(screen.queryByText('邮件 before-restart')).not.toBeInTheDocument()
+  })
+
+  it('hides old source rows and detail while the replacement query is still pending', async () => {
+    const selected = email('old-source')
+    const { client, emit } = setup([selected])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    await screen.findByRole('heading', { name: selected.subject })
+    const replacement = deferred<EmailPage>()
+    client.listEmails.mockReturnValue(replacement.promise)
+    client.listAccounts.mockResolvedValue([exampleAccount({ mailboxSourceId: 'new-source' })])
+    emit(exampleSyncState({ sequence: 2, folderRevision: 1, folders: [exampleFolderSyncState('inbox'), exampleFolderSyncState('sent')] }))
+    await waitFor(() => expect(screen.queryByText(selected.subject)).not.toBeInTheDocument())
+    expect(screen.queryByRole('heading', { name: selected.subject })).not.toBeInTheDocument()
+    emit(exampleSyncState({ generation: 99, sequence: 99, folders: [exampleFolderSyncState('inbox', { dataRevision: 99 })] }))
+    await act(async () => replacement.resolve(page([email('replacement')])))
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(rows()[0]).toHaveTextContent('邮件 replacement')
+    expect(screen.queryByText(selected.subject)).not.toBeInTheDocument()
+  })
+
+  it('leaves a folder that becomes a Noselect container, and keeps the message that was open in it', async () => {
+    const sentMail = email('sent-only', { folderId: 'sent' })
+    const { client, emit } = setup([sentMail])
+    client.listEmails.mockImplementation(async (query) => page(query.folderId === 'sent' ? [sentMail] : []))
+    render(withTitleBar(<Workbench client={client} />))
+    await expandAccount(account.displayName)
+    const tree = within(screen.getByRole('button', { name: account.displayName }).closest('li')!)
+    await userEvent.click(tree.getByRole('button', { name: '已发送' }))
+    await screen.findByRole('heading', { name: '已发送' })
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    await userEvent.click(rows()[0])
+    await screen.findByRole('heading', { name: sentMail.subject })
+    client.listFolders.mockResolvedValue([inbox, { ...inbox, id: 'sent', name: 'Sent', role: 'sent', selectable: false }])
+    emit(exampleSyncState({ sequence: 2, folderRevision: 1, folders: [exampleFolderSyncState('inbox')] }))
+    await screen.findByRole('heading', { name: '收件箱' })
+    // The list is back on the unified inbox and no longer lists the message...
+    expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({ folderRole: 'inbox', folderId: null }))
+    expect(listedRows()).toHaveLength(0)
+    // ...but the reader is not part of the list, so the message stays open.
+    expect(screen.getByRole('heading', { name: sentMail.subject })).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: '已发送' })[0])
+    expect(await screen.findByRole('heading', { name: '已发送' })).toBeInTheDocument()
+  })
+
+  it('keeps the open message when the user switches to another mailbox', async () => {
+    const opened = email('keep-me')
+    const { client } = setup([opened])
+    client.listEmails.mockImplementation(async (query) => page(query.folderRole === 'sent' ? [] : [opened]))
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    await screen.findByRole('heading', { name: opened.subject })
+    await userEvent.click(screen.getByRole('button', { name: '已发送' }))
+    await screen.findByRole('heading', { name: '已发送' })
+    expect(listedRows()).toHaveLength(0)
+    expect(screen.getByRole('heading', { name: opened.subject })).toBeInTheDocument()
+  })
+
+  it('keeps a message open after reading it removes it from the unread filter', async () => {
+    const unread = email('unread-one', { isRead: false })
+    const { client } = setup([unread])
+    // The list answers like the core: once a message is read it is not unread any more.
+    let readIds = new Set<string>()
+    let confirmWriteBack: (written: FlagWriteBack) => void = () => undefined
+    client.onFlagWriteBack.mockImplementation((listener) => { confirmWriteBack = listener; return () => undefined })
+    client.setFlag.mockImplementation(async (id) => { readIds = new Set([...readIds, id]); return 'queued' })
+    client.listEmails.mockImplementation(async (query) => page(query.unread && readIds.has(unread.id) ? [] : [{ ...unread, isRead: readIds.has(unread.id) }]))
+    client.getEmail.mockImplementation(async (id) => ({ ...detail(unread), summary: { ...unread, id, isRead: readIds.has(id) } }))
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(screen.getByRole('tab', { name: '未读' }))
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    await userEvent.click(rows()[0])
+    await screen.findByRole('heading', { name: unread.subject })
+    await waitFor(() => expect(client.setFlag).toHaveBeenCalledWith(unread.id, 'read', true))
+    // Until the list is refreshed the row stays, now shown as read: nothing jumps.
+    await waitFor(() => expect(within(rows()[0]).queryByLabelText('未读')).not.toBeInTheDocument())
+    // The server confirms, the list is re-read and the message leaves the unread filter...
+    act(() => confirmWriteBack({ accountId: unread.accountId, sent: 1, localOnlyStars: 0 }))
+    await waitFor(() => expect(listedRows()).toHaveLength(0))
+    // ...and the message is still open, and can be marked unread again.
+    expect(screen.getByRole('heading', { name: unread.subject })).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: '标为未读' }))
+    await waitFor(() => expect(client.setFlag).toHaveBeenLastCalledWith(unread.id, 'read', false))
+    expect(screen.getByRole('heading', { name: unread.subject })).toBeInTheDocument()
+  })
+
+  it('waits for settings and keeps an opened unread message unread when auto-mark-as-read is off', async () => {
+    const unread = email('unread-keep', { isRead: false })
+    const { client } = setup([unread])
+    const baseSettings = await client.getSettings()
+    let resolveSettings: (value: typeof baseSettings) => void = () => undefined
+    client.getSettings.mockImplementation(() => new Promise((resolve) => { resolveSettings = resolve }))
+    let openNotification: (request: { kind: 'message'; accountId: string; emailId: string }) => void = () => undefined
+    client.onNotificationOpen.mockImplementation((listener) => { openNotification = listener; return () => undefined })
+    render(withTitleBar(<Workbench client={client} />))
+    // Even if a notification opens an unread message before settings finish loading,
+    // nothing marks it read until the preference is known.
+    act(() => openNotification({ kind: 'message', accountId: unread.accountId, emailId: unread.id }))
+    await waitFor(() => expect(client.getEmail).toHaveBeenCalledWith(unread.id))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(client.setFlag).not.toHaveBeenCalled()
+    await act(async () => {
+      resolveSettings({
+        ...baseSettings,
+        settings: { ...baseSettings.settings, mail: { ...baseSettings.settings.mail, autoMarkAsRead: false } },
+      })
+    })
+    await screen.findByRole('heading', { name: unread.subject })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(client.setFlag).not.toHaveBeenCalled()
+    const toolbarMarkRead = screen.getAllByRole('button', { name: '标为已读' })
+      .filter((button) => !button.closest('[aria-label="邮件列表"]'))
+    expect(toolbarMarkRead).toHaveLength(1)
+    await userEvent.click(toolbarMarkRead[0])
+    await waitFor(() => expect(client.setFlag).toHaveBeenCalledWith(unread.id, 'read', true))
+  })
+
+  it('closes the reader when the message turns out to be gone for good', async () => {
+    const gone = email('gone')
+    const { client } = setup([gone])
+    // The core refuses a message that was deleted or replaced: its detail is "not found".
+    client.getEmail.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    await waitFor(() => expect(screen.getAllByText('未选择邮件').length).toBeGreaterThan(0))
+    expect(screen.queryByRole('button', { name: '关闭邮件' })).not.toBeInTheDocument()
+  })
+
+  it('closes with the close button and with Esc, and a search box keeps Esc for itself', async () => {
+    const opened = email('closable')
+    const { client } = setup([opened])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    await userEvent.click(await screen.findByRole('button', { name: '关闭邮件' }))
+    expect(screen.getAllByText('未选择邮件').length).toBeGreaterThan(0)
+    // With nothing open there is nothing to act on, so the toolbar is gone entirely.
+    expect(screen.queryByRole('toolbar', { name: '邮件操作' })).not.toBeInTheDocument()
+
+    await userEvent.click(rows()[0])
+    await screen.findByRole('heading', { name: opened.subject })
+    expect(screen.getByRole('toolbar', { name: '邮件操作' })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getAllByText('未选择邮件').length).toBeGreaterThan(0))
+
+    // Esc inside the search palette dismisses the palette, not the message.
+    await userEvent.click(rows()[0])
+    await screen.findByRole('heading', { name: opened.subject })
+    await userEvent.click(screen.getByRole('button', { name: '搜索邮件' }))
+    await screen.findByRole('combobox')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: opened.subject })).toBeInTheDocument()
+  })
+})
+
+describe('clicked notifications', () => {
+  function withNotifications(items: EmailSummary[]) {
+    const context = setup(items)
+    let open: (request: { accountId: string; emailId: string | null }) => void = () => undefined
+    context.client.onNotificationOpen.mockImplementation((listener) => { open = listener; return () => undefined })
+    return { ...context, click: (request: { accountId: string; emailId: string | null }) => act(() => open(request)) }
+  }
+
+  it('opens the one message a notification was about, even when the list shows another mailbox', async () => {
+    const arrived = email('arrived', { subject: '新到的周报' })
+    const { client, click } = withNotifications([arrived])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(screen.getByRole('button', { name: /已发送/ }))
+    await screen.findByRole('heading', { name: '已发送' })
+
+    click({ accountId: account.id, emailId: arrived.id })
+    expect(await screen.findByRole('heading', { name: '新到的周报' })).toBeInTheDocument()
+    // The list is left where the user put it.
+    expect(screen.getByRole('heading', { name: '已发送' })).toBeInTheDocument()
+  })
+
+  it("shows the account's inbox for a notification about several messages", async () => {
+    const { client, click } = withNotifications([email('one'), email('two')])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await searchFor('周报 今天')
+    await userEvent.click(screen.getByRole('button', { name: /已发送/ }))
+    await screen.findByRole('heading', { name: '已发送' })
+    expect(screen.getByRole('button', { name: '搜索邮件' })).toHaveAccessibleDescription('今天 · 周报')
+
+    click({ accountId: account.id, emailId: null })
+    await waitFor(() => expect(client.listEmails).toHaveBeenLastCalledWith(expect.objectContaining({
+      folderId: inbox.id, text: null, receivedAfter: null, receivedBefore: null,
+    })))
+  })
+
+  it('leaves the Now page for the inbox to show a single-message notification', async () => {
+    const arrived = email('arrived', { subject: '新到的周报' })
+    const { client, click } = withNotifications([arrived])
+    const snapshot = await client.getSettings()
+    client.getSettings.mockResolvedValue({
+      ...snapshot,
+      settings: { ...snapshot.settings, general: { ...snapshot.settings.general, startupView: 'now' } },
+    })
+    render(withTitleBar(<Workbench client={client} />))
+    const now = await screen.findByRole('button', { name: '此刻' })
+    await waitFor(() => expect(now).toHaveAttribute('data-active'))
+
+    click({ accountId: account.id, emailId: arrived.id })
+    expect(await screen.findByRole('heading', { name: '新到的周报' })).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: '邮件列表' })).toBeInTheDocument()
+    expect(now).not.toHaveAttribute('data-active')
+  })
+
+  it('ignores a notification of an account that no longer exists', async () => {
+    const { client, click } = withNotifications([email('one')])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    const calls = client.getEmail.mock.calls.length
+    click({ accountId: 'gone', emailId: 'one' })
+    expect(client.getEmail.mock.calls.length).toBe(calls)
+  })
+})
+
+describe('folding the reader away', () => {
+  const toggle = () => screen.getByRole('button', { name: /^(收起|展开)邮件内容$/ })
+
+  it('has a fold button whose label and state follow the reader', async () => {
+    const { client } = setup([email('one')])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    expect(toggle()).toHaveAttribute('aria-label', '收起邮件内容')
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(toggle())
+    await waitFor(() => expect(toggle()).toHaveAttribute('aria-label', '展开邮件内容'))
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(toggle())
+    await waitFor(() => expect(toggle()).toHaveAttribute('aria-label', '收起邮件内容'))
+  })
+
+  it('opens the reader again when a message is clicked, and keeps it folded otherwise', async () => {
+    const one = email('one')
+    const { client } = setup([one])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(toggle())
+    await waitFor(() => expect(toggle()).toHaveAttribute('aria-label', '展开邮件内容'))
+    // Sync and list refreshes do not unfold it.
+    await userEvent.click(screen.getByRole('tab', { name: '未读' }))
+    expect(toggle()).toHaveAttribute('aria-label', '展开邮件内容')
+    await userEvent.click(screen.getByRole('tab', { name: '全部' }))
+
+    await userEvent.click(rows()[0])
+    await waitFor(() => expect(toggle()).toHaveAttribute('aria-label', '收起邮件内容'))
+    expect(await screen.findByRole('heading', { name: one.subject })).toBeInTheDocument()
+  })
+
+  it('does not close a message with Esc while the reader is out of sight', async () => {
+    const one = email('one')
+    const { client } = setup([one])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    await screen.findByRole('heading', { name: one.subject })
+    await userEvent.click(toggle())
+    await waitFor(() => expect(toggle()).toHaveAttribute('aria-label', '展开邮件内容'))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(toggle())
+    // Still the same message when it is shown again.
+    expect(await screen.findByRole('heading', { name: one.subject })).toBeInTheDocument()
+  })
+
+  it('unfolds the reader for a clicked notification about one message', async () => {
+    const arrived = email('arrived', { subject: '新到的周报' })
+    const { client } = setup([arrived])
+    let open: (request: { accountId: string; emailId: string | null }) => void = () => undefined
+    client.onNotificationOpen.mockImplementation((listener) => { open = listener; return () => undefined })
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(toggle())
+    await waitFor(() => expect(toggle()).toHaveAttribute('aria-label', '展开邮件内容'))
+    act(() => open({ accountId: account.id, emailId: arrived.id }))
+    await waitFor(() => expect(toggle()).toHaveAttribute('aria-label', '收起邮件内容'))
+    expect(await screen.findByRole('heading', { name: '新到的周报' })).toBeInTheDocument()
+  })
+})
+
+
+describe('the folded reader survives a restart', () => {
+  const toggle = () => screen.getByRole('button', { name: /^(收起|展开)邮件内容$/ })
+  const savedLayout = (client: ReturnType<typeof setup>['client'], readerCollapsed: boolean) =>
+    client.getSettings.mockResolvedValue({
+      settings: { ...DEFAULT_SETTINGS, general: { language: 'zh-CN', autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: false, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: 'inbox', downloadDirectory: null, askDownloadLocation: true }, layout: { ...DEFAULT_LAYOUT, readerCollapsed } }, effectiveLocale: 'zh-CN', revision: 0, stored: true, recovered: false,
+    })
+
+  it('starts folded when it was left folded, and shown by default', async () => {
+    const folded = setup([email('one')])
+    savedLayout(folded.client, true)
+    render(withTitleBar(<Workbench client={folded.client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    expect(toggle()).toHaveAttribute('aria-label', '展开邮件内容')
+    cleanup()
+
+    const shown = setup([email('one')])
+    render(withTitleBar(<Workbench client={shown.client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    expect(toggle()).toHaveAttribute('aria-label', '收起邮件内容')
+  })
+
+  it('saves the choice once things settle, not on every toggle, and carries the other widths along', async () => {
+    const { client } = setup([email('one')])
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    for (let index = 0; index < 4; index += 1) await userEvent.click(toggle())
+    await userEvent.click(toggle())
+    await waitFor(() => expect(toggle()).toHaveAttribute('aria-label', '展开邮件内容'))
+    expect(client.updateSettings).not.toHaveBeenCalled()
+    await waitFor(() => expect(client.updateSettings).toHaveBeenCalledOnce(), { timeout: 2000 })
+    expect(client.updateSettings).toHaveBeenCalledWith({ layout: { readerCollapsed: true } })
+  })
+
+  it('opening a message unfolds the reader and saves that too', async () => {
+    const one = email('one')
+    const { client } = setup([one])
+    savedLayout(client, true)
+    render(withTitleBar(<Workbench client={client} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(rows()[0])
+    await waitFor(() => expect(toggle()).toHaveAttribute('aria-label', '收起邮件内容'))
+    await waitFor(() => expect(client.updateSettings).toHaveBeenLastCalledWith({ layout: { readerCollapsed: false } }), { timeout: 2000 })
+  })
+})
+
+describe('single-pane reading', () => {
+  async function singlePane(client: ReturnType<typeof setup>['client'], startupView: 'inbox' | 'now' = 'inbox') {
+    const snapshot = await client.getSettings()
+    client.getSettings.mockResolvedValue({
+      ...snapshot,
+      settings: {
+        ...snapshot.settings,
+        general: { ...snapshot.settings.general, startupView },
+        layout: { ...snapshot.settings.layout, readingMode: 'single', readerCollapsed: true },
+      },
+    })
+    render(withTitleBar(<Workbench client={client} />))
+  }
+
+  it('returns to the same filtered list with its scroll position and row focus', async () => {
+    const item = email('one', { bodyState: 'ready' })
+    const { client } = setup([item])
+    const user = userEvent.setup()
+    await singlePane(client)
+    const list = await screen.findByRole('list', { name: '邮件列表' })
+    expect(screen.queryByRole('button', { name: /^(收起|展开)邮件内容$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '未选择邮件' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: '未读' }))
+    const row = within(list).getByRole('button', { name: /邮件 one/ })
+    const viewport = list.closest('[data-slot="scroll-area-viewport"]')!
+    viewport.scrollTop = 80
+    await user.click(row)
+    expect(await screen.findByRole('heading', { name: item.subject })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '邮件列表' })).not.toBeInTheDocument()
+    expect(list.closest('[inert]')).toBeInTheDocument()
+    const back = screen.getByRole('button', { name: '返回邮件列表' })
+    expect(back).toHaveFocus()
+
+    await user.click(back)
+    expect(screen.getByRole('list', { name: '邮件列表' })).toBe(list)
+    expect(screen.getByRole('tab', { name: '未读' })).toHaveAttribute('aria-selected', 'true')
+    expect(viewport.scrollTop).toBe(80)
+    await waitFor(() => expect(row).toHaveFocus())
+
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('heading', { name: item.subject })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(await screen.findByRole('list', { name: '邮件列表' })).toBe(list)
+    expect(screen.queryByRole('heading', { name: item.subject })).not.toBeInTheDocument()
+    // Writing immediately when the window closes would expose any queued layout change.
+    await act(async () => { fireEvent(window, new Event('pagehide')) })
+    expect(client.updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('opens a search result in the reader and returns to the search results', async () => {
+    const item = email('one', { subject: '季度周报', bodyState: 'ready' })
+    const { client } = setup([item])
+    const user = userEvent.setup()
+    await singlePane(client)
+    await screen.findByRole('list', { name: '邮件列表' })
+    await user.click(screen.getByRole('button', { name: '搜索邮件' }))
+    await user.type(await screen.findByRole('combobox'), '季度周报')
+    await user.click(await screen.findByRole('option', { name: /发件人\s*季度周报/ }))
+
+    expect(await screen.findByRole('heading', { name: item.subject })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '邮件列表' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '返回邮件列表' }))
+    expect(await screen.findByRole('list', { name: '邮件列表' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '搜索邮件' })).toHaveTextContent('季度周报')
+  })
+
+  it('opens a single-message notification even when Now is the startup page', async () => {
+    const item = email('one', { bodyState: 'ready' })
+    const { client } = setup([item])
+    let open: (request: { accountId: string; emailId: string | null }) => void = () => undefined
+    client.onNotificationOpen.mockImplementation((listener) => { open = listener; return () => undefined })
+    await singlePane(client, 'now')
+    const now = await screen.findByRole('button', { name: '此刻' })
+    await waitFor(() => expect(now).toHaveAttribute('data-active'))
+
+    act(() => open({ accountId: account.id, emailId: item.id }))
+    expect(await screen.findByRole('heading', { name: item.subject })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '邮件列表' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '返回邮件列表' }))
+    expect(await screen.findByRole('list', { name: '邮件列表' })).toBeInTheDocument()
+  })
+})

@@ -1,0 +1,1059 @@
+//! Sender filter, sender grouping and the aggregation rules.
+
+use super::*;
+
+const T: &str = "2026-10-18T09:00:00.000Z";
+
+fn from(uid: u32, address: &str, received_at: &str, is_read: bool) -> MessageRecord {
+    MessageRecord {
+        from_name: Some(format!("Name {uid}")),
+        from_address: address.into(),
+        received_at: received_at.into(),
+        is_read,
+        ..record(uid)
+    }
+}
+
+fn grouped() -> EmailListQuery {
+    EmailListQuery {
+        group_senders: true,
+        ..inbox_query()
+    }
+}
+
+fn rule(f: &mut Fixture, address: &str) {
+    f.service.set_contact_aggregation(address, true).unwrap();
+}
+
+fn rows(f: &Fixture, query: &EmailListQuery) -> Vec<EmailSummary> {
+    f.service.list_emails(query).unwrap().items
+}
+
+fn uids(f: &Fixture, items: &[EmailSummary]) -> Vec<u32> {
+    items
+        .iter()
+        .map(|item| {
+            f.db.query_row("SELECT uid FROM messages WHERE id = ?1", [&item.id], |r| {
+                r.get(0)
+            })
+            .unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn from_address_filters_case_insensitively_and_validates() {
+    let mut f = setup();
+    put(
+        &mut f,
+        &[
+            from(1, "Alice@Example.Test", "2026-10-18T09:00:00.000Z", false),
+            from(2, "alice@example.test", "2026-10-18T10:00:00.000Z", true),
+            from(3, "bob@example.test", "2026-10-18T11:00:00.000Z", false),
+        ],
+    );
+    for value in ["ALICE@example.test", "  alice@EXAMPLE.test "] {
+        let items = rows(
+            &f,
+            &EmailListQuery {
+                from_address: Some(value.into()),
+                ..inbox_query()
+            },
+        );
+        assert_eq!(uids(&f, &items), vec![2, 1], "{value}");
+    }
+    for bad in [
+        "",
+        "   ",
+        "no-at-sign",
+        "a@b\n.test",
+        &format!("{}@x", "a".repeat(320)),
+    ] {
+        let error = f
+            .service
+            .list_emails(&EmailListQuery {
+                from_address: Some(bad.into()),
+                ..inbox_query()
+            })
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::Validation, "{bad:?}");
+        assert_eq!(error.field.as_deref(), Some("fromAddress"), "{bad:?}");
+    }
+}
+
+#[test]
+fn from_address_matches_the_frozen_sender_of_local_sent_copies() {
+    let f = setup();
+    let local = local_copy(&f, 1, "2026-10-18T10:00:00.000Z", "mine", 0);
+    let mut query = sent_query(&f);
+    query.from_address = Some("ME@example.test".into());
+    assert_eq!(listed(&f, &query), vec![local]);
+    query.from_address = Some("someone@else.test".into());
+    assert!(listed(&f, &query).is_empty());
+}
+
+#[test]
+fn grouping_collapses_a_sender_into_its_newest_message_with_counts() {
+    let mut f = setup();
+    put(
+        &mut f,
+        &[
+            from(1, "news@example.test", "2026-10-18T08:00:00.000Z", true),
+            from(2, "friend@example.test", "2026-10-18T09:00:00.000Z", false),
+            from(3, "News@Example.test", "2026-10-18T10:00:00.000Z", false),
+            from(4, "news@example.test", "2026-10-18T11:00:00.000Z", true),
+            from(5, "other@example.test", "2026-10-18T12:00:00.000Z", true),
+        ],
+    );
+    // Without a rule, or without asking for grouping, nothing changes.
+    assert_eq!(rows(&f, &grouped()).len(), 5);
+    rule(&mut f, "NEWS@example.test");
+    assert_eq!(rows(&f, &inbox_query()).len(), 5);
+    let items = rows(&f, &grouped());
+    assert_eq!(uids(&f, &items), vec![5, 4, 2]);
+    assert_eq!(items[0].sender_group, None);
+    assert_eq!(
+        items[1].sender_group,
+        Some(SenderGroup {
+            address: "news@example.test".into(),
+            sender_name: None,
+            display_name: Some("news@example.test".into()),
+            custom_name: None,
+            total: 3,
+            unread: 1
+        })
+    );
+    assert_eq!(items[2].sender_group, None);
+    assert!(items[1].is_read, "the row is the newest message itself");
+
+    // Unread tab: only the group's newest unread message, counts over unread.
+    let unread = rows(
+        &f,
+        &EmailListQuery {
+            unread: Some(true),
+            ..grouped()
+        },
+    );
+    assert_eq!(uids(&f, &unread), vec![3, 2]);
+    assert_eq!(
+        unread[0].sender_group.as_ref().map(|g| (g.total, g.unread)),
+        Some((1, 1))
+    );
+
+    // A group without unread mail does not show in the Unread tab at all.
+    f.db.execute("UPDATE messages SET is_read = 1 WHERE uid = 3", [])
+        .unwrap();
+    let unread = rows(
+        &f,
+        &EmailListQuery {
+            unread: Some(true),
+            ..grouped()
+        },
+    );
+    assert_eq!(uids(&f, &unread), vec![2]);
+
+    // Time bounds narrow the counted set as well.
+    let bounded = rows(
+        &f,
+        &EmailListQuery {
+            received_before: Some("2026-10-18T10:30:00.000Z".into()),
+            ..grouped()
+        },
+    );
+    assert_eq!(uids(&f, &bounded), vec![3, 2]);
+    assert_eq!(bounded[0].sender_group.as_ref().map(|g| g.total), Some(2));
+
+    // Removing the rule brings the individual rows back.
+    f.service
+        .set_contact_aggregation("news@example.test", false)
+        .unwrap();
+    assert_eq!(rows(&f, &grouped()).len(), 5);
+}
+
+#[test]
+fn text_search_and_from_address_ignore_grouping() {
+    let mut f = setup();
+    put(
+        &mut f,
+        &[
+            from(1, "news@example.test", "2026-10-18T08:00:00.000Z", false),
+            from(2, "news@example.test", "2026-10-18T09:00:00.000Z", false),
+            from(3, "other@example.test", "2026-10-18T10:00:00.000Z", false),
+        ],
+    );
+    rule(&mut f, "news@example.test");
+    let text = rows(
+        &f,
+        &EmailListQuery {
+            text: Some("Subject".into()),
+            ..grouped()
+        },
+    );
+    assert_eq!(text.len(), 3);
+    assert!(text.iter().all(|item| item.sender_group.is_none()));
+    let sender = rows(
+        &f,
+        &EmailListQuery {
+            from_address: Some("news@example.test".into()),
+            ..grouped()
+        },
+    );
+    assert_eq!(uids(&f, &sender), vec![2, 1]);
+    assert!(sender.iter().all(|item| item.sender_group.is_none()));
+}
+
+#[test]
+fn grouped_pages_are_stable_across_equal_timestamps() {
+    let mut f = setup();
+    // Interleave two aggregated senders and plain mail, many on one timestamp.
+    let mut records = vec![];
+    for uid in 1..=60u32 {
+        let (address, time) = match uid % 3 {
+            0 => ("a@example.test", T),
+            1 => ("b@example.test", T),
+            _ => ("plain@example.test", T),
+        };
+        records.push(from(uid, address, time, uid % 2 == 0));
+    }
+    for uid in 61..=70u32 {
+        records.push(from(
+            uid,
+            "a@example.test",
+            "2026-10-19T09:00:00.000Z",
+            false,
+        ));
+    }
+    put(&mut f, &records);
+    rule(&mut f, "a@example.test");
+    rule(&mut f, "b@example.test");
+    let full = rows(
+        &f,
+        &EmailListQuery {
+            limit: Some(200),
+            ..grouped()
+        },
+    );
+    // 20 plain rows + 2 group rows.
+    assert_eq!(full.len(), 22);
+    for size in [1, 2, 3, 7] {
+        let mut query = EmailListQuery {
+            limit: Some(size),
+            ..grouped()
+        };
+        let mut seen = vec![];
+        loop {
+            let page = f.service.list_emails(&query).unwrap();
+            seen.extend(page.items);
+            match page.next_cursor {
+                Some(cursor) => query.cursor = Some(cursor),
+                None => break,
+            }
+        }
+        assert_eq!(seen, full, "page size {size}");
+    }
+    let group_a = full
+        .iter()
+        .find_map(|item| {
+            item.sender_group
+                .as_ref()
+                .filter(|g| g.address == "a@example.test")
+        })
+        .unwrap();
+    assert_eq!((group_a.total, group_a.unread), (30, 20));
+    assert!(
+        full.windows(2).all(|pair| {
+            (&pair[0].received_at, &pair[0].id) > (&pair[1].received_at, &pair[1].id)
+        })
+    );
+}
+
+#[test]
+fn local_sent_copies_are_never_grouped() {
+    let mut f = setup();
+    let local = local_copy(&f, 1, "2026-10-18T10:00:00.000Z", "mine", 0);
+    let own = f.account.email_address.clone();
+    rule(&mut f, &own);
+    let items = rows(
+        &f,
+        &EmailListQuery {
+            group_senders: true,
+            ..sent_query(&f)
+        },
+    );
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, local);
+    assert!(items[0].sender_group.is_none());
+}
+
+#[test]
+fn select_emails_leaves_out_grouped_senders() {
+    let mut f = setup();
+    put(
+        &mut f,
+        &[
+            from(1, "news@example.test", "2026-10-18T08:00:00.000Z", false),
+            from(2, "friend@example.test", "2026-10-18T09:00:00.000Z", false),
+            from(3, "news@example.test", "2026-10-18T10:00:00.000Z", false),
+        ],
+    );
+    rule(&mut f, "news@example.test");
+    let selected = f.service.select_emails(&grouped()).unwrap();
+    assert_eq!(
+        selected
+            .items
+            .iter()
+            .map(|item| item.id.clone())
+            .collect::<Vec<_>>(),
+        vec![message_id(&f, 2)]
+    );
+    // Without grouping every message is selectable; in a sender view too.
+    assert_eq!(
+        f.service.select_emails(&inbox_query()).unwrap().items.len(),
+        3
+    );
+    let sender = f
+        .service
+        .select_emails(&EmailListQuery {
+            from_address: Some("news@example.test".into()),
+            ..grouped()
+        })
+        .unwrap();
+    assert_eq!(sender.items.len(), 2);
+}
+
+#[test]
+fn rules_are_idempotent_validated_and_listed_with_visible_counts() {
+    let mut f = setup();
+    put(
+        &mut f,
+        &[
+            from_named(
+                1,
+                Some("Name 2"),
+                "zed@example.test",
+                "2026-10-18T08:00:00.000Z",
+                false,
+            ),
+            from_named(
+                2,
+                Some("Name 2"),
+                "Zed@example.test",
+                "2026-10-18T09:00:00.000Z",
+                true,
+            ),
+            from(3, "amy@example.test", "2026-10-18T10:00:00.000Z", true),
+        ],
+    );
+    f.service
+        .set_contact_aggregation(" Zed@Example.test ", true)
+        .unwrap();
+    f.service
+        .set_contact_aggregation("zed@example.test", true)
+        .unwrap();
+    f.service
+        .set_contact_aggregation("quiet@example.test", true)
+        .unwrap();
+    f.service
+        .set_contact_aggregation("amy@example.test", true)
+        .unwrap();
+    assert_eq!(count(&f.db, "contact_aggregations"), 3);
+    let list = f.service.list_contact_aggregations().unwrap();
+    // Ordered by name (newest message's name, else the address), case-insensitively:
+    // "Name 2" < "Name 3" < "quiet@...".
+    assert_eq!(
+        list.iter().map(|c| c.address.as_str()).collect::<Vec<_>>(),
+        vec!["zed@example.test", "amy@example.test", "quiet@example.test"]
+    );
+    let zed = &list[0];
+    assert_eq!(zed.name.as_deref(), Some("Name 2"));
+    assert_eq!(zed.message_count, 2);
+    assert_eq!(
+        zed.latest_received_at.as_deref(),
+        Some("2026-10-18T09:00:00.000Z")
+    );
+    let quiet = &list[2];
+    assert_eq!(
+        (
+            quiet.name.clone(),
+            quiet.message_count,
+            quiet.latest_received_at.clone()
+        ),
+        (None, 0, None)
+    );
+    // Deleted messages no longer count.
+    f.db.execute(
+        "UPDATE messages SET remote_state = 'deleted' WHERE uid = 2",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        f.service.list_contact_aggregations().unwrap()[0].message_count,
+        1
+    );
+
+    // Removal is idempotent too.
+    f.service
+        .set_contact_aggregation("ZED@example.test", false)
+        .unwrap();
+    f.service
+        .set_contact_aggregation("zed@example.test", false)
+        .unwrap();
+    assert_eq!(f.service.list_contact_aggregations().unwrap().len(), 2);
+    for bad in ["", "nope", "a@b\0", &format!("{}@x", "a".repeat(320))] {
+        let error = f.service.set_contact_aggregation(bad, true).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Validation, "{bad:?}");
+        assert_eq!(error.field.as_deref(), Some("address"), "{bad:?}");
+    }
+}
+
+#[test]
+fn sender_rules_enforce_mutual_exclusion_validation_and_own_address_protection() {
+    let mut f = setup();
+
+    let rule_state = |is_priority: bool, is_blocked: bool| crate::mail::SenderRuleState {
+        is_priority,
+        is_blocked,
+        ..Default::default()
+    };
+
+    for bad in [
+        "",
+        "   ",
+        "*@example.test",
+        "@example.test",
+        "user name@example.test",
+        "user@localhost",
+    ] {
+        let error = f
+            .service
+            .set_sender_rule(bad, rule_state(true, false))
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::Validation, "{bad:?}");
+        assert_eq!(error.field.as_deref(), Some("address"), "{bad:?}");
+    }
+
+    let both_err = f
+        .service
+        .set_sender_rule("vip@example.test", rule_state(true, true))
+        .unwrap_err();
+    assert_eq!(both_err.code, ErrorCode::Validation);
+
+    // Blocking an own primary account address fails, while marking priority succeeds.
+    let own_lower = f.account.email_address.to_ascii_lowercase();
+    let block_own = f
+        .service
+        .set_sender_rule(
+            &f.account.email_address.to_uppercase(),
+            rule_state(false, true),
+        )
+        .unwrap_err();
+    assert_eq!(block_own.code, ErrorCode::Validation);
+    assert_eq!(block_own.field.as_deref(), Some("address"));
+    f.service
+        .set_sender_rule(&own_lower, rule_state(true, false))
+        .unwrap();
+    f.service
+        .set_sender_rule(&own_lower, rule_state(false, false))
+        .unwrap();
+
+    // Toggling priority -> blocked records previous state and replaces priority.
+    let prev1 = f
+        .service
+        .set_sender_rule(" Alice@Example.Test ", rule_state(true, false))
+        .unwrap();
+    assert_eq!(prev1, crate::mail::SenderRuleState::default());
+    let prev2 = f
+        .service
+        .set_sender_rule("alice@example.test", rule_state(false, true))
+        .unwrap();
+    assert_eq!(
+        prev2,
+        crate::mail::SenderRuleState {
+            is_priority: true,
+            ..Default::default()
+        }
+    );
+    let snapshot = f.service.list_sender_rules().unwrap();
+    assert!(snapshot.own_addresses.contains(&own_lower));
+    assert_eq!(snapshot.rules.len(), 1);
+    assert_eq!(snapshot.rules[0].address, "alice@example.test");
+    assert!(!snapshot.rules[0].is_priority);
+    assert!(snapshot.rules[0].is_blocked);
+
+    // Clearing both deletes the row completely.
+    let prev3 = f
+        .service
+        .set_sender_rule("alice@example.test", rule_state(false, false))
+        .unwrap();
+    assert!(prev3.is_blocked);
+    assert_eq!(count(&f.db, "sender_rules"), 0);
+}
+
+#[test]
+fn blocked_and_priority_filters_cover_lists_conversations_and_mark_scope_read() {
+    let mut f = setup();
+    let vip = "vip@example.test";
+    let blocked = "spam@example.test";
+    let normal = "colleague@example.test";
+
+    // Add Junk and Trash folders alongside INBOX / Sent.
+    f.service
+        .store_folders(
+            &f.account.id,
+            &f.account.mailbox_source_id,
+            &[
+                folder("INBOX", FolderRole::Inbox),
+                folder("Sent", FolderRole::Sent),
+                folder("Junk", FolderRole::Junk),
+                folder("Trash", FolderRole::Trash),
+            ],
+        )
+        .unwrap();
+    let folder_id_for = |role: FolderRole| -> String {
+        f.service
+            .all_folders()
+            .unwrap()
+            .into_iter()
+            .find(|folder| folder.account_id == f.account.id && folder.role == role)
+            .unwrap()
+            .id
+    };
+    let target_for = |folder_id: String| SyncTarget {
+        account_id: f.account.id.clone(),
+        mailbox_source_id: f.account.mailbox_source_id.clone(),
+        folder_id,
+        uid_validity: 10,
+    };
+    let junk = target_for(folder_id_for(FolderRole::Junk));
+    let trash = target_for(folder_id_for(FolderRole::Trash));
+    f.service
+        .ensure_generation(&junk, "2026-09-18")
+        .unwrap()
+        .unwrap();
+    f.service
+        .ensure_generation(&trash, "2026-09-18")
+        .unwrap()
+        .unwrap();
+
+    // Conversation thread: UID 1 (normal root) <- UID 2 (blocked reply) in INBOX.
+    put(
+        &mut f,
+        &[
+            MessageRecord {
+                message_id_header: Some("thread-root@example.test".into()),
+                ..from(1, normal, "2026-10-18T08:00:00.000Z", false)
+            },
+            MessageRecord {
+                message_id_header: Some("thread-blocked@example.test".into()),
+                in_reply_to: Some("thread-root@example.test".into()),
+                ..from(2, blocked, "2026-10-18T09:00:00.000Z", false)
+            },
+            MessageRecord {
+                is_flagged: true,
+                ..from(3, vip, "2026-10-18T10:00:00.000Z", false)
+            },
+            MessageRecord {
+                is_flagged: true,
+                ..from(4, blocked, "2026-10-18T11:00:00.000Z", false)
+            },
+        ],
+    );
+    f.service
+        .store_message_batch(
+            &junk,
+            &[from(10, blocked, "2026-10-18T12:00:00.000Z", false)],
+            10,
+        )
+        .unwrap()
+        .unwrap();
+    f.service
+        .store_message_batch(
+            &trash,
+            &[from(11, blocked, "2026-10-18T13:00:00.000Z", false)],
+            11,
+        )
+        .unwrap()
+        .unwrap();
+
+    f.service
+        .set_sender_rule(
+            vip,
+            crate::mail::SenderRuleState {
+                is_priority: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    f.service
+        .set_sender_rule(
+            blocked,
+            crate::mail::SenderRuleState {
+                is_blocked: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    // Default inbox & search exclude blocked; priority filter picks only VIP.
+    let inbox_rows = rows(&f, &inbox_query());
+    assert_eq!(uids(&f, &inbox_rows), vec![3, 1]);
+    assert!(inbox_rows[0].is_priority);
+    assert!(!inbox_rows[1].is_priority);
+
+    let prio_rows = rows(
+        &f,
+        &EmailListQuery {
+            priority: Some(true),
+            ..inbox_query()
+        },
+    );
+    assert_eq!(uids(&f, &prio_rows), vec![3]);
+
+    let search_rows = rows(
+        &f,
+        &EmailListQuery {
+            text: Some("Subject".into()),
+            ..EmailListQuery::default()
+        },
+    );
+    assert_eq!(uids(&f, &search_rows), vec![3, 1]);
+
+    // Junk & Trash still show blocked senders with default `blocked: None`.
+    let junk_rows = rows(
+        &f,
+        &EmailListQuery {
+            folder_role: Some(FolderRole::Junk),
+            ..EmailListQuery::default()
+        },
+    );
+    assert_eq!(uids(&f, &junk_rows), vec![10]);
+    assert!(junk_rows[0].is_blocked);
+    let trash_rows = rows(
+        &f,
+        &EmailListQuery {
+            folder_role: Some(FolderRole::Trash),
+            ..EmailListQuery::default()
+        },
+    );
+    assert_eq!(uids(&f, &trash_rows), vec![11]);
+
+    // `BlockedScope::Only` outside Junk/Trash yields only blocked inbox rows (and ignores grouping).
+    f.service.set_contact_aggregation(blocked, true).unwrap();
+    let blocked_only = rows(
+        &f,
+        &EmailListQuery {
+            blocked: Some(crate::mail::BlockedScope::Only),
+            exclude_folder_roles: vec![FolderRole::Junk, FolderRole::Trash],
+            group_senders: true,
+            ..EmailListQuery::default()
+        },
+    );
+    assert_eq!(uids(&f, &blocked_only), vec![4, 2]);
+    assert!(blocked_only.iter().all(|row| row.sender_group.is_none()));
+
+    // `BlockedScope::Include` shows blocked sender in Contact view.
+    let contact_rows = rows(
+        &f,
+        &EmailListQuery {
+            from_address: Some(blocked.into()),
+            blocked: Some(crate::mail::BlockedScope::Include),
+            exclude_folder_roles: vec![FolderRole::Junk, FolderRole::Trash],
+            ..EmailListQuery::default()
+        },
+    );
+    assert_eq!(uids(&f, &contact_rows), vec![4, 2]);
+
+    // Conversations: normal seed omits incidental blocked reply; blocked seed includes itself.
+    let normal_id = inbox_rows
+        .iter()
+        .find(|row| row.from.address == normal)
+        .unwrap()
+        .id
+        .clone();
+    let blocked_inbox_id = blocked_only[1].id.clone();
+    let normal_thread = f.service.mail_conversation(&normal_id).unwrap();
+    assert_eq!(normal_thread.messages.len(), 1);
+    assert_eq!(normal_thread.messages[0].id, normal_id);
+    let blocked_thread = f.service.mail_conversation(&blocked_inbox_id).unwrap();
+    assert!(
+        blocked_thread
+            .messages
+            .iter()
+            .any(|msg| msg.id == blocked_inbox_id)
+    );
+
+    // `mark_scope_read` on Inbox leaves blocked messages unread, while Junk marks them read.
+    f.service
+        .mark_scope_read(
+            &crate::mail::MarkReadScope::UnifiedRole {
+                role: FolderRole::Inbox,
+            },
+            None,
+        )
+        .unwrap();
+    let blocked_after_inbox_mark = rows(
+        &f,
+        &EmailListQuery {
+            blocked: Some(crate::mail::BlockedScope::Only),
+            exclude_folder_roles: vec![FolderRole::Junk, FolderRole::Trash],
+            ..EmailListQuery::default()
+        },
+    );
+    assert!(blocked_after_inbox_mark.iter().all(|row| !row.is_read));
+
+    f.service
+        .mark_scope_read(
+            &crate::mail::MarkReadScope::UnifiedRole {
+                role: FolderRole::Junk,
+            },
+            None,
+        )
+        .unwrap();
+    let junk_after = rows(
+        &f,
+        &EmailListQuery {
+            folder_role: Some(FolderRole::Junk),
+            ..EmailListQuery::default()
+        },
+    );
+    assert!(junk_after.iter().all(|row| row.is_read));
+
+    // Blocking excludes message from notification_header (for mid-flight verification codes)
+    // and marks sender blocked for remote-image enforcement.
+    assert!(
+        f.service
+            .is_message_sender_blocked(&blocked_inbox_id)
+            .unwrap()
+    );
+    assert!(!f.service.is_message_sender_blocked(&normal_id).unwrap());
+    assert!(
+        f.service
+            .notification_header(&blocked_inbox_id)
+            .unwrap()
+            .is_none()
+    );
+    assert!(f.service.notification_header(&normal_id).unwrap().is_some());
+}
+
+fn from_named(
+    uid: u32,
+    name: Option<&str>,
+    address: &str,
+    received_at: &str,
+    is_read: bool,
+) -> MessageRecord {
+    MessageRecord {
+        from_name: name.map(str::to_owned),
+        from_address: address.into(),
+        received_at: received_at.into(),
+        is_read,
+        ..record(uid)
+    }
+}
+
+#[test]
+fn shared_address_sub_sender_grouping_and_address_wide_replacement() {
+    let mut f = setup();
+    put(
+        &mut f,
+        &[
+            from_named(
+                1,
+                Some("Alice"),
+                "notifications@github.com",
+                "2026-10-18T08:00:00.000Z",
+                false,
+            ),
+            from_named(
+                2,
+                Some("Bob"),
+                "notifications@github.com",
+                "2026-10-18T09:00:00.000Z",
+                true,
+            ),
+            from_named(
+                3,
+                Some("Alice"),
+                "notifications@github.com",
+                "2026-10-18T10:00:00.000Z",
+                true,
+            ),
+            from_named(
+                4,
+                Some("dependabot[bot]"),
+                "notifications@github.com",
+                "2026-10-18T11:00:00.000Z",
+                false,
+            ),
+            from_named(
+                5,
+                Some("Dependabot[bot]"),
+                "notifications@github.com",
+                "2026-10-18T12:00:00.000Z",
+                false,
+            ),
+        ],
+    );
+
+    // Grouping only Alice folds UIDs 1 & 3; Bob (2) and Dependabot (4, 5) remain separate.
+    let prev = f
+        .service
+        .set_contact_aggregation_scoped("notifications@github.com", Some("Alice"), true, None)
+        .unwrap();
+    assert!(prev.is_empty());
+
+    let items = rows(&f, &grouped());
+    assert_eq!(uids(&f, &items), vec![5, 4, 3, 2]);
+    assert!(items[0].sender_group.is_none());
+    assert!(items[1].sender_group.is_none());
+    assert_eq!(
+        items[2].sender_group,
+        Some(SenderGroup {
+            address: "notifications@github.com".into(),
+            sender_name: Some("Alice".into()),
+            display_name: Some("Alice".into()),
+            custom_name: None,
+            total: 2,
+            unread: 1,
+        })
+    );
+    assert!(items[3].sender_group.is_none());
+
+    // Filtering contact view by (from_address + from_sender_name) returns only Alice's messages.
+    let alice_only = rows(
+        &f,
+        &EmailListQuery {
+            from_address: Some("notifications@github.com".into()),
+            from_sender_name: Some(" alice ".into()),
+            ..inbox_query()
+        },
+    );
+    assert_eq!(uids(&f, &alice_only), vec![3, 1]);
+
+    // from_sender_name without from_address is rejected.
+    let err = f
+        .service
+        .list_emails(&EmailListQuery {
+            from_sender_name: Some("Alice".into()),
+            ..inbox_query()
+        })
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+
+    // Adding a second sub-sender rule on dependabot[bot] (case-insensitive) produces two separate groups.
+    f.service
+        .set_contact_aggregation_scoped(
+            "notifications@github.com",
+            Some("dependabot[bot]"),
+            true,
+            Some("Dependabot"),
+        )
+        .unwrap();
+    let two_groups = rows(&f, &grouped());
+    assert_eq!(uids(&f, &two_groups), vec![5, 3, 2]);
+    assert_eq!(
+        two_groups[0].sender_group,
+        Some(SenderGroup {
+            address: "notifications@github.com".into(),
+            sender_name: Some("dependabot[bot]".into()),
+            display_name: Some("Dependabot".into()),
+            custom_name: Some("Dependabot".into()),
+            total: 2,
+            unread: 2,
+        })
+    );
+    assert_eq!(
+        two_groups[1]
+            .sender_group
+            .as_ref()
+            .and_then(|g| g.display_name.as_deref()),
+        Some("Alice")
+    );
+    assert!(two_groups[2].sender_group.is_none());
+
+    // Switching to an address-wide rule replaces both sub-sender rules and returns them for undo.
+    let replaced = f
+        .service
+        .set_contact_aggregation_scoped("notifications@github.com", None, true, None)
+        .unwrap();
+    assert_eq!(replaced.len(), 2);
+    assert_eq!(replaced[0].sender_name.as_deref(), Some("Alice"));
+    assert_eq!(replaced[1].sender_name.as_deref(), Some("dependabot[bot]"));
+    assert_eq!(replaced[1].custom_name.as_deref(), Some("Dependabot"));
+
+    // Multi-sender address-wide group without custom_name displays the email address, NOT "Dependabot[bot]".
+    let merged = rows(&f, &grouped());
+    assert_eq!(uids(&f, &merged), vec![5]);
+    assert_eq!(
+        merged[0].sender_group,
+        Some(SenderGroup {
+            address: "notifications@github.com".into(),
+            sender_name: None,
+            display_name: Some("notifications@github.com".into()),
+            custom_name: None,
+            total: 5,
+            unread: 3,
+        })
+    );
+
+    // Renaming sets custom_name; control characters are rejected; clearing restores address fallback.
+    let renamed = f
+        .service
+        .rename_contact_aggregation("notifications@github.com", None, Some("  GitHub 通知  "))
+        .unwrap();
+    assert_eq!(renamed.custom_name.as_deref(), Some("GitHub 通知"));
+    assert_eq!(renamed.display_name.as_deref(), Some("GitHub 通知"));
+    assert!(renamed.multi_sender_address);
+    assert_eq!(
+        rows(&f, &grouped())[0]
+            .sender_group
+            .as_ref()
+            .and_then(|g| g.display_name.as_deref()),
+        Some("GitHub 通知")
+    );
+
+    let bad = f
+        .service
+        .rename_contact_aggregation("notifications@github.com", None, Some("bad\nname"))
+        .unwrap_err();
+    assert_eq!(bad.code, ErrorCode::Validation);
+
+    let cleared = f
+        .service
+        .rename_contact_aggregation("notifications@github.com", None, Some("   "))
+        .unwrap();
+    assert_eq!(cleared.custom_name, None);
+    assert_eq!(
+        cleared.display_name.as_deref(),
+        Some("notifications@github.com")
+    );
+}
+
+#[test]
+fn inspect_contact_aggregation_detects_shared_and_relay_addresses() {
+    let mut f = setup();
+    put(
+        &mut f,
+        &[
+            from_named(
+                1,
+                Some("王芳"),
+                "wang@example.test",
+                "2026-10-18T08:00:00.000Z",
+                true,
+            ),
+            from_named(
+                2,
+                Some("Vercel"),
+                "noreply@vercel.com",
+                "2026-10-18T09:00:00.000Z",
+                true,
+            ),
+            from_named(
+                3,
+                Some("yibanm"),
+                "notifications@github.com",
+                "2026-10-18T10:00:00.000Z",
+                true,
+            ),
+            from_named(
+                4,
+                Some("Alice"),
+                "shared@team.example",
+                "2026-10-18T11:00:00.000Z",
+                true,
+            ),
+            from_named(
+                5,
+                Some("Bob"),
+                "shared@team.example",
+                "2026-10-18T12:00:00.000Z",
+                true,
+            ),
+        ],
+    );
+
+    let human = f
+        .service
+        .inspect_contact_aggregation("wang@example.test", Some("王芳"))
+        .unwrap();
+    assert!(!human.is_shared_address);
+    assert_eq!(human.distinct_sender_count, 1);
+
+    let brand = f
+        .service
+        .inspect_contact_aggregation("noreply@vercel.com", Some("Vercel"))
+        .unwrap();
+    assert!(!brand.is_shared_address);
+
+    // Even with a single cached notification email, a personal author on a relay address triggers shared-address scope choice.
+    let single_github = f
+        .service
+        .inspect_contact_aggregation("notifications@github.com", Some("yibanm"))
+        .unwrap();
+    assert!(single_github.is_shared_address);
+    assert_eq!(single_github.distinct_sender_count, 1);
+
+    let multi = f
+        .service
+        .inspect_contact_aggregation("shared@team.example", Some("Alice"))
+        .unwrap();
+    assert!(multi.is_shared_address);
+    assert_eq!(multi.distinct_sender_count, 2);
+    assert_eq!(multi.distinct_sender_names, vec!["Bob", "Alice"]);
+}
+
+#[test]
+fn single_sender_address_keeps_display_name_and_custom_name_fallback() {
+    let mut f = setup();
+    put(
+        &mut f,
+        &[
+            from_named(
+                1,
+                Some("王芳"),
+                "wang@example.test",
+                "2026-10-18T08:00:00.000Z",
+                true,
+            ),
+            from_named(
+                2,
+                Some("王芳"),
+                "wang@example.test",
+                "2026-10-18T09:00:00.000Z",
+                false,
+            ),
+        ],
+    );
+    f.service
+        .set_contact_aggregation("wang@example.test", true)
+        .unwrap();
+    let grouped_rows = rows(&f, &grouped());
+    assert_eq!(
+        grouped_rows[0]
+            .sender_group
+            .as_ref()
+            .and_then(|g| g.display_name.as_deref()),
+        Some("王芳")
+    );
+    f.service
+        .rename_contact_aggregation("wang@example.test", None, Some("王经理"))
+        .unwrap();
+    assert_eq!(
+        rows(&f, &grouped())[0]
+            .sender_group
+            .as_ref()
+            .and_then(|g| g.display_name.as_deref()),
+        Some("王经理")
+    );
+    f.service
+        .rename_contact_aggregation("wang@example.test", None, None)
+        .unwrap();
+    assert_eq!(
+        rows(&f, &grouped())[0]
+            .sender_group
+            .as_ref()
+            .and_then(|g| g.display_name.as_deref()),
+        Some("王芳")
+    );
+}

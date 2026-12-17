@@ -1,0 +1,970 @@
+//! What a background sync needs from an account: where to connect, along which
+//! route, and with which credentials. Built inside core only; nothing here is
+//! ever returned to a frontend.
+
+use super::model::{AuthRecord, TrustEndpoint};
+use super::types::{Account, ConnectionConfig, CredentialTrust, RouteConfig};
+use super::{AccountService, validate_uuid};
+use crate::error::{AppError, ErrorCode};
+use crate::imap::{ImapLogin, ProtocolCredential};
+use crate::mail::render::Rendered;
+use crate::mail::{Folder, LocalFolderDeletion, ServerFolderMessages, ServerFolderRemoval};
+use crate::net::{NetRoute, ProxyRoute};
+use crate::secrets::SecretStoreError;
+use crate::smtp::{SmtpLogin, SmtpPlan};
+use crate::storage::ServerFolderDeletePlan;
+use crate::storage::bodies::StoredBlob;
+use crate::storage::import_export::{LocalExportRow, LocalImportOutcome};
+use crate::storage::proxy_endpoint;
+use crate::sync::folders::FolderRecord;
+use crate::sync::headers::MessageRecord;
+
+pub(crate) struct PreparedServerFolder {
+    pub mailbox_source_id: String,
+    pub remote_name: String,
+}
+
+#[derive(Debug)]
+pub(crate) struct SyncPlan {
+    pub mailbox_source_id: String,
+    pub login: ImapLogin,
+    pub route: NetRoute,
+}
+
+pub(crate) struct SyncIdentity {
+    pub mailbox_source_id: String,
+    pub revision: u32,
+    pub backend: super::backend::MailBackend,
+}
+
+impl SyncIdentity {
+    pub(crate) fn is_ews(&self) -> bool {
+        self.backend == super::backend::MailBackend::Ews
+    }
+    pub(crate) fn is_graph(&self) -> bool {
+        self.backend == super::backend::MailBackend::Graph
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct GraphPlan {
+    pub mailbox_source_id: String,
+    pub base_url: url::Url,
+    pub credential: ProtocolCredential,
+    pub route: NetRoute,
+}
+
+#[derive(Debug)]
+pub(crate) struct Pop3Plan {
+    pub login: crate::pop3::Pop3Login,
+    pub route: NetRoute,
+}
+
+#[derive(Debug)]
+pub(crate) struct EwsPlan {
+    pub mailbox_source_id: String,
+    pub endpoint: crate::ews::Endpoint,
+    pub user: String,
+    pub password: crate::secrets::SecretValue,
+    pub route: NetRoute,
+}
+
+#[derive(Debug)]
+pub(crate) enum SubmitPlan {
+    Smtp {
+        plan: SmtpPlan,
+        account_server: bool,
+    },
+    Ews {
+        plan: EwsPlan,
+        saved_folder: Option<String>,
+    },
+    Graph {
+        plan: GraphPlan,
+    },
+}
+
+#[derive(Debug)]
+pub(crate) enum PlanError {
+    Account(AppError),
+    /// The stored password was confirmed for different server or proxy
+    /// settings; using it here could send it somewhere the user never approved.
+    CredentialUntrusted,
+    CredentialMissing,
+}
+
+impl From<AppError> for PlanError {
+    fn from(error: AppError) -> Self {
+        Self::Account(error)
+    }
+}
+
+impl From<SecretStoreError> for PlanError {
+    fn from(error: SecretStoreError) -> Self {
+        Self::Account(error.into())
+    }
+}
+
+impl AccountService {
+    /// Guard cached work using durable metadata, without consulting the host's
+    /// credential store. Credentials are resolved only when building a sync plan.
+    pub(crate) fn sync_identity(&self, account_id: &str) -> Result<SyncIdentity, AppError> {
+        validate_uuid(account_id, "accountId")?;
+        let account = self.storage.load(account_id)?.account;
+        Ok(SyncIdentity {
+            mailbox_source_id: account.mailbox_source_id,
+            revision: account.revision,
+            backend: account.connection.backend(),
+        })
+    }
+
+    /// The backend of a saved account, without resolving credentials.
+    pub(crate) fn account_backend(
+        &self,
+        account_id: &str,
+    ) -> Result<super::backend::MailBackend, AppError> {
+        validate_uuid(account_id, "accountId")?;
+        Ok(self.storage.account_backend(account_id)?.backend)
+    }
+
+    /// Resolves credentials and route for the serial POP3 worker. The login
+    /// type keeps POP3 commands and IMAP commands apart at the type level.
+    pub(crate) fn pop3_plan(&self, account_id: &str) -> Result<Option<Pop3Plan>, PlanError> {
+        let snapshot = self.storage.load(account_id)?;
+        let account = &snapshot.account;
+        let Some(pop3) = account.connection.pop3() else {
+            return Ok(None);
+        };
+        let endpoint = TrustEndpoint::pop3(pop3);
+        let profile = snapshot
+            .profile(&account.authentication.receive().id)
+            .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?;
+        if profile.trust(&endpoint) != CredentialTrust::Trusted {
+            return Err(PlanError::CredentialUntrusted);
+        }
+        let credential = self.protocol_credential(profile, account)?;
+        if !matches!(credential, ProtocolCredential::Password(_)) {
+            return Err(PlanError::CredentialMissing);
+        }
+        let mut route = self.image_route(account_id)?;
+        route.image_proxy_dns = false;
+        Ok(Some(Pop3Plan {
+            login: crate::pop3::Pop3Login {
+                host: pop3.host.clone(),
+                port: pop3.port,
+                tls: pop3.tls,
+                username: pop3.username.clone(),
+                credential,
+                trusted_certificate: pop3.certificate_pin(),
+            },
+            route,
+        }))
+    }
+
+    pub(crate) fn ews_plan(&self, account_id: &str) -> Result<Option<EwsPlan>, PlanError> {
+        let snapshot = self.storage.load(account_id)?;
+        let account = &snapshot.account;
+        let Some(ews) = account.connection.ews() else {
+            return Ok(None);
+        };
+        let endpoint = TrustEndpoint::ews(ews)?;
+        let profile = snapshot
+            .profile(&account.authentication.receive().id)
+            .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?;
+        if profile.trust(&endpoint) != CredentialTrust::Trusted {
+            return Err(PlanError::CredentialUntrusted);
+        }
+        let ProtocolCredential::Password(password) = self.protocol_credential(profile, account)?
+        else {
+            return Err(PlanError::CredentialMissing);
+        };
+        let mut route = self.image_route(account_id)?;
+        route.image_proxy_dns = false;
+        Ok(Some(EwsPlan {
+            mailbox_source_id: account.mailbox_source_id.clone(),
+            endpoint: crate::ews::Endpoint::configured(
+                &ews.url,
+                ews.trusted_certificate.as_deref(),
+            )
+            .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?,
+            user: ews.username.clone(),
+            password,
+            route,
+        }))
+    }
+
+    pub(crate) fn graph_plan(&self, account_id: &str) -> Result<Option<GraphPlan>, PlanError> {
+        let snapshot = self.storage.load(account_id)?;
+        let account = &snapshot.account;
+        if !account.connection.is_graph() {
+            return Ok(None);
+        }
+        let base_url_str = snapshot
+            .graph_base_url
+            .as_deref()
+            .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?;
+        let base_url = url::Url::parse(base_url_str)
+            .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
+        let endpoint = TrustEndpoint::graph(&base_url, &account.email_address);
+        let profile = snapshot
+            .profile(&account.authentication.receive().id)
+            .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?;
+        if profile.trust(&endpoint) != CredentialTrust::Trusted {
+            return Err(PlanError::CredentialUntrusted);
+        }
+        let credential =
+            self.protocol_credential_with_graph(profile, account, Some(base_url_str))?;
+        let mut route = self.image_route(account_id)?;
+        route.image_proxy_dns = false;
+        Ok(Some(GraphPlan {
+            mailbox_source_id: account.mailbox_source_id.clone(),
+            base_url,
+            credential,
+            route,
+        }))
+    }
+
+    pub(crate) fn submit_plan(
+        &self,
+        account_id: &str,
+        from: &str,
+        item_id: &str,
+    ) -> Result<SubmitPlan, PlanError> {
+        let identities = self.storage.identities_of_account(account_id)?;
+        let sender = crate::identities::sender_identity(&identities, from)
+            .ok_or_else(|| AppError::new(ErrorCode::SenderUnavailable))?;
+        if let Some(id) = sender.id.as_deref()
+            && let Some(plan) = self.alias_smtp_plan(account_id, id)?
+        {
+            Ok(SubmitPlan::Smtp {
+                plan,
+                account_server: false,
+            })
+        } else if let Some(plan) = self.ews_plan(account_id)? {
+            let saved_folder = self.storage.ews_saved_folder(account_id, item_id)?;
+            Ok(SubmitPlan::Ews { plan, saved_folder })
+        } else if let Some(plan) = self.graph_plan(account_id)? {
+            Ok(SubmitPlan::Graph { plan })
+        } else {
+            Ok(SubmitPlan::Smtp {
+                plan: self.smtp_plan(account_id)?,
+                account_server: true,
+            })
+        }
+    }
+
+    /// Resolves credentials for an IMAP sync. A credential is only used for the
+    /// exact endpoint it was confirmed for; anything else needs re-entry.
+    pub(crate) fn sync_plan(&self, account_id: &str) -> Result<SyncPlan, PlanError> {
+        let snapshot = self.storage.load(account_id)?;
+        let account = &snapshot.account;
+
+        let imap = account.connection.imap()?;
+        let endpoint = TrustEndpoint::mail("imap", imap);
+        let profile = snapshot
+            .profiles
+            .iter()
+            .find(|profile| profile.id == account.authentication.receive().id)
+            .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?;
+        if profile.trust(&endpoint) != CredentialTrust::Trusted {
+            return Err(PlanError::CredentialUntrusted);
+        }
+        let credential = self.protocol_credential(profile, account)?;
+
+        let mut route = self.image_route(account_id)?;
+        route.image_proxy_dns = false;
+
+        Ok(SyncPlan {
+            mailbox_source_id: account.mailbox_source_id.clone(),
+            login: ImapLogin {
+                host: imap.host.clone(),
+                port: imap.port,
+                tls: imap.tls,
+                username: imap.username.clone(),
+                credential,
+                trusted_certificate: imap.certificate_pin(),
+            },
+            route,
+        })
+    }
+
+    /// Resolves credentials for SMTP. Like the IMAP plan, a credential is only
+    /// used for the exact endpoint it was confirmed for; the check happens
+    /// here, before any socket exists.
+    pub(crate) fn smtp_plan(&self, account_id: &str) -> Result<SmtpPlan, PlanError> {
+        let snapshot = self.storage.load(account_id)?;
+        let account = &snapshot.account;
+
+        let smtp = account.connection.smtp()?;
+        let profile = snapshot
+            .profile(&account.authentication.submit().id)
+            .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?;
+        self.smtp_endpoint_plan(account, smtp, profile)
+    }
+
+    pub(crate) fn alias_smtp_plan(
+        &self,
+        account_id: &str,
+        identity_id: &str,
+    ) -> Result<Option<SmtpPlan>, PlanError> {
+        let Some((smtp, profile)) = self.storage.alias_smtp(identity_id)? else {
+            return Ok(None);
+        };
+        self.validate_alias_smtp_target(account_id, identity_id)?;
+        let account = self.storage.load(account_id)?.account;
+        if profile.oauth.is_some() {
+            return Err(AppError::new(ErrorCode::Unsupported).into());
+        }
+        self.smtp_endpoint_plan(&account, &smtp, &profile).map(Some)
+    }
+
+    fn smtp_endpoint_plan(
+        &self,
+        account: &Account,
+        smtp: &ConnectionConfig,
+        profile: &AuthRecord,
+    ) -> Result<SmtpPlan, PlanError> {
+        let endpoint = TrustEndpoint::mail("smtp", smtp);
+        if profile.trust(&endpoint) != CredentialTrust::Trusted {
+            return Err(PlanError::CredentialUntrusted);
+        }
+        let credential = self.protocol_credential(profile, account)?;
+        let mut route = self.image_route(&account.id)?;
+        route.image_proxy_dns = false;
+
+        Ok(SmtpPlan {
+            login: SmtpLogin {
+                host: smtp.host.clone(),
+                port: smtp.port,
+                tls: smtp.tls,
+                username: smtp.username.clone(),
+                credential,
+                trusted_certificate: smtp.certificate_pin(),
+            },
+            route,
+        })
+    }
+
+    /// Resolves only proxy credentials; image requests never read mail credentials.
+    pub(crate) fn image_route(&self, account_id: &str) -> Result<NetRoute, PlanError> {
+        let snapshot = self.storage.load(account_id)?;
+        let account = &snapshot.account;
+        let route = match &account.route {
+            RouteConfig::Direct => NetRoute::default(),
+            RouteConfig::Inherit => self.resolve_default_net_route(true)?,
+            RouteConfig::Custom {
+                proxy_kind,
+                host,
+                port,
+                authentication,
+                image_proxy_dns,
+                ..
+            } => {
+                let auth = match authentication {
+                    None => None,
+                    Some(summary) => {
+                        let secret = snapshot
+                            .proxy_secret
+                            .as_ref()
+                            .ok_or(PlanError::CredentialMissing)?;
+                        if secret.trusted_endpoint
+                            != proxy_endpoint(*proxy_kind, host, *port, &summary.username)
+                        {
+                            return Err(PlanError::CredentialUntrusted);
+                        }
+                        let password = self
+                            .secrets
+                            .get(&secret.secret_ref)?
+                            .ok_or(PlanError::CredentialMissing)?;
+                        Some((summary.username.clone(), password))
+                    }
+                };
+                NetRoute {
+                    image_proxy_dns: *image_proxy_dns,
+                    proxy: Some(ProxyRoute {
+                        kind: *proxy_kind,
+                        host: host.clone(),
+                        port: *port,
+                        auth,
+                    }),
+                    ..NetRoute::default()
+                }
+            }
+        };
+        Ok(route)
+    }
+
+    /// The server path to CREATE, for an IMAP account. Other backends cannot
+    /// create a folder on their server from here.
+    pub(crate) fn prepare_server_folder(
+        &self,
+        account_id: &str,
+        name: &str,
+        parent_id: Option<&str>,
+    ) -> Result<PreparedServerFolder, AppError> {
+        let identity = self.sync_identity(account_id)?;
+        if identity.backend != super::backend::MailBackend::ImapSmtp {
+            return Err(AppError::validation("folder.server"));
+        }
+        let parent = match parent_id {
+            None => None,
+            Some(parent_id) => {
+                validate_uuid(parent_id, "parentId")?;
+                let path = self.storage.stored_folder_path(parent_id)?;
+                if path.account_id != account_id
+                    || path.mailbox_source_id != identity.mailbox_source_id
+                    || path.origin != "remote"
+                {
+                    return Err(AppError::validation("folder.parent"));
+                }
+                let delimiter = path
+                    .delimiter
+                    .filter(|delimiter| !delimiter.is_empty())
+                    .ok_or_else(|| AppError::validation("folder.parent"))?;
+                Some((path.remote_name, delimiter))
+            }
+        };
+        let remote_name = crate::sync::folders::mailbox_name(
+            parent
+                .as_ref()
+                .map(|(remote, delimiter)| (remote.as_str(), delimiter.as_str())),
+            name,
+        )?;
+        Ok(PreparedServerFolder {
+            mailbox_source_id: identity.mailbox_source_id,
+            remote_name,
+        })
+    }
+
+    /// A user-created IMAP folder that can be deleted, and where its mail can go.
+    /// POP3, the local container, Exchange and Graph are refused.
+    pub(crate) fn plan_server_folder_delete(
+        &self,
+        folder_id: &str,
+        action: &ServerFolderMessages,
+    ) -> Result<ServerFolderDeletePlan, AppError> {
+        validate_uuid(folder_id, "folderId")?;
+        if let ServerFolderMessages::Move { target_folder_id } = action {
+            validate_uuid(target_folder_id, "targetFolderId")?;
+        }
+        let plan = self.storage.plan_server_folder_delete(folder_id, action)?;
+        let identity = self.sync_identity(&plan.account_id)?;
+        if identity.backend != super::backend::MailBackend::ImapSmtp
+            || identity.mailbox_source_id != plan.mailbox_source_id
+        {
+            return Err(AppError::validation("folder.delete"));
+        }
+        Ok(plan)
+    }
+
+    /// Records a completed server-folder deletion. `delete_local` removes the
+    /// folder row; pass false when the mailbox is still on the server and only
+    /// messages that already moved should change folders.
+    pub(crate) fn finish_server_folder_delete(
+        &mut self,
+        plan: &ServerFolderDeletePlan,
+        moved: &[(u32, u32, u32)],
+        deleted_messages: u32,
+        records: Option<&[FolderRecord]>,
+        delete_local: bool,
+    ) -> Result<ServerFolderRemoval, AppError> {
+        self.storage
+            .finish_server_folder_delete(plan, moved, records, delete_local)?;
+        Ok(ServerFolderRemoval {
+            folder_id: plan.folder_id.clone(),
+            deleted_messages,
+            moved_messages: u32::try_from(moved.len()).unwrap_or(u32::MAX),
+            target_folder_id: plan.target_folder_id.clone(),
+        })
+    }
+
+    /// The folder row written after CREATE and a fresh LIST, matched by server name.
+    pub(crate) fn folder_created_on_server(
+        &self,
+        account_id: &str,
+        mailbox_source_id: &str,
+        remote_name: &str,
+        main_list_only: bool,
+    ) -> Result<Folder, AppError> {
+        let id = self
+            .storage
+            .remote_folder_id(account_id, mailbox_source_id, remote_name)?
+            .ok_or_else(|| AppError::validation("folder.rejected"))?;
+        self.mail_folders_with_options(account_id, main_list_only)?
+            .into_iter()
+            .find(|folder| folder.id == id)
+            .ok_or_else(|| AppError::validation("folder.rejected"))
+    }
+
+    /// Stores a folder listing taken with `sync_plan`. Returns `false` when the
+    /// account changed servers or was removed meanwhile, so the listing is stale.
+    pub(crate) fn store_folders(
+        &mut self,
+        account_id: &str,
+        mailbox_source_id: &str,
+        records: &[FolderRecord],
+    ) -> Result<bool, AppError> {
+        let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        self.storage
+            .replace_folders(account_id, mailbox_source_id, records, &now)
+    }
+
+    /// Folders last synced from the account's current server.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn mail_folders(&self, account_id: &str) -> Result<Vec<Folder>, AppError> {
+        self.mail_folders_with_options(account_id, false)
+    }
+
+    pub(crate) fn mail_folders_with_options(
+        &self,
+        account_id: &str,
+        main_list_only: bool,
+    ) -> Result<Vec<Folder>, AppError> {
+        super::validate_uuid(account_id, "accountId")?;
+        self.storage.load(account_id)?;
+        self.storage
+            .mail_folders_with_options(account_id, main_list_only)
+    }
+
+    /// Creates a folder in the local container (and the container itself on
+    /// first use). `parent_id` nests it under another local folder.
+    pub fn create_local_folder(
+        &mut self,
+        name: &str,
+        parent_id: Option<&str>,
+    ) -> Result<Folder, AppError> {
+        if let Some(parent_id) = parent_id {
+            validate_uuid(parent_id, "parentId")?;
+        }
+        self.storage.create_local_folder(name, parent_id)
+    }
+
+    /// Renames a user-created local folder. The structural Trash is refused.
+    pub fn rename_local_folder(&mut self, folder_id: &str, name: &str) -> Result<Folder, AppError> {
+        validate_uuid(folder_id, "folderId")?;
+        self.storage.rename_local_folder(folder_id, name)
+    }
+
+    /// Deletes a local folder after moving its mail into the container's
+    /// Trash. Nothing is permanently deleted until Trash is emptied.
+    pub fn delete_local_folder(
+        &mut self,
+        folder_id: &str,
+    ) -> Result<LocalFolderDeletion, AppError> {
+        validate_uuid(folder_id, "folderId")?;
+        self.storage.delete_local_folder(folder_id)
+    }
+
+    /// Copies messages into a local folder; bodies must already be cached.
+    pub fn copy_messages_to_local(
+        &mut self,
+        message_ids: &[String],
+        target_folder_id: &str,
+    ) -> Result<Vec<String>, AppError> {
+        validate_uuid(target_folder_id, "targetFolderId")?;
+        for id in message_ids {
+            super::validate_email_id(id)?;
+        }
+        self.storage
+            .copy_messages_to_local(message_ids, target_folder_id)
+    }
+
+    /// Folder roles of the messages, for validating a combined save-and-delete.
+    pub fn message_folder_roles(&self, message_ids: &[String]) -> Result<Vec<String>, AppError> {
+        for id in message_ids {
+            super::validate_email_id(id)?;
+        }
+        self.storage.message_folder_roles(message_ids)
+    }
+
+    /// Opens an import batch into a local folder.
+    pub(crate) fn start_local_import(
+        &mut self,
+        folder_id: &str,
+    ) -> Result<(String, String, String), AppError> {
+        validate_uuid(folder_id, "folderId")?;
+        self.storage.start_local_import(folder_id)
+    }
+
+    /// Writes an imported body to the blob store before its row references it.
+    pub(crate) fn put_import_blob(&self, raw: &[u8]) -> Result<StoredBlob, AppError> {
+        self.storage.put_blob(raw)
+    }
+
+    pub(crate) fn import_local_message(
+        &mut self,
+        batch_id: &str,
+        folder_id: &str,
+        blob: &StoredBlob,
+        message_id: &str,
+        record: &MessageRecord,
+        rendered: &Rendered,
+    ) -> Result<LocalImportOutcome, AppError> {
+        self.storage
+            .import_local_message(batch_id, folder_id, blob, message_id, record, rendered)
+    }
+
+    pub(crate) fn finish_local_import(
+        &mut self,
+        batch_id: &str,
+        total: u32,
+        imported: u32,
+        duplicates: u32,
+        failed: u32,
+    ) -> Result<(), AppError> {
+        self.storage
+            .finish_local_import(batch_id, total, imported, duplicates, failed)
+    }
+
+    pub(crate) fn undo_import_batch(&mut self, batch_id: &str) -> Result<u32, AppError> {
+        validate_uuid(batch_id, "batchId")?;
+        self.storage.undo_import_batch(batch_id)
+    }
+
+    pub(crate) fn export_message_blob(&self, email_id: &str) -> Result<StoredBlob, AppError> {
+        super::validate_email_id(email_id)?;
+        self.storage.export_message_blob(email_id)
+    }
+
+    pub(crate) fn export_local_folder_rows(
+        &self,
+        folder_id: &str,
+    ) -> Result<Vec<LocalExportRow>, AppError> {
+        validate_uuid(folder_id, "folderId")?;
+        self.storage.export_local_folder_rows(folder_id)
+    }
+
+    pub(crate) fn export_folder_name(&self, folder_id: &str) -> Result<String, AppError> {
+        validate_uuid(folder_id, "folderId")?;
+        self.storage.export_folder_name(folder_id)
+    }
+
+    pub(crate) fn read_export_blob(&self, blob: &StoredBlob) -> Result<Vec<u8>, AppError> {
+        self.storage.read_blob(blob)
+    }
+
+    /// The cached folders of every account, read from local data only.
+    #[cfg(test)]
+    pub(crate) fn all_folders(&self) -> Result<Vec<Folder>, AppError> {
+        self.all_folders_with_options(false)
+    }
+
+    pub(crate) fn all_folders_with_options(
+        &self,
+        main_list_only: bool,
+    ) -> Result<Vec<Folder>, AppError> {
+        let mut folders = Vec::new();
+        for account in self.storage.account_identities()? {
+            folders.extend(
+                self.storage
+                    .mail_folders_with_options(&account.id, main_list_only)?,
+            );
+        }
+        Ok(folders)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::sync::Arc;
+
+    use serde_json::{Value, json};
+    use tempfile::TempDir;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::accounts::types::{Account, CreateAccountRequest, UpdateConnectionRequest};
+    use crate::imap::FolderStatus;
+    use crate::mail::FolderRole;
+    use crate::secrets::test_support::MemorySecrets;
+
+    pub(crate) fn config(route: Value) -> Value {
+        json!({"displayName":"Work","emailAddress":"lin@example.com","providerId":null,
+            "imap":{"host":"imap.example.com","port":993,"tls":"implicit","username":"lin"},
+            "smtp":{"host":"smtp.example.com","port":465,"tls":"implicit","username":"lin"},
+            "authentication":{"kind":"password","mode":"shared","password":{"action":"replace","value":"mail-secret"}},
+            "route":route})
+    }
+
+    fn setup(route: Value) -> (TempDir, AccountService, Account) {
+        let directory = TempDir::new().unwrap();
+        let mut service =
+            AccountService::open(directory.path(), Arc::new(MemorySecrets::default())).unwrap();
+        let request: CreateAccountRequest = serde_json::from_value(
+            json!({"requestId": Uuid::new_v4().to_string(), "config": config(route)}),
+        )
+        .unwrap();
+        let account = service.create(request).unwrap();
+        (directory, service, account)
+    }
+
+    /// A connection update built from a full account config: the profile
+    /// fields belong to their own request and are dropped here.
+    pub(crate) fn connection_update(
+        account_id: &str,
+        expected_revision: u32,
+        mut value: Value,
+    ) -> UpdateConnectionRequest {
+        let object = value.as_object_mut().unwrap();
+        object.remove("displayName");
+        object.remove("color");
+        serde_json::from_value(json!({
+            "accountId": account_id, "expectedRevision": expected_revision, "connection": value,
+        }))
+        .unwrap()
+    }
+
+    fn update(
+        service: &mut AccountService,
+        account: &Account,
+        change: impl FnOnce(&mut Value),
+    ) -> Account {
+        let mut value = config(json!({"kind":"direct"}));
+        value["authentication"]["password"] = json!({"action":"keep"});
+        change(&mut value);
+        service
+            .update_connection(connection_update(&account.id, account.revision, value))
+            .unwrap()
+    }
+
+    fn record(
+        remote_name: &str,
+        parent: Option<&str>,
+        role: FolderRole,
+        unseen: u32,
+    ) -> FolderRecord {
+        FolderRecord {
+            remote_name: remote_name.into(),
+            parent_remote_name: parent.map(Into::into),
+            name: remote_name.rsplit('/').next().unwrap().into(),
+            delimiter: Some("/".into()),
+            role,
+            selectable: true,
+            attributes: vec![],
+            status: Some(FolderStatus {
+                messages: 10,
+                unseen,
+                uid_next: Some(11),
+                uid_validity: Some(1),
+            }),
+        }
+    }
+
+    #[test]
+    fn plan_carries_the_imap_login_and_direct_route() {
+        let (_directory, service, account) = setup(json!({"kind":"direct"}));
+        let plan = service.sync_plan(&account.id).unwrap();
+        assert_eq!(plan.mailbox_source_id, account.mailbox_source_id);
+        assert_eq!(
+            (
+                plan.login.host.as_str(),
+                plan.login.port,
+                plan.login.username.as_str()
+            ),
+            ("imap.example.com", 993, "lin")
+        );
+        assert_eq!(
+            plan.login.credential.secret().unwrap().expose_secret(),
+            "mail-secret"
+        );
+        assert!(plan.route.proxy.is_none());
+    }
+
+    #[test]
+    fn plan_includes_the_custom_proxy_and_its_credentials() {
+        let (_directory, service, account) = setup(
+            json!({"kind":"custom","proxyKind":"socks5","host":"127.0.0.1","port":1080,"dns":"proxy",
+            "authentication":{"username":"proxy-user","password":{"action":"replace","value":"proxy-secret"}}}),
+        );
+        let proxy = service.sync_plan(&account.id).unwrap().route.proxy.unwrap();
+        assert_eq!((proxy.host.as_str(), proxy.port), ("127.0.0.1", 1080));
+        let (username, password) = proxy.auth.unwrap();
+        assert_eq!(
+            (username.as_str(), password.expose_secret()),
+            ("proxy-user", "proxy-secret")
+        );
+    }
+
+    #[test]
+    fn image_proxy_dns_requires_explicit_consent_and_survives_reload() {
+        let route = json!({"kind":"custom","proxyKind":"socks5","host":"127.0.0.1",
+            "port":1080,"dns":"proxy","authentication":null});
+        let (directory, mut service, account) = setup(route.clone());
+        assert!(!service.image_route(&account.id).unwrap().image_proxy_dns);
+        let unconfirmed = update(&mut service, &account, |value| {
+            value["route"] = route.clone();
+            value["route"]["imageProxyDns"] = json!(true);
+        });
+        assert!(!service.image_route(&account.id).unwrap().image_proxy_dns);
+        let granted = update(&mut service, &unconfirmed, |value| {
+            value["route"] = route.clone();
+            value["route"]["imageProxyDns"] = json!(true);
+            value["route"]["confirmImageProxyDns"] = json!(true);
+        });
+        assert!(granted.route_revision > unconfirmed.route_revision);
+        assert!(service.image_route(&account.id).unwrap().image_proxy_dns);
+        assert!(
+            !service
+                .sync_plan(&account.id)
+                .unwrap()
+                .route
+                .image_proxy_dns
+        );
+        assert!(
+            !service
+                .smtp_plan(&account.id)
+                .unwrap()
+                .route
+                .image_proxy_dns
+        );
+        let preserved = update(&mut service, &granted, |value| {
+            value["route"] = route.clone();
+            value["route"]["imageProxyDns"] = json!(true);
+        });
+        assert_eq!(preserved.route_revision, granted.route_revision);
+        drop(service);
+        let service =
+            AccountService::open(directory.path(), Arc::new(MemorySecrets::default())).unwrap();
+        assert!(service.image_route(&account.id).unwrap().image_proxy_dns);
+        // Output never contains the transient confirmation flag.
+        let encoded = serde_json::to_value(service.get(&account.id).unwrap()).unwrap();
+        assert_eq!(encoded["route"]["imageProxyDns"], true);
+        assert!(encoded["route"].get("confirmImageProxyDns").is_none());
+    }
+
+    #[test]
+    fn proxy_changes_revoke_old_image_consent_and_explicit_regrant_is_possible() {
+        for (field, changed) in [
+            ("host", json!("proxy.other.example")),
+            ("port", json!(1081)),
+            ("proxyKind", json!("httpConnect")),
+            (
+                "authentication",
+                json!({"username":"new-user","password":{"action":"replace","value":"proxy-secret"}}),
+            ),
+        ] {
+            let mut route = json!({"kind":"custom","proxyKind":"socks5","host":"127.0.0.1",
+                "port":1080,"dns":"proxy","authentication":null,"imageProxyDns":true,"confirmImageProxyDns":true});
+            let (_directory, mut service, account) = setup(route.clone());
+            route[field] = changed;
+            route["confirmImageProxyDns"] = json!(false);
+            let revoked = update(&mut service, &account, |value| {
+                value["route"] = route.clone()
+            });
+            assert!(
+                !service.image_route(&account.id).unwrap().image_proxy_dns,
+                "{field}"
+            );
+            assert!(revoked.route_revision > account.route_revision);
+            route["confirmImageProxyDns"] = json!(true);
+            let granted = update(&mut service, &revoked, |value| {
+                value["route"] = route.clone()
+            });
+            assert!(
+                service.image_route(&account.id).unwrap().image_proxy_dns,
+                "{field}"
+            );
+            assert!(granted.route_revision > revoked.route_revision);
+        }
+    }
+
+    #[test]
+    fn a_changed_server_does_not_receive_the_old_password() {
+        let (_directory, mut service, account) = setup(json!({"kind":"direct"}));
+        update(&mut service, &account, |value| {
+            value["imap"]["host"] = json!("imap.attacker.example")
+        });
+        assert!(matches!(
+            service.sync_plan(&account.id),
+            Err(PlanError::CredentialUntrusted)
+        ));
+    }
+
+    #[test]
+    fn folders_keep_their_ids_and_follow_the_server_listing() {
+        let (_directory, mut service, account) = setup(json!({"kind":"direct"}));
+        let source = account.mailbox_source_id.clone();
+        assert!(service.mail_folders(&account.id).unwrap().is_empty());
+
+        let first = [
+            record("INBOX", None, FolderRole::Inbox, 3),
+            record("Projects", None, FolderRole::Other, 0),
+            record("Projects/LettAi", Some("Projects"), FolderRole::Other, 1),
+        ];
+        assert!(service.store_folders(&account.id, &source, &first).unwrap());
+        let folders = service.mail_folders(&account.id).unwrap();
+        let by_name = |folders: &[Folder], name: &str| {
+            folders
+                .iter()
+                .find(|folder| folder.name == name)
+                .cloned()
+                .unwrap()
+        };
+        let inbox = by_name(&folders, "INBOX");
+        assert_eq!(
+            (inbox.role, inbox.unread_count, inbox.total_count),
+            (FolderRole::Inbox, 3, 10)
+        );
+        assert_eq!(
+            by_name(&folders, "LettAi").parent_id,
+            Some(by_name(&folders, "Projects").id)
+        );
+
+        // Next listing: Projects/LettAi is gone, Archive is new, INBOX changed counts.
+        let second = [
+            record("INBOX", None, FolderRole::Inbox, 5),
+            record("Archive", None, FolderRole::Archive, 0),
+        ];
+        assert!(
+            service
+                .store_folders(&account.id, &source, &second)
+                .unwrap()
+        );
+        let folders = service.mail_folders(&account.id).unwrap();
+        let mut names: Vec<_> = folders.iter().map(|folder| folder.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["Archive", "INBOX"]);
+        assert_eq!(
+            by_name(&folders, "INBOX").id,
+            inbox.id,
+            "local ids survive resyncs"
+        );
+        assert_eq!(by_name(&folders, "INBOX").unread_count, 5);
+    }
+
+    #[test]
+    fn listings_from_a_previous_server_are_discarded() {
+        let (_directory, mut service, account) = setup(json!({"kind":"direct"}));
+        let old_source = account.mailbox_source_id.clone();
+        assert!(
+            service
+                .store_folders(
+                    &account.id,
+                    &old_source,
+                    &[record("INBOX", None, FolderRole::Inbox, 1)]
+                )
+                .unwrap()
+        );
+
+        let moved = update(&mut service, &account, |value| {
+            value["imap"]["host"] = json!("imap.other.example");
+            value["authentication"]["password"] = json!({"action":"replace","value":"new-secret"});
+        });
+        assert_ne!(moved.mailbox_source_id, old_source);
+        assert!(
+            service.mail_folders(&account.id).unwrap().is_empty(),
+            "old server folders are hidden"
+        );
+        assert!(
+            !service
+                .store_folders(
+                    &account.id,
+                    &old_source,
+                    &[record("Stale", None, FolderRole::Other, 0)]
+                )
+                .unwrap(),
+            "a late result from the old server is ignored"
+        );
+        assert!(service.mail_folders(&account.id).unwrap().is_empty());
+    }
+}

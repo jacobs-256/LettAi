@@ -1,0 +1,106 @@
+[package]
+name = "lettai-core"
+description = "Host-independent mail engine for LettAi"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+zip = { version = "9", default-features = false }
+ammonia = "4"
+argon2.workspace = true
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+base64 = "0.22"
+chacha20poly1305.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+hkdf.workspace = true
+hmac.workspace = true
+oauth2 = { version = "5", default-features = false, features = ["timing-resistant-secret-traits"] }
+percent-encoding.workspace = true
+subtle.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10"
+cssparser = "0.37"
+ego-tree = "0.11"
+fs2 = "0.4"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["client", "client-legacy", "tokio"] }
+html5ever = "0.39"
+# MIME construction and address parsing only. The SMTP session is hand-written
+# over net::connect / net::upgrade_tls, so no lettre transport or TLS feature is enabled.
+lettre = { version = "0.11.23", default-features = false, features = ["builder"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "ico", "bmp", "tiff", "pnm", "qoi", "dds", "hdr", "ff", "tga"] }
+mail-parser = { version = "0.11", features = ["full_encoding"] }
+rusqlite = { version = "0.39", features = ["bundled"] }
+# ring avoids the cmake/nasm toolchain aws-lc needs on Windows.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-platform-verifier = "0.7"
+scraper = { version = "0.27", default-features = false }
+serde.workspace = true
+serde_json = "1"
+flate2 = "1.1"
+sha1 = "0.10"
+sha2 = "0.10"
+# NTLMv2 (including MIC/CBT) is delegated to SSPI, without its network clients
+# or platform credential discovery. XML is namespace-aware and rejects DTDs.
+sspi = { version = "0.23.1", default-features = false }
+roxmltree = "0.21"
+x509-parser = { version = "0.18", default-features = false }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+# Platform TLS (Secure Transport / SChannel / OpenSSL) fallback for mail
+# servers that share no TLS parameters with rustls; see core/src/net/mod.rs.
+tokio-native-tls = "0.3"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+tokio-socks = "0.5"
+tower-service = "0.3"
+ts-rs = { version = "11", features = ["serde-compat", "no-serde-warnings"] }
+url = { version = "2", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+zeroize = { version = "1", features = ["derive"] }
+resvg = { version = "0.48.1", default-features = false }
+schemars = "1"
+whatlang = "0.18.0"
+# OpenPGP key handling (pure Rust, no C toolchain); bzip2 is off to avoid a C dependency.
+pgp = { version = "0.21.1", default-features = false }
+# The RNG generation rPGP 0.21 takes for S2K salts.
+rand = "0.8"
+bip39 = { version = "3.0.0", features = ["zeroize"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+winreg = "0.56"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Static OpenSSL build for the legacy-server TLS fallback on Android; iOS,
+# macOS and Windows use their built-in OS TLS stacks without OpenSSL.
+native-tls = { version = "0.2", features = ["vendored"] }
+
+[features]
+# Synthetic cache construction is excluded from normal desktop/core builds.
+test-support = []
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["async_tokio", "html_reports"] }
+# Test-only certificates for the fake SMTP servers.
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time", "test-util"] }
+
+[[bench]]
+name = "body_fetch"
+harness = false
+required-features = ["test-support"]
+
+[lints]
+workspace = true

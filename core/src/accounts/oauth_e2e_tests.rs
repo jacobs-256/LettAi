@@ -1,0 +1,1499 @@
+//! Fully local OAuth fixtures. No provider registration or token endpoint is
+//! enabled outside cfg(test).
+use super::*;
+use crate::{
+    auth::{
+        CheckedIdentity, IdentityVerifier, MailEndpointPolicy, MailLoginPolicy, MailProtocolPolicy,
+        OAuthError, ProviderRegistration, TokenManager, TokenSet, credential::ProtocolCredential,
+    },
+    net::NetRoute,
+    secrets::{SecretStore, test_support::MemorySecrets},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::TcpListener,
+};
+use url::Url;
+
+/// Learns the signed-in user from a fixture identity endpoint. The mail server
+/// "opens" only the addresses in `accepts`, standing in for the reviewed server.
+struct FixtureIdentity {
+    port: u16,
+    accepts: &'static [&'static str],
+}
+impl FixtureIdentity {
+    fn new(port: u16) -> Self {
+        Self {
+            port,
+            accepts: &["lin@example.com"],
+        }
+    }
+}
+impl IdentityVerifier for FixtureIdentity {
+    fn check<'a>(
+        &'a self,
+        evidence: &'a crate::auth::IdentityEvidence<'a>,
+        route: &'a NetRoute,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<CheckedIdentity, OAuthError>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            let mut stream = crate::net::connect(route, "127.0.0.1", self.port)
+                .await
+                .map_err(|_| OAuthError::Network)?;
+            stream.write_all(format!("GET /identity HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n",evidence.access_token.expose_secret()).as_bytes()).await.map_err(|_|OAuthError::Network)?;
+            let mut response = String::new();
+            stream
+                .read_to_string(&mut response)
+                .await
+                .map_err(|_| OAuthError::Network)?;
+            let body = response
+                .split_once("\r\n\r\n")
+                .ok_or(OAuthError::InvalidResponse)?
+                .1;
+            let identity: serde_json::Value =
+                serde_json::from_str(body).map_err(|_| OAuthError::InvalidResponse)?;
+            Ok(CheckedIdentity {
+                issuer: "https://issuer.fixture.invalid".into(),
+                subject: identity["sub"]
+                    .as_str()
+                    .ok_or(OAuthError::InvalidResponse)?
+                    .into(),
+                mailbox_hint: identity["email"].as_str().map(Into::into),
+            })
+        })
+    }
+    fn prove_mailbox<'a>(
+        &'a self,
+        _: &'a NetRoute,
+        bearer: &'a crate::secrets::SecretValue,
+        mailbox: &'a str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), OAuthError>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            // The same grant that signed in is the one that is proven.
+            assert_eq!(bearer.expose_secret(), "initial-access");
+            if self
+                .accepts
+                .iter()
+                .any(|accepted| accepted.eq_ignore_ascii_case(mailbox))
+            {
+                Ok(())
+            } else {
+                Err(OAuthError::MailboxRefused)
+            }
+        })
+    }
+}
+async fn oauth_server(rotating: bool) -> (u16, Arc<AtomicUsize>, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let exchanges = Arc::new(AtomicUsize::new(0));
+    let count = exchanges.clone();
+    let task = tokio::spawn(async move {
+        // Code exchange, identity lookup, then one refresh per plan use: the
+        // access token is memory-only, so the first use after creation and
+        // after a restart both refresh.
+        for _ in 0..4 {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut head = String::new();
+            let mut line = String::new();
+            let mut len = 0;
+            loop {
+                line.clear();
+                stream.read_line(&mut line).await.unwrap();
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_lowercase().strip_prefix("content-length: ") {
+                    len = value.trim().parse().unwrap();
+                }
+                head.push_str(&line);
+            }
+            let mut body = vec![0; len];
+            stream.read_exact(&mut body).await.unwrap();
+            let response = if head.starts_with("GET /identity ") {
+                assert!(head.contains("Authorization: Bearer initial-access"));
+                r#"{"sub":"verified-subject","email":"lin@example.com"}"#.to_owned()
+            } else {
+                assert!(head.starts_with("POST /token "));
+                let n = count.fetch_add(1, Ordering::SeqCst);
+                let body = String::from_utf8(body).unwrap();
+                assert!(body.contains("resource=urn%3Amail"));
+                if n == 0 {
+                    assert!(body.contains("code_verifier="));
+                    assert!(body.contains("code=fixture-code"));
+                    r#"{"access_token":"initial-access","refresh_token":"stable-refresh","token_type":"Bearer","expires_in":3600,"scope":"mail"}"#.to_owned()
+                } else {
+                    let previous = if rotating && n == 2 {
+                        "rotated-refresh-1"
+                    } else {
+                        "stable-refresh"
+                    };
+                    assert!(body.contains(&format!("refresh_token={previous}")));
+                    format!(
+                        r#"{{"access_token":"refreshed-access-{n}","refresh_token":"{}","token_type":"Bearer","expires_in":3600,"scope":"mail"}}"#,
+                        if rotating {
+                            format!("rotated-refresh-{n}")
+                        } else {
+                            "stable-refresh".to_owned()
+                        }
+                    )
+                }
+            };
+            stream.get_mut().write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",response.len(),response).as_bytes()).await.unwrap();
+        }
+    });
+    (port, exchanges, task)
+}
+async fn protocol_servers(
+    tls: Arc<rustls::ServerConfig>,
+) -> (
+    u16,
+    u16,
+    tokio::task::JoinHandle<()>,
+    tokio::task::JoinHandle<()>,
+) {
+    let imap = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let smtp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ip = imap.local_addr().unwrap().port();
+    let sp = smtp.local_addr().unwrap().port();
+    let itls = tls.clone();
+    let imap_task = tokio::spawn(async move {
+        for token in ["refreshed-access-1", "refreshed-access-2"] {
+            let (stream, _) = imap.accept().await.unwrap();
+            let stream = tokio_rustls::TlsAcceptor::from(itls.clone())
+                .accept(stream)
+                .await
+                .unwrap();
+            let mut stream = BufReader::new(stream);
+            stream
+                .get_mut()
+                .write_all(b"* OK fixture ready\r\n")
+                .await
+                .unwrap();
+            let mut line = String::new();
+            stream.read_line(&mut line).await.unwrap();
+            let tag = line.split_whitespace().next().unwrap().to_owned();
+            assert!(line.contains("AUTHENTICATE XOAUTH2"));
+            stream.get_mut().write_all(b"+ \r\n").await.unwrap();
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            assert_eq!(
+                STANDARD.decode(line.trim()).unwrap(),
+                format!("user=lin\x01auth=Bearer {token}\x01\x01").as_bytes()
+            );
+            stream
+                .get_mut()
+                .write_all(format!("{tag} OK authenticated\r\n").as_bytes())
+                .await
+                .unwrap();
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            let tag = line.split_whitespace().next().unwrap();
+            assert!(line.contains("CAPABILITY"));
+            stream
+                .get_mut()
+                .write_all(
+                    format!("* CAPABILITY IMAP4rev1 AUTH=XOAUTH2\r\n{tag} OK capability\r\n")
+                        .as_bytes(),
+                )
+                .await
+                .unwrap();
+        }
+    });
+    let smtp_task = tokio::spawn(async move {
+        for token in ["refreshed-access-1", "refreshed-access-2"] {
+            let (stream, _) = smtp.accept().await.unwrap();
+            let stream = tokio_rustls::TlsAcceptor::from(tls.clone())
+                .accept(stream)
+                .await
+                .unwrap();
+            let mut stream = BufReader::new(stream);
+            stream
+                .get_mut()
+                .write_all(b"220 fixture SMTP\r\n")
+                .await
+                .unwrap();
+            let mut line = String::new();
+            stream.read_line(&mut line).await.unwrap();
+            assert!(line.starts_with("EHLO "));
+            stream
+                .get_mut()
+                .write_all(b"250-fixture\r\n250 AUTH XOAUTH2\r\n")
+                .await
+                .unwrap();
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            assert!(line.starts_with("AUTH XOAUTH2 "));
+            let encoded = line.trim().strip_prefix("AUTH XOAUTH2 ").unwrap();
+            assert_eq!(
+                STANDARD.decode(encoded).unwrap(),
+                format!("user=lin\x01auth=Bearer {token}\x01\x01").as_bytes()
+            );
+            stream
+                .get_mut()
+                .write_all(b"235 authenticated\r\n")
+                .await
+                .unwrap();
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            assert_eq!(line, "QUIT\r\n");
+            stream.get_mut().write_all(b"221 bye\r\n").await.unwrap();
+        }
+    });
+    (ip, sp, imap_task, smtp_task)
+}
+async fn authenticate_plans(
+    service: &AccountService,
+    id: &str,
+    tls: &crate::net::test_support::TestTls,
+) {
+    let plan = service.sync_plan(id).unwrap();
+    let _session = crate::imap::test_network_session(&plan.route, &plan.login, tls.client.clone())
+        .await
+        .unwrap();
+    let smtp = service.smtp_plan(id).unwrap();
+    crate::smtp::verify_connection(
+        &smtp.route,
+        &smtp.login,
+        &crate::smtp::Timeouts::for_tests(Duration::from_secs(3)),
+        &crate::smtp::TlsSource::Test(tls.client.clone()),
+    )
+    .await
+    .unwrap();
+}
+async fn lifecycle(rotating: bool) {
+    let tls = crate::net::test_support::TestTls::for_names(&["localhost"]);
+    let (ip, sp, imap_task, smtp_task) = protocol_servers(tls.server.clone()).await;
+    let (port, count, oauth_task) = oauth_server(rotating).await;
+    let registration = ProviderRegistration {
+        id: if rotating {
+            "fixture-rotating"
+        } else {
+            "fixture-stable"
+        }
+        .into(),
+        client_id: "public-client".into(),
+        registration_id: uuid::Uuid::new_v4().to_string(),
+        mail_policy: MailEndpointPolicy::ImapSmtp {
+            imap: MailProtocolPolicy {
+                host: "localhost".into(),
+                port: ip,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Fixed("lin".into()),
+            },
+            smtp: MailProtocolPolicy {
+                host: "localhost".into(),
+                port: sp,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Fixed("lin".into()),
+            },
+        },
+        authorization_endpoint: Url::parse(&format!("http://127.0.0.1:{port}/authorize")).unwrap(),
+        token_endpoint: Url::parse(&format!("http://127.0.0.1:{port}/token")).unwrap(),
+        device_authorization_endpoint: None,
+        scopes: vec!["mail".into()],
+        resource: Some("urn:mail".into()),
+        allowed_targets: vec![],
+        redirect_path: "/callback".into(),
+        extra_authorize_params: vec![],
+        login_hint: false,
+    };
+    let coordinator = oauth_sessions::SessionCoordinator::default();
+    let start = coordinator
+        .begin(
+            registration.clone(),
+            Arc::new(FixtureIdentity::new(port)),
+            NetRoute::default(),
+            RouteInput::Direct,
+        )
+        .await
+        .unwrap();
+    let authorization = Url::parse(&start.authorization_url).unwrap();
+    let params: std::collections::HashMap<_, _> =
+        authorization.query_pairs().into_owned().collect();
+    assert_eq!(params["resource"], "urn:mail");
+    let mut callback = Url::parse(&params["redirect_uri"]).unwrap();
+    callback.query_pairs_mut().extend_pairs([
+        ("state", params["state"].as_str()),
+        ("code", "fixture-code"),
+    ]);
+    let mut browser = tokio::net::TcpStream::connect(("127.0.0.1", callback.port().unwrap()))
+        .await
+        .unwrap();
+    browser
+        .write_all(
+            format!(
+                "GET {}?{} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n",
+                callback.path(),
+                callback.query().unwrap(),
+                callback.port().unwrap()
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    // No address was asked for: it comes from the sign-in and is proven.
+    assert_eq!(
+        coordinator.finish(&start.session_id).await.unwrap(),
+        oauth_sessions::SignInState::Verified("lin@example.com".into())
+    );
+    // The browser result is read once; the signed-in session is kept for the
+    // longer time the user needs to name the account.
+    assert!(coordinator.finish(&start.session_id).await.is_err());
+    let remaining = coordinator.remaining(&start.session_id).unwrap();
+    assert!(remaining > Duration::from_secs(600) && remaining <= Duration::from_secs(900));
+    let target = coordinator.begin_create(&start.session_id).unwrap();
+    let request = super::oauth::create_request(
+        &target.registration,
+        &target.authorization.binding.mailbox,
+        target.route,
+        uuid::Uuid::new_v4().to_string(),
+        serde_json::from_value(serde_json::json!({"displayName":"Work","color":null})).unwrap(),
+    );
+    let directory = tempfile::TempDir::new().unwrap();
+    let secrets = Arc::new(MemorySecrets::default());
+    let mut service = AccountService::open(directory.path(), secrets.clone()).unwrap();
+    let account = service
+        .create_oauth(request, target.authorization, target.registration)
+        .unwrap();
+    coordinator.created(&start.session_id);
+    // Consumed once: neither a second account nor the tokens survive.
+    assert!(coordinator.begin_create(&start.session_id).is_err());
+    assert_eq!(coordinator.session_count(), 0);
+    assert_eq!(account.email_address, "lin@example.com");
+    authenticate_plans(&service, &account.id, &tls).await;
+    let snapshot = service.storage.load(&account.id).unwrap();
+    let key = snapshot.profiles[0].secret_ref.clone();
+    drop(service);
+    // Only the refresh token and its target are stored, never the access token.
+    let stored = secrets.get(&key).unwrap().unwrap();
+    assert!(!stored.expose_secret().contains("access"));
+    let mut reopened = AccountService::open(directory.path(), secrets.clone()).unwrap();
+    reopened.trust_test_oauth_policy(&registration);
+    authenticate_plans(&reopened, &account.id, &tls).await;
+    let saved = TokenSet::decode_secret(&secrets.get(&key).unwrap().unwrap()).unwrap();
+    assert_eq!(
+        saved.refresh_token.unwrap().expose_secret(),
+        if rotating {
+            "rotated-refresh-2"
+        } else {
+            "stable-refresh"
+        }
+    );
+    assert_eq!(count.load(Ordering::SeqCst), 3);
+    oauth_task.await.unwrap();
+    imap_task.await.unwrap();
+    smtp_task.await.unwrap();
+}
+#[tokio::test]
+async fn stable_refresh_fixture_full_lifecycle() {
+    lifecycle(false).await;
+}
+#[tokio::test]
+async fn rotating_refresh_fixture_full_lifecycle() {
+    lifecycle(true).await;
+}
+
+fn pending_fixture(port: u16) -> ProviderRegistration {
+    ProviderRegistration {
+        id: "negative-fixture".into(),
+        client_id: "fixture-client".into(),
+        registration_id: "fixture-registration".into(),
+        mail_policy: MailEndpointPolicy::ImapSmtp {
+            imap: MailProtocolPolicy {
+                host: "imap.example.com".into(),
+                port: 993,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Fixed("lin".into()),
+            },
+            smtp: MailProtocolPolicy {
+                host: "smtp.example.com".into(),
+                port: 465,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Fixed("lin".into()),
+            },
+        },
+        authorization_endpoint: Url::parse(&format!("http://127.0.0.1:{port}/authorize")).unwrap(),
+        token_endpoint: Url::parse(&format!("http://127.0.0.1:{port}/token")).unwrap(),
+        device_authorization_endpoint: None,
+        scopes: vec!["mail".into()],
+        resource: Some("urn:mail".into()),
+        allowed_targets: vec![],
+        redirect_path: "/callback".into(),
+        extra_authorize_params: vec![],
+        login_hint: false,
+    }
+}
+#[tokio::test]
+async fn cancelled_authorization_closes_listener_and_cannot_be_consumed() {
+    let registration = pending_fixture(9);
+    let coordinator = oauth_sessions::SessionCoordinator::default();
+    let start = coordinator
+        .begin(
+            registration,
+            Arc::new(FixtureIdentity::new(9)),
+            NetRoute::default(),
+            RouteInput::Direct,
+        )
+        .await
+        .unwrap();
+    let authorization = Url::parse(&start.authorization_url).unwrap();
+    let redirect = Url::parse(
+        &authorization
+            .query_pairs()
+            .find(|(k, _)| k == "redirect_uri")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    coordinator.cancel(&start.session_id).unwrap();
+    assert!(coordinator.finish(&start.session_id).await.is_err());
+    tokio::task::yield_now().await;
+    assert!(
+        tokio::net::TcpListener::bind(("127.0.0.1", redirect.port().unwrap()))
+            .await
+            .is_ok()
+    );
+}
+
+/// Sends the browser's callback to the session's loopback listener.
+async fn return_from_browser(start: &oauth_sessions::OAuthAuthorizationStart) {
+    let authorization = Url::parse(&start.authorization_url).unwrap();
+    let params: std::collections::HashMap<_, _> =
+        authorization.query_pairs().into_owned().collect();
+    let redirect = Url::parse(&params["redirect_uri"]).unwrap();
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", redirect.port().unwrap()))
+        .await
+        .unwrap();
+    stream
+        .write_all(
+            format!(
+                "GET {}?state={}&code=fixture-code HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n\r\n",
+                redirect.path(),
+                params["state"],
+                redirect.port().unwrap()
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+}
+#[tokio::test]
+async fn a_refused_sign_in_address_leaves_the_mailbox_to_the_user_and_nothing_is_created() {
+    // The fixture identity says `lin@example.com`; make the server refuse it.
+    let (port, count, server) = oauth_server(false).await;
+    let coordinator = oauth_sessions::SessionCoordinator::default();
+    let start = coordinator
+        .begin(
+            pending_fixture(port),
+            Arc::new(FixtureIdentity {
+                port,
+                accepts: &["real@example.com"],
+            }),
+            NetRoute::default(),
+            RouteInput::Direct,
+        )
+        .await
+        .unwrap();
+    return_from_browser(&start).await;
+    assert_eq!(
+        coordinator.finish(&start.session_id).await.unwrap(),
+        oauth_sessions::SignInState::NeedsMailbox(Some("lin@example.com".into()))
+    );
+    // Until the mail server accepts an address there is no account to create,
+    // and asking does not hand out the tokens.
+    assert!(matches!(
+        coordinator.begin_create(&start.session_id),
+        Err(OAuthError::MailboxRefused)
+    ));
+    // A wrong address is refused, with no second browser trip (the token
+    // endpoint was contacted exactly once, for the code exchange).
+    assert!(matches!(
+        coordinator
+            .confirm_mailbox(&start.session_id, "nobody@example.com")
+            .await,
+        Err(OAuthError::MailboxRefused)
+    ));
+    assert!(matches!(
+        coordinator.begin_create(&start.session_id),
+        Err(OAuthError::MailboxRefused)
+    ));
+    // The accepted address is trusted only now, and then creation is possible.
+    assert_eq!(
+        coordinator
+            .confirm_mailbox(&start.session_id, "real@example.com")
+            .await
+            .unwrap(),
+        oauth_sessions::SignInState::Verified("real@example.com".into())
+    );
+    let target = coordinator.begin_create(&start.session_id).unwrap();
+    assert_eq!(target.authorization.binding.mailbox, "real@example.com");
+    // A second creation cannot start while one is running, but a failed one can
+    // be retried with the same session.
+    assert!(coordinator.begin_create(&start.session_id).is_err());
+    coordinator.create_failed(&start.session_id);
+    assert!(coordinator.begin_create(&start.session_id).is_ok());
+    coordinator.created(&start.session_id);
+    assert!(coordinator.begin_create(&start.session_id).is_err());
+    // Exchange, then identity: no further token requests were made.
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+    server.abort();
+}
+
+#[tokio::test]
+async fn typed_addresses_are_limited_and_the_session_ends_with_the_last_try() {
+    let (port, _count, server) = oauth_server(false).await;
+    let coordinator = oauth_sessions::SessionCoordinator::default();
+    let start = coordinator
+        .begin(
+            pending_fixture(port),
+            Arc::new(FixtureIdentity {
+                port,
+                accepts: &["real@example.com"],
+            }),
+            NetRoute::default(),
+            RouteInput::Direct,
+        )
+        .await
+        .unwrap();
+    return_from_browser(&start).await;
+    coordinator.finish(&start.session_id).await.unwrap();
+    for attempt in 1..=oauth_sessions::MAX_MAILBOX_ATTEMPTS {
+        assert!(
+            matches!(
+                coordinator
+                    .confirm_mailbox(&start.session_id, "nobody@example.com")
+                    .await,
+                Err(OAuthError::MailboxRefused)
+            ),
+            "attempt {attempt}"
+        );
+    }
+    // Out of tries: the tokens are gone and the user has to sign in again, so
+    // even the right address no longer works.
+    assert!(matches!(
+        coordinator
+            .confirm_mailbox(&start.session_id, "real@example.com")
+            .await,
+        Err(OAuthError::ExpiredSession)
+    ));
+    assert_eq!(coordinator.session_count(), 0);
+    server.abort();
+}
+
+#[tokio::test]
+async fn a_signed_in_session_is_dropped_when_its_time_is_up_and_cancel_drops_its_tokens() {
+    for cancel in [false, true] {
+        let (port, _count, server) = oauth_server(false).await;
+        let coordinator = oauth_sessions::SessionCoordinator::default();
+        let start = coordinator
+            .begin(
+                pending_fixture(port),
+                Arc::new(FixtureIdentity::new(port)),
+                NetRoute::default(),
+                RouteInput::Direct,
+            )
+            .await
+            .unwrap();
+        // While waiting for the browser the limit is the short one.
+        assert!(coordinator.remaining(&start.session_id).unwrap() <= Duration::from_secs(300));
+        return_from_browser(&start).await;
+        assert!(matches!(
+            coordinator.finish(&start.session_id).await,
+            Ok(oauth_sessions::SignInState::Verified(_))
+        ));
+        if cancel {
+            coordinator.cancel(&start.session_id).unwrap();
+        } else {
+            coordinator.expire_now(&start.session_id);
+        }
+        assert!(coordinator.begin_create(&start.session_id).is_err());
+        assert!(
+            coordinator
+                .confirm_mailbox(&start.session_id, "lin@example.com")
+                .await
+                .is_err()
+        );
+        assert_eq!(coordinator.session_count(), 0);
+        server.abort();
+    }
+}
+
+#[tokio::test]
+async fn a_reauthorization_accepts_only_the_accounts_own_address() {
+    // The account is lin@example.com. The mail server either opens it with the
+    // new sign-in or does not; no other address can be offered instead.
+    for (accepts, opens) in [
+        (&["lin@example.com"][..], true),
+        (&["other@example.com"][..], false),
+    ] {
+        let (port, _count, server) = oauth_server(false).await;
+        let registration = pending_fixture(port);
+        let mut config = sync_plan::tests::config(serde_json::json!({"kind":"direct"}));
+        config["authentication"] = serde_json::json!({"kind":"oauth2","configuration":{"providerId":registration.id,"issuer":"","clientRegistrationId":registration.registration_id,"authorizationSubject":null,"targetMailboxResource":"urn:mail"}});
+        let mut request: CreateAccountRequest = serde_json::from_value(
+            serde_json::json!({"requestId":uuid::Uuid::new_v4().to_string(),"config":config}),
+        )
+        .unwrap();
+        let (imap, smtp) = registration.mail_connections("lin@example.com");
+        request.config.connection = crate::MailConnection::ImapSmtp { imap, smtp };
+        let coordinator = oauth_sessions::SessionCoordinator::default();
+        let start = coordinator
+            .begin_reauthorization(
+                registration,
+                Arc::new(FixtureIdentity { port, accepts }),
+                NetRoute::default(),
+                request,
+                uuid::Uuid::new_v4().to_string(),
+                3,
+            )
+            .await
+            .unwrap();
+        return_from_browser(&start).await;
+        // The new-account calls do not apply to a reauthorization session.
+        assert!(
+            coordinator
+                .confirm_mailbox(&start.session_id, "lin@example.com")
+                .await
+                .is_err()
+        );
+        let finished = coordinator.finish_reauthorization(&start.session_id).await;
+        if opens {
+            let completed = finished.unwrap();
+            assert_eq!(completed.authorization.binding.mailbox, "lin@example.com");
+            assert_eq!(completed.expected_revision, 3);
+            // Consumed once.
+            assert!(
+                coordinator
+                    .finish_reauthorization(&start.session_id)
+                    .await
+                    .is_err()
+            );
+        } else {
+            assert!(matches!(finished, Err(OAuthError::MailboxRefused)));
+        }
+        assert_eq!(coordinator.session_count(), 0);
+        server.abort();
+    }
+}
+
+/// One refresh-token grant returning `access`; yields the request body.
+pub(super) async fn refresh_server(access: &'static str) -> (u16, tokio::task::JoinHandle<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let task = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut stream = BufReader::new(stream);
+        let mut line = String::new();
+        let mut len = 0;
+        loop {
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            if line == "\r\n" {
+                break;
+            }
+            if let Some(value) = line.to_lowercase().strip_prefix("content-length: ") {
+                len = value.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; len];
+        stream.read_exact(&mut body).await.unwrap();
+        // No `expires_in` and no `scope`: both are optional in RFC 6749 §5.1.
+        let response = format!(r#"{{"access_token":"{access}","token_type":"Bearer"}}"#);
+        stream.get_mut().write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", response.len(), response).as_bytes()).await.unwrap();
+        String::from_utf8(body).unwrap()
+    });
+    (port, task)
+}
+
+/// A grant whose cached access token is still fresh locally but has been
+/// revoked by the provider.
+fn revoked_manager(token_port: u16, imap: u16, smtp: u16) -> Arc<TokenManager> {
+    let registration = ProviderRegistration {
+        id: "revoked-fixture".into(),
+        client_id: "public-client".into(),
+        registration_id: "revoked-registration".into(),
+        mail_policy: MailEndpointPolicy::ImapSmtp {
+            imap: MailProtocolPolicy {
+                host: "localhost".into(),
+                port: imap,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Fixed("lin".into()),
+            },
+            smtp: MailProtocolPolicy {
+                host: "localhost".into(),
+                port: smtp,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Fixed("lin".into()),
+            },
+        },
+        authorization_endpoint: Url::parse(&format!("http://127.0.0.1:{token_port}/authorize"))
+            .unwrap(),
+        token_endpoint: Url::parse(&format!("http://127.0.0.1:{token_port}/token")).unwrap(),
+        device_authorization_endpoint: None,
+        scopes: vec!["mail".into()],
+        resource: None,
+        allowed_targets: vec![],
+        redirect_path: "/callback".into(),
+        extra_authorize_params: vec![],
+        login_hint: false,
+    };
+    let mut manager = TokenManager::new(
+        registration,
+        Arc::new(MemorySecrets::default()),
+        "revoked-grant".into(),
+    )
+    .unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    manager
+        .restore(TokenSet {
+            access_token: SecretValue::new("revoked-access".into()),
+            refresh_token: Some(SecretValue::new("still-valid-refresh".into())),
+            expires_at: now + 3600,
+            target: Some(crate::auth::TokenTarget::new(None, vec!["mail".into()])),
+            scopes: vec!["mail".into()],
+        })
+        .unwrap();
+    Arc::new(manager)
+}
+
+/// SMTP server that rejects every bearer except `accepted`.
+async fn rejecting_smtp(
+    tls: Arc<rustls::ServerConfig>,
+    attempts: Vec<&'static str>,
+    accepted: Option<&'static str>,
+) -> (u16, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let task = tokio::spawn(async move {
+        for token in attempts {
+            let (stream, _) = listener.accept().await.unwrap();
+            let stream = tokio_rustls::TlsAcceptor::from(tls.clone())
+                .accept(stream)
+                .await
+                .unwrap();
+            let mut stream = BufReader::new(stream);
+            stream
+                .get_mut()
+                .write_all(b"220 fixture\r\n")
+                .await
+                .unwrap();
+            let mut line = String::new();
+            stream.read_line(&mut line).await.unwrap();
+            stream
+                .get_mut()
+                .write_all(b"250-fixture\r\n250 AUTH XOAUTH2\r\n")
+                .await
+                .unwrap();
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            let encoded = line.trim().strip_prefix("AUTH XOAUTH2 ").unwrap();
+            assert_eq!(
+                STANDARD.decode(encoded).unwrap(),
+                format!("user=lin\x01auth=Bearer {token}\x01\x01").as_bytes()
+            );
+            if Some(token) == accepted {
+                stream.get_mut().write_all(b"235 ok\r\n").await.unwrap();
+                line.clear();
+                stream.read_line(&mut line).await.unwrap();
+                assert_eq!(line, "QUIT\r\n");
+                stream.get_mut().write_all(b"221 bye\r\n").await.unwrap();
+            } else {
+                stream
+                    .get_mut()
+                    .write_all(b"535 5.7.8 token revoked\r\n")
+                    .await
+                    .unwrap();
+            }
+        }
+    });
+    (port, task)
+}
+
+#[tokio::test]
+async fn smtp_rejection_of_a_locally_fresh_token_refreshes_once_and_retries() {
+    let tls = crate::net::test_support::TestTls::for_names(&["localhost"]);
+    let (token_port, refresh) = refresh_server("replacement-access").await;
+    let (smtp, server) = rejecting_smtp(
+        tls.server.clone(),
+        vec!["revoked-access", "replacement-access"],
+        Some("replacement-access"),
+    )
+    .await;
+    let manager = revoked_manager(token_port, 1, smtp);
+    let login = crate::smtp::SmtpLogin {
+        host: "localhost".into(),
+        port: smtp,
+        tls: crate::TlsMode::Implicit,
+        username: "lin".into(),
+        credential: ProtocolCredential::ManagedOAuth2(manager.clone()),
+        trusted_certificate: None,
+    };
+    crate::smtp::verify_connection(
+        &NetRoute::default(),
+        &login,
+        &crate::smtp::Timeouts::for_tests(Duration::from_secs(3)),
+        &crate::smtp::TlsSource::Test(tls.client.clone()),
+    )
+    .await
+    .unwrap();
+    assert!(
+        refresh
+            .await
+            .unwrap()
+            .contains("refresh_token=still-valid-refresh")
+    );
+    server.await.unwrap();
+    assert_eq!(
+        manager.cached_token().unwrap().expose_secret(),
+        "replacement-access"
+    );
+    assert!(!manager.needs_reauthorization());
+}
+
+#[tokio::test]
+async fn smtp_rejection_of_a_refreshed_token_is_reported_without_looping() {
+    let tls = crate::net::test_support::TestTls::for_names(&["localhost"]);
+    let (token_port, refresh) = refresh_server("also-rejected").await;
+    let (smtp, server) = rejecting_smtp(
+        tls.server.clone(),
+        vec!["revoked-access", "also-rejected"],
+        None,
+    )
+    .await;
+    let manager = revoked_manager(token_port, 1, smtp);
+    let login = crate::smtp::SmtpLogin {
+        host: "localhost".into(),
+        port: smtp,
+        tls: crate::TlsMode::Implicit,
+        username: "lin".into(),
+        credential: ProtocolCredential::ManagedOAuth2(manager),
+        trusted_certificate: None,
+    };
+    let outcome = crate::smtp::verify_connection(
+        &NetRoute::default(),
+        &login,
+        &crate::smtp::Timeouts::for_tests(Duration::from_secs(3)),
+        &crate::smtp::TlsSource::Test(tls.client.clone()),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(
+            &outcome,
+            crate::smtp::SmtpOutcome::Permanent(failure)
+                if failure.reason == crate::smtp::FailureReason::SignInRequired
+        ),
+        "{outcome:?}"
+    );
+    refresh.await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn imap_rejection_of_a_locally_fresh_token_refreshes_once_and_retries() {
+    let tls = crate::net::test_support::TestTls::for_names(&["localhost"]);
+    let (token_port, refresh) = refresh_server("replacement-access").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let imap = listener.local_addr().unwrap().port();
+    let server_tls = tls.server.clone();
+    let server = tokio::spawn(async move {
+        for token in ["revoked-access", "replacement-access"] {
+            let (stream, _) = listener.accept().await.unwrap();
+            let stream = tokio_rustls::TlsAcceptor::from(server_tls.clone())
+                .accept(stream)
+                .await
+                .unwrap();
+            let mut stream = BufReader::new(stream);
+            stream.get_mut().write_all(b"* OK ready\r\n").await.unwrap();
+            let mut line = String::new();
+            stream.read_line(&mut line).await.unwrap();
+            let tag = line.split_whitespace().next().unwrap().to_owned();
+            assert!(line.contains("AUTHENTICATE XOAUTH2"));
+            stream.get_mut().write_all(b"+ \r\n").await.unwrap();
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            assert_eq!(
+                STANDARD.decode(line.trim()).unwrap(),
+                format!("user=lin\x01auth=Bearer {token}\x01\x01").as_bytes()
+            );
+            if token == "revoked-access" {
+                stream
+                    .get_mut()
+                    .write_all(format!("{tag} NO [AUTHENTICATIONFAILED] revoked\r\n").as_bytes())
+                    .await
+                    .unwrap();
+                continue;
+            }
+            stream
+                .get_mut()
+                .write_all(format!("{tag} OK authenticated\r\n").as_bytes())
+                .await
+                .unwrap();
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            let tag = line.split_whitespace().next().unwrap();
+            stream
+                .get_mut()
+                .write_all(format!("* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n").as_bytes())
+                .await
+                .unwrap();
+        }
+    });
+    let manager = revoked_manager(token_port, imap, 1);
+    let login = crate::imap::ImapLogin {
+        host: "localhost".into(),
+        port: imap,
+        tls: crate::TlsMode::Implicit,
+        username: "lin".into(),
+        credential: ProtocolCredential::ManagedOAuth2(manager.clone()),
+        trusted_certificate: None,
+    };
+    let _session =
+        crate::imap::test_network_session(&NetRoute::default(), &login, tls.client.clone())
+            .await
+            .unwrap();
+    assert!(
+        refresh
+            .await
+            .unwrap()
+            .contains("refresh_token=still-valid-refresh")
+    );
+    server.await.unwrap();
+    assert_eq!(
+        manager.cached_token().unwrap().expose_secret(),
+        "replacement-access"
+    );
+}
+
+/// A provider whose hook treats SMTP `535 5.7.139` and the IMAP code
+/// `DISABLEDBYADMIN` as an administrator turning the protocol off.
+struct PolicyProvider {
+    registration: ProviderRegistration,
+}
+impl crate::auth::OAuthProvider for PolicyProvider {
+    fn registration(&self) -> &ProviderRegistration {
+        &self.registration
+    }
+    fn identity_verifier(&self) -> Arc<dyn IdentityVerifier> {
+        Arc::new(FixtureIdentity::new(0))
+    }
+    fn classify_rejection(
+        &self,
+        rejection: &crate::auth::MailRejection<'_>,
+    ) -> Option<crate::auth::RejectionKind> {
+        use crate::auth::{MailProtocol, RejectionKind};
+        let hit = match rejection.protocol {
+            MailProtocol::Smtp => {
+                rejection.smtp_code == Some(535) && rejection.enhanced_status == Some((5, 7, 139))
+            }
+            MailProtocol::Imap => rejection.imap_code == Some("DISABLEDBYADMIN"),
+        };
+        hit.then_some(RejectionKind::ProtocolDisabledByAdministrator)
+    }
+}
+/// A grant with a locally fresh access token, wired to the policy provider.
+fn policy_manager(token_port: u16) -> Arc<TokenManager> {
+    let registration = ProviderRegistration {
+        id: "policy-fixture".into(),
+        client_id: "public-client".into(),
+        registration_id: "policy-registration".into(),
+        mail_policy: MailEndpointPolicy::ImapSmtp {
+            imap: MailProtocolPolicy {
+                host: "localhost".into(),
+                port: 1,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Fixed("lin".into()),
+            },
+            smtp: MailProtocolPolicy {
+                host: "localhost".into(),
+                port: 1,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Fixed("lin".into()),
+            },
+        },
+        authorization_endpoint: Url::parse(&format!("http://127.0.0.1:{token_port}/authorize"))
+            .unwrap(),
+        token_endpoint: Url::parse(&format!("http://127.0.0.1:{token_port}/token")).unwrap(),
+        device_authorization_endpoint: None,
+        scopes: vec!["mail".into()],
+        resource: None,
+        allowed_targets: vec![],
+        redirect_path: "/callback".into(),
+        extra_authorize_params: vec![],
+        login_hint: false,
+    };
+    let provider: &'static PolicyProvider = Box::leak(Box::new(PolicyProvider { registration }));
+    let mut manager = TokenManager::new(
+        provider.registration.clone(),
+        Arc::new(MemorySecrets::default()),
+        "policy-grant".into(),
+    )
+    .unwrap()
+    .with_provider(Some(provider));
+    manager
+        .restore(TokenSet {
+            access_token: SecretValue::new("fresh-access".into()),
+            refresh_token: Some(SecretValue::new("still-valid-refresh".into())),
+            expires_at: u64::MAX / 2,
+            target: Some(crate::auth::TokenTarget::new(None, vec!["mail".into()])),
+            scopes: vec!["mail".into()],
+        })
+        .unwrap();
+    Arc::new(manager)
+}
+#[tokio::test]
+async fn smtp_policy_rejection_neither_refreshes_nor_marks_the_grant_for_reauthorization() {
+    let tls = crate::net::test_support::TestTls::for_names(&["localhost"]);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let smtp = listener.local_addr().unwrap().port();
+    let server_tls = tls.server.clone();
+    let server = tokio::spawn(async move {
+        // Exactly one connection: a retry would hang the test on accept.
+        let (stream, _) = listener.accept().await.unwrap();
+        let stream = tokio_rustls::TlsAcceptor::from(server_tls)
+            .accept(stream)
+            .await
+            .unwrap();
+        let mut stream = BufReader::new(stream);
+        stream
+            .get_mut()
+            .write_all(b"220 fixture\r\n")
+            .await
+            .unwrap();
+        let mut line = String::new();
+        stream.read_line(&mut line).await.unwrap();
+        stream
+            .get_mut()
+            .write_all(b"250-fixture\r\n250 AUTH XOAUTH2\r\n")
+            .await
+            .unwrap();
+        line.clear();
+        stream.read_line(&mut line).await.unwrap();
+        assert!(line.starts_with("AUTH XOAUTH2 "));
+        stream
+            .get_mut()
+            .write_all(b"535 5.7.139 SECRET-SERVER-TEXT disabled by your organization\r\n")
+            .await
+            .unwrap();
+        stream.get_mut().flush().await.unwrap();
+        // Let the client read the reply before the connection is torn down.
+        line.clear();
+        let _ = stream.read_line(&mut line).await;
+    });
+    // The token endpoint is unreachable on purpose: a refresh attempt would fail
+    // with a network error and be visible below.
+    let manager = policy_manager(9);
+    let login = crate::smtp::SmtpLogin {
+        host: "localhost".into(),
+        port: smtp,
+        tls: crate::TlsMode::Implicit,
+        username: "lin".into(),
+        credential: ProtocolCredential::ManagedOAuth2(manager.clone()),
+        trusted_certificate: None,
+    };
+    let outcome = crate::smtp::verify_connection(
+        &NetRoute::default(),
+        &login,
+        &crate::smtp::Timeouts::for_tests(Duration::from_secs(3)),
+        &crate::smtp::TlsSource::Test(tls.client.clone()),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(
+            &outcome,
+            crate::smtp::SmtpOutcome::Permanent(failure)
+                if failure.reason == crate::smtp::FailureReason::ProviderPolicy
+                    && failure.code == Some(535)
+                    && failure.text.is_none()
+        ),
+        "{outcome:?}"
+    );
+    server.await.unwrap();
+    assert!(!manager.needs_reauthorization());
+    assert!(manager.is_valid());
+    assert_eq!(
+        manager.cached_token().unwrap().expose_secret(),
+        "fresh-access"
+    );
+    // The same refusal from a server the hook does not recognize keeps the
+    // existing behaviour (see the revoked-token tests above).
+}
+#[tokio::test]
+async fn imap_policy_rejection_is_a_provider_policy_error_without_refresh() {
+    let tls = crate::net::test_support::TestTls::for_names(&["localhost"]);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let imap = listener.local_addr().unwrap().port();
+    let server_tls = tls.server.clone();
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let stream = tokio_rustls::TlsAcceptor::from(server_tls)
+            .accept(stream)
+            .await
+            .unwrap();
+        let mut stream = BufReader::new(stream);
+        stream.get_mut().write_all(b"* OK ready\r\n").await.unwrap();
+        let mut line = String::new();
+        stream.read_line(&mut line).await.unwrap();
+        let tag = line.split_whitespace().next().unwrap().to_owned();
+        stream.get_mut().write_all(b"+ \r\n").await.unwrap();
+        line.clear();
+        stream.read_line(&mut line).await.unwrap();
+        stream
+            .get_mut()
+            .write_all(format!("{tag} NO [DISABLEDBYADMIN] SECRET-SERVER-TEXT\r\n").as_bytes())
+            .await
+            .unwrap();
+    });
+    let manager = policy_manager(9);
+    let login = crate::imap::ImapLogin {
+        host: "localhost".into(),
+        port: imap,
+        tls: crate::TlsMode::Implicit,
+        username: "lin".into(),
+        credential: ProtocolCredential::ManagedOAuth2(manager.clone()),
+        trusted_certificate: None,
+    };
+    let error = crate::imap::test_network_session(&NetRoute::default(), &login, tls.client.clone())
+        .await
+        .err()
+        .expect("login must fail");
+    assert!(
+        matches!(error, crate::imap::ImapError::ProviderPolicy),
+        "{error:?}"
+    );
+    assert!(!format!("{error}").contains("SECRET-SERVER-TEXT"));
+    server.await.unwrap();
+    assert!(!manager.needs_reauthorization());
+    assert_eq!(
+        manager.cached_token().unwrap().expose_secret(),
+        "fresh-access"
+    );
+}
+
+#[tokio::test]
+async fn imap_persistent_rejection_returns_oauth_rejected_and_keeps_grant_valid() {
+    let tls = crate::net::test_support::TestTls::for_names(&["localhost"]);
+    let (token_port, refresh) = refresh_server("replacement-access").await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let imap = listener.local_addr().unwrap().port();
+    let server_tls = tls.server.clone();
+    let server = tokio::spawn(async move {
+        for token in ["revoked-access", "replacement-access", "replacement-access"] {
+            let (stream, _) = listener.accept().await.unwrap();
+            let stream = tokio_rustls::TlsAcceptor::from(server_tls.clone())
+                .accept(stream)
+                .await
+                .unwrap();
+            let mut stream = BufReader::new(stream);
+            stream.get_mut().write_all(b"* OK ready\r\n").await.unwrap();
+            let mut line = String::new();
+            stream.read_line(&mut line).await.unwrap();
+            let tag = line.split_whitespace().next().unwrap().to_owned();
+            stream.get_mut().write_all(b"+ \r\n").await.unwrap();
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            assert_eq!(
+                STANDARD.decode(line.trim()).unwrap(),
+                format!("user=lin\x01auth=Bearer {token}\x01\x01").as_bytes()
+            );
+            stream
+                .get_mut()
+                .write_all(
+                    format!("{tag} BAD User is authenticated but not connected.\r\n").as_bytes(),
+                )
+                .await
+                .unwrap();
+        }
+    });
+    let manager = revoked_manager(token_port, imap, 1);
+    let login = crate::imap::ImapLogin {
+        host: "localhost".into(),
+        port: imap,
+        tls: crate::TlsMode::Implicit,
+        username: "lin".into(),
+        credential: ProtocolCredential::ManagedOAuth2(manager.clone()),
+        trusted_certificate: None,
+    };
+    let error = crate::imap::test_network_session(&NetRoute::default(), &login, tls.client.clone())
+        .await
+        .err()
+        .expect("refused login must fail");
+    assert_eq!(error, crate::imap::ImapError::OAuthRejected);
+    assert!(!manager.needs_reauthorization());
+    assert!(manager.is_valid());
+    assert_eq!(
+        manager.cached_token().unwrap().expose_secret(),
+        "replacement-access"
+    );
+    assert!(
+        refresh
+            .await
+            .unwrap()
+            .contains("refresh_token=still-valid-refresh")
+    );
+
+    // An immediate second connection within the cooldown window reuses the
+    // cached token without hitting the token endpoint again.
+    let second_error =
+        crate::imap::test_network_session(&NetRoute::default(), &login, tls.client.clone())
+            .await
+            .err()
+            .expect("refused login must fail");
+    assert_eq!(second_error, crate::imap::ImapError::OAuthRejected);
+    assert!(!manager.needs_reauthorization());
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn imap_invalid_grant_refresh_returns_signin_required_and_marks_reauthorization() {
+    let tls = crate::net::test_support::TestTls::for_names(&["localhost"]);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let token_port = listener.local_addr().unwrap().port();
+    let token_server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut stream = BufReader::new(stream);
+        let mut line = String::new();
+        let mut len = 0;
+        loop {
+            line.clear();
+            stream.read_line(&mut line).await.unwrap();
+            if line == "\r\n" {
+                break;
+            }
+            if let Some(value) = line.to_lowercase().strip_prefix("content-length: ") {
+                len = value.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; len];
+        stream.read_exact(&mut body).await.unwrap();
+        let response = r#"{"error":"invalid_grant"}"#;
+        stream
+            .get_mut()
+            .write_all(
+                format!(
+                    "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    response.len(),
+                    response
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+    });
+
+    let imap_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let imap = imap_listener.local_addr().unwrap().port();
+    let server_tls = tls.server.clone();
+    let imap_server = tokio::spawn(async move {
+        let (stream, _) = imap_listener.accept().await.unwrap();
+        let stream = tokio_rustls::TlsAcceptor::from(server_tls)
+            .accept(stream)
+            .await
+            .unwrap();
+        let mut stream = BufReader::new(stream);
+        stream.get_mut().write_all(b"* OK ready\r\n").await.unwrap();
+        let mut line = String::new();
+        stream.read_line(&mut line).await.unwrap();
+        let tag = line.split_whitespace().next().unwrap().to_owned();
+        stream.get_mut().write_all(b"+ \r\n").await.unwrap();
+        line.clear();
+        stream.read_line(&mut line).await.unwrap();
+        stream
+            .get_mut()
+            .write_all(format!("{tag} NO [AUTHENTICATIONFAILED] expired\r\n").as_bytes())
+            .await
+            .unwrap();
+    });
+
+    let manager = revoked_manager(token_port, imap, 1);
+    let login = crate::imap::ImapLogin {
+        host: "localhost".into(),
+        port: imap,
+        tls: crate::TlsMode::Implicit,
+        username: "lin".into(),
+        credential: ProtocolCredential::ManagedOAuth2(manager.clone()),
+        trusted_certificate: None,
+    };
+    let error = crate::imap::test_network_session(&NetRoute::default(), &login, tls.client.clone())
+        .await
+        .err()
+        .expect("revoked grant must fail");
+    assert_eq!(error, crate::imap::ImapError::SignInRequired);
+    assert!(manager.needs_reauthorization());
+    token_server.await.unwrap();
+    imap_server.await.unwrap();
+}
+
+#[tokio::test]
+async fn session_coordinator_device_poll_preserves_pending_session_until_granted() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let registration = ProviderRegistration {
+        id: "device-fixture".into(),
+        client_id: "public-client".into(),
+        registration_id: "device-fixture-v1".into(),
+        mail_policy: MailEndpointPolicy::ImapSmtp {
+            imap: MailProtocolPolicy {
+                host: "imap.example.com".into(),
+                port: 993,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Mailbox,
+            },
+            smtp: MailProtocolPolicy {
+                host: "smtp.example.com".into(),
+                port: 465,
+                tls: crate::TlsMode::Implicit,
+                login: MailLoginPolicy::Mailbox,
+            },
+        },
+        authorization_endpoint: Url::parse(&format!("http://127.0.0.1:{port}/authorize")).unwrap(),
+        token_endpoint: Url::parse(&format!("http://127.0.0.1:{port}/token")).unwrap(),
+        device_authorization_endpoint: Some(
+            Url::parse(&format!("http://127.0.0.1:{port}/devicecode")).unwrap(),
+        ),
+        scopes: vec!["mail".into()],
+        resource: None,
+        allowed_targets: vec![],
+        redirect_path: "/callback".into(),
+        extra_authorize_params: vec![],
+        login_hint: false,
+    };
+
+    let (gate_tx, gate_rx) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(async move {
+        let mut gate_rx = Some(gate_rx);
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut bytes = Vec::new();
+            loop {
+                let mut chunk = [0_u8; 2048];
+                let n = stream.read(&mut chunk).await.unwrap();
+                if n == 0 {
+                    break;
+                }
+                bytes.extend_from_slice(&chunk[..n]);
+                if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&bytes[..end]).to_lowercase();
+                    let len: usize = head
+                        .lines()
+                        .find_map(|l| l.strip_prefix("content-length: "))
+                        .unwrap_or("0")
+                        .trim()
+                        .parse()
+                        .unwrap();
+                    if bytes.len() >= end + 4 + len {
+                        break;
+                    }
+                }
+            }
+            let head = String::from_utf8_lossy(&bytes);
+            let target = head.lines().next().unwrap_or("");
+            if target.starts_with("POST /devicecode ") {
+                let body = serde_json::json!({
+                    "device_code": "dc-session-1",
+                    "user_code": "WXYZ-5678",
+                    "verification_uri": format!("http://127.0.0.1:{port}/link"),
+                    "expires_in": 300,
+                    "interval": 5
+                })
+                .to_string();
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(reply.as_bytes()).await.unwrap();
+            } else if target.starts_with("GET /identity ") {
+                let body = r#"{"sub":"subject-1","email":"lin@example.com"}"#;
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(reply.as_bytes()).await.unwrap();
+                break;
+            } else {
+                let grant_now = gate_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok());
+                let (status, body) = if grant_now {
+                    gate_rx = None;
+                    (
+                        "200 OK",
+                        serde_json::json!({
+                            "access_token": "initial-access",
+                            "refresh_token": "session-refresh",
+                            "token_type": "Bearer",
+                            "expires_in": 3600,
+                            "scope": "mail"
+                        })
+                        .to_string(),
+                    )
+                } else {
+                    (
+                        "400 Bad Request",
+                        r#"{"error":"authorization_pending"}"#.into(),
+                    )
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(reply.as_bytes()).await.unwrap();
+            }
+        }
+    });
+
+    let coordinator = oauth_sessions::SessionCoordinator::default();
+    let start = coordinator
+        .begin_device(
+            registration,
+            Arc::new(FixtureIdentity::new(port)),
+            NetRoute::default(),
+            crate::accounts::types::RouteInput::Direct,
+        )
+        .await
+        .unwrap();
+    assert_eq!(start.user_code, "WXYZ-5678");
+
+    // Short poll returns Pending without consuming or aborting the session.
+    assert_eq!(
+        coordinator
+            .poll_finish(&start.session_id, Duration::from_millis(30))
+            .await
+            .unwrap(),
+        None
+    );
+
+    gate_tx.send(()).unwrap();
+    let mut final_state = None;
+    for _ in 0..20 {
+        if let Some(state) = coordinator
+            .poll_finish(&start.session_id, Duration::from_millis(50))
+            .await
+            .unwrap()
+        {
+            final_state = Some(state);
+            break;
+        }
+    }
+    assert_eq!(
+        final_state,
+        Some(oauth_sessions::SignInState::Verified(
+            "lin@example.com".into()
+        ))
+    );
+    server.await.unwrap();
+}

@@ -1,0 +1,884 @@
+import { errorDetail } from '@/i18n/errors'
+import { t } from '@/i18n'
+import { useTranslation } from 'react-i18next'
+import { lazy, Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowDown01Icon, Cancel01Icon, Image01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ErrorNotice } from '@/components/error-notice'
+import { FailureBoundary } from '@/components/failure-boundary'
+import { reportFailureTo } from '@/lib/report-failure'
+import { Delayed } from '@/components/ui/delayed'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Skeleton } from '@/components/ui/skeleton'
+import { toast } from '@/components/ui/toast'
+import { useDelayedFlag } from '@/hooks/use-delayed-flag'
+import type { DetectedActionItem, RemoteImagePolicy, RemoteImageStatus, SecuritySettings, TranslationComparisonLayout, TranslationComparisonStyle } from '@/generated/accounts'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
+import { mockBackend } from '@/lib/dev-mock'
+import { useUpdateSecurityImmediate } from '@/features/settings/settings-queries'
+import { bodyAutoSizeEnabled, bodyDocumentUrl, bodySandbox, bodyScriptsEnabled } from '@/lib/host'
+import { cn } from '@/lib/utils'
+import { MAIL_FONT_SIZE_DEFAULT } from '@/lib/appearance'
+import { isSenderTrustedForImages, parseSenderTrustTargets } from './remote-image-trust'
+import { useBodyEnvironment } from './use-body-environment'
+import { ImageFailures } from './image-failures'
+import { ImageDetailsSlot } from './image-status'
+import { ImageLightbox, type LightboxImageItem } from './image-lightbox'
+import { BodyLinkMenu, type ActiveBodyLinkMenu } from './body-link-menu'
+import {
+  AUTOSIZE_TIMEOUT_MS,
+  FALLBACK_AUTO_HEIGHT,
+  bodyHeightCacheKey,
+  createHeightGuard,
+  getCachedBodyHeight,
+  postBodyHeightAck,
+  postBodyHeightProbe,
+  registerBodyHeightListener,
+  rememberBodyHeight,
+  type BodyImageGalleryItem,
+  type BodyImageOpenPayload,
+  type BodyLinkMenuPayload,
+} from './body-height'
+
+const DevelopmentBody = mockBackend ? lazy(() => import('./development-body')) : null
+const PREPARE_AUTO_RETRY_DELAY_MS = 120
+
+/** The translated variant of the body, which exists only once a translation has been made. */
+export type BodyTranslation = {
+  /** Target language the document is prepared for. */
+  target: string
+  /** Changes whenever a new translation replaces the old one. */
+  version: number
+  /** Whether the translated document is visible. */
+  showing: boolean
+  /** Compare original and translation (bilingual inline or stacked below). */
+  comparing?: boolean
+  /** How original and translation are arranged while comparing. */
+  comparisonLayout?: TranslationComparisonLayout
+  /** Visual distinction applied to translated text only while comparing. */
+  comparisonStyle?: TranslationComparisonStyle
+  /** The translated document could not be prepared. */
+  onFailed: (failure: unknown) => void
+}
+
+export function BodyDocument({ client, emailId, senderAddress = null, hasRemoteImages = false, sparseText = false, reloadVersion = 0, forceBlockRemoteImages = false, forceLight = false, autoHeight = false, immediateSkeleton = false, banner, translated = null, onDocumentActions, onActionItemClick, onHeightChange, onFocus, onMailto }: {
+  client: LettaiClient; emailId: string; senderAddress?: string | null; hasRemoteImages?: boolean
+  /** True when the message body has no readable plain text (e.g. image-only posters). */
+  sparseText?: boolean
+  /** Incremented after a manual remote body re-fetch to prepare a fresh document and retry images. */
+  reloadVersion?: number
+  /** Always keep remote images blocked (e.g. for locally blocked senders), overriding user security settings. */
+  forceBlockRemoteImages?: boolean
+  /** Render the original light palette even when the app is in dark mode (single-message override). */
+  forceLight?: boolean
+  /** Auto-size the iframe to its rendered content height (used in unified message card stream). */
+  autoHeight?: boolean
+  /** Keep the loading skeleton visible immediately (no fresh delay) when handing off from a body download skeleton. */
+  immediateSkeleton?: boolean
+  /** A notice shown above the body's own notices, inside the same column. */
+  banner?: ReactNode
+  translated?: BodyTranslation | null
+  onDocumentActions?: (items: DetectedActionItem[]) => void
+  onActionItemClick?: (item: DetectedActionItem) => void
+  /** Fired whenever the visible auto-sized frame settles on a new pixel height. */
+  onHeightChange?: (height: number) => void
+  /** Fired when the user clicks or focuses inside the auto-sized body frame. */
+  onFocus?: () => void
+  /** Fired when a verified `mailto:` link in the body is activated. */
+  onMailto?: (mailtoUrl: string) => void
+}) {
+  const { visible, settings, dark } = useBodyEnvironment(client)
+  const [version, setVersion] = useState(0)
+  if (!visible) return null
+  if (settings.isPending) return <BodySkeleton immediate={immediateSkeleton} />
+  // A settings read failure never silently grants remote access, and blocked senders always stay isolated.
+  const securitySettings = settings.data?.settings.security
+  const policy: RemoteImagePolicy = forceBlockRemoteImages ? 'never' : (securitySettings?.remoteImages ?? 'ask')
+  const senderTrusted = !forceBlockRemoteImages && policy === 'ask' && isSenderTrustedForImages(senderAddress, securitySettings)
+  const detect = settings.data?.settings.mail.detectActionItems ?? true
+  const mailTypography = `${settings.data?.settings.appearance.mailFont ?? ''}:${settings.data?.settings.appearance.mailFontSize ?? MAIL_FONT_SIZE_DEFAULT}`
+  // Deliberately omit `forceLight` from `key` so toggling light/dark preview swaps
+  // only the document URL scheme without re-calling `prepareBody` or resetting scroll.
+  return <Reader key={`${emailId}:${version}:${reloadVersion}:${policy}:${dark}:${detect}:${mailTypography}`} client={client} emailId={emailId}
+    senderAddress={senderAddress} senderTrusted={senderTrusted} securitySettings={securitySettings}
+    policy={policy} dark={dark} forceLight={forceLight}
+    hasRemoteImages={hasRemoteImages} sparseText={sparseText} autoHeight={autoHeight} immediateSkeleton={immediateSkeleton} banner={banner} translated={translated}
+    onDocumentActions={onDocumentActions} onActionItemClick={onActionItemClick} onHeightChange={onHeightChange} onFocus={onFocus} onMailto={onMailto}
+    onReload={() => setVersion((value) => value + 1)} />
+}
+
+function Reader({ client, emailId, senderAddress, senderTrusted, securitySettings, policy, dark, forceLight, hasRemoteImages, sparseText, autoHeight, immediateSkeleton, banner, translated, onDocumentActions, onActionItemClick, onHeightChange, onFocus, onMailto, onReload }: {
+  client: LettaiClient; emailId: string; senderAddress: string | null; senderTrusted: boolean; securitySettings?: SecuritySettings; policy: RemoteImagePolicy; dark: boolean; forceLight: boolean; hasRemoteImages: boolean; sparseText: boolean; autoHeight: boolean; immediateSkeleton: boolean; banner: ReactNode
+  translated: BodyTranslation | null
+  onDocumentActions?: (items: DetectedActionItem[]) => void
+  onActionItemClick?: (item: DetectedActionItem) => void
+  onHeightChange?: (height: number) => void
+  onFocus?: () => void
+  onMailto?: (mailtoUrl: string) => void
+  onReload: () => void
+}) {
+  useTranslation()
+  const headerSlot = useContext(ImageDetailsSlot)
+  const [granted, setGranted] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const update = useUpdateSecurityImmediate(client)
+  // The translated document is prepared the first time it is shown, then kept alongside the original.
+  const translationKey = translated ? `${translated.target}:${translated.version}` : null
+  const [mountedKey, setMountedKey] = useState<string | null>(null)
+  const [failedKey, setFailedKey] = useState<string | null>(null)
+  if (translated?.showing && mountedKey !== translationKey) setMountedKey(translationKey)
+  const translationMounted = translated !== null && mountedKey === translationKey && failedKey !== translationKey
+  const showTranslated = translationMounted && translated.showing
+  const comparing = showTranslated && Boolean(translated.comparing)
+  const comparisonLayout: TranslationComparisonLayout = translated?.comparisonLayout ?? 'inline'
+  const comparisonStyle: TranslationComparisonStyle = translated?.comparisonStyle ?? 'quote'
+  const stackCompare = autoHeight && comparing && comparisonLayout === 'stacked'
+  const inlineBilingualStyle: TranslationComparisonStyle | undefined = comparing && comparisonLayout === 'inline'
+    ? comparisonStyle
+    : undefined
+  const showOriginal = !showTranslated || stackCompare
+  const documentStack = useRef<HTMLDivElement>(null)
+  const measureStack = stackCompare && Boolean(onHeightChange)
+  const wasComparing = useRef(false)
+  const reportStackHeight = useEffectEvent((height: number) => {
+    if (height > 0) onHeightChange?.(height)
+  })
+  // A conversation card needs the height of both visible documents, not whichever reports last.
+  useLayoutEffect(() => {
+    const stack = documentStack.current
+    const previouslyMeasured = wasComparing.current
+    wasComparing.current = measureStack
+    if ((!measureStack && !previouslyMeasured) || !stack || typeof ResizeObserver !== 'function') return
+    const measure = () => reportStackHeight(stack.offsetHeight)
+    measure()
+    if (!measureStack) return
+    const observer = new ResizeObserver(measure)
+    observer.observe(stack)
+    return () => observer.disconnect()
+  }, [measureStack])
+  const reportIndividualHeight = !stackCompare || typeof ResizeObserver !== 'function'
+  const allowImages = policy === 'automatic' || (policy === 'ask' && (senderTrusted || granted))
+  // Only expose persistent trust actions when authoritative settings were loaded;
+  // a settings read error must never overwrite previously saved preferences.
+  const canPersistTrust = Boolean(securitySettings)
+  const trustTargets = securitySettings ? parseSenderTrustTargets(senderAddress) : null
+  const trustSender = () => {
+    if (!securitySettings || !trustTargets || update.isPending) return
+    const existing = securitySettings.trustedImageSenders ?? []
+    const next = existing.some((entry) => entry.trim().toLowerCase() === trustTargets.address)
+      ? existing
+      : [...existing, trustTargets.address]
+    update.mutate({ trustedImageSenders: next })
+  }
+  const trustDomain = () => {
+    if (!securitySettings || !trustTargets || update.isPending) return
+    const existing = securitySettings.trustedImageDomains ?? []
+    const next = existing.some((entry) => entry.trim().replace(/^@/, '').toLowerCase() === trustTargets.domain)
+      ? existing
+      : [...existing, trustTargets.domain]
+    update.mutate({ trustedImageDomains: next })
+  }
+  const trustAll = () => {
+    if (!securitySettings || update.isPending) return
+    update.mutate({ remoteImages: 'automatic' })
+  }
+  const showRemoteImageControl = policy === 'ask' && !senderTrusted && hasRemoteImages && !granted && !dismissed
+  const remoteImagePill = showRemoteImageControl ? (
+    <div
+      role="group"
+      aria-label={t('mail:remoteImagesNotice')}
+      className="inline-flex h-6 shrink-0 items-center overflow-hidden rounded-full bg-muted/80 text-xs ring-1 ring-border/50 dark:bg-white/[0.07] dark:ring-white/[0.1]"
+    >
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation()
+          setGranted(true)
+        }}
+        disabled={update.isPending}
+        title={t('mail:containsRemoteImages')}
+        className="inline-flex h-full items-center gap-1 pr-1.5 pl-2 text-foreground/90 transition-colors hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+      >
+        <HugeiconsIcon icon={Image01Icon} className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="whitespace-nowrap">{update.isPending ? t('mail:savingEllipsis') : t('mail:loadImages')}</span>
+      </button>
+      {canPersistTrust && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <button
+                type="button"
+                onClick={(event) => event.stopPropagation()}
+                aria-label={t('mail:moreImageLoadOptions')}
+                disabled={update.isPending}
+                className="inline-flex h-full w-5 items-center justify-center text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+              />
+            }
+          >
+            <HugeiconsIcon icon={ArrowDown01Icon} className="size-3" aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-52">
+            {trustTargets && (
+              <>
+                <DropdownMenuItem onClick={trustSender}>
+                  {t('mail:alwaysAllowImagesFromSender', { sender: trustTargets.address })}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={trustDomain}>
+                  {t('mail:alwaysAllowImagesFromDomain', { domain: trustTargets.domain })}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem onClick={trustAll}>
+              {t('mail:alwaysAllowAllImages')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation()
+          setDismissed(true)
+        }}
+        aria-label={t('mail:closeRemoteImagesNotice')}
+        className="inline-flex h-full w-5 items-center justify-center text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <HugeiconsIcon icon={Cancel01Icon} className="size-3" aria-hidden="true" />
+      </button>
+    </div>
+  ) : null
+
+  const effectiveDark = dark && !forceLight
+  const lightOverrideFrame = dark && forceLight
+  const originalClass = autoHeight
+    ? cn('flex flex-col', !showOriginal ? 'pointer-events-none invisible absolute inset-x-0 top-0' : 'relative w-full')
+    : cn('col-start-1 row-start-1 flex min-h-0 flex-col', showTranslated && 'invisible')
+  const translatedClass = autoHeight
+    ? cn('flex flex-col', !showTranslated ? 'pointer-events-none invisible absolute inset-x-0 top-0' : 'relative w-full', stackCompare && comparisonStyle === 'tint' && 'rounded-md bg-primary/[0.05]')
+    : cn('col-start-1 row-start-1 flex min-h-0 flex-col', !showTranslated && 'invisible')
+  const chromePad = autoHeight ? 'px-4' : undefined
+  return <div className={cn('flex flex-col gap-2', !autoHeight && 'min-h-0 flex-1')}>
+    {remoteImagePill && headerSlot && createPortal(remoteImagePill, headerSlot)}
+    {banner && <div className={chromePad}>{banner}</div>}
+    {remoteImagePill && !headerSlot && (
+      <div className={cn(chromePad, 'flex items-center')}>
+        {remoteImagePill}
+      </div>
+    )}
+    {update.isError && !dismissed && !granted && !senderTrusted && (
+      <div className={chromePad}>
+        <ErrorNotice message={t('mail:settingsSaveFailed')} detail={errorDetail(update.error)} />
+      </div>
+    )}
+    {/* Both documents stay mounted so switching is instant; in auto-height mode the hidden variant sits out-of-flow so it never stretches the card. */}
+    <div ref={documentStack} className={cn(stackCompare && 'flex flex-col gap-4', autoHeight ? 'relative' : 'grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]', lightOverrideFrame && (autoHeight ? 'mx-3 overflow-hidden rounded-lg bg-white' : 'overflow-hidden rounded-lg bg-white'))}>
+      {translationMounted && <div className={translatedClass} data-compare-style={stackCompare ? comparisonStyle : undefined} inert={!showTranslated}>
+        {stackCompare && (comparisonStyle === 'quote' || comparisonStyle === 'dashed') && (
+          <span
+            aria-hidden="true"
+            data-testid="translation-compare-rail"
+            className={cn(
+              'pointer-events-none absolute inset-y-2 left-1.5 z-10',
+              comparisonStyle === 'quote' ? 'w-0.5 rounded-full bg-primary/45' : 'border-l-2 border-dashed border-primary/45',
+            )}
+          />
+        )}
+        {DevelopmentBody ? <Suspense fallback={<BodySkeleton />}><DevelopmentBody translated bilingualStyle={inlineBilingualStyle} autoHeight={autoHeight} onHeightChange={showTranslated && reportIndividualHeight ? onHeightChange : undefined} onFocus={onFocus} /></Suspense> :
+          <BodySession key={`${allowImages}:${translationKey}`} client={client} emailId={emailId} allowImages={allowImages} hasRemoteImages={hasRemoteImages} sparseText={sparseText}
+            dark={effectiveDark} autoHeight={autoHeight} showing={showTranslated} translation={translated.target} bilingualStyle={inlineBilingualStyle} title={t('mail:htmlBodyTranslated')} onActionItemClick={onActionItemClick} onHeightChange={showTranslated && reportIndividualHeight ? onHeightChange : undefined} onFocus={onFocus} onMailto={onMailto} onReload={onReload}
+            onPrepareFailed={(failure) => { setFailedKey(translationKey); translated.onFailed(failure) }} />}
+      </div>}
+      <div className={originalClass} inert={!showOriginal}>
+        <ImageDetailsSlot.Provider value={stackCompare ? null : headerSlot}>
+          {DevelopmentBody ? <Suspense fallback={<BodySkeleton />}><DevelopmentBody autoHeight={autoHeight} onHeightChange={showOriginal && reportIndividualHeight ? onHeightChange : undefined} onFocus={onFocus} /></Suspense> :
+            <BodySession key={String(allowImages)} client={client} emailId={emailId} allowImages={allowImages} hasRemoteImages={hasRemoteImages} sparseText={sparseText} showing={showOriginal} dark={effectiveDark} autoHeight={autoHeight} immediateSkeleton={immediateSkeleton && !granted} onDocumentActions={onDocumentActions} onActionItemClick={onActionItemClick} onHeightChange={showOriginal && reportIndividualHeight ? onHeightChange : undefined} onFocus={onFocus} onMailto={onMailto} onReload={onReload} />}
+        </ImageDetailsSlot.Provider>
+      </div>
+    </div>
+  </div>
+}
+
+/** The host binds this read-only session to either a saved draft revision or an email. */
+export function BodySession({ client, emailId, allowImages = false, hasRemoteImages = false, sparseText = false, showing = true, dark, autoHeight = false, immediateSkeleton = false, draftRevision, openpgp = false, translation, bilingualStyle, title, onPrepareFailed, onDocumentActions, onActionItemClick, onHeightChange, onFocus, onMailto, onReload }: {
+  client: LettaiClient; emailId: string; allowImages?: boolean; hasRemoteImages?: boolean; sparseText?: boolean; dark: boolean; autoHeight?: boolean; immediateSkeleton?: boolean; draftRevision?: number
+  /** The decrypted HTML of an OpenPGP message, held in memory by the host; never remote images, translation or action items. */
+  openpgp?: boolean
+  /** Target language of the translated variant of the email body; the original when absent. */
+  translation?: string
+  /** Inline bilingual comparison style; only present when comparing in inline mode. */
+  bilingualStyle?: TranslationComparisonStyle
+  showing?: boolean
+  title?: string
+  /** Called when the document could not be prepared (the failure also shows in place). */
+  onPrepareFailed?: (failure: ClientFailure) => void
+  onDocumentActions?: (items: DetectedActionItem[]) => void
+  onActionItemClick?: (item: DetectedActionItem) => void
+  onHeightChange?: (height: number) => void
+  onFocus?: () => void
+  onMailto?: (mailtoUrl: string) => void
+  onReload: () => void
+}) {
+  useTranslation()
+  const effectiveAutoHeight = autoHeight && bodyAutoSizeEnabled()
+  const fallbackCapped = autoHeight && !effectiveAutoHeight
+  const [documentToken, setDocumentToken] = useState<string | null>(null)
+  const [error, setError] = useState<{ operation: 'prepare' | 'link' | 'images'; cause: ClientFailure } | null>(null)
+  const [imageStatuses, setImageStatuses] = useState<RemoteImageStatus[]>([])
+  const [imagesSettled, setImagesSettled] = useState(false)
+  const [inspection, setInspection] = useState(0)
+  const observation = useRef<{ token: string; inspection: number; deadline: number } | null>(null)
+  const [frameReady, setFrameReady] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const [cooldown, setCooldown] = useState(false)
+  // A new attempt prepares a fresh document when the frame showed an error page
+  // instead of the body; the first such failure is retried without asking.
+  const [attempt, setAttempt] = useState(0)
+  const [frameFailed, setFrameFailed] = useState(false)
+  const retriedFrame = useRef(false)
+  const retriedPrepare = useRef(false)
+  const currentToken = useRef<string | null>(null)
+  const loaded = useRef(false)
+  const active = useRef(false)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const guardRef = useRef(createHeightGuard())
+  const heightKey = bodyHeightCacheKey(emailId, translation, bilingualStyle)
+  const [cachedInitialHeight] = useState<number | null>(() => (effectiveAutoHeight ? getCachedBodyHeight(client, heightKey) : null))
+  const [measuredHeight, setMeasuredHeight] = useState<number | null>(cachedInitialHeight)
+  const [heightClamped, setHeightClamped] = useState(false)
+  const [heightTimedOut, setHeightTimedOut] = useState(false)
+  const [linkMenu, setLinkMenu] = useState<ActiveBodyLinkMenu | null>(null)
+  const [imageGallery, setImageGallery] = useState<{ items: (LightboxImageItem & { raw: BodyImageGalleryItem })[]; initialIndex: number } | null>(null)
+  const linkMenuSeq = useRef(0)
+  const [prevShowing, setPrevShowing] = useState(showing)
+  if (prevShowing !== showing) {
+    setPrevShowing(showing)
+    if (!showing && linkMenu !== null) setLinkMenu(null)
+    if (!showing && imageGallery !== null) setImageGallery(null)
+  }
+  const [prevBilingualStyle, setPrevBilingualStyle] = useState(bilingualStyle)
+  if (prevBilingualStyle !== bilingualStyle) {
+    setPrevBilingualStyle(bilingualStyle)
+    setFrameReady(false)
+    setMeasuredHeight(effectiveAutoHeight ? getCachedBodyHeight(client, heightKey) : null)
+    setHeightClamped(false)
+    setHeightTimedOut(false)
+  }
+  useLayoutEffect(() => {
+    // Switching light/dark scheme or bilingual comparison style on the same document
+    // reloads the iframe URL without re-calling prepareBody; allow that reload without
+    // triggering onReload(), and reset the height guard for fresh measurement.
+    loaded.current = false
+    guardRef.current.reset()
+  }, [dark, bilingualStyle])
+  const handleHeightChange = useEffectEvent((height: number) => {
+    onHeightChange?.(height)
+  })
+  const handleFrameFocus = useEffectEvent(() => {
+    onFocus?.()
+  })
+  const handleActionClick = useEffectEvent((item: DetectedActionItem) => {
+    onActionItemClick?.(item)
+  })
+  const handleMailto = useEffectEvent((mailtoUrl: string) => {
+    onMailto?.(mailtoUrl)
+  })
+  const dismissLinkMenu = useCallback(() => {
+    linkMenuSeq.current += 1
+    setLinkMenu(null)
+  }, [])
+  const handleImageOpen = useEffectEvent((payload: BodyImageOpenPayload) => {
+    const token = currentToken.current
+    if (!active.current || !showing || document.visibilityState === 'hidden' || !token || !client.bodyImagePreview) return
+    dismissLinkMenu()
+    const items = payload.items.map((raw, idx) => ({
+      id: `${token}:${idx}:${raw.source.kind}:${'cid' in raw.source ? raw.source.cid : raw.source.index}`,
+      label: raw.alt || t('mail:imagePreviewTitle'),
+      raw,
+    }))
+    setImageGallery({ items, initialIndex: payload.activeIndex })
+  })
+  const loadBodyImageBytes = useCallback(async (item: LightboxImageItem & { raw: BodyImageGalleryItem }) => {
+    const token = currentToken.current
+    if (!token || !client.bodyImagePreview) throw new Error('unavailable')
+    return client.bodyImagePreview({ emailId, documentToken: token, source: item.raw.source })
+  }, [client, emailId])
+  const handleDismissMenu = useEffectEvent(() => {
+    dismissLinkMenu()
+  })
+  const handleLinkMenu = useEffectEvent((payload: BodyLinkMenuPayload) => {
+    const token = currentToken.current
+    if (!active.current || !showing || document.visibilityState === 'hidden' || !token) return
+    if (payload.kind === 'action' && payload.selection.length === 0) {
+      dismissLinkMenu()
+      return
+    }
+    const rect = iframeRef.current?.getBoundingClientRect()
+    const localX = rect && rect.width > 0 ? Math.min(Math.max(payload.x, 0), rect.width) : payload.x
+    const localY = rect && rect.height > 0 ? Math.min(Math.max(payload.y, 0), rect.height) : payload.y
+    const menuId = ++linkMenuSeq.current
+    setLinkMenu({
+      kind: payload.kind,
+      linkKind: 'web',
+      index: payload.index,
+      x: (rect?.left ?? 0) + localX,
+      y: (rect?.top ?? 0) + localY,
+      selection: payload.selection,
+      documentToken: token,
+    })
+    if (payload.kind === 'link' && client.linkKind) {
+      void client.linkKind({ emailId, index: payload.index, documentToken: token }).then(
+        (outcome) => {
+          if (!outcome || !active.current || currentToken.current !== token || linkMenuSeq.current !== menuId) return
+          if (outcome.kind === 'mailto') {
+            setLinkMenu((current) => (
+              current && current.documentToken === token && current.index === payload.index && current.kind === 'link'
+                ? { ...current, linkKind: 'mailto' }
+                : current
+            ))
+          }
+        },
+        () => undefined,
+      )
+    }
+  })
+  useEffect(() => {
+    let live = true
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const release = (value: string) => { void client.releaseBody(emailId, value).catch(() => undefined) }
+    active.current = true
+    const seen = new Set<string>()
+    let latestLinkRequest: string | null = null
+    const stop = client.onLinkRequest((event) => {
+      if (!live || !active.current || !loaded.current || document.visibilityState === 'hidden' || event.emailId !== emailId ||
+        event.documentToken !== currentToken.current || !event.requestId || seen.has(event.requestId) ||
+        !Number.isSafeInteger(event.index) || event.index < 0 || !/^(https?:|mailto:)/i.test(event.url)) return
+      seen.add(event.requestId)
+      const { emailId: id, index, documentToken, requestId } = event
+      latestLinkRequest = requestId
+      const isCurrent = () => live && active.current && currentToken.current === documentToken && latestLinkRequest === requestId
+      void client.openLink({ emailId: id, index, documentToken, requestId }).then(
+        (outcome) => {
+          if (isCurrent()) {
+            setError((current) => current?.operation === 'link' ? null : current)
+            if (outcome?.mailto) handleMailto(outcome.mailto)
+          }
+        },
+        (failure: unknown) => {
+          if (isCurrent()) setError({ operation: 'link', cause: clientFailure(failure) })
+        },
+      )
+    })
+    const seenActions = new Set<string>()
+    const stopAction = draftRevision === undefined && !openpgp
+      ? client.onActionItemRequest((event) => {
+          if (!live || !active.current || !loaded.current || document.visibilityState === 'hidden' || event.emailId !== emailId ||
+            event.documentToken !== currentToken.current || !event.requestId || seenActions.has(event.requestId)) return
+          seenActions.add(event.requestId)
+          handleActionClick(event.item)
+        })
+      : () => undefined
+    const preparation = openpgp
+      ? client.prepareOpenPgpBody(emailId)
+      : draftRevision !== undefined
+      ? client.prepareDraftBody(emailId, draftRevision)
+      : translation === undefined ? client.prepareBody(emailId, allowImages) : client.prepareBody(emailId, allowImages, translation)
+    void preparation.then((prepared) => {
+      if (!live) { release(prepared.documentToken); return }
+      retriedPrepare.current = false
+      currentToken.current = prepared.documentToken
+      setDocumentToken(prepared.documentToken)
+    }).catch((failure: unknown) => {
+      if (!live) return
+      if (draftRevision === undefined && !openpgp && translation === undefined && !retriedPrepare.current) {
+        retriedPrepare.current = true
+        retryTimer = setTimeout(() => {
+          if (live) setAttempt((value) => value + 1)
+        }, PREPARE_AUTO_RETRY_DELAY_MS)
+        return
+      }
+      const cause = clientFailure(failure)
+      setError({ operation: 'prepare', cause })
+      onPrepareFailed?.(cause)
+    })
+    return () => {
+      live = false
+      if (retryTimer !== undefined) clearTimeout(retryTimer)
+      active.current = false
+      stop()
+      stopAction()
+      if (currentToken.current) release(currentToken.current)
+      currentToken.current = null
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the failure callback is only read when preparing fails
+  }, [client, emailId, allowImages, draftRevision, openpgp, translation, attempt])
+
+  const reloadFrame = () => {
+    loaded.current = false
+    retriedPrepare.current = false
+    guardRef.current.reset()
+    setFrameReady(false)
+    setFrameFailed(false)
+    setMeasuredHeight(null)
+    setHeightClamped(false)
+    setHeightTimedOut(false)
+    dismissLinkMenu()
+    setImageStatuses([])
+    setImagesSettled(false)
+    setDocumentToken(null)
+    setError(null)
+    setAttempt((value) => value + 1)
+  }
+
+  useLayoutEffect(() => {
+    if (!documentToken) return
+    if (effectiveAutoHeight) guardRef.current.reset()
+    const source = bodyScriptsEnabled() ? iframeRef.current?.contentWindow : null
+    const stopMessages = source
+      ? registerBodyHeightListener(source, {
+          onHeight: effectiveAutoHeight
+            ? ({ height, clamped }) => {
+                const verdict = guardRef.current.accept(height)
+                if (!verdict.accept) {
+                  if (guardRef.current.isLocked()) {
+                    setHeightClamped(true)
+                    postBodyHeightAck(source, 'auto')
+                  }
+                  return
+                }
+                const allowInternalScroll = clamped || verdict.locked
+                setMeasuredHeight(verdict.height)
+                rememberBodyHeight(client, heightKey, verdict.height)
+                setHeightClamped(allowInternalScroll)
+                postBodyHeightAck(source, allowInternalScroll ? 'auto' : 'hidden')
+              }
+            : undefined,
+          onFocus: effectiveAutoHeight ? () => { handleFrameFocus() } : undefined,
+          onLinkMenu: (payload) => { handleLinkMenu(payload) },
+          onDismissMenu: () => { handleDismissMenu() },
+          onImageOpen: (payload) => { handleImageOpen(payload) },
+        })
+      : () => undefined
+    const container = effectiveAutoHeight ? containerRef.current : null
+    let observer: ResizeObserver | undefined
+    if (container && typeof ResizeObserver === 'function') {
+      let lastWidth = container.getBoundingClientRect().width
+      observer = new ResizeObserver((entries) => {
+        const nextWidth = entries[0]?.contentRect.width ?? container.getBoundingClientRect().width
+        if (Math.abs(nextWidth - lastWidth) > 1) {
+          lastWidth = nextWidth
+          const wasLocked = guardRef.current.isLocked()
+          guardRef.current.noteWidthChange()
+          if (wasLocked) postBodyHeightProbe(iframeRef.current?.contentWindow)
+        }
+      })
+      observer.observe(container)
+    }
+    return () => {
+      stopMessages()
+      observer?.disconnect()
+      handleDismissMenu()
+    }
+  }, [client, effectiveAutoHeight, documentToken, heightKey])
+
+  const visibleLinkMenu = showing && linkMenu && linkMenu.documentToken === documentToken ? linkMenu : null
+
+  useLayoutEffect(() => {
+    if (!visibleLinkMenu) return
+    const dismiss = () => dismissLinkMenu()
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', dismiss)
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', dismiss)
+    }
+  }, [visibleLinkMenu, dismissLinkMenu])
+
+  useEffect(() => {
+    if (!effectiveAutoHeight || !frameReady || measuredHeight !== null || !documentToken) return
+    const timer = setTimeout(() => setHeightTimedOut(true), AUTOSIZE_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [effectiveAutoHeight, frameReady, measuredHeight, documentToken])
+
+  const settledHeight = effectiveAutoHeight
+    ? measuredHeight ?? (heightTimedOut ? FALLBACK_AUTO_HEIGHT : null)
+    : null
+
+  useEffect(() => {
+    if (showing && settledHeight !== null) {
+      handleHeightChange(settledHeight)
+    }
+  }, [showing, settledHeight])
+
+  const checkDelivery = (token: string) => {
+    void client.bodyDelivered(emailId, token).catch(() => false).then((delivered) => {
+      if (delivered || !active.current || currentToken.current !== token) return
+      if (retriedFrame.current) setFrameFailed(true)
+      else { retriedFrame.current = true; reloadFrame() }
+    })
+  }
+
+  useEffect(() => {
+    if (!cooldown) return
+    const timer = setTimeout(() => setCooldown(false), 2000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
+  const retryImages = async () => {
+    const previous = currentToken.current
+    if (!previous || retrying || cooldown) return
+    setRetrying(true)
+    setCooldown(true)
+    try {
+      const prepared = await client.retryImages(emailId, previous)
+      if (!active.current || currentToken.current !== previous) {
+        void client.releaseBody(emailId, prepared.documentToken).catch(() => undefined)
+        return
+      }
+      currentToken.current = prepared.documentToken
+      loaded.current = false
+      guardRef.current.reset()
+      setFrameReady(false)
+      setMeasuredHeight(null)
+      setHeightTimedOut(false)
+      dismissLinkMenu()
+      setImageStatuses([])
+      setImagesSettled(false)
+      setError(null)
+      setDocumentToken(prepared.documentToken)
+    } catch (failure) {
+      if (active.current && currentToken.current === previous) setError({ operation: 'images', cause: clientFailure(failure) })
+    } finally {
+      if (active.current) setRetrying(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!documentToken || !allowImages || !hasRemoteImages || !showing) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    if (observation.current?.token !== documentToken || observation.current.inspection !== inspection) {
+      observation.current = { token: documentToken, inspection, deadline: Date.now() + 35_000 }
+    }
+    const { deadline } = observation.current
+    // A late iframe load or IPC reply must not keep already confirmed failures hidden.
+    const cutoff = setTimeout(() => setImagesSettled(true), Math.max(0, deadline - Date.now()))
+    const poll = async () => {
+      try {
+        const statuses = await client.imageStatus(emailId, documentToken)
+        if (!live) return
+        setImageStatuses(statuses)
+        const waiting = !frameReady || statuses.some((status) => status.loading)
+        setImagesSettled(!waiting || Date.now() >= deadline)
+        if (waiting && Date.now() < deadline) {
+          timer = setTimeout(() => { void poll() }, 1000)
+        } else clearTimeout(cutoff)
+      } catch {
+        // A released/stale document has no readable diagnostics. Never display
+        // raw IPC errors, or continue querying a binding after it was revoked.
+      }
+    }
+    void poll()
+    return () => { live = false; clearTimeout(cutoff); if (timer) clearTimeout(timer) }
+  }, [client, emailId, documentToken, allowImages, hasRemoteImages, frameReady, showing, inspection])
+
+  const autoHeightReady = measuredHeight !== null || heightTimedOut
+  const delayedAutoHeightSkeleton = useDelayedFlag(effectiveAutoHeight && !autoHeightReady, 180)
+  const showAutoHeightSkeleton = effectiveAutoHeight && !autoHeightReady && (immediateSkeleton || delayedAutoHeightSkeleton)
+
+  if (error?.operation === 'prepare') {
+    return <ErrorNotice layout="centered" message={t('mail:bodyPreviewFailed')} detail={errorDetail(error.cause)}
+      actionLabel={t('mail:retry')} onAction={onReload} />
+  }
+
+  if (frameFailed) {
+    return <ErrorNotice layout="centered" message={t('mail:bodyFrameFailed')} detail={t('mail:bodyFrameFailedDetail')}
+      actionLabel={t('mail:retry')} onAction={reloadFrame} />
+  }
+
+  const surface = dark ? 'bg-[#171717]' : 'bg-white'
+  const autoHeightPx = measuredHeight ?? (heightTimedOut ? FALLBACK_AUTO_HEIGHT : 140)
+  const handleFrameLoad = () => {
+    if (loaded.current) { active.current = false; onReload() }
+    else {
+      loaded.current = true
+      setFrameReady(true)
+      if (effectiveAutoHeight) {
+        // Re-probe on load in case the initial DOMContentLoaded message fired
+        // before the parent listener attached.
+        postBodyHeightProbe(iframeRef.current?.contentWindow)
+      }
+      if (documentToken) {
+        checkDelivery(documentToken)
+        if (translation === undefined && draftRevision === undefined && !openpgp && onDocumentActions) {
+          void client.listDocumentActions(emailId, documentToken).then(
+            (listed) => { if (active.current && currentToken.current === documentToken) onDocumentActions(listed.items) },
+            () => undefined,
+          )
+        }
+      }
+    }
+  }
+
+  const copyMenuLink = () => {
+    const target = visibleLinkMenu
+    dismissLinkMenu()
+    if (!target || target.kind !== 'link' || !active.current || currentToken.current !== target.documentToken) return
+    const initialKind = target.linkKind ?? 'web'
+    void client.copyLink?.({ emailId, index: target.index, documentToken: target.documentToken }).then(
+      (outcome) => {
+        const kind = outcome?.kind ?? initialKind
+        toast.success(t(kind === 'mailto' ? 'mail:emailAddressCopied' : 'mail:bodyLinkCopied'))
+      },
+      (failure: unknown) => {
+        if (active.current && currentToken.current === target.documentToken) {
+          toast.error(t('mail:copyBodyLinkFailed'), { description: errorDetail(clientFailure(failure)) })
+        }
+      },
+    )
+  }
+
+  const openMenuLink = () => {
+    const target = visibleLinkMenu
+    dismissLinkMenu()
+    if (!target || target.kind !== 'link' || !active.current || currentToken.current !== target.documentToken) return
+    void client.openContextLink?.({ emailId, index: target.index, documentToken: target.documentToken }).then(
+      (outcome) => {
+        if (active.current && currentToken.current === target.documentToken) {
+          setError((current) => current?.operation === 'link' ? null : current)
+          if (outcome?.mailto) onMailto?.(outcome.mailto)
+        }
+      },
+      (failure: unknown) => {
+        if (active.current && currentToken.current === target.documentToken) {
+          setError({ operation: 'link', cause: clientFailure(failure) })
+        }
+      },
+    )
+  }
+
+  const copyMenuSelection = () => {
+    const text = visibleLinkMenu?.selection ?? ''
+    dismissLinkMenu()
+    if (!text) return
+    const clipboard = globalThis.navigator?.clipboard
+    if (!clipboard?.writeText) {
+      toast.error(t('mail:copySelectedTextFailed'))
+      return
+    }
+    void clipboard.writeText(text).catch(() => {
+      toast.error(t('mail:copySelectedTextFailed'))
+    })
+  }
+
+  const sessionPad = autoHeight ? 'px-4' : undefined
+  return <div className={cn('flex flex-col gap-2', !autoHeight && 'min-h-0 flex-1')}>
+    {error && (
+      <div className={sessionPad}>
+        <ErrorNotice
+          message={t(error.operation === 'link' ? 'mail:openBodyLinkFailed' : 'mail:retryImagesFailed')}
+          detail={errorDetail(error.cause)}
+          actionLabel={error.operation === 'link' && error.cause.code === 'notFound' ? t('mail:retry') : undefined}
+          onAction={error.operation === 'link' && error.cause.code === 'notFound' ? reloadFrame : undefined}
+        />
+      </div>
+    )}
+    <FailureBoundary area="imageStatus" onFailure={reportFailureTo(client)} resetKey={documentToken}>
+      <div className={cn(sessionPad, 'empty:hidden')}>
+        <ImageFailures statuses={imageStatuses} showing={showing} settled={imagesSettled} sparseText={sparseText}
+          disabled={retrying || cooldown || imageStatuses.some((status) => status.loading)} onRetry={() => { void retryImages() }}
+          onInspect={() => setInspection((value) => value + 1)} />
+      </div>
+    </FailureBoundary>
+    <FailureBoundary area="readingPane" onFailure={reportFailureTo(client)} resetKey={documentToken}>
+      <BodyLinkMenu
+        menu={visibleLinkMenu}
+        onClose={dismissLinkMenu}
+        onOpenLink={openMenuLink}
+        onCopyLink={copyMenuLink}
+        onCopySelection={copyMenuSelection}
+      />
+    </FailureBoundary>
+    <FailureBoundary area="readingPane" onFailure={reportFailureTo(client)} resetKey={documentToken}>
+      <ImageLightbox
+        open={Boolean(imageGallery)}
+        onOpenChange={(next) => { if (!next) setImageGallery(null) }}
+        items={imageGallery?.items ?? []}
+        initialIndex={imageGallery?.initialIndex ?? 0}
+        loadBytes={loadBodyImageBytes}
+      />
+    </FailureBoundary>
+    {!documentToken ? (
+      <div className={sessionPad} style={effectiveAutoHeight ? { minHeight: `${autoHeightPx}px` } : undefined}>
+        <BodySkeleton immediate={immediateSkeleton} />
+      </div>
+    ) : effectiveAutoHeight ? (
+      <div
+        ref={containerRef}
+        className={cn('relative w-full', !autoHeightReady && 'overflow-hidden')}
+        style={!autoHeightReady ? { height: `${autoHeightPx}px` } : undefined}
+      >
+        {!autoHeightReady && (
+          <div
+            data-testid="body-autosize-mask"
+            className={cn('pointer-events-none absolute inset-0 z-10 flex flex-col gap-2 overflow-hidden py-1', surface, sessionPad)}
+            aria-hidden="true"
+          >
+            {showAutoHeightSkeleton && (
+              <>
+                <Skeleton className="h-4 w-4/5" />
+                <Skeleton className="h-4 w-3/5" />
+                <Skeleton className="h-24 w-full" />
+              </>
+            )}
+          </div>
+        )}
+        <iframe
+          ref={iframeRef}
+          key={documentToken}
+          title={title ?? t('mail:htmlBody')}
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+          scrolling={!heightClamped && !heightTimedOut ? 'no' : undefined}
+          src={bodyDocumentUrl(emailId, documentToken, { dark, autoSize: true, bilingualStyle })}
+          style={{ height: `${autoHeightPx}px` }}
+          className={cn('block w-full border-0', surface)}
+          onLoad={handleFrameLoad}
+        />
+      </div>
+    ) : (
+      <iframe
+        ref={iframeRef}
+        key={documentToken}
+        title={title ?? t('mail:htmlBody')}
+        sandbox={bodySandbox()}
+        referrerPolicy="no-referrer"
+        src={bodyDocumentUrl(emailId, documentToken, { dark, autoSize: false, bilingualStyle })}
+        className={cn(
+          fallbackCapped ? 'block h-[min(65vh,520px)] w-full border-0' : 'min-h-0 w-full flex-1 border-0',
+          surface,
+        )}
+        onLoad={handleFrameLoad}
+      />
+    )}
+  </div>
+}
+
+export function BodySkeleton({ immediate = false }: { immediate?: boolean } = {}) {
+  useTranslation()
+  const skeleton = (
+    <div role="status" aria-label={t('mail:loadingBody')} className="flex flex-col gap-3">
+      <Skeleton className="h-4 w-2/3" />
+      <Skeleton className="h-40 w-full" />
+    </div>
+  )
+  return immediate ? skeleton : <Delayed>{skeleton}</Delayed>
+}

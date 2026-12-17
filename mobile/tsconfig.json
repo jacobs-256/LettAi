@@ -1,0 +1,34 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@lettai/generated/*": [
+        "../frontend/src/generated/*"
+      ],
+      "@lettai/locales/*": [
+        "../locales/*"
+      ],
+      "@lettai/provider-assets/*": [
+        "../frontend/src/assets/providers/*"
+      ],
+      "@lettai/frontend-lib/*": [
+        "../frontend/src/lib/*"
+      ]
+    }
+  },
+  "include": [
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "modules/**/*.ts",
+    "modules/**/*.tsx",
+    "src/types/**/*.d.ts"
+  ]
+}

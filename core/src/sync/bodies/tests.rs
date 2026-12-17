@@ -1,0 +1,2326 @@
+use super::*;
+
+use crate::accounts::messages::SyncTarget;
+use crate::accounts::sync_plan::tests::{config, connection_update};
+use crate::accounts::types::Account;
+use crate::imap::{FolderStatus, ImapLogin};
+use crate::mail::{BodyState, EmailListQuery, FolderRole};
+use crate::secrets::{SecretValue, test_support::MemorySecrets};
+use crate::sync::{folders::FolderRecord, headers::MessageRecord};
+use serde_json::json;
+use tempfile::TempDir;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::sync::mpsc;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+use tokio::time::{Duration, timeout};
+
+pub(crate) struct Fixture {
+    pub(crate) _directory: TempDir,
+    pub(crate) service: Arc<Mutex<AccountService>>,
+    pub(crate) manager: Arc<BodyManager>,
+    pub(crate) account: Account,
+    pub(crate) target: SyncTarget,
+    pub(crate) messages: Vec<String>,
+    pub(crate) diagnostics: Arc<Mutex<Vec<crate::diagnostics::DiagnosticEvent>>>,
+    pub(crate) connections:
+        mpsc::UnboundedReceiver<oneshot::Sender<Result<imap::Session, ImapError>>>,
+}
+
+pub(crate) fn create_account(service: &mut AccountService, label: &str) -> Account {
+    let mut value = config(json!({"kind":"direct"}));
+    value["emailAddress"] = json!(format!("{label}@example.test"));
+    value["imap"]["username"] = json!(label);
+    service
+        .create(
+            serde_json::from_value(json!({
+                "requestId": Uuid::new_v4().to_string(), "config": value
+            }))
+            .unwrap(),
+        )
+        .unwrap()
+}
+
+pub(crate) fn seed(
+    service: &mut AccountService,
+    account: &Account,
+    sizes: &[Option<u32>],
+) -> (SyncTarget, Vec<String>) {
+    service
+        .store_folders(
+            &account.id,
+            &account.mailbox_source_id,
+            &[FolderRecord {
+                remote_name: "INBOX".into(),
+                parent_remote_name: None,
+                name: "INBOX".into(),
+                delimiter: Some("/".into()),
+                role: FolderRole::Inbox,
+                selectable: true,
+                attributes: Vec::new(),
+                status: Some(FolderStatus {
+                    messages: sizes.len() as u32,
+                    unseen: sizes.len() as u32,
+                    uid_next: Some(sizes.len() as u32 + 1),
+                    uid_validity: Some(7),
+                }),
+            }],
+        )
+        .unwrap();
+    let folder_id = service
+        .sync_folders(&account.id, &account.mailbox_source_id)
+        .unwrap()[0]
+        .0
+        .clone();
+    let target = SyncTarget {
+        account_id: account.id.clone(),
+        mailbox_source_id: account.mailbox_source_id.clone(),
+        folder_id: folder_id.clone(),
+        uid_validity: 7,
+    };
+    service.ensure_generation(&target, "2026-09-19").unwrap();
+    let records: Vec<_> = sizes
+        .iter()
+        .enumerate()
+        .map(|(index, size)| MessageRecord {
+            uid: index as u32 + 1,
+            message_id_header: Some(format!("fixture-{index}@example.test")),
+            original_message_id: None,
+            sent_identity_policy: crate::providers::for_imap_host("").policy_key(),
+            in_reply_to: None,
+            references_header: None,
+            subject: format!("Synthetic {index}"),
+            from_name: None,
+            from_address: "fixture@example.test".into(),
+            to_addresses: Vec::new(),
+            cc_addresses: Vec::new(),
+            reply_to_addresses: Vec::new(),
+            received_at: "2026-10-19T00:00:00.000Z".into(),
+            sent_at: None,
+            size: *size,
+            is_read: false,
+            is_flagged: false,
+            flags: Vec::new(),
+            has_attachment: false,
+            detected_category: crate::mail::MailCategory::Personal,
+            is_code_candidate: false,
+            list_unsubscribe: None,
+        })
+        .collect();
+    service
+        .store_message_batch(&target, &records, records.len() as u32)
+        .unwrap();
+    let items = service
+        .list_emails(&EmailListQuery {
+            folder_id: Some(folder_id),
+            ..EmailListQuery::default()
+        })
+        .unwrap()
+        .items;
+    let messages = (0..sizes.len())
+        .map(|index| {
+            items
+                .iter()
+                .find(|item| item.subject == format!("Synthetic {index}"))
+                .unwrap()
+                .id
+                .clone()
+        })
+        .collect();
+    (target, messages)
+}
+
+pub(crate) fn fixture(sizes: &[Option<u32>]) -> Fixture {
+    let directory = TempDir::new().unwrap();
+    let mut service =
+        AccountService::open(directory.path(), Arc::new(MemorySecrets::default())).unwrap();
+    let account = create_account(&mut service, "first");
+    let (target, messages) = seed(&mut service, &account, sizes);
+    let service = Arc::new(Mutex::new(service));
+    let diagnostics = Arc::new(Mutex::new(Vec::new()));
+    let sink_events = diagnostics.clone();
+    let sink: DiagnosticSink = Arc::new(move |event| {
+        sink_events.lock().unwrap().push(event);
+    });
+    let manager = BodyManager::new(&service, Handle::current(), Some(sink));
+    let (connector, connections) = mpsc::unbounded_channel();
+    manager.set_test_connector(connector);
+    let manager = Arc::new(manager);
+    Fixture {
+        _directory: directory,
+        service,
+        manager,
+        account,
+        target,
+        messages,
+        diagnostics,
+        connections,
+    }
+}
+
+pub(crate) fn fetch(fixture: &Fixture, index: usize) -> JoinHandle<Result<EmailDetail, AppError>> {
+    let manager = fixture.manager.clone();
+    let id = fixture.messages[index].clone();
+    tokio::spawn(async move { manager.fetch(id).await })
+}
+
+pub(crate) async fn tagged_command(server: &mut BufReader<DuplexStream>, expected: &str) -> String {
+    let mut command = String::new();
+    server.read_line(&mut command).await.unwrap();
+    let (tag, value) = command.trim_end().split_once(' ').unwrap();
+    assert_eq!(value, expected);
+    tag.into()
+}
+
+pub(crate) async fn session(
+    uid: u32,
+    validity: u32,
+    raw: &'static [u8],
+) -> (imap::Session, oneshot::Sender<()>, JoinHandle<()>) {
+    session_for(uid, validity, 7, raw).await
+}
+
+/// As [`session`] for a stored UIDVALIDITY other than 7: the server only
+/// serves the body when it reports `validity == stored`.
+pub(crate) async fn session_for(
+    uid: u32,
+    validity: u32,
+    stored: u32,
+    raw: &'static [u8],
+) -> (imap::Session, oneshot::Sender<()>, JoinHandle<()>) {
+    session_with_updates(uid, validity, stored, raw, "").await
+}
+
+async fn session_with_updates(
+    uid: u32,
+    validity: u32,
+    stored: u32,
+    raw: &'static [u8],
+    updates: &'static str,
+) -> (imap::Session, oneshot::Sender<()>, JoinHandle<()>) {
+    let (client, server) = tokio::io::duplex(16 * 1024);
+    let (release, released) = oneshot::channel();
+    let server = tokio::spawn(async move {
+        let mut server = BufReader::new(server);
+        server
+            .get_mut()
+            .write_all(b"* OK synthetic\r\n")
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "LOGIN \"fixture\" \"synthetic-password\"").await;
+        server
+            .get_mut()
+            .write_all(format!("{tag} OK\r\n").as_bytes())
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "CAPABILITY").await;
+        server
+            .get_mut()
+            .write_all(format!("* CAPABILITY IMAP4rev1\r\n{tag} OK\r\n").as_bytes())
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "EXAMINE \"INBOX\"").await;
+        server
+            .get_mut()
+            .write_all(
+                format!("* OK [UIDVALIDITY {validity}]\r\n{tag} OK [READ-ONLY]\r\n").as_bytes(),
+            )
+            .await
+            .unwrap();
+        if validity != stored {
+            return;
+        }
+        let tag = tagged_command(&mut server, &format!("UID FETCH {uid} (UID BODY.PEEK[])")).await;
+        if released.await.is_err() {
+            return;
+        }
+        let mut reply =
+            format!("{updates}* 1 FETCH (UID {uid} BODY[] {{{}}}\r\n", raw.len()).into_bytes();
+        reply.extend_from_slice(raw);
+        reply.extend_from_slice(format!(")\r\n{tag} OK\r\n").as_bytes());
+        let _ = server.get_mut().write_all(&reply).await;
+    });
+    let login = ImapLogin {
+        host: "imap.example.test".into(),
+        port: 993,
+        tls: crate::accounts::types::TlsMode::Implicit,
+        username: "fixture".into(),
+        credential: crate::imap::ProtocolCredential::Password(SecretValue::new(
+            "synthetic-password".into(),
+        )),
+        trusted_certificate: None,
+    };
+    let session = imap::test_body_session(Box::new(client), &login)
+        .await
+        .unwrap();
+    (session, release, server)
+}
+
+pub(crate) const RAW: &[u8] =
+    b"From: fixture@example.test\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nsynthetic body";
+
+async fn finished(job: JoinHandle<Result<EmailDetail, AppError>>) -> Result<EmailDetail, AppError> {
+    timeout(Duration::from_secs(3), job).await.unwrap().unwrap()
+}
+
+pub(crate) async fn connection(
+    fixture: &mut Fixture,
+) -> oneshot::Sender<Result<imap::Session, ImapError>> {
+    timeout(Duration::from_secs(3), fixture.connections.recv())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+pub(crate) async fn wait_until(mut condition: impl FnMut() -> bool) {
+    timeout(Duration::from_secs(3), async {
+        while !condition() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+fn state(fixture: &Fixture, index: usize) -> BodyState {
+    fixture
+        .service
+        .lock()
+        .unwrap()
+        .get_email(&fixture.messages[index])
+        .unwrap()
+        .summary
+        .body_state
+}
+
+fn assert_ready(detail: &EmailDetail) {
+    assert_eq!(detail.summary.body_state, BodyState::Ready);
+    assert_eq!(
+        detail.body.as_ref().unwrap().text.as_deref(),
+        Some("synthetic body")
+    );
+    assert_eq!(detail.summary.preview, "synthetic body");
+    assert!(!detail.summary.is_read);
+    assert_eq!(detail.body_failure, None);
+}
+
+#[tokio::test]
+async fn prefetch_is_opt_in_and_only_downloads_eligible_messages() {
+    let mut fixture = fixture(&[
+        Some(RAW.len() as u32),
+        None,
+        Some(PREFETCH_MAX_BYTES as u32 + 1),
+    ]);
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), |_| {
+            panic!("disabled prefetch reported cached messages");
+        });
+    assert!(
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .prefetch_accounts
+            .is_empty()
+    );
+    assert!(fixture.manager.set_prefetch_enabled(true, 1).unwrap());
+    let (cached, mut cached_ids) = mpsc::unbounded_channel();
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), move |ids| {
+            cached.send(ids).unwrap();
+        });
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    server.await.unwrap();
+    assert_eq!(
+        timeout(Duration::from_secs(3), cached_ids.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        vec![fixture.messages[0].clone()]
+    );
+    assert_ready(
+        &fixture
+            .manager
+            .fetch(fixture.messages[0].clone())
+            .await
+            .unwrap(),
+    );
+    assert_eq!(state(&fixture, 1), BodyState::Missing);
+    assert_eq!(state(&fixture, 2), BodyState::Missing);
+    assert!(fixture.connections.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn per_message_prefetch_failure_skips_only_that_message_and_remembers_it_in_session() {
+    let mut fixture = fixture(&[Some(RAW.len() as u32); 2]);
+    let ordered: Vec<String> = fixture
+        .service
+        .lock()
+        .unwrap()
+        .list_emails(&EmailListQuery {
+            account_ids: Some(vec![fixture.account.id.clone()]),
+            folder_role: Some(FolderRole::Inbox),
+            ..EmailListQuery::default()
+        })
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+    let second_index = fixture
+        .messages
+        .iter()
+        .position(|id| id == &ordered[1])
+        .unwrap();
+    let second_uid = second_index as u32 + 1;
+
+    fixture.manager.set_prefetch_enabled(true, 1).unwrap();
+    let (cached, mut cached_ids) = mpsc::unbounded_channel();
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), move |ids| {
+            cached.send(ids).unwrap();
+        });
+    // First message fails with a per-message TooLarge error; prefetch should
+    // reset it to Missing, remember to skip it, and continue to the second one.
+    let first_request = connection(&mut fixture).await;
+    assert!(first_request.send(Err(ImapError::TooLarge)).is_ok());
+
+    let second_request = connection(&mut fixture).await;
+    let (session, release, server) = session(second_uid, 7, RAW).await;
+    assert!(second_request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    server.await.unwrap();
+
+    assert_eq!(
+        timeout(Duration::from_secs(3), cached_ids.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        vec![ordered[1].clone()]
+    );
+    wait_until(|| {
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .prefetch_accounts
+            .is_empty()
+    })
+    .await;
+    let first_index = fixture
+        .messages
+        .iter()
+        .position(|id| id == &ordered[0])
+        .unwrap();
+    assert_eq!(state(&fixture, first_index), BodyState::Missing);
+    assert_eq!(state(&fixture, second_index), BodyState::Ready);
+
+    // Another sync pass in the same session should skip the remembered message.
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), |_| {
+            panic!("already skipped message should not be cached");
+        });
+    wait_until(|| {
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .prefetch_accounts
+            .is_empty()
+    })
+    .await;
+    assert!(fixture.connections.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn prefetch_notifies_cached_batches_before_finishing_the_whole_pass() {
+    let total = PREFETCH_NOTIFY_BATCH + 1;
+    let mut fixture = fixture(&vec![Some(RAW.len() as u32); total]);
+    let ordered: Vec<String> = fixture
+        .service
+        .lock()
+        .unwrap()
+        .list_emails(&EmailListQuery {
+            account_ids: Some(vec![fixture.account.id.clone()]),
+            folder_role: Some(FolderRole::Inbox),
+            ..EmailListQuery::default()
+        })
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+    fixture.manager.set_prefetch_enabled(true, 1).unwrap();
+    let (cached, mut cached_ids) = mpsc::unbounded_channel();
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), move |ids| {
+            cached.send(ids).unwrap();
+        });
+    for id in &ordered[..PREFETCH_NOTIFY_BATCH] {
+        let uid = fixture.messages.iter().position(|m| m == id).unwrap() as u32 + 1;
+        let request = connection(&mut fixture).await;
+        let (session, release, server) = session(uid, 7, RAW).await;
+        assert!(request.send(Ok(session)).is_ok());
+        release.send(()).unwrap();
+        server.await.unwrap();
+    }
+    // First batch arrives even before the 5th message's connection completes.
+    let fifth_request = connection(&mut fixture).await;
+    assert_eq!(
+        timeout(Duration::from_secs(3), cached_ids.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        ordered[..PREFETCH_NOTIFY_BATCH].to_vec()
+    );
+    let fifth_uid = fixture
+        .messages
+        .iter()
+        .position(|m| m == &ordered[PREFETCH_NOTIFY_BATCH])
+        .unwrap() as u32
+        + 1;
+    let (session, release, server) = session(fifth_uid, 7, RAW).await;
+    assert!(fifth_request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    server.await.unwrap();
+    assert_eq!(
+        timeout(Duration::from_secs(3), cached_ids.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        vec![ordered[PREFETCH_NOTIFY_BATCH].clone()]
+    );
+}
+
+#[tokio::test]
+async fn ews_accounts_prefetch_small_inbox_messages_with_prefetch_limit_and_preserve_unread() {
+    use crate::sync::ews::tests::{fixture_with_ews, item, store};
+
+    let mut ews = fixture_with_ews(Some("https://127.0.0.1:1/EWS/Exchange.asmx"));
+    let mut small = item("small-ews", ews.now);
+    small.size = RAW.len() as u64;
+    small.is_read = false;
+    let mut large = item("large-ews", ews.now - chrono::Duration::seconds(1));
+    large.size = PREFETCH_MAX_BYTES as u64 + 1;
+    large.is_read = false;
+    store(&mut ews, &[small, large], false);
+    let account_id = ews.target.account_id.clone();
+    let ordered: Vec<String> = ews
+        .service
+        .list_emails(&EmailListQuery {
+            account_ids: Some(vec![account_id.clone()]),
+            folder_role: Some(FolderRole::Inbox),
+            ..EmailListQuery::default()
+        })
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(ordered.len(), 2);
+
+    let service = Arc::new(Mutex::new(ews.service));
+    let manager = Arc::new(BodyManager::new(&service, Handle::current(), None));
+    let (imap_connector, mut imap_connections) = mpsc::unbounded_channel();
+    manager.set_test_connector(imap_connector);
+    let (ews_tx, mut ews_rx) = mpsc::unbounded_channel();
+    manager.set_test_ews_fetcher(ews_tx);
+    manager.set_prefetch_enabled(true, 1).unwrap();
+
+    let (cached, mut cached_ids) = mpsc::unbounded_channel();
+    manager.prefetch_inbox(account_id, move |ids| {
+        cached.send(ids).unwrap();
+    });
+    let (limit, reply) = timeout(Duration::from_secs(3), ews_rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(limit, PREFETCH_MAX_BYTES);
+    assert!(reply.send(Ok(Some(RAW.to_vec()))).is_ok());
+
+    assert_eq!(
+        timeout(Duration::from_secs(3), cached_ids.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        vec![ordered[0].clone()]
+    );
+    assert_ready(&manager.fetch(ordered[0].clone()).await.unwrap());
+    assert_eq!(
+        service
+            .lock()
+            .unwrap()
+            .get_email(&ordered[1])
+            .unwrap()
+            .summary
+            .body_state,
+        BodyState::Missing
+    );
+    assert!(imap_connections.try_recv().is_err());
+    assert!(ews_rx.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn shutdown_tracks_and_aborts_active_prefetch_loop() {
+    let mut fixture = fixture(&[Some(RAW.len() as u32)]);
+    fixture.manager.set_prefetch_enabled(true, 1).unwrap();
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), |_| {});
+    let background = connection(&mut fixture).await;
+    let stopped = fixture.manager.shutdown();
+    // Both the outer prefetch loop and the active message flight are tracked.
+    assert!(stopped.len() >= 2);
+    wait_until(|| background.is_closed()).await;
+    let flights = fixture.manager.shared.flights.lock().unwrap();
+    assert!(!flights.prefetch_enabled);
+    assert!(flights.prefetch_accounts.is_empty());
+    assert!(flights.prefetch_skipped.is_empty());
+}
+
+#[tokio::test]
+async fn foreground_fetch_preempts_a_different_inbox_prefetch() {
+    let mut fixture = fixture(&[Some(RAW.len() as u32), None]);
+    fixture.manager.set_prefetch_enabled(true, 1).unwrap();
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), |_| {});
+    let background = connection(&mut fixture).await;
+    assert_eq!(state(&fixture, 0), BodyState::Fetching);
+
+    let reading = fetch(&fixture, 1);
+    let request = connection(&mut fixture).await;
+    assert!(background.is_closed());
+    assert_eq!(state(&fixture, 0), BodyState::Missing);
+    let (session, release, server) = session(2, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(reading).await.unwrap());
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn opening_a_prefetched_message_shares_the_download_and_recovers_if_it_fails() {
+    let mut fixture = fixture(&[Some(RAW.len() as u32)]);
+    fixture.manager.set_prefetch_enabled(true, 1).unwrap();
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), |_| {});
+    let background = connection(&mut fixture).await;
+    let reading = fetch(&fixture, 0);
+    wait_until(|| {
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .messages
+            .get(&fixture.messages[0])
+            .is_some_and(|flight| !flight.interruptible && flight.result.receiver_count() == 2)
+    })
+    .await;
+    assert!(fixture.connections.try_recv().is_err());
+    assert!(background.send(Err(ImapError::Timeout)).is_ok());
+
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(reading).await.unwrap());
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn disabling_prefetch_cancels_active_work_and_ignores_an_older_setting() {
+    let mut fixture = fixture(&[Some(RAW.len() as u32)]);
+    fixture.manager.set_prefetch_enabled(true, 1).unwrap();
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), |_| {});
+    let background = connection(&mut fixture).await;
+    assert!(fixture.manager.set_prefetch_enabled(false, 3).unwrap());
+    assert!(!fixture.manager.set_prefetch_enabled(true, 2).unwrap());
+    assert_eq!(state(&fixture, 0), BodyState::Missing);
+    wait_until(|| background.is_closed()).await;
+    assert!(
+        !fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .prefetch_enabled
+    );
+}
+
+#[tokio::test]
+async fn background_failure_leaves_messages_missing_and_stops_the_pass() {
+    let mut fixture = fixture(&[Some(RAW.len() as u32); 2]);
+    fixture.manager.set_prefetch_enabled(true, 1).unwrap();
+    fixture
+        .manager
+        .prefetch_inbox(fixture.account.id.clone(), |_| {
+            panic!("failed prefetch reported cached messages");
+        });
+    let request = connection(&mut fixture).await;
+    assert!(request.send(Err(ImapError::Timeout)).is_ok());
+    wait_until(|| {
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .prefetch_accounts
+            .is_empty()
+    })
+    .await;
+    assert_eq!(state(&fixture, 0), BodyState::Missing);
+    assert_eq!(state(&fixture, 1), BodyState::Missing);
+    assert!(fixture.connections.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn marking_read_during_body_fetch_keeps_the_body_and_read_state() {
+    let mut fixture = fixture(&[None]);
+    let job = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (session, release, server) =
+        session_with_updates(1, 7, 7, RAW, "* 1 FETCH (UID 1 FLAGS (\\Seen))\r\n").await;
+    assert!(request.send(Ok(session)).is_ok());
+    let id = &fixture.messages[0];
+    fixture
+        .service
+        .lock()
+        .unwrap()
+        .set_message_flag(id, crate::storage::Flag::Seen, true)
+        .unwrap();
+    release.send(()).unwrap();
+    let detail = finished(job).await.unwrap();
+    server.await.unwrap();
+    assert_eq!(detail.summary.body_state, BodyState::Ready);
+    assert_eq!(detail.body_failure, None);
+    let cached = fixture.service.lock().unwrap().get_email(id).unwrap();
+    assert!(cached.summary.is_read);
+    assert_eq!(cached.body.unwrap().text.as_deref(), Some("synthetic body"));
+}
+
+#[tokio::test]
+async fn concurrent_requests_share_one_download_and_canceling_one_waiter_is_safe() {
+    let mut fixture = fixture(&[None]);
+    let first = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    let second = fetch(&fixture, 0);
+    wait_until(|| {
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .messages
+            .values()
+            .any(|flight| flight.result.receiver_count() == 2)
+    })
+    .await;
+    first.abort();
+    wait_until(|| {
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .messages
+            .values()
+            .any(|flight| flight.result.receiver_count() == 1)
+    })
+    .await;
+    assert!(fixture.connections.try_recv().is_err());
+    release.send(()).unwrap();
+    assert_ready(&finished(second).await.unwrap());
+    server.await.unwrap();
+    assert_ready(
+        &fixture
+            .manager
+            .fetch(fixture.messages[0].clone())
+            .await
+            .unwrap(),
+    );
+    assert!(fixture.connections.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn one_account_queues_bodies_while_another_account_can_download() {
+    let mut fixture = fixture(&[None, None]);
+    let (other, other_message) = {
+        let mut service = fixture.service.lock().unwrap();
+        let other = create_account(&mut service, "second");
+        let (_, messages) = seed(&mut service, &other, &[None]);
+        (other, messages[0].clone())
+    };
+    let first = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (first_session, first_release, first_server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(first_session)).is_ok());
+    let second = fetch(&fixture, 1);
+    wait_until(|| state(&fixture, 1) == BodyState::Fetching).await;
+    let other_manager = fixture.manager.clone();
+    let third = tokio::spawn(async move { other_manager.fetch(other_message).await });
+    let other_request = connection(&mut fixture).await;
+    let (other_session, other_release, other_server) = session(1, 7, RAW).await;
+    assert!(other_request.send(Ok(other_session)).is_ok());
+    other_release.send(()).unwrap();
+    let other_result = finished(third).await.unwrap();
+    assert_eq!(other_result.summary.account_id, other.id);
+    assert_ready(&other_result);
+    assert!(!first.is_finished());
+    assert!(!second.is_finished());
+    assert!(fixture.connections.try_recv().is_err());
+    first_release.send(()).unwrap();
+    assert_ready(&finished(first).await.unwrap());
+    let request = connection(&mut fixture).await;
+    let (second_session, second_release, second_server) = session(2, 7, RAW).await;
+    assert!(request.send(Ok(second_session)).is_ok());
+    second_release.send(()).unwrap();
+    assert_ready(&finished(second).await.unwrap());
+    first_server.await.unwrap();
+    second_server.await.unwrap();
+    other_server.await.unwrap();
+}
+
+#[tokio::test]
+async fn account_removal_settles_pending_bodies_and_rejects_late_completion() {
+    let mut fixture = fixture(&[None]);
+    let pending = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let token = fixture.manager.shared.flights.lock().unwrap().messages[&fixture.messages[0]]
+        .token
+        .clone();
+    {
+        let mut service = fixture.service.lock().unwrap();
+        service
+            .remove(crate::RemoveAccountRequest {
+                account_id: fixture.account.id.clone(),
+                expected_revision: fixture.account.revision,
+                confirm_authoritative_destroy: false,
+            })
+            .unwrap();
+        fixture.manager.retire(&fixture.account.id);
+    }
+    assert_eq!(
+        finished(pending).await.unwrap_err().code,
+        ErrorCode::NotFound
+    );
+    assert!(request.send(Err(ImapError::Timeout)).is_err());
+    assert_eq!(
+        match fail(&fixture.manager.shared, &token, BodyFailureCode::Network).await {
+            FlightOutcome::Err(error) => error.code,
+            _ => panic!("expected stale failure"),
+        },
+        ErrorCode::NotFound
+    );
+    complete(
+        &fixture.manager.shared,
+        &token,
+        FlightOutcome::Err(internal()),
+    );
+    assert_eq!(
+        fixture
+            .manager
+            .fetch(fixture.messages[0].clone())
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::NotFound
+    );
+    assert!(fixture.connections.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn restart_settles_waiters_and_old_completion_cannot_replace_new_body() {
+    let mut fixture = fixture(&[None]);
+    let first = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (old_session, old_release, old_server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(old_session)).is_ok());
+    let token = fixture.manager.shared.flights.lock().unwrap().messages[&fixture.messages[0]]
+        .token
+        .clone();
+    {
+        let mut service = fixture.service.lock().unwrap();
+        fixture
+            .manager
+            .restart(&fixture.account.id, &mut service)
+            .unwrap();
+    }
+    assert_eq!(finished(first).await.unwrap_err().code, ErrorCode::Conflict);
+    assert_eq!(state(&fixture, 0), BodyState::Missing);
+    let replacement = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (new_session, new_release, new_server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(new_session)).is_ok());
+    new_release.send(()).unwrap();
+    assert_ready(&finished(replacement).await.unwrap());
+    // Represents a previously queued blocking continuation that outlived its
+    // async worker: the generation check must reject its failure/commit action.
+    assert_eq!(
+        match fail(&fixture.manager.shared, &token, BodyFailureCode::Network).await {
+            FlightOutcome::Err(error) => error.code,
+            _ => panic!("expected stale failure"),
+        },
+        ErrorCode::NotFound
+    );
+    complete(
+        &fixture.manager.shared,
+        &token,
+        FlightOutcome::Err(internal()),
+    );
+    assert_eq!(state(&fixture, 0), BodyState::Ready);
+    drop(old_release);
+    old_server.abort();
+    new_server.await.unwrap();
+}
+
+#[tokio::test]
+async fn known_oversize_is_persisted_without_opening_any_connection() {
+    let mut fixture = fixture(&[Some(MAX_MESSAGE_BYTES as u32 + 1)]);
+    let result = finished(fetch(&fixture, 0)).await.unwrap();
+    assert_eq!(result.summary.body_state, BodyState::Failed);
+    assert_eq!(result.body_failure, Some(BodyFailureCode::TooLarge));
+    assert!(result.body.is_none());
+    assert!(fixture.connections.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn connection_failures_persist_only_controlled_codes_and_retry_can_succeed() {
+    let mut fixture = fixture(&[None, None]);
+    for (error, expected, retry) in [
+        (
+            ImapError::Authentication("private-marker".into()),
+            BodyFailureCode::Authentication,
+            false,
+        ),
+        (
+            ImapError::Net(crate::net::NetError::Tls(
+                "no TLS parameters in common with the server".into(),
+            )),
+            BodyFailureCode::Network,
+            false,
+        ),
+        (
+            ImapError::Net(crate::net::NetError::Connect("private-marker".into())),
+            BodyFailureCode::Network,
+            true,
+        ),
+        (
+            ImapError::Protocol("private-marker".into()),
+            BodyFailureCode::Protocol,
+            true,
+        ),
+        (ImapError::Timeout, BodyFailureCode::Network, true),
+    ] {
+        let job = fetch(&fixture, 0);
+        let tries = if retry { 3 } else { 1 };
+        for attempt in 0..tries {
+            assert!(
+                connection(&mut fixture)
+                    .await
+                    .send(Err(error.clone()))
+                    .is_ok()
+            );
+            if attempt + 1 < tries {
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        }
+        let result = finished(job).await.unwrap();
+        assert_eq!(result.summary.body_state, BodyState::Failed);
+        assert_eq!(result.body_failure, Some(expected));
+        assert!(
+            !serde_json::to_string(&result)
+                .unwrap()
+                .contains("private-marker")
+        );
+    }
+    // Permanent failures (`tooLarge`) never open a retry connection.
+    let oversize_job = fetch(&fixture, 1);
+    assert!(
+        connection(&mut fixture)
+            .await
+            .send(Err(ImapError::TooLarge))
+            .is_ok()
+    );
+    let oversize = finished(oversize_job).await.unwrap();
+    assert_eq!(oversize.summary.body_state, BodyState::Failed);
+    assert_eq!(oversize.body_failure, Some(BodyFailureCode::TooLarge));
+    let no_retry = finished(fetch(&fixture, 1)).await.unwrap();
+    assert_eq!(no_retry.body_failure, Some(BodyFailureCode::TooLarge));
+    assert!(fixture.connections.try_recv().is_err());
+
+    {
+        let events = fixture.diagnostics.lock().unwrap();
+        assert!(events.iter().any(|event| matches!(
+            event,
+            crate::diagnostics::DiagnosticEvent::BodyFetch {
+                outcome: BodyFetchOutcome::Failed,
+                attempts: 3,
+                failure: Some(BodyFailureCode::Network),
+                ..
+            }
+        )));
+    }
+
+    let job = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(job).await.unwrap());
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn uidvalidity_mismatch_is_stale_and_sends_no_body_fetch() {
+    let mut fixture = fixture(&[None]);
+    let job = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 999, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    let result = finished(job).await.unwrap();
+    assert_eq!(result.summary.body_state, BodyState::Failed);
+    assert_eq!(result.body_failure, Some(BodyFailureCode::Stale));
+    drop(release);
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn deleted_message_is_hidden_and_late_body_cannot_be_committed() {
+    let mut fixture = fixture(&[None]);
+    let job = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    fixture
+        .service
+        .lock()
+        .unwrap()
+        .mark_deleted(&fixture.target, &[1])
+        .unwrap();
+    release.send(()).unwrap();
+    assert_eq!(finished(job).await.unwrap_err().code, ErrorCode::NotFound);
+    assert_eq!(
+        fixture
+            .manager
+            .fetch(fixture.messages[0].clone())
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::NotFound
+    );
+    assert!(fixture.connections.try_recv().is_err());
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn protocol_read_of_missing_body_never_starts_a_download() {
+    let mut fixture = fixture(&[None]);
+    assert_eq!(
+        fixture
+            .manager
+            .refresh(fixture.messages[0].clone())
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::NotFound
+    );
+    assert_eq!(state(&fixture, 0), BodyState::Missing);
+    assert!(fixture.connections.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn account_revision_change_restarts_old_work_without_reusing_its_session() {
+    let mut fixture = fixture(&[None]);
+    let first = fetch(&fixture, 0);
+    let old_request = connection(&mut fixture).await;
+    let old_token = fixture.manager.shared.flights.lock().unwrap().messages[&fixture.messages[0]]
+        .token
+        .clone();
+    let updated = {
+        let mut service = fixture.service.lock().unwrap();
+        let mut value = config(json!({"kind":"direct"}));
+        value["emailAddress"] = json!("first@example.test");
+        value["imap"]["username"] = json!("first");
+        value["smtp"]["host"] = json!("updated-smtp.example.test");
+        value["authentication"]["password"] = json!({"action":"keep"});
+        let updated = service
+            .update_connection(connection_update(
+                &fixture.account.id,
+                fixture.account.revision,
+                value,
+            ))
+            .unwrap();
+        fixture
+            .manager
+            .restart(&fixture.account.id, &mut service)
+            .unwrap();
+        updated
+    };
+    assert_eq!(updated.mailbox_source_id, fixture.account.mailbox_source_id);
+    assert!(updated.revision > fixture.account.revision);
+    assert_eq!(finished(first).await.unwrap_err().code, ErrorCode::Conflict);
+    assert_eq!(state(&fixture, 0), BodyState::Missing);
+    assert!(old_request.send(Err(ImapError::Timeout)).is_err());
+    let new_job = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (new_session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(new_session)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(new_job).await.unwrap());
+    assert_eq!(
+        match fail(
+            &fixture.manager.shared,
+            &old_token,
+            BodyFailureCode::ProviderPolicy,
+        )
+        .await
+        {
+            FlightOutcome::Err(error) => error.code,
+            _ => panic!("expected stale failure"),
+        },
+        ErrorCode::NotFound
+    );
+    assert_eq!(state(&fixture, 0), BodyState::Ready);
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_folder_becoming_noselect_hides_pending_body_and_rejects_late_commit() {
+    let mut fixture = fixture(&[None]);
+    let job = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    fixture
+        .service
+        .lock()
+        .unwrap()
+        .store_folders(
+            &fixture.account.id,
+            &fixture.account.mailbox_source_id,
+            &[FolderRecord {
+                remote_name: "INBOX".into(),
+                parent_remote_name: None,
+                name: "INBOX".into(),
+                delimiter: Some("/".into()),
+                role: FolderRole::Other,
+                selectable: false,
+                attributes: vec!["\\Noselect".into()],
+                status: None,
+            }],
+        )
+        .unwrap();
+    release.send(()).unwrap();
+    assert_eq!(finished(job).await.unwrap_err().code, ErrorCode::NotFound);
+    assert_eq!(
+        fixture
+            .manager
+            .fetch(fixture.messages[0].clone())
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::NotFound
+    );
+    assert!(fixture.connections.try_recv().is_err());
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn transaction_failure_records_storage_failure_and_keeps_no_ready_body() {
+    let mut fixture = fixture(&[None]);
+    let job = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let db = rusqlite::Connection::open(fixture._directory.path().join("lettai.sqlite3")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER reject_ready BEFORE UPDATE OF body_state ON messages
+        WHEN NEW.body_state = 'ready' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END;",
+    )
+    .unwrap();
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    let result = finished(job).await.unwrap();
+    assert_eq!(result.summary.body_state, BodyState::Failed);
+    assert_eq!(result.body_failure, Some(BodyFailureCode::Storage));
+    assert!(result.body.is_none());
+    assert_eq!(
+        db.query_row("SELECT COUNT(*) FROM message_bodies", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn an_unwritable_failure_state_returns_storage_error_instead_of_claiming_success() {
+    let mut fixture = fixture(&[None]);
+    let job = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let db = rusqlite::Connection::open(fixture._directory.path().join("lettai.sqlite3")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER reject_failure BEFORE UPDATE OF body_state ON messages
+        BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END;",
+    )
+    .unwrap();
+    assert!(
+        request
+            .send(Err(ImapError::Authentication("rejected".into())))
+            .is_ok()
+    );
+    assert_eq!(
+        finished(job).await.unwrap_err().code,
+        ErrorCode::StorageUnavailable
+    );
+    assert_eq!(state(&fixture, 0), BodyState::Fetching);
+    assert!(
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .messages
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn cached_body_can_rebuild_its_sanitizer_offline_without_any_connection() {
+    let mut fixture = fixture(&[None]);
+    let job = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(job).await.unwrap());
+    server.await.unwrap();
+    let db = rusqlite::Connection::open(fixture._directory.path().join("lettai.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE message_bodies SET sanitizer_version=0, plain_text='old output'",
+        [],
+    )
+    .unwrap();
+    fixture
+        .manager
+        .refresh(fixture.messages[0].clone())
+        .await
+        .unwrap();
+    assert_ready(
+        &fixture
+            .service
+            .lock()
+            .unwrap()
+            .get_email(&fixture.messages[0])
+            .unwrap(),
+    );
+    assert_eq!(
+        db.query_row("SELECT sanitizer_version FROM message_bodies", [], |row| {
+            row.get::<_, u32>(0)
+        })
+        .unwrap(),
+        SANITIZER_VERSION
+    );
+    assert!(fixture.connections.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn local_sanitizer_rebuild_does_not_wait_for_account_network_download() {
+    let mut fixture = fixture(&[None, None]);
+    let initial = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (ready, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(ready)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(initial).await.unwrap());
+    server.await.unwrap();
+
+    let db = rusqlite::Connection::open(fixture._directory.path().join("lettai.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE message_bodies SET sanitizer_version = 0, plain_text = 'old output'",
+        [],
+    )
+    .unwrap();
+
+    // Hold the account's single network download permit open on message 1.
+    let slow_network = fetch(&fixture, 1);
+    let pending_conn = connection(&mut fixture).await;
+
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        fixture.manager.refresh(fixture.messages[0].clone()),
+    )
+    .await
+    .expect("local sanitizer rebuild should not wait behind a network download")
+    .unwrap();
+    assert_eq!(
+        db.query_row(
+            "SELECT sanitizer_version FROM message_bodies WHERE message_id = ?1",
+            [&fixture.messages[0]],
+            |row| row.get::<_, u32>(0),
+        )
+        .unwrap(),
+        SANITIZER_VERSION
+    );
+    assert!(fixture.connections.try_recv().is_err());
+
+    let (second_session, release_second, second_server) = session(2, 7, RAW).await;
+    assert!(pending_conn.send(Ok(second_session)).is_ok());
+    release_second.send(()).unwrap();
+    assert_ready(&finished(slow_network).await.unwrap());
+    second_server.await.unwrap();
+}
+
+#[tokio::test]
+async fn provider_policy_preserves_cached_mail_and_only_an_explicit_body_retry_reconnects() {
+    let mut fixture = fixture(&[None, None]);
+    let cached = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (ready, release, peer) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(ready)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(cached).await.unwrap());
+    peer.await.unwrap();
+
+    let blocked = fetch(&fixture, 1);
+    let request = connection(&mut fixture).await;
+    assert!(request.send(Err(ImapError::ProviderPolicy)).is_ok());
+    let failed = finished(blocked).await.unwrap();
+    assert_eq!(failed.summary.body_state, BodyState::Failed);
+    assert_eq!(failed.body_failure, Some(BodyFailureCode::ProviderPolicy));
+    assert!(
+        !serde_json::to_string(&failed)
+            .unwrap()
+            .contains("Unsafe Login")
+    );
+    tokio::task::yield_now().await;
+    assert!(fixture.connections.try_recv().is_err());
+    assert_ready(
+        &fixture
+            .manager
+            .fetch(fixture.messages[0].clone())
+            .await
+            .unwrap(),
+    );
+    assert!(fixture.connections.try_recv().is_err());
+
+    let retry = fetch(&fixture, 1);
+    let request = connection(&mut fixture).await;
+    let (ready, release, peer) = session(2, 7, RAW).await;
+    assert!(request.send(Ok(ready)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(retry).await.unwrap());
+    peer.await.unwrap();
+}
+
+#[tokio::test]
+async fn body_fetch_emits_typed_diagnostics_for_download_cache_hit_rebuild_and_failure() {
+    let mut fixture = fixture(&[None, None]);
+
+    // 1) Failed download emits Failed with controlled error code and no private text.
+    let failed_job = fetch(&fixture, 0);
+    for attempt in 0..3 {
+        assert!(
+            connection(&mut fixture)
+                .await
+                .send(Err(ImapError::Net(crate::net::NetError::Connect(
+                    "private.example.invalid".into(),
+                ))))
+                .is_ok()
+        );
+        if attempt < 2 {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    }
+    assert_eq!(
+        finished(failed_job).await.unwrap().body_failure,
+        Some(BodyFailureCode::Network)
+    );
+
+    // 2) Subsequent download succeeds and emits Downloaded with bytes_received.
+    let ok_job = fetch(&fixture, 0);
+    let req = connection(&mut fixture).await;
+    let (ready, release, peer) = session(1, 7, RAW).await;
+    assert!(req.send(Ok(ready)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(ok_job).await.unwrap());
+    peer.await.unwrap();
+
+    // 3) Re-fetching cached message emits CacheHit without opening connection.
+    assert_ready(
+        &fixture
+            .manager
+            .fetch(fixture.messages[0].clone())
+            .await
+            .unwrap(),
+    );
+
+    // 4) Outdated sanitizer version triggers local rebuild and emits Rebuilt.
+    {
+        let db =
+            rusqlite::Connection::open(fixture._directory.path().join("lettai.sqlite3")).unwrap();
+        db.execute("UPDATE message_bodies SET sanitizer_version = 0", [])
+            .unwrap();
+    }
+    fixture
+        .manager
+        .refresh(fixture.messages[0].clone())
+        .await
+        .unwrap();
+
+    // 5) UIDVALIDITY mismatch emits Stale.
+    let stale_job = fetch(&fixture, 1);
+    let req = connection(&mut fixture).await;
+    let (stale_session, release, peer) = session(2, 999, RAW).await;
+    assert!(req.send(Ok(stale_session)).is_ok());
+    drop(release);
+    assert_eq!(
+        finished(stale_job).await.unwrap().body_failure,
+        Some(BodyFailureCode::Stale)
+    );
+    peer.await.unwrap();
+
+    let events = fixture.diagnostics.lock().unwrap().clone();
+    let json = serde_json::to_string(&events).unwrap();
+    assert!(!json.contains("private.example.invalid"));
+    assert!(!json.contains("synthetic body"));
+
+    assert!(events.iter().any(|e| matches!(
+        e,
+        DiagnosticEvent::BodyFetch {
+            mode: BodyFetchMode::Foreground,
+            outcome: BodyFetchOutcome::Failed,
+            attempts: 3,
+            failure: Some(BodyFailureCode::Network),
+            ..
+        }
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        DiagnosticEvent::BodyFetch {
+            mode: BodyFetchMode::Foreground,
+            outcome: BodyFetchOutcome::Downloaded,
+            bytes_received,
+            attempts: 1,
+            failure: None,
+            ..
+        } if *bytes_received == RAW.len() as u64
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        DiagnosticEvent::BodyFetch {
+            mode: BodyFetchMode::Foreground,
+            outcome: BodyFetchOutcome::CacheHit,
+            bytes_received: 0,
+            attempts: 0,
+            ..
+        }
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        DiagnosticEvent::BodyFetch {
+            mode: BodyFetchMode::Refresh,
+            outcome: BodyFetchOutcome::Rebuilt,
+            failure: None,
+            ..
+        }
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        DiagnosticEvent::BodyFetch {
+            mode: BodyFetchMode::Foreground,
+            outcome: BodyFetchOutcome::Stale,
+            failure: Some(BodyFailureCode::Stale),
+            ..
+        }
+    )));
+}
+
+#[tokio::test]
+async fn transient_failure_retries_and_downloads_on_second_attempt() {
+    let mut fixture = fixture(&[None]);
+    let job = fetch(&fixture, 0);
+    assert!(
+        connection(&mut fixture)
+            .await
+            .send(Err(ImapError::Protocol("EOF".into())))
+            .is_ok()
+    );
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(job).await.unwrap());
+    server.await.unwrap();
+    assert!(
+        fixture
+            .diagnostics
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(
+                event,
+                crate::diagnostics::DiagnosticEvent::BodyFetch {
+                    outcome: BodyFetchOutcome::Downloaded,
+                    attempts: 2,
+                    ..
+                }
+            ))
+    );
+}
+
+#[tokio::test]
+async fn retiring_account_during_backoff_prevents_another_connection() {
+    let mut fixture = fixture(&[None]);
+    let job = fetch(&fixture, 0);
+    assert!(
+        connection(&mut fixture)
+            .await
+            .send(Err(ImapError::Timeout))
+            .is_ok()
+    );
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    fixture.manager.retire(&fixture.account.id);
+    assert!(finished(job).await.is_err());
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert!(fixture.connections.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn refetch_replaces_cached_ready_body_and_retires_superseded_blob() {
+    let mut fixture = fixture(&[None]);
+    let initial = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (ready, release, peer) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(ready)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(initial).await.unwrap());
+    peer.await.unwrap();
+
+    let updated_raw: &[u8] = b"From: Alice <alice@example.com>\r\n\
+Subject: Hello\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\
+\r\n\
+Refetched complete content";
+    let manager = fixture.manager.clone();
+    let id = fixture.messages[0].clone();
+    let reload = tokio::spawn(async move { manager.refetch(id).await });
+    let request = connection(&mut fixture).await;
+    let (ready, release, peer) = session(1, 7, updated_raw).await;
+    assert!(request.send(Ok(ready)).is_ok());
+    release.send(()).unwrap();
+    let detail = finished(reload).await.unwrap();
+    peer.await.unwrap();
+
+    assert_eq!(detail.summary.body_state, BodyState::Ready);
+    assert_eq!(detail.body_failure, None);
+    assert_eq!(
+        detail.body.as_ref().and_then(|body| body.text.as_deref()),
+        Some("Refetched complete content")
+    );
+    assert_eq!(detail.summary.preview, "Refetched complete content");
+
+    let db = rusqlite::Connection::open(fixture._directory.path().join("lettai.sqlite3")).unwrap();
+    let retired_count: i64 = db
+        .query_row("SELECT COUNT(*) FROM blob_retirements", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(retired_count, 1);
+}
+
+#[tokio::test]
+async fn failed_refetch_preserves_existing_ready_body_in_storage_and_reports_transient_failure() {
+    let mut fixture = fixture(&[None]);
+    let initial = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (ready, release, peer) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(ready)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(initial).await.unwrap());
+    peer.await.unwrap();
+
+    let manager = fixture.manager.clone();
+    let id = fixture.messages[0].clone();
+    let reload = tokio::spawn(async move { manager.refetch(id).await });
+    for attempt in 0..3 {
+        assert!(
+            connection(&mut fixture)
+                .await
+                .send(Err(ImapError::Net(crate::net::NetError::Connect(
+                    "vpn.example.invalid".into(),
+                ))))
+                .is_ok()
+        );
+        if attempt < 2 {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    }
+    let detail = finished(reload).await.unwrap();
+    assert_eq!(detail.summary.body_state, BodyState::Ready);
+    assert_eq!(detail.body_failure, Some(BodyFailureCode::Network));
+    assert_eq!(
+        detail.body.as_ref().and_then(|body| body.text.as_deref()),
+        Some("synthetic body")
+    );
+
+    // Persisted storage remains cleanly ready with no stored failure.
+    let stored = fixture
+        .service
+        .lock()
+        .unwrap()
+        .get_email(&fixture.messages[0])
+        .unwrap();
+    assert_eq!(stored.summary.body_state, BodyState::Ready);
+    assert_eq!(stored.body_failure, None);
+    assert_eq!(
+        stored.body.as_ref().and_then(|body| body.text.as_deref()),
+        Some("synthetic body")
+    );
+}
+
+#[tokio::test]
+async fn refetch_can_recover_linked_message_previously_marked_stale() {
+    let mut fixture = fixture(&[None]);
+    let first = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    // Simulate a transient UIDVALIDITY mismatch / missing-body reply that marked it stale.
+    let (mismatch, release, peer) = session(1, 99, RAW).await;
+    assert!(request.send(Ok(mismatch)).is_ok());
+    release.send(()).unwrap();
+    let failed = finished(first).await.unwrap();
+    peer.await.unwrap();
+    assert_eq!(failed.summary.body_state, BodyState::Failed);
+    assert_eq!(failed.body_failure, Some(BodyFailureCode::Stale));
+
+    // Normal fetch skips stale messages without reconnecting.
+    let skipped = fixture
+        .manager
+        .fetch(fixture.messages[0].clone())
+        .await
+        .unwrap();
+    assert_eq!(skipped.summary.body_state, BodyState::Failed);
+    assert!(fixture.connections.try_recv().is_err());
+
+    // Explicit refetch retries the remote download and recovers to ready.
+    let manager = fixture.manager.clone();
+    let id = fixture.messages[0].clone();
+    let reload = tokio::spawn(async move { manager.refetch(id).await });
+    let request = connection(&mut fixture).await;
+    let (ready, release, peer) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(ready)).is_ok());
+    release.send(()).unwrap();
+    let recovered = finished(reload).await.unwrap();
+    peer.await.unwrap();
+    assert_ready(&recovered);
+}
+
+async fn reusable_session(
+    events: mpsc::UnboundedSender<String>,
+) -> (imap::Session, JoinHandle<()>) {
+    let (client, server) = tokio::io::duplex(16 * 1024);
+    let server = tokio::spawn(async move {
+        let mut server = BufReader::new(server);
+        server
+            .get_mut()
+            .write_all(b"* OK synthetic\r\n")
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "LOGIN \"fixture\" \"synthetic-password\"").await;
+        server
+            .get_mut()
+            .write_all(format!("{tag} OK\r\n").as_bytes())
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "CAPABILITY").await;
+        server
+            .get_mut()
+            .write_all(format!("* CAPABILITY IMAP4rev1\r\n{tag} OK\r\n").as_bytes())
+            .await
+            .unwrap();
+        while let Ok(command) = read_command(&mut server).await {
+            let Some((tag, value)) = command.trim_end().split_once(' ') else {
+                break;
+            };
+            if value == "EXAMINE \"INBOX\"" {
+                events.send("EXAMINE".into()).unwrap();
+                server
+                    .get_mut()
+                    .write_all(
+                        format!("* OK [UIDVALIDITY 7]\r\n{tag} OK [READ-ONLY]\r\n").as_bytes(),
+                    )
+                    .await
+                    .unwrap();
+            } else if let Some(rest) = value.strip_prefix("UID FETCH ") {
+                let uid: u32 = rest
+                    .split_ascii_whitespace()
+                    .next()
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                events.send(format!("FETCH {uid}")).unwrap();
+                let mut reply =
+                    format!("* 1 FETCH (UID {uid} BODY[] {{{}}}\r\n", RAW.len()).into_bytes();
+                reply.extend_from_slice(RAW);
+                reply.extend_from_slice(format!(")\r\n{tag} OK\r\n").as_bytes());
+                server.get_mut().write_all(&reply).await.unwrap();
+            } else {
+                break;
+            }
+        }
+    });
+    let login = ImapLogin {
+        host: "imap.example.test".into(),
+        port: 993,
+        tls: crate::accounts::types::TlsMode::Implicit,
+        username: "fixture".into(),
+        credential: crate::imap::ProtocolCredential::Password(SecretValue::new(
+            "synthetic-password".into(),
+        )),
+        trusted_certificate: None,
+    };
+    let session = imap::test_body_session(Box::new(client), &login)
+        .await
+        .unwrap();
+    (session, server)
+}
+
+async fn read_command(server: &mut BufReader<DuplexStream>) -> Result<String, std::io::Error> {
+    let mut command = String::new();
+    server.read_line(&mut command).await?;
+    Ok(command)
+}
+
+#[tokio::test]
+async fn consecutive_same_folder_bodies_reuse_one_session_and_skip_examine() {
+    let mut fixture = fixture(&[None, None]);
+    let first = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (events, mut observed) = mpsc::unbounded_channel();
+    let (session, server) = reusable_session(events).await;
+    assert!(request.send(Ok(session)).is_ok());
+    assert_ready(&finished(first).await.unwrap());
+    assert_eq!(observed.recv().await.as_deref(), Some("EXAMINE"));
+    assert_eq!(observed.recv().await.as_deref(), Some("FETCH 1"));
+
+    let second = fetch(&fixture, 1);
+    assert_ready(&finished(second).await.unwrap());
+    assert_eq!(observed.recv().await.as_deref(), Some("FETCH 2"));
+    assert!(
+        timeout(Duration::from_millis(25), observed.recv())
+            .await
+            .is_err()
+    );
+    assert!(fixture.connections.try_recv().is_err());
+    let reused = fixture.diagnostics.lock().unwrap().iter().any(|event| {
+        matches!(event, crate::diagnostics::DiagnosticEvent::BodyFetch {
+            session_reused: true, attempts, ..
+        } if *attempts >= 1)
+    });
+    assert!(reused);
+    server.abort();
+
+    {
+        let mut service = fixture.service.lock().unwrap();
+        fixture
+            .manager
+            .restart(&fixture.account.id, &mut service)
+            .unwrap();
+    }
+    assert!(
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .idle_sessions
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_closed_idle_session_reconnects_without_spending_fresh_retries() {
+    let mut fixture = fixture(&[None, None]);
+    let first = fetch(&fixture, 0);
+    let request = connection(&mut fixture).await;
+    let (first_session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(first_session)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(first).await.unwrap());
+    server.await.unwrap();
+
+    let second = fetch(&fixture, 1);
+    let request = connection(&mut fixture).await;
+    let (second_session, release, server) = session(2, 7, RAW).await;
+    assert!(request.send(Ok(second_session)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(second).await.unwrap());
+    server.await.unwrap();
+    let body_events: Vec<_> = fixture
+        .diagnostics
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|event| match event {
+            crate::diagnostics::DiagnosticEvent::BodyFetch {
+                attempts,
+                session_reused,
+                ..
+            } => Some((*attempts, *session_reused)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(body_events, [(1, false), (2, false)]);
+}
+
+#[tokio::test]
+async fn failed_full_upgrade_keeps_the_ready_partial_body_available() {
+    let mut fixture = fixture(&[None]);
+    {
+        let mut service = fixture.service.lock().unwrap();
+        let identity = service.body_identity(&fixture.messages[0]).unwrap();
+        let blob = service.body_blobs().put(RAW).unwrap();
+        let rendered = crate::mail::render::render(RAW, &identity.message_id).unwrap();
+        assert!(service.body_begin(&identity).unwrap());
+        assert!(
+            service
+                .body_commit_download(&identity, &blob, &rendered, true)
+                .unwrap()
+        );
+    }
+
+    let manager = fixture.manager.clone();
+    let id = fixture.messages[0].clone();
+    let upgrade = tokio::spawn(async move { manager.fetch_full(id).await });
+    for _ in 0..MAX_BODY_FETCH_ATTEMPTS {
+        assert!(
+            connection(&mut fixture)
+                .await
+                .send(Err(ImapError::Net(crate::net::NetError::Connect(
+                    "synthetic offline".into(),
+                ))))
+                .is_ok()
+        );
+    }
+    assert_eq!(
+        finished(upgrade).await.unwrap_err().code,
+        ErrorCode::BodyFetchFailed
+    );
+    assert_eq!(state(&fixture, 0), BodyState::Ready);
+    let cached = {
+        let service = fixture.service.lock().unwrap();
+        let identity = service.body_identity(&fixture.messages[0]).unwrap();
+        service.body_cache(&identity).unwrap().unwrap()
+    };
+    assert!(cached.is_partial);
+}
+
+#[tokio::test]
+async fn successful_full_upgrade_replaces_the_stub_with_attachment_bytes() {
+    const PARTIAL: &[u8] = b"From: sender@example.test\r\nSubject: synthetic\r\nMessage-ID: <body@example.test>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"upgrade\"\r\n\r\n--upgrade\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nsynthetic body\r\n--upgrade\r\nContent-Type: application/octet-stream; name=\"note.bin\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"note.bin\"\r\nX-LettAi-Deferred-Attachment: 4\r\n\r\n\r\n--upgrade--\r\n";
+    const COMPLETE: &[u8] = b"From: sender@example.test\r\nSubject: synthetic\r\nMessage-ID: <body@example.test>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"upgrade\"\r\n\r\n--upgrade\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nsynthetic body\r\n--upgrade\r\nContent-Type: application/octet-stream; name=\"note.bin\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"note.bin\"\r\n\r\nZGF0YQ==\r\n--upgrade--\r\n";
+
+    let mut fixture = fixture(&[None]);
+    {
+        let mut service = fixture.service.lock().unwrap();
+        let identity = service.body_identity(&fixture.messages[0]).unwrap();
+        let blob = service.body_blobs().put(PARTIAL).unwrap();
+        let rendered =
+            crate::mail::render::render_stored(PARTIAL, &identity.message_id, true).unwrap();
+        assert!(service.body_begin(&identity).unwrap());
+        assert!(
+            service
+                .body_commit_download(&identity, &blob, &rendered, true)
+                .unwrap()
+        );
+    }
+
+    let manager = fixture.manager.clone();
+    let id = fixture.messages[0].clone();
+    let upgrade = tokio::spawn(async move { manager.fetch_full(id).await });
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, COMPLETE).await;
+    assert!(request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    assert_ready(&finished(upgrade).await.unwrap());
+    server.await.unwrap();
+
+    let (identity, cached, blobs) = {
+        let service = fixture.service.lock().unwrap();
+        let identity = service.body_identity(&fixture.messages[0]).unwrap();
+        let cached = service.body_cache(&identity).unwrap().unwrap();
+        (identity, cached, service.body_blobs())
+    };
+    assert!(!cached.is_partial);
+    let raw = blobs.read(&cached.raw).unwrap();
+    assert_eq!(raw, COMPLETE);
+    let part = cached
+        .rendered
+        .parts
+        .iter()
+        .find(|part| part.filename.as_deref() == Some("note.bin"))
+        .unwrap();
+    let content = crate::mail::render::attachment_content(&raw, part.part_index).unwrap();
+    assert_eq!(content.bytes, b"data");
+    assert!(
+        !fixture
+            .service
+            .lock()
+            .unwrap()
+            .body_is_partial(&identity)
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn explicit_refetch_on_large_partial_message_fetches_full_mime_and_preserves_on_error() {
+    const PARTIAL: &[u8] = b"From: sender@example.test\r\nSubject: synthetic\r\nMessage-ID: <body@example.test>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"upgrade\"\r\n\r\n--upgrade\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nsynthetic body\r\n--upgrade\r\nContent-Type: application/octet-stream; name=\"note.bin\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"note.bin\"\r\nX-LettAi-Deferred-Attachment: 4\r\n\r\n\r\n--upgrade--\r\n";
+    const COMPLETE: &[u8] = b"From: sender@example.test\r\nSubject: synthetic\r\nMessage-ID: <body@example.test>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"upgrade\"\r\n\r\n--upgrade\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nrefetched full body\r\n--upgrade\r\nContent-Type: application/octet-stream; name=\"note.bin\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"note.bin\"\r\n\r\nZGF0YQ==\r\n--upgrade--\r\n";
+
+    // Size 300 KiB exceeds the 256 KiB BODYSTRUCTURE threshold, so any non-full
+    // fetch would query BODYSTRUCTURE first and fail against `session(...)`.
+    let mut fixture = fixture(&[Some(300 * 1024)]);
+    {
+        let mut service = fixture.service.lock().unwrap();
+        let identity = service.body_identity(&fixture.messages[0]).unwrap();
+        let blob = service.body_blobs().put(PARTIAL).unwrap();
+        let rendered =
+            crate::mail::render::render_stored(PARTIAL, &identity.message_id, true).unwrap();
+        assert!(service.body_begin(&identity).unwrap());
+        assert!(
+            service
+                .body_commit_download(&identity, &blob, &rendered, true)
+                .unwrap()
+        );
+    }
+
+    // 1. Offline explicit refetch preserves the readable partial cache in SQLite
+    //    while returning the transient failure code on the DTO (#546 contract).
+    let manager = fixture.manager.clone();
+    let id = fixture.messages[0].clone();
+    let failed_reload = tokio::spawn(async move { manager.refetch(id).await });
+    for _ in 0..MAX_BODY_FETCH_ATTEMPTS {
+        assert!(
+            connection(&mut fixture)
+                .await
+                .send(Err(ImapError::Net(crate::net::NetError::Connect(
+                    "synthetic offline".into(),
+                ))))
+                .is_ok()
+        );
+    }
+    let preserved_dto = finished(failed_reload).await.unwrap();
+    assert_eq!(preserved_dto.summary.body_state, BodyState::Ready);
+    assert_eq!(preserved_dto.body_failure, Some(BodyFailureCode::Network));
+    {
+        let service = fixture.service.lock().unwrap();
+        let identity = service.body_identity(&fixture.messages[0]).unwrap();
+        assert!(service.body_is_partial(&identity).unwrap());
+    }
+
+    // 2. Online explicit refetch forces a full `BODY.PEEK[]` download without
+    //    `BODYSTRUCTURE` and clears `is_partial`.
+    let manager = fixture.manager.clone();
+    let id = fixture.messages[0].clone();
+    let reload = tokio::spawn(async move { manager.refetch(id).await });
+    let request = connection(&mut fixture).await;
+    let (ready, release, server) = session(1, 7, COMPLETE).await;
+    assert!(request.send(Ok(ready)).is_ok());
+    release.send(()).unwrap();
+    let detail = finished(reload).await.unwrap();
+    server.await.unwrap();
+
+    assert_eq!(detail.summary.body_state, BodyState::Ready);
+    assert_eq!(detail.body_failure, None);
+    assert_eq!(
+        detail.body.as_ref().and_then(|body| body.text.as_deref()),
+        Some("refetched full body")
+    );
+    let service = fixture.service.lock().unwrap();
+    let identity = service.body_identity(&fixture.messages[0]).unwrap();
+    assert!(!service.body_is_partial(&identity).unwrap());
+}
+
+#[tokio::test]
+async fn poisoned_partial_fetch_discards_session_and_falls_back_on_a_fresh_connection() {
+    const COMPLETE: &[u8] = b"From: sender@example.test\r\nSubject: fallback\r\nMessage-ID: <fresh@example.test>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nfresh full fallback body\r\n";
+
+    let mut fixture = fixture(&[Some(300 * 1024)]);
+    let read_task = fetch(&fixture, 0);
+
+    // First connection fails mid-stream during section fetch (leaving unread bytes on socket).
+    let first_request = connection(&mut fixture).await;
+    let (client, server) = tokio::io::duplex(32 * 1024);
+    let poisoned_peer = tokio::spawn(async move {
+        let mut server = BufReader::new(server);
+        server.get_mut().write_all(b"* OK ready\r\n").await.unwrap();
+        for (verb, reply) in [
+            ("LOGIN", "{tag} OK\r\n"),
+            ("CAPABILITY", "* CAPABILITY IMAP4rev1\r\n{tag} OK\r\n"),
+            (
+                "EXAMINE",
+                "* 1 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [READ-ONLY]\r\n",
+            ),
+        ] {
+            let line = read_command(&mut server).await.unwrap();
+            assert!(line.contains(verb), "expected {verb}, got {line}");
+            let tag = line.split_ascii_whitespace().next().unwrap();
+            server
+                .get_mut()
+                .write_all(reply.replace("{tag}", tag).as_bytes())
+                .await
+                .unwrap();
+        }
+        let line = read_command(&mut server).await.unwrap();
+        assert!(
+            line.contains("BODYSTRUCTURE"),
+            "expected BODYSTRUCTURE, got {line}"
+        );
+        let tag = line.split_ascii_whitespace().next().unwrap();
+        // Malformed literal declaration `{abc}\r\n` trips ReceiveGuard mid-response before tagged OK!
+        server
+            .get_mut()
+            .write_all(
+                format!("* 1 FETCH (UID 1 BODYSTRUCTURE {{abc}}\r\njunk\r\n{tag} OK\r\n")
+                    .as_bytes(),
+            )
+            .await
+            .unwrap();
+    });
+    let first_session = imap::test_body_session(
+        Box::new(client),
+        &ImapLogin {
+            host: "imap.example.test".into(),
+            port: 993,
+            tls: crate::accounts::types::TlsMode::Implicit,
+            username: "fixture".into(),
+            credential: crate::imap::ProtocolCredential::Password(SecretValue::new(
+                "synthetic-password".into(),
+            )),
+            trusted_certificate: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(first_request.send(Ok(first_session)).is_ok());
+
+    // BodyManager immediately discards the poisoned session and requests a fresh connection
+    // with `force_full = true` (`UID FETCH 1 (UID BODY.PEEK[])`, no second BODYSTRUCTURE).
+    let second_request = connection(&mut fixture).await;
+    let (second_session, release, second_peer) = session(1, 7, COMPLETE).await;
+    assert!(second_request.send(Ok(second_session)).is_ok());
+    release.send(()).unwrap();
+
+    let detail = finished(read_task).await.unwrap();
+    poisoned_peer.await.unwrap();
+    second_peer.await.unwrap();
+
+    assert_eq!(detail.summary.body_state, BodyState::Ready);
+    assert_eq!(
+        detail.body.as_ref().and_then(|body| body.text.as_deref()),
+        Some("fresh full fallback body\r\n")
+    );
+    // Only the clean second session may reside in `idle_sessions`.
+    let idle_is_clean = fixture
+        .manager
+        .shared
+        .flights
+        .lock()
+        .unwrap()
+        .idle_sessions
+        .get(&fixture.account.id)
+        .is_some_and(|idle| idle.session.is_body_reusable());
+    assert!(idle_is_clean);
+}
+
+#[tokio::test]
+async fn failed_uncached_full_fetch_returns_body_fetch_failed() {
+    let mut fixture = fixture(&[None]);
+    let manager = fixture.manager.clone();
+    let id = fixture.messages[0].clone();
+    let full = tokio::spawn(async move { manager.fetch_full(id).await });
+    for _ in 0..MAX_BODY_FETCH_ATTEMPTS {
+        assert!(
+            connection(&mut fixture)
+                .await
+                .send(Err(ImapError::Net(crate::net::NetError::Connect(
+                    "synthetic offline".into(),
+                ))))
+                .is_ok()
+        );
+    }
+    assert_eq!(
+        finished(full).await.unwrap_err().code,
+        ErrorCode::BodyFetchFailed
+    );
+    assert_eq!(state(&fixture, 0), BodyState::Failed);
+}
+
+#[tokio::test]
+async fn fetch_full_joining_failing_foreground_flight_fails_immediately_without_second_retry_storm()
+{
+    let mut fixture = fixture(&[None]);
+    let foreground_manager = fixture.manager.clone();
+    let full_manager = fixture.manager.clone();
+    let id_fg = fixture.messages[0].clone();
+    let id_full = fixture.messages[0].clone();
+
+    let foreground = tokio::spawn(async move { foreground_manager.fetch(id_fg).await });
+    // Wait until the foreground flight is actually in flight and requests its first connection.
+    let first_attempt = connection(&mut fixture).await;
+
+    // Now join the same in-flight message with ReadMode::Full (`fetch_full`).
+    let full = tokio::spawn(async move { full_manager.fetch_full(id_full).await });
+    tokio::task::yield_now().await;
+
+    assert!(
+        first_attempt
+            .send(Err(ImapError::Net(crate::net::NetError::Connect(
+                "synthetic offline".into(),
+            ))))
+            .is_ok()
+    );
+    for _ in 1..MAX_BODY_FETCH_ATTEMPTS {
+        assert!(
+            connection(&mut fixture)
+                .await
+                .send(Err(ImapError::Net(crate::net::NetError::Connect(
+                    "synthetic offline".into(),
+                ))))
+                .is_ok()
+        );
+    }
+
+    let detail = finished(foreground).await.unwrap();
+    assert_eq!(detail.summary.body_state, BodyState::Failed);
+    assert_eq!(
+        finished(full).await.unwrap_err().code,
+        ErrorCode::BodyFetchFailed
+    );
+    // Crucially, `fetch_full` must NOT have triggered a second retry storm.
+    assert!(
+        timeout(Duration::from_millis(80), fixture.connections.recv())
+            .await
+            .is_err(),
+        "fetch_full must not start a second connection attempt after joining a failed foreground flight"
+    );
+}
+
+#[tokio::test]
+async fn body_download_progress_emits_for_large_foreground_and_is_silent_for_prefetch() {
+    let directory = TempDir::new().unwrap();
+    let secrets = Arc::new(MemorySecrets::default());
+    let mut service = AccountService::open(directory.path(), secrets).unwrap();
+    let account = create_account(&mut service, "progress");
+    let (target, messages) = seed(
+        &mut service,
+        &account,
+        &[Some(64 * 1024), Some(2 * 1024 * 1024)],
+    );
+    let service = Arc::new(Mutex::new(service));
+    let recorded = Arc::new(Mutex::new(Vec::<crate::events::BodyDownloadProgress>::new()));
+    let sink_events = recorded.clone();
+    let events: crate::events::Events = Arc::new(move |event: &crate::events::CoreEvent| {
+        if let crate::events::CoreEvent::BodyDownloadProgress(progress) = event {
+            sink_events.lock().unwrap().push(progress.clone());
+        }
+    });
+    let manager = BodyManager::new(&service, Handle::current(), None).with_events(events);
+    let (connector, mut connections) = mpsc::unbounded_channel();
+    manager.set_test_connector(connector);
+    let manager = Arc::new(manager);
+
+    let payload = format!(
+        "From: sender@example.test\r\nSubject: Large\r\n\r\n{}\r\n",
+        "A".repeat(64 * 1024)
+    )
+    .into_bytes();
+    let payload_static: &'static [u8] = Box::leak(payload.into_boxed_slice());
+
+    // 1. Background prefetch must NOT emit any BodyDownloadProgress events.
+    manager.set_prefetch_enabled(true, 1).unwrap();
+    manager.prefetch_inbox(target.account_id.clone(), |_| {});
+    let req = timeout(Duration::from_secs(5), connections.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let (client, server) = tokio::io::duplex(8 * 1024);
+    let peer = tokio::spawn(async move {
+        let mut server = BufReader::new(server);
+        server
+            .get_mut()
+            .write_all(b"* OK synthetic\r\n")
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "LOGIN \"fixture\" \"synthetic-password\"").await;
+        server
+            .get_mut()
+            .write_all(format!("{tag} OK\r\n").as_bytes())
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "CAPABILITY").await;
+        server
+            .get_mut()
+            .write_all(format!("* CAPABILITY IMAP4rev1\r\n{tag} OK\r\n").as_bytes())
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "EXAMINE \"INBOX\"").await;
+        server
+            .get_mut()
+            .write_all(format!("* OK [UIDVALIDITY 7]\r\n{tag} OK [READ-ONLY]\r\n").as_bytes())
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "UID FETCH 1 (UID BODY.PEEK[])").await;
+        let mut reply =
+            format!("* 1 FETCH (UID 1 BODY[] {{{}}}\r\n", payload_static.len()).into_bytes();
+        reply.extend_from_slice(payload_static);
+        reply.extend_from_slice(format!(")\r\n{tag} OK\r\n").as_bytes());
+        server.get_mut().write_all(&reply).await.unwrap();
+    });
+    let sess = imap::test_body_session(
+        Box::new(client),
+        &ImapLogin {
+            host: "imap.example.test".into(),
+            port: 993,
+            tls: crate::accounts::types::TlsMode::Implicit,
+            username: "fixture".into(),
+            credential: crate::imap::ProtocolCredential::Password(SecretValue::new(
+                "synthetic-password".into(),
+            )),
+            trusted_certificate: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(req.send(Ok(sess)).is_ok());
+    peer.await.unwrap();
+    // Wait briefly for message 0 to commit, then stop prefetch so message 1 stays uncached.
+    for _ in 0..40 {
+        if service
+            .lock()
+            .unwrap()
+            .get_email(&messages[0])
+            .unwrap()
+            .summary
+            .body_state
+            == BodyState::Ready
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    manager.set_prefetch_enabled(false, 2).unwrap();
+    manager.shared.flights.lock().unwrap().idle_sessions.clear();
+    assert!(
+        recorded.lock().unwrap().is_empty(),
+        "background prefetch must never emit BodyDownloadProgress events"
+    );
+
+    // 2. Foreground full fetch of message 1 MUST emit intermediate (`done: false`) + terminal (`done: true`).
+    let fg_manager = manager.clone();
+    let msg1 = messages[1].clone();
+    let full = tokio::spawn(async move { fg_manager.fetch_full(msg1).await });
+    // Drain any idle-reused/stale connection request if prefetch had asked for msg 1, or accept the fg one.
+    let req2 = timeout(Duration::from_secs(5), connections.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let (client2, server2) = tokio::io::duplex(8 * 1024);
+    let peer2 = tokio::spawn(async move {
+        let mut server = BufReader::new(server2);
+        server
+            .get_mut()
+            .write_all(b"* OK synthetic\r\n")
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "LOGIN \"fixture\" \"synthetic-password\"").await;
+        server
+            .get_mut()
+            .write_all(format!("{tag} OK\r\n").as_bytes())
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "CAPABILITY").await;
+        server
+            .get_mut()
+            .write_all(format!("* CAPABILITY IMAP4rev1\r\n{tag} OK\r\n").as_bytes())
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "EXAMINE \"INBOX\"").await;
+        server
+            .get_mut()
+            .write_all(format!("* OK [UIDVALIDITY 7]\r\n{tag} OK [READ-ONLY]\r\n").as_bytes())
+            .await
+            .unwrap();
+        let tag = tagged_command(&mut server, "UID FETCH 2 (UID BODY.PEEK[])").await;
+        let header =
+            format!("* 2 FETCH (UID 2 BODY[] {{{}}}\r\n", payload_static.len()).into_bytes();
+        server.get_mut().write_all(&header).await.unwrap();
+        for chunk in payload_static.chunks(8 * 1024) {
+            server.get_mut().write_all(chunk).await.unwrap();
+            server.get_mut().flush().await.unwrap();
+        }
+        server
+            .get_mut()
+            .write_all(format!(")\r\n{tag} OK\r\n").as_bytes())
+            .await
+            .unwrap();
+    });
+    let sess2 = imap::test_body_session(
+        Box::new(client2),
+        &ImapLogin {
+            host: "imap.example.test".into(),
+            port: 993,
+            tls: crate::accounts::types::TlsMode::Implicit,
+            username: "fixture".into(),
+            credential: crate::imap::ProtocolCredential::Password(SecretValue::new(
+                "synthetic-password".into(),
+            )),
+            trusted_certificate: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(req2.send(Ok(sess2)).is_ok());
+    finished(full).await.unwrap();
+    peer2.await.unwrap();
+
+    let events_seen = recorded.lock().unwrap().clone();
+    assert!(
+        events_seen
+            .iter()
+            .any(|e| e.email_id == messages[1] && !e.done && e.downloaded_bytes > 0),
+        "expected at least one intermediate BodyDownloadProgress event, got {events_seen:?}"
+    );
+    let last = events_seen.last().expect("expected terminal event");
+    assert_eq!(last.email_id, messages[1]);
+    assert!(last.done);
+    assert_eq!(last.downloaded_bytes, payload_static.len() as u64);
+    assert_eq!(last.total_bytes, Some(payload_static.len() as u64));
+}

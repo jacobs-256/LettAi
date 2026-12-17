@@ -1,0 +1,445 @@
+.mail-body-editor {
+  container-type: inline-size;
+  --mail-popup-inset: 20px;
+  --mail-popup-top: 42px;
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 0 20px;
+}
+
+.mail-fragment-editor {
+  container-type: inline-size;
+  --mail-popup-inset: 6px;
+  --mail-popup-top: 38px;
+  position: relative;
+}
+
+.mail-fragment-editor .mail-format-toolbar {
+  padding: 4px 6px;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  background: color-mix(in oklab, var(--muted) 30%, transparent);
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
+}
+
+.mail-format-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 10px;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+
+.mail-format-group { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+/* The label is localized ("正文", "Message body", "Heading 2", font names), so
+   triggers size to their text and truncate past a cap instead of overlapping. */
+.mail-paragraph-trigger,
+.mail-font-trigger,
+.mail-size-trigger {
+  width: auto;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 0 4px;
+  gap: 2px;
+}
+.mail-paragraph-trigger { min-width: 62px; max-width: 7.5rem; }
+.mail-font-trigger { min-width: 58px; max-width: 7.5rem; }
+.mail-size-trigger { min-width: 52px; max-width: 4.75rem; }
+.mail-paragraph-trigger > span,
+.mail-font-trigger > span,
+.mail-size-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-format-button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
+.mail-format-more { display: none; }
+.mail-body-surface { display: flex; min-height: 0; flex: 1; overflow-y: auto; }
+
+/* ProseMirror's base rules live here; injectCSS is disabled for the desktop CSP. */
+.mail-body-content {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-ligatures: none;
+}
+.mail-body-content p, .mail-body-content h1, .mail-body-content h2, .mail-body-content h3 { margin: 0; line-height: 1.5; }
+.mail-body-content h1, .mail-body-content h2, .mail-body-content h3 { font-weight: bold; }
+.mail-body-content h1 { font-size: 20px; }
+.mail-body-content h2 { font-size: 18px; }
+.mail-body-content h3 { font-size: 16px; }
+.mail-body-content [data-align="center"] { text-align: center; }
+.mail-body-content [data-align="right"] { text-align: right; }
+.mail-body-content [data-indent="1"] { margin-left: 2em; }
+.mail-body-content [data-indent="2"] { margin-left: 4em; }
+.mail-body-content [data-indent="3"] { margin-left: 6em; }
+.mail-body-content [data-indent="4"] { margin-left: 8em; }
+.mail-body-content [data-indent="5"] { margin-left: 10em; }
+.mail-body-content [data-indent="6"] { margin-left: 12em; }
+.mail-body-content li [data-indent] { margin-left: 0; }
+.mail-body-content [data-first-indent="1"] { text-indent: 2em; }
+/* Alignment wins over a first-line indent: a centered or right-aligned line would sit off center. */
+.mail-body-content [data-first-indent="1"][data-align] { text-indent: 0; }
+.mail-body-content mark { color: inherit; }
+.mail-body-content li { position: relative; }
+.mail-body-content ul, .mail-body-content ol { margin: 0; padding-left: 1.5em; }
+.mail-body-content ul { list-style-type: disc; }
+.mail-body-content ul ul { list-style-type: circle; }
+.mail-body-content ol { list-style-type: decimal; }
+.mail-body-content blockquote { margin: 0 0 0 0.8ex; padding-left: 1ex; border-left: 1px solid var(--muted-foreground); }
+.mail-body-content hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+.mail-body-content hr.ProseMirror-selectednode { border-top-color: var(--primary); }
+.mail-body-content code {
+  font-family: 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  font-size: 0.9em;
+  background: var(--muted);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.mail-body-content pre {
+  margin: 6px 0;
+  padding: 10px 12px;
+  background: var(--muted);
+  border-radius: 6px;
+  font-family: 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.mail-body-content pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+}
+.mail-body-content a { color: var(--primary); text-decoration: underline; cursor: pointer; }
+.mail-body-content strong { font-weight: bold; }
+.mail-body-content em {
+  font-style: italic;
+  /* The interface fonts ship no italic face (Inter Variable, and the CJK
+     families in --app-font-sans), and the root `font-synthesis: weight` keeps
+     the browser from slanting them, so italic text looked upright in the
+     editor. Allow synthesizing style while preserving weight synthesis. */
+  font-synthesis: weight style;
+}
+.mail-body-content s { text-decoration: line-through; }
+.mail-body-content u { text-decoration: underline; }
+/* Signature block: quiet 2px left hairline inside the block so `.mail-body-surface`'s overflow never clips it. */
+.mail-body-content [data-lettai-signature] {
+  position: relative;
+  margin-top: 10px;
+  padding: 2px 0 2px 12px;
+}
+.mail-body-content [data-lettai-signature]::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 2px;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--foreground) 18%, transparent);
+  pointer-events: none;
+  transition: background-color 150ms ease-out;
+}
+.mail-body-content [data-lettai-signature]:hover::before,
+.mail-body-content [data-lettai-signature]:focus-within::before {
+  background: color-mix(in oklab, var(--foreground) 38%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-body-content [data-lettai-signature]::before { transition: none; }
+}
+/*
+ * ProseMirror puts this zero-size image after an inline atom (a variable chip, an inline picture) that ends a line,
+ * so the caret can sit behind it. Tailwind's base `img { display: block }` turned it into a line of its own: the
+ * caret showed on the next line while it was still right after the chip, and Backspace there deleted the chip.
+ */
+.mail-body-content img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+.mail-body-content .ProseMirror-hideselection *::selection { background: transparent; }
+.mail-body-content.ProseMirror-hideselection { caret-color: transparent; }
+.mail-body-content[aria-readonly="true"] { color: var(--muted-foreground); }
+
+.mail-editor-popup {
+  position: absolute;
+  z-index: 30;
+  top: var(--mail-popup-top, 42px);
+  max-width: calc(100% - var(--mail-popup-inset, 20px) * 2);
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 6px 24px #0002;
+}
+.mail-link-popup { left: var(--mail-popup-inset, 20px); width: 320px; }
+.mail-link-popup form { display: flex; flex-direction: column; gap: 10px; }
+.mail-format-menu { right: var(--mail-popup-inset, 20px); display: flex; flex-wrap: wrap; gap: 4px; }
+
+.mail-choice-popup { left: var(--mail-popup-inset, 20px); max-height: 280px; overflow-y: auto; }
+.mail-paragraph-menu { display: flex; flex-direction: column; width: 140px; }
+.mail-font-menu { display: flex; flex-direction: column; width: 176px; }
+.mail-size-menu { display: flex; flex-direction: column; width: 112px; }
+.mail-palette-menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 280px; }
+.mail-choice-button { width: 100%; justify-content: flex-start; gap: 6px; padding: 0 6px; font-size: 12px; }
+.mail-choice-button[aria-checked="true"] { background: var(--accent); color: var(--accent-foreground); }
+.mail-choice-button > svg:last-child { margin-left: auto; width: 12px; }
+.mail-color-swatch { display: inline-block; width: 12px; height: 12px; flex-shrink: 0; border-radius: 3px; box-shadow: inset 0 0 0 1px #8884; background: var(--background); }
+.mail-format-color-indicator { display: inline-flex; border-radius: 3px; }
+.mail-menu-typography { display: none; }
+.mail-menu-colors { display: none; }
+.mail-menu-tertiary { display: none; }
+
+@container (max-width: 1040px) {
+  .mail-format-toolbar:not([data-preset="signature"]) .mail-format-secondary { display: none; }
+  .mail-format-toolbar:not([data-preset="signature"]) .mail-format-more { display: flex; margin-left: auto; }
+}
+@container (max-width: 780px) {
+  .mail-format-toolbar:not([data-preset="signature"]) .mail-format-tertiary { display: none; }
+  .mail-format-menu:not([data-preset="signature"]) .mail-menu-tertiary { display: flex; }
+}
+@container (max-width: 620px) {
+  .mail-format-toolbar:not([data-preset="signature"]) .mail-format-colors { display: none; }
+  .mail-format-menu:not([data-preset="signature"]) .mail-menu-colors { display: flex; }
+}
+/* The main window's narrowest reader (360px wide, 320px inside the padding):
+   font and size pickers move into "更多格式" as well so marks and insert stay visible. */
+@container (max-width: 520px) {
+  .mail-format-toolbar:not([data-preset="signature"]) .mail-format-typography { display: none; }
+  .mail-format-menu:not([data-preset="signature"]) .mail-menu-typography { display: flex; }
+}
+/* Signature preset omits paragraph, highlight, lists and quote, so it keeps
+   typography and text color directly on the bar down to narrow dialog widths. */
+@container (max-width: 560px) {
+  .mail-format-toolbar[data-preset="signature"] .mail-format-secondary { display: none; }
+  .mail-format-toolbar[data-preset="signature"] .mail-format-more { display: flex; margin-left: auto; }
+}
+@container (max-width: 440px) {
+  .mail-format-toolbar[data-preset="signature"] .mail-format-tertiary { display: none; }
+  .mail-format-menu[data-preset="signature"] .mail-menu-tertiary { display: flex; }
+}
+@container (max-width: 400px) {
+  .mail-format-toolbar[data-preset="signature"] .mail-format-colors { display: none; }
+  .mail-format-menu[data-preset="signature"] .mail-menu-colors { display: flex; }
+}
+@container (max-width: 340px) {
+  .mail-format-toolbar[data-preset="signature"] .mail-format-typography { display: none; }
+  .mail-format-menu[data-preset="signature"] .mail-menu-typography { display: flex; }
+}
+
+/* Stored names are fixed; only their editing appearance follows the theme.
+   Defined at the root so every editor using this schema (composer, signatures,
+   templates) and their portaled color pickers resolve the same values. */
+:root {
+  --mail-gray: #6b7280;
+  --mail-red: #dc2626;
+  --mail-orange: #c2410c;
+  --mail-yellow: #a16207;
+  --mail-green: #15803d;
+  --mail-blue: #2563eb;
+  --mail-purple: #9333ea;
+  --mail-pink: #db2777;
+  --mail-highlight-gray: #e5e7eb;
+  --mail-highlight-red: #fecaca;
+  --mail-highlight-yellow: #fef08a;
+  --mail-highlight-green: #bbf7d0;
+  --mail-highlight-blue: #bfdbfe;
+}
+.dark {
+  --mail-gray: #cbd5e1;
+  --mail-red: #fca5a5;
+  --mail-orange: #fdba74;
+  --mail-yellow: #fde047;
+  --mail-green: #86efac;
+  --mail-blue: #93c5fd;
+  --mail-purple: #d8b4fe;
+  --mail-pink: #f9a8d4;
+  --mail-highlight-gray: #374151;
+  --mail-highlight-red: #7f1d1d;
+  --mail-highlight-yellow: #713f12;
+  --mail-highlight-green: #14532d;
+  --mail-highlight-blue: #1e3a8a;
+}
+.mail-body-content [data-color="gray"], .mail-format-color-indicator[data-color="gray"] { color: var(--mail-gray); }
+.mail-color-swatch[data-swatch-color="gray"] { background: var(--mail-gray); }
+.mail-body-content [data-color="red"], .mail-format-color-indicator[data-color="red"] { color: var(--mail-red); }
+.mail-color-swatch[data-swatch-color="red"] { background: var(--mail-red); }
+.mail-body-content [data-color="orange"], .mail-format-color-indicator[data-color="orange"] { color: var(--mail-orange); }
+.mail-color-swatch[data-swatch-color="orange"] { background: var(--mail-orange); }
+.mail-body-content [data-color="yellow"], .mail-format-color-indicator[data-color="yellow"] { color: var(--mail-yellow); }
+.mail-color-swatch[data-swatch-color="yellow"] { background: var(--mail-yellow); }
+.mail-body-content [data-color="green"], .mail-format-color-indicator[data-color="green"] { color: var(--mail-green); }
+.mail-color-swatch[data-swatch-color="green"] { background: var(--mail-green); }
+.mail-body-content [data-color="blue"], .mail-format-color-indicator[data-color="blue"] { color: var(--mail-blue); }
+.mail-color-swatch[data-swatch-color="blue"] { background: var(--mail-blue); }
+.mail-body-content [data-color="purple"], .mail-format-color-indicator[data-color="purple"] { color: var(--mail-purple); }
+.mail-color-swatch[data-swatch-color="purple"] { background: var(--mail-purple); }
+.mail-body-content [data-color="pink"], .mail-format-color-indicator[data-color="pink"] { color: var(--mail-pink); }
+.mail-color-swatch[data-swatch-color="pink"] { background: var(--mail-pink); }
+.mail-body-content [data-highlight="gray"], .mail-format-color-indicator[data-highlight="gray"], .mail-color-swatch[data-swatch-highlight="gray"] { background: var(--mail-highlight-gray); }
+.mail-body-content [data-highlight="red"], .mail-format-color-indicator[data-highlight="red"], .mail-color-swatch[data-swatch-highlight="red"] { background: var(--mail-highlight-red); }
+.mail-body-content [data-highlight="yellow"], .mail-format-color-indicator[data-highlight="yellow"], .mail-color-swatch[data-swatch-highlight="yellow"] { background: var(--mail-highlight-yellow); }
+.mail-body-content [data-highlight="green"], .mail-format-color-indicator[data-highlight="green"], .mail-color-swatch[data-swatch-highlight="green"] { background: var(--mail-highlight-green); }
+.mail-body-content [data-highlight="blue"], .mail-format-color-indicator[data-highlight="blue"], .mail-color-swatch[data-swatch-highlight="blue"] { background: var(--mail-highlight-blue); }
+
+/* Cross-platform font stacks and discrete sizes, mirroring core/src/drafts/body.rs. */
+.mail-body-content [data-font="sans"], [data-font-preview="sans"] { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.mail-body-content [data-font="serif"], [data-font-preview="serif"] { font-family: 'Songti SC', 'SimSun', 'Noto Serif CJK SC', Georgia, serif; }
+.mail-body-content [data-font="kai"], [data-font-preview="kai"] { font-family: 'Kaiti SC', 'STKaiti', 'KaiTi', 'Noto Serif CJK SC', serif; }
+.mail-body-content [data-font="mono"], [data-font-preview="mono"] { font-family: 'SF Mono', Menlo, Consolas, 'Courier New', monospace; }
+.mail-body-content [data-font="arial"], [data-font-preview="arial"] { font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; }
+.mail-body-content [data-font="georgia"], [data-font-preview="georgia"] { font-family: Georgia, 'Songti SC', 'SimSun', serif; }
+.mail-body-content [data-font="times"], [data-font-preview="times"] { font-family: 'Times New Roman', Times, 'Songti SC', 'SimSun', serif; }
+.mail-body-content [data-font="verdana"], [data-font-preview="verdana"] { font-family: Verdana, Geneva, sans-serif; }
+
+.mail-body-content [data-size="12"] { font-size: 12px; }
+.mail-body-content [data-size="14"] { font-size: 14px; }
+.mail-body-content [data-size="16"] { font-size: 16px; }
+.mail-body-content [data-size="18"] { font-size: 18px; }
+.mail-body-content [data-size="20"] { font-size: 20px; }
+.mail-body-content [data-size="24"] { font-size: 24px; }
+.mail-body-content [data-size="28"] { font-size: 28px; }
+
+.mail-body-editor .mail-inline-image img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+}
+
+.mail-body-editor .mail-inline-image-missing {
+  color: var(--muted-foreground);
+  font-size: 0.875em;
+}
+
+.mail-body-editor .mail-inline-image .ProseMirror-selectednode,
+.mail-body-editor .mail-inline-image:has(+ .ProseMirror-separator) {
+  outline: none;
+}
+
+/* Reply quote folding (sending.md section 17.5): display only, the saved HTML keeps every node. */
+.mail-body-content .mail-quote-folded { display: none; }
+.mail-quote-fold { display: block; padding: 4px 0; line-height: 0; user-select: none; }
+.mail-quote-fold-button.mail-quote-fold-button {
+  width: auto;
+  height: 18px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.mail-quote-fold-button.mail-quote-fold-button:hover { background: var(--accent); color: var(--accent-foreground); }
+
+/* Writing help (ai-chat-ui.md 5.3). The text being rewritten is dimmed until the card goes. */
+.mail-body-content .mail-ai-source { opacity: 0.45; transition: opacity 150ms; }
+.mail-ai-card-slot { display: block; white-space: normal; cursor: default; user-select: text; }
+.mail-ai-hint { pointer-events: none; }
+.mail-ai-hint-button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.mail-ai-hint-button:hover { color: var(--foreground); }
+.mail-ai-bubble {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+  outline: 1px solid color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+/* The answer preview renders the very HTML the draft receives, in the editor's own styles. An empty
+   paragraph is the blank line a user gets from pressing Enter twice; the editor's view gives it a line
+   of height with an invisible break, so the preview must do the same or the spaces vanish there. */
+.mail-ai-preview { white-space: pre-wrap; cursor: text; }
+.mail-ai-preview p:empty { min-height: 1.5em; }
+
+/* Template variables (sending.md section 17.11). A chip is one unit: no border, a soft tint, a ring when picked. */
+.mail-body-content .mail-variable {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  margin: 0 0.05em;
+  padding: 0 0.4em;
+  border-radius: 0.35rem;
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--primary);
+  font-size: 0.92em;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease;
+}
+.mail-body-content .mail-variable:hover { background: color-mix(in oklab, var(--primary) 18%, transparent); }
+.mail-body-content .mail-variable[data-selected] { box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 45%, transparent); }
+/* A fallback is set: a small dot, so a list of chips shows at a glance which have one. */
+.mail-body-content .mail-variable[data-has-fallback]::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  align-self: center;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.55;
+}
+/* Still waiting for a value in a draft: amber, so it reads as "to do", not as formatting. */
+.mail-body-content .mail-variable[data-mode="draft"] {
+  background: color-mix(in oklab, #f59e0b 16%, transparent);
+  color: color-mix(in oklab, #b45309 85%, var(--foreground));
+}
+.dark .mail-body-content .mail-variable[data-mode="draft"] {
+  background: color-mix(in oklab, #f59e0b 20%, transparent);
+  color: #fcd34d;
+}
+.mail-body-content .mail-variable[data-mode="draft"][data-selected] { box-shadow: 0 0 0 2px color-mix(in oklab, #f59e0b 50%, transparent); }
+.mail-body-content .mail-variable-pending { font-size: 0.85em; opacity: 0.7; }
+.mail-body-content[aria-readonly="true"] .mail-variable { cursor: default; }
+
+/* A value just filled in: a short, soft highlight that fades out. */
+.mail-body-content .mail-filled-variable {
+  border-radius: 0.2rem;
+  animation: mail-filled-variable 1.6s ease-out forwards;
+}
+@keyframes mail-filled-variable {
+  0%, 35% { background: color-mix(in oklab, var(--primary) 18%, transparent); }
+  100% { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-body-content .mail-filled-variable { animation: none; }
+}
+
+/* A value that follows the recipients or the sender: a faint dotted underline,
+   so it reads as text but says it may change. */
+.mail-body-content .mail-linked-value-follows {
+  border-bottom: 1px dotted color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  cursor: help;
+}

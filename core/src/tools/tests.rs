@@ -1,0 +1,3305 @@
+use std::sync::{Arc, Mutex};
+
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use uuid::Uuid;
+
+use super::*;
+use crate::accounts::sync_plan::tests::config;
+use crate::{
+    Caller, CreateDraftFromRequest, CreateDraftRequest, Draft, DraftOrigin, ErrorCode, LettaiCore,
+    MailAddress, QueueSendRequest,
+};
+
+const CJK: &str = "你好😀世界👨‍👩‍👧漢字🎉";
+
+fn plain(raw: &str) -> Vec<u8> {
+    format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{raw}").into_bytes()
+}
+
+#[derive(Default)]
+struct Sink(Mutex<Vec<ToolCallRecord>>);
+
+impl ToolAudit for Sink {
+    fn record(&self, record: &ToolCallRecord) {
+        self.0.lock().unwrap().push(record.clone());
+    }
+}
+
+struct Fx {
+    _dir: TempDir,
+    core: LettaiCore,
+    db: Connection,
+    emails: Vec<String>,
+    account: String,
+    tools: Tools,
+    audit: Arc<Sink>,
+    default_account: Arc<Mutex<String>>,
+}
+
+/// One account with cached messages: 0 is ASCII, 1 is CJK/emoji, 2 is long.
+fn fx() -> Fx {
+    let dir = TempDir::new().unwrap();
+    let long = "abcdefghij".repeat(1_200);
+    let raws = [plain("hello world"), plain(CJK), plain(&long)];
+    let refs: Vec<&[u8]> = raws.iter().map(Vec::as_slice).collect();
+    let (core, emails) = LettaiCore::body_test_fixture_with_events(
+        dir.path(),
+        tokio::runtime::Handle::current(),
+        &refs,
+        Arc::new(|_: &crate::CoreEvent| {}),
+    )
+    .unwrap();
+    fx_from(dir, core, emails)
+}
+
+/// A real account (routable, plannable) whose messages are all uncached,
+/// for downloads through a fake IMAP server. Stored UIDVALIDITY is 7 and the
+/// uid of message `i` is `i + 1`.
+fn fx_real(count: usize) -> Fx {
+    let dir = TempDir::new().unwrap();
+    let core = LettaiCore::open(
+        dir.path(),
+        Arc::new(crate::secrets::test_support::MemorySecrets::default()),
+        tokio::runtime::Handle::current(),
+        Arc::new(|_: &crate::CoreEvent| {}),
+    )
+    .unwrap();
+    let emails = core.with_accounts_for_test(|service| {
+        let account = crate::sync::bodies::tests::create_account(service, "first");
+        crate::sync::bodies::tests::seed(service, &account, &vec![Some(256); count]).1
+    });
+    fx_from(dir, core, emails)
+}
+
+fn fx_from(dir: TempDir, core: LettaiCore, emails: Vec<String>) -> Fx {
+    let db = Connection::open(dir.path().join("lettai.sqlite3")).unwrap();
+    db.pragma_update(None, "foreign_keys", true).unwrap();
+    let account: String = db
+        .query_row("SELECT id FROM accounts", [], |r| r.get(0))
+        .unwrap();
+    let audit = Arc::new(Sink::default());
+    let default_account = Arc::new(Mutex::new(String::new()));
+    let default = default_account.clone();
+    let tools =
+        Tools::new(core.clone(), move || default.lock().unwrap().clone()).with_audit(audit.clone());
+    Fx {
+        _dir: dir,
+        core,
+        db,
+        emails,
+        account,
+        tools,
+        audit,
+        default_account,
+    }
+}
+
+impl Fx {
+    fn add_account(&self) -> String {
+        let id = Uuid::new_v4().to_string();
+        self.db
+            .execute(
+                "INSERT INTO accounts(id, revision, display_name, email_address, mailbox_source_id, created_at, updated_at)
+                 VALUES (?1, 1, 'Other', 'other@example.com', ?2, '2030-01-01T00:00:00.000Z', '2030-01-01T00:00:00.000Z')",
+                params![id, Uuid::new_v4().to_string()],
+            )
+            .unwrap();
+        id
+    }
+
+    fn call(&self, ctx: &RequestContext, tool: &str, input: Value) -> Result<Value, ToolError> {
+        self.tools.call(ctx, tool, input)
+    }
+
+    fn read(&self, ctx: &RequestContext, index: usize, extra: Value) -> Result<Value, ToolError> {
+        let mut input = json!({ "emailId": self.emails[index] });
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        self.call(ctx, "mail_read", input)
+    }
+}
+
+fn mcp() -> RequestContext {
+    RequestContext::new(
+        Principal::LocalMcp {
+            connection_id: "conn-1".into(),
+            client_name: Some("Test Client".into()),
+        },
+        Grant::mcp_default(),
+        "req-mcp",
+    )
+}
+
+fn agent() -> RequestContext {
+    RequestContext::new(
+        Principal::BuiltinAgent {
+            run_id: "run-1".into(),
+        },
+        Grant::mcp_default(),
+        "req-agent",
+    )
+}
+
+fn both() -> [RequestContext; 2] {
+    [mcp(), agent()]
+}
+
+fn with_grant(mut ctx: RequestContext, grant: Grant) -> RequestContext {
+    ctx.grant = grant;
+    ctx
+}
+
+fn code(result: Result<Value, ToolError>) -> ToolErrorCode {
+    result.unwrap_err().code
+}
+
+#[tokio::test]
+async fn both_audiences_list_their_tools_with_schemas_and_limits() {
+    let f = fx();
+    for audience in [Audience::Mcp, Audience::BuiltinAgent] {
+        let list = f.tools.list(audience);
+        let ids: Vec<_> = list.iter().map(|t| t.id).collect();
+        let mut expected = vec![
+            "accounts_list",
+            "mail_search",
+            "mail_read",
+            "mail_folders",
+            "draft_create",
+            "draft_reply",
+            "draft_list",
+            "draft_read",
+            "draft_update",
+            "draft_delete",
+            "signatures_list",
+            "templates_list",
+            "mail_flags",
+            "mail_archive",
+            "tags_list",
+            "mail_tags",
+            "accounts_refresh_sync",
+            "outbox_send",
+            "outbox_read",
+            "outbox_cancel",
+            "draft_attachments",
+            "mail_read_attachment",
+        ];
+        if audience == Audience::Mcp {
+            expected.insert(14, "mail_move");
+            expected.insert(15, "mail_trash");
+            expected.push("show_in_app");
+        }
+        expected.extend(["mail_conversation", "mail_contacts"]);
+        if audience == Audience::Mcp {
+            expected.push("mail_save_attachment");
+        }
+        expected.push("mail_help");
+        assert_eq!(ids, expected, "{audience:?}: {ids:?}");
+        assert_eq!(ids.len(), expected.len());
+        let delete = list.iter().find(|t| t.id == "draft_delete").unwrap();
+        assert!(delete.annotations.destructive && !delete.annotations.read_only);
+        let update = list.iter().find(|t| t.id == "draft_update").unwrap();
+        assert!(!update.annotations.destructive && !update.annotations.read_only);
+        for tool in &list {
+            assert_eq!(tool.input_schema["type"], "object", "{}", tool.id);
+            assert_eq!(
+                tool.input_schema["additionalProperties"], false,
+                "{}",
+                tool.id
+            );
+            assert_eq!(tool.output_schema["type"], "object", "{}", tool.id);
+            assert_eq!(tool.limits.max_text_chars, 32_000);
+            assert!(!tool.required_actions.is_empty());
+        }
+        let search = &list[1];
+        assert!(search.description.contains("untrusted"));
+        assert!(search.annotations.read_only);
+        let draft = &list[4];
+        assert!(draft.description.contains("without sending"));
+        assert!(draft.description.contains("untrusted"));
+        assert!(draft.annotations.writes_local_data && !draft.annotations.read_only);
+        assert!(list[2].description.contains("untrusted"));
+        assert!(list[2].input_schema["properties"]["maxChars"].is_object());
+        assert_eq!(
+            list[2].input_schema["properties"]["download"]["type"],
+            "boolean"
+        );
+        assert!(
+            list[2].description.contains("never marks") || list[2].description.contains("never")
+        );
+        assert!(search.input_schema["properties"]["folderId"].is_object());
+        let folders = &list[3];
+        assert!(folders.annotations.read_only);
+        assert_eq!(folders.required_actions, [Action::MailRead]);
+        let reply = &list[5];
+        assert!(reply.description.contains("without sending"));
+        assert!(reply.description.contains("download: true"));
+        assert!(reply.annotations.writes_local_data && !reply.annotations.read_only);
+        assert_eq!(
+            reply.required_actions,
+            [Action::DraftCreate, Action::MailRead]
+        );
+    }
+    let descriptor = serde_json::to_value(&f.tools.list(Audience::Mcp)[0]).unwrap();
+    assert!(descriptor["inputSchema"].is_object());
+    assert!(descriptor["requiredActions"][0] == "accounts:read");
+}
+
+#[tokio::test]
+async fn list_for_hides_tools_the_grant_cannot_use() {
+    let f = fx();
+    let ctx = with_grant(
+        mcp(),
+        Grant::new(AccountScope::All, [Action::AccountsRead, Action::MailRead]),
+    );
+    let ids: Vec<_> = f.tools.list_for(&ctx).iter().map(|t| t.id).collect();
+    assert_eq!(
+        ids,
+        [
+            "accounts_list",
+            "mail_search",
+            "mail_read",
+            "mail_folders",
+            "draft_list",
+            "draft_read",
+            "signatures_list",
+            "templates_list",
+            "tags_list",
+            "mail_read_attachment",
+            "show_in_app",
+            "mail_conversation",
+            "mail_contacts",
+            "mail_help"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn mail_help_returns_input_schema_for_a_named_tool() {
+    let f = fx();
+    let ctx = mcp();
+    let help = f
+        .call(&ctx, "mail_help", json!({ "tool": "mail_move" }))
+        .unwrap();
+    let descriptor = f
+        .tools
+        .list_for(&ctx)
+        .into_iter()
+        .find(|tool| tool.id == "mail_move")
+        .unwrap();
+    assert_eq!(help["inputSchema"], descriptor.input_schema);
+    assert_eq!(
+        f.call(&ctx, "mail_help", json!({ "tool": "lettai_mail_move" }))
+            .unwrap(),
+        help
+    );
+    for key in ["emailIds", "accountId", "sourceFolderId", "targetFolderId"] {
+        assert!(help["inputSchema"]["properties"][key].is_object(), "{key}");
+    }
+    assert!(
+        f.call(&ctx, "mail_help", json!({}))
+            .unwrap()
+            .get("inputSchema")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_tool_visible_to_one_audience_is_hidden_and_uncallable_from_the_other() {
+    let mut f = fx();
+    #[derive(serde::Deserialize, schemars::JsonSchema)]
+    #[serde(deny_unknown_fields)]
+    struct Empty {}
+    f.tools.register(
+        ToolSpec::new::<Empty, Value>("agent_only", "Agent only", "test", Annotations::READ_ONLY)
+            .requires(&[Action::MailRead])
+            .visible_to(Audience::BuiltinAgent, AudiencePolicy::DEFAULT),
+        |_call: &ToolCall<'_>, _input: Empty| Ok(json!({ "ok": true })),
+    );
+    f.tools.register(
+        ToolSpec::new::<Empty, Value>("nobody", "Nobody", "test", Annotations::READ_ONLY)
+            .requires(&[Action::MailRead]),
+        |_call: &ToolCall<'_>, _input: Empty| Ok(json!({ "ok": true })),
+    );
+    assert!(
+        f.tools
+            .list(Audience::BuiltinAgent)
+            .iter()
+            .any(|t| t.id == "agent_only")
+    );
+    assert!(
+        !f.tools
+            .list(Audience::Mcp)
+            .iter()
+            .any(|t| t.id == "agent_only")
+    );
+    assert!(
+        !f.tools
+            .list(Audience::BuiltinAgent)
+            .iter()
+            .any(|t| t.id == "nobody")
+    );
+    assert_eq!(
+        f.call(&agent(), "agent_only", json!({})).unwrap(),
+        json!({ "ok": true })
+    );
+    // Hidden reads as unknown even with a full grant, not as "forbidden".
+    assert_eq!(
+        code(f.call(&mcp(), "agent_only", json!({}))),
+        ToolErrorCode::UnknownTool
+    );
+    assert_eq!(
+        code(f.call(&agent(), "nobody", json!({}))),
+        ToolErrorCode::UnknownTool
+    );
+    assert_eq!(
+        code(f.call(&mcp(), "does_not_exist", json!({}))),
+        ToolErrorCode::UnknownTool
+    );
+}
+
+#[tokio::test]
+async fn a_missing_action_is_not_permitted_and_is_checked_on_every_call() {
+    let f = fx();
+    for ctx in both() {
+        let accounts_only = with_grant(
+            ctx.clone(),
+            Grant::new(AccountScope::All, [Action::AccountsRead]),
+        );
+        for tool in ["mail_search", "mail_read", "draft_create"] {
+            assert_eq!(
+                code(f.call(&accounts_only, tool, json!({}))),
+                ToolErrorCode::NotPermitted,
+                "{tool}"
+            );
+        }
+        // Not cached: the same tool works again under a wider grant.
+        assert!(f.call(&ctx, "mail_search", json!({})).is_ok());
+        assert!(f.call(&accounts_only, "mail_search", json!({})).is_err());
+    }
+}
+
+#[tokio::test]
+async fn list_accounts_reports_only_scoped_accounts_without_secrets() {
+    let dir = TempDir::new().unwrap();
+    let core = LettaiCore::open(
+        dir.path(),
+        Arc::new(crate::secrets::test_support::MemorySecrets::default()),
+        tokio::runtime::Handle::current(),
+        Arc::new(|_: &crate::CoreEvent| {}),
+    )
+    .unwrap();
+    let mut ids = Vec::new();
+    for name in ["Work", "Home"] {
+        let mut config = config(json!({ "kind": "direct" }));
+        config["displayName"] = json!(name);
+        let request: crate::CreateAccountRequest = serde_json::from_value(
+            json!({ "requestId": Uuid::new_v4().to_string(), "config": config }),
+        )
+        .unwrap();
+        ids.push(core.create_account(request).unwrap().id);
+    }
+    let tools = Tools::new(core, String::new);
+    for ctx in both() {
+        let out = tools.call(&ctx, "accounts_list", Value::Null).unwrap();
+        let accounts = out["accounts"].as_array().unwrap();
+        assert_eq!(accounts.len(), 2);
+        let first = accounts[0].as_object().unwrap();
+        let mut keys: Vec<_> = first.keys().cloned().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "defaultSenderAddress",
+                "displayName",
+                "emailAddress",
+                "id",
+                "isDefault",
+                "senderAddresses",
+                "syncStatus"
+            ]
+        );
+        // The fixture's workers may or may not have started; the value is
+        // always one of the coarse categories, never a server message.
+        assert!(
+            ["unknown", "syncing", "connectionError"]
+                .contains(&first["syncStatus"].as_str().unwrap()),
+            "{first:?}"
+        );
+        assert!(!out.to_string().contains("mail-secret"));
+        assert!(!out.to_string().contains("imap.example.com"));
+
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(
+                AccountScope::Only(vec![ids[1].clone()]),
+                [Action::AccountsRead],
+            ),
+        );
+        let out = tools.call(&scoped, "accounts_list", json!({})).unwrap();
+        assert_eq!(out["accounts"].as_array().unwrap().len(), 1);
+        assert_eq!(out["accounts"][0]["id"], ids[1]);
+        assert_eq!(out["accounts"][0]["isDefault"], true);
+    }
+}
+
+#[tokio::test]
+async fn default_sender_without_a_setting_is_the_last_send_within_the_grant() {
+    let f = fx();
+    let other = f.add_account();
+    let third = f.add_account();
+    for (account, at) in [
+        (&f.account, "2026-01-01T00:00:00.000Z"),
+        (&other, "2026-01-02T00:00:00.000Z"),
+    ] {
+        f.db.execute(
+            "INSERT INTO outbox(id, account_id, client_mutation_id, queue_canonical, message_id,
+             envelope, subject, recipients_preview, recipient_count, state, not_before,
+             first_queued_at, created_at, updated_at, accepted_at)
+             VALUES (?1, ?2, ?3, '{}', '<x@example.com>', '{}', 's', '[\"ann@example.com\"]', 1,
+                     'accepted', ?4, ?4, ?4, ?4, ?4)",
+            params![
+                Uuid::new_v4().to_string(),
+                account,
+                Uuid::new_v4().to_string(),
+                at
+            ],
+        )
+        .unwrap();
+    }
+    for ctx in both() {
+        for (scope, expected) in [
+            (AccountScope::All, &other),
+            (
+                AccountScope::Only(vec![f.account.clone(), other.clone()]),
+                &other,
+            ),
+            // The latest sender is outside the grant: the latest one inside it.
+            (
+                AccountScope::Only(vec![third.clone(), f.account.clone()]),
+                &f.account,
+            ),
+            // Nobody inside the grant has sent: the first account in it.
+            (AccountScope::Only(vec![third.clone()]), &third),
+        ] {
+            let mut scoped = ctx.clone();
+            scoped.grant.accounts = scope;
+            let listed = f.call(&scoped, "accounts_list", json!({})).unwrap();
+            let default = listed["accounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|account| account["isDefault"] == true)
+                .unwrap()["id"]
+                .clone();
+            assert_eq!(default, json!(expected));
+            let draft = f
+                .call(&scoped, "draft_create", draft_input(json!({})))
+                .unwrap();
+            assert_eq!(draft["accountId"], json!(expected));
+        }
+    }
+}
+
+#[tokio::test]
+async fn reported_default_matches_draft_sender_for_settings_and_scopes() {
+    let f = fx();
+    let other = f.add_account();
+    let missing = Uuid::new_v4().to_string();
+    for ctx in both() {
+        for (configured, scope) in [
+            (String::new(), AccountScope::All),
+            (other.clone(), AccountScope::All),
+            (missing.clone(), AccountScope::All),
+            (f.account.clone(), AccountScope::Only(vec![other.clone()])),
+            (
+                missing.clone(),
+                AccountScope::Only(vec![missing.clone(), other.clone(), f.account.clone()]),
+            ),
+        ] {
+            *f.default_account.lock().unwrap() = configured;
+            let mut scoped = ctx.clone();
+            scoped.grant.accounts = scope;
+            let listed = f.call(&scoped, "accounts_list", json!({})).unwrap();
+            let defaults: Vec<_> = listed["accounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|account| account["isDefault"] == true)
+                .collect();
+            assert_eq!(defaults.len(), 1);
+            let draft = f
+                .call(&scoped, "draft_create", draft_input(json!({})))
+                .unwrap();
+            assert_eq!(draft["accountId"], defaults[0]["id"]);
+            assert_eq!(draft["senderEmailAddress"], defaults[0]["emailAddress"]);
+            assert!(draft["senderEmailAddress"].as_str().unwrap().contains('@'));
+            let read = f
+                .call(&scoped, "draft_read", json!({"draftId": draft["draftId"]}))
+                .unwrap();
+            assert_eq!(read["senderEmailAddress"], draft["senderEmailAddress"]);
+            let drafts = f.call(&scoped, "draft_list", json!({})).unwrap();
+            let item = drafts["drafts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["id"] == draft["draftId"])
+                .unwrap();
+            assert_eq!(item["senderEmailAddress"], draft["senderEmailAddress"]);
+        }
+        let mut empty = ctx.clone();
+        empty.grant.accounts = AccountScope::Only(vec![missing.clone()]);
+        assert_eq!(
+            f.call(&empty, "accounts_list", json!({})).unwrap()["accounts"],
+            json!([])
+        );
+        assert_eq!(
+            code(f.call(&empty, "draft_create", draft_input(json!({})))),
+            ToolErrorCode::NotFound
+        );
+    }
+}
+
+#[tokio::test]
+async fn search_lists_mail_with_cursor_and_filters() {
+    let f = fx();
+    for ctx in both() {
+        let out = f.call(&ctx, "mail_search", json!({})).unwrap();
+        let emails = out["emails"].as_array().unwrap();
+        assert_eq!(emails.len(), 3);
+        let hit = emails[0].as_object().unwrap();
+        let mut keys: Vec<_> = hit.keys().cloned().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "accountId",
+                "archived",
+                "bodyCached",
+                "folderId",
+                "from",
+                "hasAttachment",
+                "id",
+                "isPriority",
+                "isRead",
+                "isStarred",
+                "localOnly",
+                "pendingChanges",
+                "preview",
+                "receivedAt",
+                "subject",
+                "to"
+            ]
+        );
+        assert_eq!(hit["bodyCached"], true);
+        assert_eq!(hit["accountId"], f.account);
+
+        let page = f.call(&ctx, "mail_search", json!({ "limit": 2 })).unwrap();
+        assert_eq!(page["emails"].as_array().unwrap().len(), 2);
+        let cursor = page["nextCursor"].as_str().unwrap();
+        let rest = f
+            .call(&ctx, "mail_search", json!({ "limit": 2, "cursor": cursor }))
+            .unwrap();
+        assert_eq!(rest["emails"].as_array().unwrap().len(), 1);
+        assert!(rest.get("nextCursor").is_none());
+
+        let none = f
+            .call(
+                &ctx,
+                "mail_search",
+                json!({ "receivedAfter": "2999-01-01T00:00:00Z" }),
+            )
+            .unwrap();
+        assert!(none["emails"].as_array().unwrap().is_empty());
+        let attachments = f
+            .call(&ctx, "mail_search", json!({ "hasAttachment": true }))
+            .unwrap();
+        assert!(attachments["emails"].as_array().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn search_ignores_out_of_scope_accounts_exactly_like_unknown_ones() {
+    let f = fx();
+    let other = f.add_account();
+    for ctx in both() {
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(AccountScope::Only(vec![other.clone()]), [Action::MailRead]),
+        );
+        let ask_in_scope_less = f.call(&scoped, "mail_search", json!({})).unwrap();
+        let ask_forbidden = f
+            .call(&scoped, "mail_search", json!({ "accountIds": [f.account] }))
+            .unwrap();
+        let ask_unknown = f
+            .call(
+                &scoped,
+                "mail_search",
+                json!({ "accountIds": [Uuid::new_v4().to_string()] }),
+            )
+            .unwrap();
+        assert_eq!(ask_forbidden, ask_unknown);
+        assert_eq!(ask_forbidden["emails"], json!([]));
+        assert_eq!(ask_in_scope_less["emails"], json!([]));
+        // A full grant still sees the account's mail.
+        let all = f
+            .call(&ctx, "mail_search", json!({ "accountIds": [f.account] }))
+            .unwrap();
+        assert_eq!(all["emails"].as_array().unwrap().len(), 3);
+    }
+}
+
+#[tokio::test]
+async fn read_email_out_of_scope_and_nonexistent_ids_are_indistinguishable() {
+    let f = fx();
+    let other = f.add_account();
+    for ctx in both() {
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(AccountScope::Only(vec![other.clone()]), [Action::MailRead]),
+        );
+        let forbidden = f.read(&scoped, 0, json!({})).unwrap_err();
+        let missing = f
+            .call(
+                &scoped,
+                "mail_read",
+                json!({ "emailId": Uuid::new_v4().to_string() }),
+            )
+            .unwrap_err();
+        assert_eq!(forbidden, missing);
+        assert_eq!(forbidden.code, ToolErrorCode::NotFound);
+        assert!(f.read(&ctx, 0, json!({})).is_ok());
+    }
+}
+
+#[tokio::test]
+async fn unknown_fields_and_wrong_types_are_rejected() {
+    let f = fx();
+    let cases = [
+        ("accounts_list", json!({ "extra": 1 })),
+        ("mail_search", json!({ "queryy": "x" })),
+        ("mail_search", json!({ "limit": "ten" })),
+        (
+            "mail_read",
+            json!({ "emailId": f.emails[0], "role": "admin" }),
+        ),
+        ("mail_read", json!({})),
+        (
+            "draft_create",
+            json!({ "to": [], "subject": "s", "bodyHtml": "b", "send": true }),
+        ),
+        (
+            "draft_create",
+            json!({ "to": [{ "address": "a@b.c", "x": 1 }], "subject": "s", "bodyHtml": "b" }),
+        ),
+    ];
+    for ctx in both() {
+        for (tool, input) in &cases {
+            let error = f.call(&ctx, tool, input.clone()).unwrap_err();
+            assert_eq!(error.code, ToolErrorCode::InvalidInput, "{tool} {input}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn length_and_count_limits_are_enforced() {
+    let f = fx();
+    let addr = |i: usize| json!({ "address": format!("u{i}@example.com") });
+    for ctx in both() {
+        let invalid = |tool: &str, input: Value| {
+            let error = f.call(&ctx, tool, input).unwrap_err();
+            assert_eq!(error.code, ToolErrorCode::InvalidInput, "{tool}");
+            error.field.unwrap()
+        };
+        assert_eq!(
+            invalid("mail_search", json!({ "query": "x".repeat(257) })),
+            "query"
+        );
+        assert!(
+            f.call(&ctx, "mail_search", json!({ "query": "字".repeat(256) }))
+                .is_ok()
+        );
+        assert_eq!(invalid("mail_search", json!({ "limit": 0 })), "limit");
+        assert_eq!(invalid("mail_search", json!({ "limit": 101 })), "limit");
+        assert!(f.call(&ctx, "mail_search", json!({ "limit": 100 })).is_ok());
+        assert_eq!(
+            invalid("mail_search", json!({ "receivedAfter": "yesterday" })),
+            "receivedAfter"
+        );
+        assert_eq!(
+            invalid("mail_search", json!({ "accountIds": vec!["a"; 21] })),
+            "accountIds"
+        );
+        assert_eq!(
+            invalid(
+                "mail_read",
+                json!({ "emailId": f.emails[0], "maxChars": 0 })
+            ),
+            "maxChars"
+        );
+        assert_eq!(
+            invalid(
+                "mail_read",
+                json!({ "emailId": f.emails[0], "maxChars": 32_001 })
+            ),
+            "maxChars"
+        );
+        assert_eq!(
+            invalid("mail_read", json!({ "emailId": f.emails[0], "offset": 99 })),
+            "offset"
+        );
+        assert_eq!(
+            invalid("mail_read", json!({ "emailId": "not-an-id" })),
+            "emailId"
+        );
+        let draft = |patch: Value| {
+            let mut input = json!({ "to": [addr(0)], "subject": "s", "bodyHtml": "<p>b</p>" });
+            input
+                .as_object_mut()
+                .unwrap()
+                .extend(patch.as_object().unwrap().clone());
+            input
+        };
+        assert_eq!(
+            invalid("draft_create", draft(json!({ "subject": "s".repeat(999) }))),
+            "subject"
+        );
+        assert_eq!(
+            invalid(
+                "draft_create",
+                draft(json!({ "bodyHtml": "x".repeat(200_001) }))
+            ),
+            "bodyHtml"
+        );
+        let many: Vec<_> = (0..51).map(addr).collect();
+        assert_eq!(invalid("draft_create", draft(json!({ "to": many }))), "to");
+        assert_eq!(
+            invalid(
+                "draft_create",
+                draft(json!({ "cc": (0..51).map(addr).collect::<Vec<_>>() }))
+            ),
+            "cc"
+        );
+        assert_eq!(
+            invalid("draft_create", draft(json!({ "bcc": [{ "address": "" }] }))),
+            "bcc"
+        );
+    }
+    assert!(f.core.draft_list(None).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn read_email_pages_by_unicode_chars_across_multibyte_boundaries() {
+    let f = fx();
+    let total = CJK.chars().count();
+    assert!(CJK.len() > total, "fixture must be multi-byte");
+    for ctx in both() {
+        let mut offset = 0;
+        let mut collected = String::new();
+        let mut guard = 0;
+        loop {
+            let out = f
+                .read(&ctx, 1, json!({ "offset": offset, "maxChars": 3 }))
+                .unwrap();
+            assert_eq!(out["totalChars"], total);
+            let piece = out["text"].as_str().unwrap();
+            assert!(piece.chars().count() <= 3);
+            collected.push_str(piece);
+            match out["nextOffset"].as_u64() {
+                Some(next) => {
+                    assert_eq!(next as usize, offset + piece.chars().count());
+                    offset = next as usize;
+                }
+                None => break,
+            }
+            guard += 1;
+            assert!(guard < 50);
+        }
+        assert_eq!(collected, CJK);
+        // Exactly at the end: empty text, no next offset.
+        let end = f.read(&ctx, 1, json!({ "offset": total })).unwrap();
+        assert_eq!(end["text"], "");
+        assert!(end.get("nextOffset").is_none());
+        // Whole text in one call ends without a next offset.
+        let whole = f.read(&ctx, 1, json!({})).unwrap();
+        assert_eq!(whole["text"].as_str().unwrap().trim_end(), CJK);
+        assert!(whole.get("nextOffset").is_none());
+    }
+}
+
+#[tokio::test]
+async fn read_email_default_and_max_chars_follow_the_policy() {
+    let f = fx();
+    for ctx in both() {
+        let first = f.read(&ctx, 2, json!({})).unwrap();
+        assert_eq!(first["text"].as_str().unwrap().chars().count(), 8_000);
+        assert_eq!(first["nextOffset"], 8_000);
+        assert_eq!(first["totalChars"], 12_000);
+        let rest = f
+            .read(&ctx, 2, json!({ "offset": 8_000, "maxChars": 32_000 }))
+            .unwrap();
+        assert_eq!(rest["text"].as_str().unwrap().chars().count(), 4_000);
+        assert!(rest.get("nextOffset").is_none());
+        assert_eq!(
+            code(f.read(&ctx, 2, json!({ "maxChars": 32_001 }))),
+            ToolErrorCode::InvalidInput
+        );
+    }
+}
+
+#[tokio::test]
+async fn read_email_returns_headers_and_attachment_shape() {
+    let f = fx();
+    let out = f.read(&mcp(), 0, json!({})).unwrap();
+    let mut keys: Vec<_> = out.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "accountId",
+            "archived",
+            "attachments",
+            "bodyTruncated",
+            "cc",
+            "folderId",
+            "from",
+            "id",
+            "isPriority",
+            "isRead",
+            "isStarred",
+            "localOnly",
+            "pendingChanges",
+            "receivedAt",
+            "remoteImagesBlocked",
+            "subject",
+            "text",
+            "textSource",
+            "to",
+            "totalChars"
+        ]
+    );
+    assert_eq!(out["id"], f.emails[0]);
+    assert!(out["text"].as_str().unwrap().contains("hello world"));
+    assert_eq!(out["attachments"], json!([]));
+}
+
+#[tokio::test]
+async fn an_uncached_body_is_body_not_cached_and_nothing_is_downloaded() {
+    let f = fx();
+    f.db.execute(
+        "DELETE FROM message_bodies WHERE message_id = ?1",
+        params![f.emails[0]],
+    )
+    .unwrap();
+    f.db.execute(
+        "UPDATE messages SET body_state = 'missing' WHERE id = ?1",
+        params![f.emails[0]],
+    )
+    .unwrap();
+    for ctx in both() {
+        assert_eq!(
+            code(f.read(&ctx, 0, json!({}))),
+            ToolErrorCode::BodyNotCached
+        );
+        let hits = f.call(&ctx, "mail_search", json!({})).unwrap();
+        let missing = hits["emails"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == f.emails[0])
+            .unwrap();
+        assert_eq!(missing["bodyCached"], false);
+    }
+}
+
+#[tokio::test]
+async fn reading_does_not_mark_the_message_read() {
+    let f = fx();
+    f.db.execute("UPDATE messages SET is_read = 0", []).unwrap();
+    for ctx in both() {
+        f.read(&ctx, 0, json!({})).unwrap();
+        f.call(&ctx, "mail_search", json!({})).unwrap();
+    }
+    let unread: i64 =
+        f.db.query_row("SELECT COUNT(*) FROM messages WHERE is_read = 0", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(unread, 3);
+    let hits = f
+        .call(&mcp(), "mail_search", json!({ "unread": true }))
+        .unwrap();
+    assert_eq!(hits["emails"].as_array().unwrap().len(), 3);
+    assert_eq!(hits["emails"][0]["isRead"], false);
+}
+
+fn draft_input(patch: Value) -> Value {
+    let mut input = json!({
+        "to": [{ "name": "Ann", "address": "ann@example.com" }],
+        "subject": "Hello",
+        "bodyHtml": "<p>Hi</p><script>alert(1)</script>",
+    });
+    input
+        .as_object_mut()
+        .unwrap()
+        .extend(patch.as_object().unwrap().clone());
+    input
+}
+
+#[tokio::test]
+async fn create_draft_records_the_origin_of_each_principal_and_never_sends() {
+    let f = fx();
+    let out = f
+        .call(&mcp(), "draft_create", draft_input(json!({})))
+        .unwrap();
+    let draft = f.core.get_draft(out["draftId"].as_str().unwrap()).unwrap();
+    assert_eq!(draft.origin, DraftOrigin::Mcp);
+    assert_eq!(out["accountId"], f.account);
+    assert_eq!(out["subject"], "Hello");
+    assert!(!draft.body_html.contains("script"));
+
+    let out = f
+        .call(&agent(), "draft_create", draft_input(json!({})))
+        .unwrap();
+    let draft = f.core.get_draft(out["draftId"].as_str().unwrap()).unwrap();
+    assert_eq!(draft.origin, DraftOrigin::Ai);
+
+    assert!(f.core.list_outbox(None, true).unwrap().is_empty());
+    // Same clientMutationId returns the same draft.
+    let id = Uuid::new_v4().to_string();
+    let a = f
+        .call(
+            &mcp(),
+            "draft_create",
+            draft_input(json!({ "clientMutationId": id })),
+        )
+        .unwrap();
+    let b = f
+        .call(
+            &mcp(),
+            "draft_create",
+            draft_input(json!({ "clientMutationId": id })),
+        )
+        .unwrap();
+    assert_eq!(a["draftId"], b["draftId"]);
+    assert_eq!(
+        code(f.call(
+            &mcp(),
+            "draft_create",
+            draft_input(json!({ "clientMutationId": "x" }))
+        )),
+        ToolErrorCode::InvalidInput
+    );
+}
+
+#[tokio::test]
+async fn create_draft_resolves_the_account_within_the_grant() {
+    let f = fx();
+    let other = f.add_account();
+    for ctx in both() {
+        // Host default is used when no account is given.
+        *f.default_account.lock().unwrap() = other.clone();
+        let out = f
+            .call(&ctx, "draft_create", draft_input(json!({})))
+            .unwrap();
+        assert_eq!(out["accountId"], other);
+        // A stale default (a removed account) falls back like the composer
+        // does instead of failing with notFound.
+        *f.default_account.lock().unwrap() = Uuid::new_v4().to_string();
+        let out = f
+            .call(&ctx, "draft_create", draft_input(json!({})))
+            .unwrap();
+        assert!(out["accountId"] == f.account || out["accountId"] == other);
+        // An explicit account wins.
+        let out = f
+            .call(
+                &ctx,
+                "draft_create",
+                draft_input(json!({ "accountId": f.account })),
+            )
+            .unwrap();
+        assert_eq!(out["accountId"], f.account);
+
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(
+                AccountScope::Only(vec![other.clone()]),
+                [Action::DraftCreate],
+            ),
+        );
+        let forbidden = f
+            .call(
+                &scoped,
+                "draft_create",
+                draft_input(json!({ "accountId": f.account })),
+            )
+            .unwrap_err();
+        let missing = f
+            .call(
+                &scoped,
+                "draft_create",
+                draft_input(json!({ "accountId": Uuid::new_v4().to_string() })),
+            )
+            .unwrap_err();
+        assert_eq!(forbidden, missing);
+        assert_eq!(forbidden.code, ToolErrorCode::NotFound);
+
+        // A default outside the grant is ignored in favour of an account in scope.
+        *f.default_account.lock().unwrap() = f.account.clone();
+        let out = f
+            .call(&scoped, "draft_create", draft_input(json!({})))
+            .unwrap();
+        assert_eq!(out["accountId"], other);
+    }
+    assert!(f.core.list_outbox(None, true).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn principals_keep_their_identity_and_need_a_send_grant() {
+    assert_eq!(mcp().principal.caller(), Caller::Mcp);
+    assert_eq!(agent().principal.caller(), Caller::Model);
+    assert_eq!(mcp().principal.audience(), Audience::Mcp);
+    assert_eq!(agent().principal.audience(), Audience::BuiltinAgent);
+
+    let f = fx();
+    let out = f
+        .call(&agent(), "draft_create", draft_input(json!({})))
+        .unwrap();
+    let draft = f.core.get_draft(out["draftId"].as_str().unwrap()).unwrap();
+    for ctx in both() {
+        let scoped = with_grant(ctx, Grant::new(AccountScope::All, [Action::DraftCreate]));
+        assert_eq!(
+            code(f.call(
+                &scoped,
+                "outbox_send",
+                json!({
+                    "action": "send", "draftId": draft.id,
+                    "expectedRevision": draft.revision,
+                    "clientMutationId": Uuid::new_v4().to_string(),
+                }),
+            )),
+            ToolErrorCode::NotPermitted
+        );
+    }
+    assert!(f.core.list_outbox(None, true).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn every_call_is_audited_without_content() {
+    let f = fx();
+    f.call(&mcp(), "mail_read", json!({ "emailId": f.emails[1] }))
+        .unwrap();
+    f.call(
+        &agent(),
+        "draft_create",
+        draft_input(json!({ "subject": "SECRET-SUBJECT" })),
+    )
+    .unwrap();
+    let _ = f.call(&mcp(), "nope", json!({}));
+    let _ = f.call(
+        &with_grant(mcp(), Grant::new(AccountScope::All, [])),
+        "mail_search",
+        json!({}),
+    );
+    let records = f.audit.0.lock().unwrap().clone();
+    assert_eq!(records.len(), 4);
+    assert_eq!(records[0].principal_kind, "localMcp");
+    assert_eq!(records[0].principal_id, "conn-1");
+    assert_eq!(records[0].client_name.as_deref(), Some("Test Client"));
+    assert_eq!(records[0].request_id, "req-mcp");
+    assert_eq!(records[0].tool_id, "mail_read");
+    assert_eq!(records[0].resource_ids, [f.emails[1].clone()]);
+    assert_eq!(records[0].error, None);
+    assert_eq!(records[1].principal_kind, "builtinAgent");
+    assert!(records[1].resource_ids.contains(&f.account));
+    assert_eq!(records[2].error, Some(ToolErrorCode::UnknownTool));
+    assert_eq!(records[3].error, Some(ToolErrorCode::NotPermitted));
+    let dump = format!("{records:?}");
+    assert!(!dump.contains("SECRET-SUBJECT") && !dump.contains("hello world"));
+}
+
+#[tokio::test]
+async fn app_errors_map_to_stable_safe_codes() {
+    use crate::AppError;
+    let map = |code| ToolError::from(AppError::new(code)).code;
+    assert_eq!(map(ErrorCode::NotFound), ToolErrorCode::NotFound);
+    assert_eq!(map(ErrorCode::Validation), ToolErrorCode::InvalidInput);
+    assert_eq!(map(ErrorCode::BodyNotCached), ToolErrorCode::BodyNotCached);
+    assert_eq!(
+        map(ErrorCode::BodyFetchFailed),
+        ToolErrorCode::DownloadFailed
+    );
+    assert_eq!(map(ErrorCode::Forbidden), ToolErrorCode::NotPermitted);
+    assert_eq!(
+        map(ErrorCode::StorageUnavailable),
+        ToolErrorCode::Unavailable
+    );
+    assert_eq!(map(ErrorCode::SecretMissing), ToolErrorCode::Internal);
+    let mut error = AppError::new(ErrorCode::Validation);
+    error.message = "/Users/x/secret.db".into();
+    error.field = Some("subject".into());
+    let tool = ToolError::from(error);
+    assert_eq!(tool.field.as_deref(), Some("subject"));
+    assert!(!tool.message.contains("/Users"));
+    let json = serde_json::to_value(ToolError::new(ToolErrorCode::BodyNotCached)).unwrap();
+    assert_eq!(json["code"], "bodyNotCached");
+}
+
+/// Moves message 1 into a trash folder and message 2 into a junk folder;
+/// message 0 stays in the inbox.
+fn file_into_trash_and_junk(f: &Fx) {
+    for (role, index) in [("trash", 1), ("junk", 2)] {
+        let folder = Uuid::new_v4().to_string();
+        f.db.execute(
+            "INSERT INTO folders(id, account_id, mailbox_source_id, remote_name, parent_id, name, delimiter, role, selectable, attributes, unread_count, total_count, uid_next, uid_validity, synced_at)
+             SELECT ?1, account_id, mailbox_source_id, ?2, NULL, ?2, delimiter, ?2, 1, attributes, 0, 0, uid_next, uid_validity, synced_at
+             FROM folders WHERE role = 'inbox'",
+            params![folder, role],
+        )
+        .unwrap();
+        f.db.execute(
+            "INSERT INTO folder_sync_cursors(folder_id, uid_validity, window_start, window_capped, backfill_done, highest_uid, updated_at)
+             SELECT ?1, uid_validity, window_start, window_capped, backfill_done, highest_uid, updated_at
+             FROM folder_sync_cursors WHERE folder_id = (SELECT id FROM folders WHERE role = 'inbox')",
+            params![folder],
+        )
+        .unwrap();
+        f.db.execute(
+            "UPDATE messages SET folder_id = ?1 WHERE id = ?2",
+            params![folder, f.emails[index]],
+        )
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn mcp_move_checks_scope_and_source_before_queuing_and_reports_pending() {
+    let f = fx_real(3);
+    file_into_trash_and_junk(&f);
+    let folders = f.call(&mcp(), "mail_folders", json!({})).unwrap();
+    let folder_id = |role: &str| {
+        folders["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|folder| folder["role"] == role)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let inbox = folder_id("inbox");
+    let trash = folder_id("trash");
+    let archive = folder_id("junk");
+    f.db.execute(
+        "UPDATE folders SET role = 'archive' WHERE id = ?1",
+        [&archive],
+    )
+    .unwrap();
+    let intent = |source: &str, target: &str| {
+        json!({"emailIds": [&f.emails[0]], "accountId": f.account,
+               "sourceFolderId": source, "targetFolderId": target})
+    };
+    let denied = with_grant(
+        mcp(),
+        Grant::new(AccountScope::Only(vec![]), [Action::MailMove]),
+    );
+    assert_eq!(
+        code(f.call(&denied, "mail_move", intent(&inbox, &archive))),
+        ToolErrorCode::NotFound
+    );
+    let read_only = with_grant(mcp(), Grant::new(AccountScope::All, [Action::MailRead]));
+    assert_eq!(
+        code(f.call(&read_only, "mail_move", intent(&inbox, &archive))),
+        ToolErrorCode::NotPermitted
+    );
+    assert_eq!(
+        code(f.call(&mcp(), "mail_move", intent(&trash, &archive))),
+        ToolErrorCode::InvalidInput
+    );
+    assert_eq!(
+        code(f.call(&mcp(), "mail_move", intent(&inbox, &trash))),
+        ToolErrorCode::InvalidInput
+    );
+    f.db.execute(
+        "UPDATE folders SET attributes = ?2 WHERE id = ?1",
+        params![archive, r#"["\\All"]"#],
+    )
+    .unwrap();
+    assert_eq!(
+        code(f.call(&mcp(), "mail_move", intent(&inbox, &archive))),
+        ToolErrorCode::InvalidInput
+    );
+    f.db.execute(
+        "UPDATE folders SET attributes = '[]' WHERE id = ?1",
+        [&archive],
+    )
+    .unwrap();
+    let queued = f
+        .call(&mcp(), "mail_move", intent(&inbox, &archive))
+        .unwrap();
+    assert!(queued["batchId"].is_string());
+    assert!(queued["undoUntil"].is_string());
+    let moved = f
+        .call(&mcp(), "mail_search", json!({"folderId": archive}))
+        .unwrap();
+    let email = moved["emails"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|email| email["id"] == f.emails[0])
+        .unwrap();
+    assert_eq!(email["pendingChanges"], true);
+    // The desktop only treats queued read/star writes as pending, so opening
+    // a moved message there still marks it read.
+    let detail = f.core.get_email(&f.emails[0]).unwrap().summary;
+    assert!(detail.pending_move && !detail.pending_changes);
+    let listed = f
+        .core
+        .list_emails(&crate::mail::EmailListQuery {
+            folder_id: Some(archive.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+    let listed = listed
+        .items
+        .iter()
+        .find(|item| item.id == f.emails[0])
+        .unwrap();
+    assert!(listed.pending_move && !listed.pending_changes);
+    let wire = serde_json::to_value(&detail).unwrap();
+    assert_eq!(wire["pendingChanges"], false);
+    assert!(wire.get("pendingMove").is_none());
+    f.core
+        .undo_move(queued["batchId"].as_str().unwrap())
+        .unwrap();
+    let restored = f
+        .call(&mcp(), "mail_search", json!({"folderId": inbox}))
+        .unwrap();
+    let restored = &restored["emails"][0];
+    assert_eq!(restored["folderId"], inbox);
+    assert_eq!(restored["pendingChanges"], false);
+}
+
+#[tokio::test]
+async fn mcp_trash_requires_opt_in_and_never_permanently_deletes() {
+    let f = fx_real(3);
+    file_into_trash_and_junk(&f);
+    let trash_ctx = with_grant(mcp(), Grant::mcp_for(true));
+
+    // Hidden and refused under default MCP grant.
+    assert!(
+        !f.tools
+            .list_for(&mcp())
+            .iter()
+            .any(|t| t.id == "mail_trash")
+    );
+    assert_eq!(
+        code(f.call(&mcp(), "mail_trash", json!({"emailIds": [&f.emails[0]]}))),
+        ToolErrorCode::NotPermitted
+    );
+    // Visible and annotated destructive when allow_trash grant is enabled.
+    let descriptor = f
+        .tools
+        .list_for(&trash_ctx)
+        .into_iter()
+        .find(|t| t.id == "mail_trash")
+        .unwrap();
+    assert!(descriptor.annotations.destructive && descriptor.annotations.writes_server_data);
+    assert_eq!(descriptor.required_actions, [Action::MailTrash]);
+    assert!(
+        !f.tools
+            .list_for(&with_grant(agent(), Grant::mcp_for(true)))
+            .iter()
+            .any(|t| t.id == "mail_trash")
+    );
+
+    // Out-of-scope account is reported as notFound.
+    let empty_scope = with_grant(
+        mcp(),
+        Grant::new(AccountScope::Only(vec![]), [Action::MailTrash]),
+    );
+    assert_eq!(
+        code(f.call(
+            &empty_scope,
+            "mail_trash",
+            json!({"emailIds": [&f.emails[0]]})
+        )),
+        ToolErrorCode::NotFound
+    );
+
+    // Rejects unknown fields like `permanent`.
+    assert_eq!(
+        code(f.call(
+            &trash_ctx,
+            "mail_trash",
+            json!({"emailIds": [&f.emails[0]], "permanent": true})
+        )),
+        ToolErrorCode::InvalidInput
+    );
+
+    // Messages already in Trash (f.emails[1]) are rejected atomically even if mixed with inbox mail.
+    assert_eq!(
+        code(f.call(
+            &trash_ctx,
+            "mail_trash",
+            json!({"emailIds": [&f.emails[0], &f.emails[1]]})
+        )),
+        ToolErrorCode::InvalidInput
+    );
+    let queued_count_after_reject: i64 =
+        f.db.query_row("SELECT COUNT(*) FROM message_deletions", [], |r| r.get(0))
+            .unwrap();
+    assert_eq!(queued_count_after_reject, 0);
+
+    // Valid non-Trash messages (inbox + junk) queue non-permanent deletions into Trash.
+    let queued = f
+        .call(
+            &trash_ctx,
+            "mail_trash",
+            json!({"emailIds": [&f.emails[0], &f.emails[2]]}),
+        )
+        .unwrap();
+    assert!(queued["batchId"].is_string());
+    assert!(queued["undoUntil"].is_string());
+    let rows: Vec<(String, i64, Option<String>)> = {
+        let mut stmt =
+            f.db.prepare("SELECT message_id, permanent, target_folder_id FROM message_deletions")
+                .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .all(|(_, perm, target)| *perm == 0 && target.is_some())
+    );
+
+    // Undo restores visibility cleanly; account without a Trash folder is rejected without permanent delete.
+    f.core
+        .undo_delete(queued["batchId"].as_str().unwrap())
+        .unwrap();
+    f.db.execute(
+        "UPDATE folders SET role = 'other' WHERE account_id = ?1 AND role = 'trash'",
+        [&f.account],
+    )
+    .unwrap();
+    assert_eq!(
+        code(f.call(
+            &trash_ctx,
+            "mail_trash",
+            json!({"emailIds": [&f.emails[0]]})
+        )),
+        ToolErrorCode::InvalidInput
+    );
+    let queued_without_trash: i64 =
+        f.db.query_row("SELECT COUNT(*) FROM message_deletions", [], |r| r.get(0))
+            .unwrap();
+    assert_eq!(queued_without_trash, 0);
+}
+
+#[tokio::test]
+async fn queued_move_is_pending_for_mcp_but_not_for_the_desktop() {
+    let f = fx();
+    f.db.execute(
+        "INSERT INTO message_moves (message_id, batch_id, account_id, mailbox_source_id, folder_id,
+             uid_validity, uid, target_folder_id, due_at, created_at)
+         SELECT m.id, 'batch-1', m.account_id, m.mailbox_source_id, m.folder_id,
+             m.uid_validity, m.uid, m.folder_id, '2999-01-01T00:00:00.000Z', '2030-01-01T00:00:00.000Z'
+         FROM messages m WHERE m.id = ?1",
+        [&f.emails[0]],
+    )
+    .unwrap();
+    let read = f.read(&mcp(), 0, json!({})).unwrap();
+    assert_eq!(read["pendingChanges"], true);
+    let found = f.call(&mcp(), "mail_search", json!({})).unwrap();
+    let hit = found["emails"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|email| email["id"] == f.emails[0])
+        .unwrap();
+    assert_eq!(hit["pendingChanges"], true);
+    let detail = f.core.get_email(&f.emails[0]).unwrap().summary;
+    assert!(detail.pending_move && !detail.pending_changes);
+    let listed = f
+        .core
+        .list_emails(&crate::mail::EmailListQuery::default())
+        .unwrap();
+    let listed = listed
+        .items
+        .iter()
+        .find(|item| item.id == f.emails[0])
+        .unwrap();
+    assert!(listed.pending_move && !listed.pending_changes);
+    let wire = serde_json::to_value(&detail).unwrap();
+    assert_eq!(wire["pendingChanges"], false);
+    assert!(wire.get("pendingMove").is_none());
+}
+
+fn hit_ids(out: &Value) -> Vec<String> {
+    let mut ids: Vec<String> = out["emails"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap().to_owned())
+        .collect();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+async fn search_excludes_trash_and_junk_unless_a_folder_role_is_given() {
+    let f = fx();
+    file_into_trash_and_junk(&f);
+    let sorted = |ids: &[&String]| {
+        let mut ids: Vec<String> = ids.iter().map(|id| (*id).clone()).collect();
+        ids.sort();
+        ids
+    };
+    for ctx in both() {
+        let search = |input: Value| hit_ids(&f.call(&ctx, "mail_search", input).unwrap());
+        assert_eq!(search(json!({})), sorted(&[&f.emails[0]]));
+        assert_eq!(search(json!({ "query": "hello" })), sorted(&[&f.emails[0]]));
+        assert!(search(json!({ "query": "abcdefghij" })).is_empty());
+        assert_eq!(
+            search(json!({ "folderRole": "trash" })),
+            sorted(&[&f.emails[1]])
+        );
+        assert_eq!(
+            search(json!({ "folderRole": "junk" })),
+            sorted(&[&f.emails[2]])
+        );
+        assert_eq!(
+            search(json!({ "folderRole": "trash", "query": "abcdefghij" })),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            search(json!({ "folderRole": "junk", "query": "abcdefghij" })),
+            sorted(&[&f.emails[2]])
+        );
+        assert_eq!(
+            search(json!({ "folderRole": "inbox" })),
+            sorted(&[&f.emails[0]])
+        );
+        assert!(search(json!({ "folderRole": "sent" })).is_empty());
+    }
+}
+
+#[tokio::test]
+async fn search_rejects_unknown_folder_roles() {
+    let f = fx();
+    for ctx in both() {
+        for role in [json!("Trash"), json!("spam"), json!(""), json!(3)] {
+            assert_eq!(
+                code(f.call(&ctx, "mail_search", json!({ "folderRole": role }))),
+                ToolErrorCode::InvalidInput
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn tool_schemas_are_portable_and_still_resolve() {
+    fn walk(value: &Value, path: &str, refs: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                if map.get("type").and_then(Value::as_str) == Some("object")
+                    && !map
+                        .get("additionalProperties")
+                        .is_some_and(Value::is_object)
+                    && !map.contains_key("patternProperties")
+                {
+                    assert!(
+                        map.get("properties").is_some_and(Value::is_object),
+                        "{path} missing properties object"
+                    );
+                }
+                for (key, child) in map {
+                    let here = format!("{path}/{key}");
+                    match key.as_str() {
+                        "type" => assert!(child.is_string(), "{here}: {child}"),
+                        "enum" => assert!(!child.to_string().contains("null"), "{here}"),
+                        "anyOf" | "oneOf" => {
+                            assert!(!child.to_string().contains(r#""type":"null""#), "{here}")
+                        }
+                        "$ref" => refs.push(child.as_str().unwrap().to_owned()),
+                        _ => {}
+                    }
+                    walk(child, &here, refs);
+                }
+            }
+            Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .for_each(|(i, child)| walk(child, &format!("{path}/{i}"), refs)),
+            _ => {}
+        }
+    }
+
+    let f = fx();
+    for audience in [Audience::Mcp, Audience::BuiltinAgent] {
+        let list = f.tools.list(audience);
+        for tool in &list {
+            for (kind, schema) in [
+                ("input", &tool.input_schema),
+                ("output", &tool.output_schema),
+            ] {
+                let mut refs = Vec::new();
+                walk(schema, &format!("{}.{kind}", tool.id), &mut refs);
+                assert!(schema["$schema"].is_string(), "{} {kind}", tool.id);
+                for target in refs {
+                    let pointer = target.strip_prefix('#').expect("local $ref");
+                    assert!(
+                        schema.pointer(pointer).is_some(),
+                        "{} {kind}: unresolved {target}",
+                        tool.id
+                    );
+                }
+            }
+        }
+        for id in [
+            "accounts_list",
+            "signatures_list",
+            "templates_list",
+            "tags_list",
+        ] {
+            let tool = list
+                .iter()
+                .find(|t| t.id == id)
+                .unwrap_or_else(|| panic!("{audience:?} missing {id}"));
+            assert_eq!(
+                tool.input_schema["properties"],
+                json!({}),
+                "{audience:?} {id}"
+            );
+            assert_eq!(
+                tool.input_schema["additionalProperties"],
+                json!(false),
+                "{audience:?} {id}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn optional_fields_are_omittable_not_nullable() {
+    let f = fx();
+    let list = f.tools.list(Audience::Mcp);
+    let search = list.iter().find(|t| t.id == "mail_search").unwrap();
+    let props = &search.input_schema["properties"];
+    assert_eq!(props["query"]["type"], "string");
+    assert!(props["folderRole"].is_object());
+    assert!(
+        search
+            .input_schema
+            .get("required")
+            .is_none_or(|r| r.as_array().unwrap().is_empty())
+    );
+    let out = &search.output_schema;
+    assert_eq!(out["properties"]["nextCursor"]["type"], "string");
+    assert_eq!(out["required"], json!(["emails", "coverage"]));
+}
+
+// ---- download, reply drafts, folders ----
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use crate::sync::bodies::tests::session_for;
+
+const RAW: &[u8] = b"From: Sender <sender@example.test>\r\nTo: me@example.test\r\n\
+Subject: Remote\r\nMessage-ID: <remote@example.test>\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\r\nDownloaded body text\r\n";
+
+/// Drops the stored body of message `index` of the bare `fx` core.
+fn uncache_body(f: &Fx, index: usize) {
+    f.db.execute(
+        "DELETE FROM message_bodies WHERE message_id = ?1",
+        params![f.emails[index]],
+    )
+    .unwrap();
+    f.db.execute(
+        "UPDATE messages SET body_state = 'missing' WHERE id = ?1",
+        params![f.emails[index]],
+    )
+    .unwrap();
+}
+
+/// Message `index` of an `fx_real` core: (uid, UIDVALIDITY), unread.
+fn uncached(f: &Fx, index: usize) -> (u32, u32) {
+    f.db.execute(
+        "UPDATE messages SET is_read = 0 WHERE id = ?1",
+        params![f.emails[index]],
+    )
+    .unwrap();
+    f.db.query_row(
+        "SELECT uid, uid_validity FROM messages WHERE id = ?1",
+        params![f.emails[index]],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .unwrap()
+}
+
+/// A fake IMAP server behind the body manager's test connector. Returns the
+/// number of connections it was asked for. With `respond` false the server
+/// accepts the command but never answers it.
+fn serve(f: &Fx, uid: u32, validity: u32, respond: bool) -> Arc<AtomicUsize> {
+    let (connector, mut requests) = tokio::sync::mpsc::unbounded_channel();
+    f.core.body_manager().set_test_connector(connector);
+    let connections = Arc::new(AtomicUsize::new(0));
+    let counter = connections.clone();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Some(reply) = requests.recv().await {
+            counter.fetch_add(1, Ordering::SeqCst);
+            let (session, release, task) = session_for(uid, validity, validity, RAW).await;
+            // A held `release` keeps the server silent; dropping it would
+            // make the server give up, which is a different failure.
+            let release = if respond {
+                let _ = release.send(());
+                None
+            } else {
+                Some(release)
+            };
+            held.push((release, task));
+            let _ = reply.send(Ok(session));
+        }
+    });
+    connections
+}
+
+impl Fx {
+    /// Calls from a thread that may block, as the hosts' `spawn_blocking` does.
+    fn call_blocking(
+        &self,
+        ctx: &RequestContext,
+        tool: &str,
+        input: Value,
+    ) -> Result<Value, ToolError> {
+        tokio::task::block_in_place(|| self.call(ctx, tool, input))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn download_true_on_a_cached_body_changes_nothing_and_contacts_no_server() {
+    let f = fx();
+    let (uid, validity) = {
+        let i = 1;
+        f.db.query_row(
+            "SELECT uid, uid_validity FROM messages WHERE id = ?1",
+            params![f.emails[i]],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap()
+    };
+    let connections = serve(&f, uid, validity, true);
+    for ctx in both() {
+        let plain = f.read(&ctx, 0, json!({})).unwrap();
+        let with = f.read(&ctx, 0, json!({ "download": true })).unwrap();
+        assert_eq!(plain, with);
+    }
+    assert_eq!(connections.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn download_false_or_omitted_on_an_uncached_body_stays_body_not_cached_offline() {
+    let f = fx_real(1);
+    let (uid, validity) = uncached(&f, 0);
+    let connections = serve(&f, uid, validity, true);
+    for ctx in both() {
+        for patch in [json!({}), json!({ "download": false })] {
+            assert_eq!(code(f.read(&ctx, 0, patch)), ToolErrorCode::BodyNotCached);
+        }
+    }
+    assert_eq!(connections.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn download_true_fetches_an_uncached_body_without_marking_it_read() {
+    for ctx in both() {
+        let f = fx_real(1);
+        let (uid, validity) = uncached(&f, 0);
+        // The fake server only answers the exact `UID FETCH n (UID BODY.PEEK[])`
+        // after a read-only `EXAMINE`, so a plain BODY[] fetch would fail it.
+        let connections = serve(&f, uid, validity, true);
+        let out = f
+            .call_blocking(
+                &ctx,
+                "mail_read",
+                json!({ "emailId": f.emails[0], "download": true }),
+            )
+            .unwrap();
+        assert!(
+            out["text"]
+                .as_str()
+                .unwrap()
+                .contains("Downloaded body text")
+        );
+        assert_eq!(connections.load(Ordering::SeqCst), 1);
+        let is_read: i64 =
+            f.db.query_row(
+                "SELECT is_read FROM messages WHERE id = ?1",
+                params![f.emails[0]],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(is_read, 0);
+        // Now cached: the next plain read needs no server.
+        let again = f.read(&ctx, 0, json!({})).unwrap();
+        assert_eq!(again["text"], out["text"]);
+        assert_eq!(connections.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn download_for_an_out_of_scope_or_unknown_id_makes_no_network_attempt() {
+    let f = fx_real(1);
+    let other = f.add_account();
+    let (uid, validity) = uncached(&f, 0);
+    let connections = serve(&f, uid, validity, true);
+    for ctx in both() {
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(AccountScope::Only(vec![other.clone()]), [Action::MailRead]),
+        );
+        let forbidden = f
+            .call_blocking(
+                &scoped,
+                "mail_read",
+                json!({ "emailId": f.emails[0], "download": true }),
+            )
+            .unwrap_err();
+        let missing = f
+            .call_blocking(
+                &scoped,
+                "mail_read",
+                json!({ "emailId": Uuid::new_v4().to_string(), "download": true }),
+            )
+            .unwrap_err();
+        assert_eq!(forbidden, missing);
+        assert_eq!(forbidden.code, ToolErrorCode::NotFound);
+    }
+    assert_eq!(connections.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stalled_download_ends_in_download_timeout() {
+    let f = fx_real(1);
+    let (uid, validity) = uncached(&f, 0);
+    serve(&f, uid, validity, false);
+    super::mail::DOWNLOAD_TIMEOUT_OVERRIDE.with(|t| t.set(Some(Duration::from_millis(300))));
+    let result = f.call_blocking(
+        &mcp(),
+        "mail_read",
+        json!({ "emailId": f.emails[0], "download": true }),
+    );
+    super::mail::DOWNLOAD_TIMEOUT_OVERRIDE.with(|t| t.set(None));
+    assert_eq!(code(result), ToolErrorCode::DownloadTimeout);
+}
+
+#[tokio::test]
+async fn a_download_without_a_usable_runtime_is_unavailable_not_a_panic() {
+    // A current-thread runtime cannot run the download while the caller
+    // blocks it, so the tool refuses instead of deadlocking.
+    let f = fx_real(1);
+    let (uid, validity) = uncached(&f, 0);
+    let connections = serve(&f, uid, validity, true);
+    let result = f.read(&mcp(), 0, json!({ "download": true }));
+    assert_eq!(code(result), ToolErrorCode::Unavailable);
+    assert_eq!(connections.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_download_maps_to_a_stable_code_without_server_text() {
+    let f = fx_real(1);
+    let (uid, validity) = uncached(&f, 0);
+    let (connector, mut requests) = tokio::sync::mpsc::unbounded_channel();
+    f.core.body_manager().set_test_connector(connector);
+    tokio::spawn(async move {
+        while let Some(reply) = requests.recv().await {
+            let _ = reply.send(Err(crate::imap::ImapError::Protocol(
+                "secret server text".into(),
+            )));
+        }
+    });
+    let _ = (uid, validity);
+    let error = f
+        .call_blocking(
+            &mcp(),
+            "mail_read",
+            json!({ "emailId": f.emails[0], "download": true }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, ToolErrorCode::DownloadFailed);
+    assert!(!format!("{error:?}").contains("secret"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_message_gone_from_the_server_becomes_not_found() {
+    let f = fx_real(1);
+    let (uid, validity) = uncached(&f, 0);
+    // The server reports another UIDVALIDITY: the stored message is stale.
+    let (connector, mut requests) = tokio::sync::mpsc::unbounded_channel();
+    f.core.body_manager().set_test_connector(connector);
+    tokio::spawn(async move {
+        while let Some(reply) = requests.recv().await {
+            let (session, release, _task) = session_for(uid, validity + 1, validity, RAW).await;
+            let _ = release.send(());
+            let _ = reply.send(Ok(session));
+        }
+    });
+    let error = f
+        .call_blocking(
+            &mcp(),
+            "mail_read",
+            json!({ "emailId": f.emails[0], "download": true }),
+        )
+        .unwrap_err();
+    assert_eq!(error.code, ToolErrorCode::NotFound);
+}
+
+fn reply_input(f: &Fx, mode: &str, patch: Value) -> Value {
+    let mut input = json!({ "emailId": f.emails[0], "mode": mode });
+    input
+        .as_object_mut()
+        .unwrap()
+        .extend(patch.as_object().unwrap().clone());
+    input
+}
+
+#[tokio::test]
+async fn reply_drafts_follow_the_composer_rules_for_each_mode() {
+    let f = fx();
+    f.db.execute(
+        "UPDATE messages SET from_address = 'sender@example.test'",
+        [],
+    )
+    .unwrap();
+    for (mode, prefix) in [
+        ("reply", "Re: "),
+        ("replyAll", "Re: "),
+        ("forward", "Fwd: "),
+    ] {
+        let out = f
+            .call(&mcp(), "draft_reply", reply_input(&f, mode, json!({})))
+            .unwrap();
+        assert_eq!(out["mode"], mode);
+        assert_eq!(out["accountId"], f.account);
+        assert_eq!(
+            out["senderEmailAddress"],
+            f.core.account_email_address(&f.account).unwrap()
+        );
+        assert!(
+            out["subject"].as_str().unwrap().starts_with(prefix),
+            "{out}"
+        );
+        let draft = f.core.get_draft(out["draftId"].as_str().unwrap()).unwrap();
+        assert_eq!(draft.origin, DraftOrigin::Mcp);
+        assert_eq!(draft.subject, out["subject"]);
+        if mode == "forward" {
+            assert!(draft.to.is_empty());
+        } else {
+            assert!(!draft.to.is_empty());
+        }
+        assert!(!draft.body_html.is_empty());
+    }
+    assert!(f.core.list_outbox(None, true).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn reply_draft_origin_follows_the_principal_and_the_text_goes_above_the_quote() {
+    let f = fx();
+    let quoted = f
+        .call(&mcp(), "draft_reply", reply_input(&f, "reply", json!({})))
+        .unwrap();
+    let plain = f
+        .core
+        .get_draft(quoted["draftId"].as_str().unwrap())
+        .unwrap();
+    for (ctx, origin) in [(mcp(), DraftOrigin::Mcp), (agent(), DraftOrigin::Ai)] {
+        let out = f
+            .call(
+                &ctx,
+                "draft_reply",
+                reply_input(
+                    &f,
+                    "reply",
+                    json!({ "bodyHtml": "<p>Agent says hi</p><script>alert(1)</script>" }),
+                ),
+            )
+            .unwrap();
+        let draft = f.core.get_draft(out["draftId"].as_str().unwrap()).unwrap();
+        assert_eq!(draft.origin, origin);
+        assert!(!draft.body_html.contains("script"));
+        assert!(draft.body_html.starts_with("<p>Agent says hi</p>"));
+        assert!(draft.body_html.ends_with(&plain.body_html));
+    }
+    // The UI path is unchanged.
+    let by_user = f
+        .core
+        .create_draft_from_localized(
+            CreateDraftFromRequest {
+                sender_address: None,
+                email_id: f.emails[0].clone(),
+                kind: crate::DraftKind::Reply,
+                client_mutation_id: Uuid::new_v4().to_string(),
+                signature: None,
+                template: None,
+            },
+            crate::SupportedLocale::default(),
+        )
+        .unwrap();
+    assert_eq!(by_user.origin, DraftOrigin::User);
+}
+
+#[tokio::test]
+async fn reply_draft_errors_are_stable_and_nothing_is_created() {
+    let f = fx();
+    let other = f.add_account();
+    let drafts = |f: &Fx| f.core.draft_list(None).map(|d| d.len()).unwrap_or(0);
+    let before = drafts(&f);
+    // Uncached original: no implicit download.
+    uncache_body(&f, 0);
+    for ctx in both() {
+        assert_eq!(
+            code(f.call(&ctx, "draft_reply", reply_input(&f, "reply", json!({})))),
+            ToolErrorCode::BodyNotCached
+        );
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(
+                AccountScope::Only(vec![other.clone()]),
+                [Action::MailRead, Action::DraftCreate],
+            ),
+        );
+        let forbidden = f
+            .call(&scoped, "draft_reply", reply_input(&f, "reply", json!({})))
+            .unwrap_err();
+        let missing = f
+            .call(
+                &scoped,
+                "draft_reply",
+                json!({ "emailId": Uuid::new_v4().to_string(), "mode": "reply" }),
+            )
+            .unwrap_err();
+        assert_eq!(forbidden, missing);
+        assert_eq!(forbidden.code, ToolErrorCode::NotFound);
+        for actions in [vec![Action::DraftCreate], vec![Action::MailRead]] {
+            let weak = with_grant(ctx.clone(), Grant::new(AccountScope::All, actions));
+            assert_eq!(
+                code(f.call(&weak, "draft_reply", reply_input(&f, "reply", json!({})))),
+                ToolErrorCode::NotPermitted
+            );
+        }
+        assert_eq!(
+            code(f.call(&ctx, "draft_reply", reply_input(&f, "bogus", json!({})))),
+            ToolErrorCode::InvalidInput
+        );
+    }
+    assert_eq!(drafts(&f), before);
+}
+
+fn inbox_id(f: &Fx) -> String {
+    f.db.query_row("SELECT id FROM folders WHERE role = 'inbox'", [], |r| {
+        r.get(0)
+    })
+    .unwrap()
+}
+
+#[tokio::test]
+async fn list_folders_without_an_account_lists_only_permitted_accounts() {
+    let dir = TempDir::new().unwrap();
+    let core = LettaiCore::open(
+        dir.path(),
+        Arc::new(crate::secrets::test_support::MemorySecrets::default()),
+        tokio::runtime::Handle::current(),
+        Arc::new(|_: &crate::CoreEvent| {}),
+    )
+    .unwrap();
+    let mut config = config(json!({ "kind": "direct" }));
+    config["displayName"] = json!("Work");
+    let request: crate::CreateAccountRequest = serde_json::from_value(
+        json!({ "requestId": Uuid::new_v4().to_string(), "config": config }),
+    )
+    .unwrap();
+    let id = core.create_account(request).unwrap().id;
+    let tools = Tools::new(core, String::new);
+    for ctx in both() {
+        // A new account has no synced folders yet.
+        let all = tools.call(&ctx, "mail_folders", json!({})).unwrap();
+        assert_eq!(all["folders"], json!([]));
+        let own = tools
+            .call(&ctx, "mail_folders", json!({ "accountId": id }))
+            .unwrap();
+        assert_eq!(own["folders"], json!([]));
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(
+                AccountScope::Only(vec![Uuid::new_v4().to_string()]),
+                [Action::MailRead],
+            ),
+        );
+        assert_eq!(
+            tools.call(&scoped, "mail_folders", json!({})).unwrap()["folders"],
+            json!([])
+        );
+        assert_eq!(
+            code(tools.call(&scoped, "mail_folders", json!({ "accountId": id }))),
+            ToolErrorCode::NotFound
+        );
+    }
+}
+
+#[tokio::test]
+async fn list_folders_is_scoped_and_reports_roles() {
+    let f = fx_real(3);
+    file_into_trash_and_junk(&f);
+    let other = Uuid::new_v4().to_string();
+    for ctx in both() {
+        let all = f
+            .call(&ctx, "mail_folders", json!({ "accountId": f.account }))
+            .unwrap();
+        let folders = all["folders"].as_array().unwrap();
+        let roles: Vec<_> = folders.iter().filter_map(|x| x["role"].as_str()).collect();
+        for role in ["inbox", "trash", "junk"] {
+            assert!(roles.contains(&role), "{roles:?}");
+        }
+        let one = f
+            .call(&ctx, "mail_folders", json!({ "accountId": f.account }))
+            .unwrap();
+        assert!(
+            one["folders"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|x| x["accountId"] == f.account)
+        );
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(AccountScope::Only(vec![other.clone()]), [Action::MailRead]),
+        );
+        let forbidden = f
+            .call(&scoped, "mail_folders", json!({ "accountId": f.account }))
+            .unwrap_err();
+        let missing = f
+            .call(
+                &scoped,
+                "mail_folders",
+                json!({ "accountId": Uuid::new_v4().to_string() }),
+            )
+            .unwrap_err();
+        assert_eq!(forbidden, missing);
+        assert_eq!(forbidden.code, ToolErrorCode::NotFound);
+        let weak = with_grant(
+            ctx.clone(),
+            Grant::new(AccountScope::All, [Action::AccountsRead]),
+        );
+        assert_eq!(
+            code(f.call(&weak, "mail_folders", json!({}))),
+            ToolErrorCode::NotPermitted
+        );
+    }
+}
+
+#[tokio::test]
+async fn search_by_folder_id_includes_trash_and_validates_the_filter() {
+    let f = fx();
+    file_into_trash_and_junk(&f);
+    let other = f.add_account();
+    let folder_of = |role: &str| -> String {
+        f.db.query_row(
+            "SELECT id FROM folders WHERE role = ?1 AND account_id = ?2",
+            params![role, f.account],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    for ctx in both() {
+        let search = |input: Value| f.call(&ctx, "mail_search", input);
+        assert_eq!(
+            hit_ids(&search(json!({ "folderId": folder_of("trash") })).unwrap()),
+            vec![f.emails[1].clone()]
+        );
+        assert_eq!(
+            hit_ids(&search(json!({ "folderId": inbox_id(&f) })).unwrap()),
+            vec![f.emails[0].clone()]
+        );
+        assert_eq!(
+            code(search(
+                json!({ "folderId": inbox_id(&f), "folderRole": "inbox" })
+            )),
+            ToolErrorCode::InvalidInput
+        );
+        // Unknown and out-of-scope folders answer identically: no results.
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(AccountScope::Only(vec![other.clone()]), [Action::MailRead]),
+        );
+        let forbidden = f
+            .call(
+                &scoped,
+                "mail_search",
+                json!({ "folderId": folder_of("trash") }),
+            )
+            .unwrap();
+        let unknown = f
+            .call(
+                &scoped,
+                "mail_search",
+                json!({ "folderId": Uuid::new_v4().to_string() }),
+            )
+            .unwrap();
+        assert_eq!(forbidden, unknown);
+        assert_eq!(forbidden["emails"], json!([]));
+    }
+}
+
+#[tokio::test]
+async fn reply_draft_text_follows_the_host_locale_read_per_call() {
+    let f = fx();
+    let locale = Arc::new(Mutex::new(crate::SupportedLocale::ZhCn));
+    let shared = locale.clone();
+    let tools =
+        Tools::new(f.core.clone(), String::new).with_locale(move || *shared.lock().unwrap());
+    let forward = |tools: &Tools| {
+        let out = tools
+            .call(&mcp(), "draft_reply", reply_input(&f, "forward", json!({})))
+            .unwrap();
+        f.core
+            .get_draft(out["draftId"].as_str().unwrap())
+            .unwrap()
+            .body_html
+    };
+    assert!(forward(&tools).contains("转发的邮件"));
+    *locale.lock().unwrap() = crate::SupportedLocale::En;
+    let english = forward(&tools);
+    assert!(!english.contains("转发的邮件"));
+    assert!(english.contains("Forwarded message"), "{english}");
+}
+
+fn user_draft(f: &Fx, account: &str, subject: &str) -> Draft {
+    f.core
+        .draft_create(
+            CreateDraftRequest {
+                sender_address: None,
+                account_id: Some(account.to_string()),
+                to: vec![MailAddress {
+                    name: None,
+                    address: "ann@example.com".into(),
+                }],
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                subject: subject.into(),
+                body_html: "<p>mine</p>".into(),
+                client_mutation_id: Uuid::new_v4().to_string(),
+                signature: None,
+                template: None,
+            },
+            account,
+        )
+        .unwrap()
+}
+
+fn draft_ids(out: &Value) -> Vec<String> {
+    out["drafts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn list_and_read_drafts_cover_all_origins_and_respect_scope() {
+    let f = fx();
+    let other = f.add_account();
+    let mine = user_draft(&f, &f.account, "From user");
+    let by_mcp = f
+        .call(&mcp(), "draft_create", draft_input(json!({})))
+        .unwrap();
+    let by_ai = f
+        .call(&agent(), "draft_create", draft_input(json!({})))
+        .unwrap();
+    let elsewhere = f
+        .call(
+            &mcp(),
+            "draft_create",
+            draft_input(json!({ "accountId": other })),
+        )
+        .unwrap();
+    for ctx in both() {
+        let out = f.call(&ctx, "draft_list", json!({})).unwrap();
+        let ids = draft_ids(&out);
+        assert_eq!(ids.len(), 4);
+        assert_eq!(out["truncated"], false);
+        let origins: Vec<&str> = out["drafts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["origin"].as_str().unwrap())
+            .collect();
+        for expected in ["user", "mcp", "ai"] {
+            assert!(origins.contains(&expected), "{origins:?}");
+        }
+        let item = &out["drafts"][0];
+        assert!(item.get("bodyHtml").is_none());
+        assert_eq!(item["locked"], false);
+        assert_eq!(item["open"], false);
+
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(
+                AccountScope::Only(vec![f.account.clone()]),
+                [Action::MailRead],
+            ),
+        );
+        let out = f.call(&scoped, "draft_list", json!({})).unwrap();
+        assert_eq!(draft_ids(&out).len(), 3);
+        assert!(!draft_ids(&out).contains(&elsewhere["draftId"].as_str().unwrap().to_string()));
+        assert_eq!(
+            code(f.call(&scoped, "draft_list", json!({ "accountId": other }))),
+            ToolErrorCode::NotFound
+        );
+        let filtered = f
+            .call(&ctx, "draft_list", json!({ "accountId": other }))
+            .unwrap();
+        assert_eq!(draft_ids(&filtered).len(), 1);
+
+        for id in [
+            mine.id.as_str(),
+            by_mcp["draftId"].as_str().unwrap(),
+            by_ai["draftId"].as_str().unwrap(),
+        ] {
+            let read = f
+                .call(&ctx, "draft_read", json!({ "draftId": id }))
+                .unwrap();
+            assert_eq!(read["id"], id);
+            assert!(read["bodyHtml"].as_str().unwrap().contains("<p>"));
+            assert!(read["revision"].as_u64().is_some());
+            assert_eq!(read["attachments"], json!([]));
+        }
+        let hidden = code(f.call(
+            &scoped,
+            "draft_read",
+            json!({ "draftId": elsewhere["draftId"] }),
+        ));
+        let missing = code(f.call(
+            &scoped,
+            "draft_read",
+            json!({ "draftId": Uuid::new_v4().to_string() }),
+        ));
+        let malformed = code(f.call(&scoped, "draft_read", json!({ "draftId": "x" })));
+        assert_eq!(hidden, ToolErrorCode::NotFound);
+        assert_eq!(missing, hidden);
+        assert_eq!(malformed, hidden);
+    }
+}
+
+#[tokio::test]
+async fn update_draft_changes_only_given_fields_keeps_origin_and_sanitizes() {
+    let f = fx();
+    let mine = user_draft(&f, &f.account, "Original");
+    for ctx in both() {
+        let current = f.core.get_draft(&mine.id).unwrap();
+        let out = f
+            .call(
+                &ctx,
+                "draft_update",
+                json!({
+                    "draftId": mine.id,
+                    "expectedRevision": current.revision,
+                    "subject": "Changed",
+                    "bodyHtml": "<p>new</p><script>alert(1)</script>"
+                }),
+            )
+            .unwrap();
+        let after = f.core.get_draft(&mine.id).unwrap();
+        assert_eq!(out["revision"], after.revision);
+        assert!(after.revision > current.revision);
+        assert_eq!(out["subject"], "Changed");
+        assert_eq!(after.subject, "Changed");
+        assert!(after.body_html.contains("new") && !after.body_html.contains("script"));
+        assert_eq!(after.to, current.to);
+        assert_eq!(after.origin, DraftOrigin::User);
+
+        let only_to = f
+            .call(
+                &ctx,
+                "draft_update",
+                json!({
+                    "draftId": mine.id,
+                    "expectedRevision": after.revision,
+                    "to": [{ "address": "bob@example.com" }]
+                }),
+            )
+            .unwrap();
+        let last = f.core.get_draft(&mine.id).unwrap();
+        assert_eq!(only_to["revision"], last.revision);
+        assert_eq!(last.to[0].address, "bob@example.com");
+        assert_eq!(last.subject, "Changed");
+        assert_eq!(last.body_html, after.body_html);
+    }
+}
+
+#[tokio::test]
+async fn update_draft_rejects_stale_revisions_bad_input_and_missing_grant() {
+    let f = fx();
+    let other = f.add_account();
+    let mine = user_draft(&f, &f.account, "Original");
+    let elsewhere = user_draft(&f, &other, "Elsewhere");
+    for ctx in both() {
+        let current = f.core.get_draft(&mine.id).unwrap();
+        let stale = code(f.call(
+            &ctx,
+            "draft_update",
+            json!({ "draftId": mine.id, "expectedRevision": current.revision + 7, "subject": "x" }),
+        ));
+        assert_eq!(stale, ToolErrorCode::Conflict);
+        assert_eq!(f.core.get_draft(&mine.id).unwrap().subject, "Original");
+        assert_eq!(
+            code(f.call(
+                &ctx,
+                "draft_update",
+                json!({ "draftId": mine.id, "subject": "x" }),
+            )),
+            ToolErrorCode::InvalidInput
+        );
+        assert_eq!(
+            code(f.call(
+                &ctx,
+                "draft_update",
+                json!({ "draftId": mine.id, "expectedRevision": current.revision, "subject": "s".repeat(999) }),
+            )),
+            ToolErrorCode::InvalidInput
+        );
+        let read_only = with_grant(
+            ctx.clone(),
+            Grant::new(AccountScope::All, [Action::MailRead, Action::DraftCreate]),
+        );
+        for (tool, input) in [
+            (
+                "draft_update",
+                json!({ "draftId": mine.id, "expectedRevision": current.revision, "subject": "x" }),
+            ),
+            (
+                "draft_delete",
+                json!({ "draftId": mine.id, "expectedRevision": current.revision }),
+            ),
+        ] {
+            assert_eq!(
+                code(f.call(&read_only, tool, input)),
+                ToolErrorCode::NotPermitted
+            );
+        }
+        let scoped = with_grant(
+            ctx.clone(),
+            Grant::new(
+                AccountScope::Only(vec![f.account.clone()]),
+                [Action::MailRead, Action::DraftWrite],
+            ),
+        );
+        for tool in ["draft_update", "draft_delete"] {
+            assert_eq!(
+                code(f.call(
+                    &scoped,
+                    tool,
+                    json!({ "draftId": elsewhere.id, "expectedRevision": elsewhere.revision }),
+                )),
+                ToolErrorCode::NotFound
+            );
+        }
+    }
+    assert!(f.core.get_draft(&elsewhere.id).is_ok());
+}
+
+#[tokio::test]
+async fn locked_drafts_refuse_update_and_delete_and_show_locked() {
+    let f = fx();
+    let draft = user_draft(&f, &f.account, "Queued");
+    f.core
+        .queue_send(
+            Caller::Composer,
+            QueueSendRequest {
+                draft_id: draft.id.clone(),
+                expected_revision: draft.revision,
+                client_mutation_id: Uuid::new_v4().to_string(),
+                scheduled_at: None,
+                openpgp: None,
+            },
+            30,
+        )
+        .unwrap();
+    for ctx in both() {
+        let read = f
+            .call(&ctx, "draft_read", json!({ "draftId": draft.id }))
+            .unwrap();
+        assert_eq!(read["locked"], true);
+        let list = f.call(&ctx, "draft_list", json!({})).unwrap();
+        assert_eq!(list["drafts"][0]["locked"], true);
+        for (tool, input) in [
+            (
+                "draft_update",
+                json!({ "draftId": draft.id, "expectedRevision": read["revision"], "subject": "x" }),
+            ),
+            (
+                "draft_delete",
+                json!({ "draftId": draft.id, "expectedRevision": read["revision"] }),
+            ),
+        ] {
+            assert_eq!(code(f.call(&ctx, tool, input)), ToolErrorCode::DraftLocked);
+        }
+    }
+    assert!(f.core.get_draft(&draft.id).is_ok());
+}
+
+#[tokio::test]
+async fn open_drafts_are_reported_and_refuse_update_and_delete() {
+    let f = fx();
+    let draft = user_draft(&f, &f.account, "Open");
+    let open_id = Arc::new(Mutex::new(Some(draft.id.clone())));
+    let shared = open_id.clone();
+    let tools = Tools::new(f.core.clone(), String::new)
+        .with_draft_open_check(move |id| shared.lock().unwrap().as_deref() == Some(id));
+    for ctx in both() {
+        let read = tools
+            .call(&ctx, "draft_read", json!({ "draftId": draft.id }))
+            .unwrap();
+        assert_eq!(read["open"], true);
+        let list = tools.call(&ctx, "draft_list", json!({})).unwrap();
+        assert_eq!(list["drafts"][0]["open"], true);
+        for (tool, input) in [
+            (
+                "draft_update",
+                json!({ "draftId": draft.id, "expectedRevision": draft.revision, "subject": "x" }),
+            ),
+            (
+                "draft_delete",
+                json!({ "draftId": draft.id, "expectedRevision": draft.revision }),
+            ),
+        ] {
+            let error = tools.call(&ctx, tool, input).unwrap_err();
+            assert_eq!(error.code, ToolErrorCode::DraftOpen);
+        }
+    }
+    assert_eq!(f.core.get_draft(&draft.id).unwrap().subject, "Open");
+    // The check is read at call time: once the window closes, edits go through.
+    *open_id.lock().unwrap() = None;
+    tools
+        .call(
+            &agent(),
+            "draft_update",
+            json!({ "draftId": draft.id, "expectedRevision": draft.revision, "subject": "Closed" }),
+        )
+        .unwrap();
+}
+
+#[tokio::test]
+async fn delete_draft_needs_the_current_revision() {
+    let f = fx();
+    for ctx in both() {
+        let draft = user_draft(&f, &f.account, "Doomed");
+        assert_eq!(
+            code(f.call(
+                &ctx,
+                "draft_delete",
+                json!({ "draftId": draft.id, "expectedRevision": draft.revision + 1 }),
+            )),
+            ToolErrorCode::Conflict
+        );
+        assert!(f.core.get_draft(&draft.id).is_ok());
+        let out = f
+            .call(
+                &ctx,
+                "draft_delete",
+                json!({ "draftId": draft.id, "expectedRevision": draft.revision }),
+            )
+            .unwrap();
+        assert_eq!(out["deleted"], true);
+        assert!(f.core.get_draft(&draft.id).is_err());
+        assert_eq!(
+            code(f.call(
+                &ctx,
+                "draft_delete",
+                json!({ "draftId": draft.id, "expectedRevision": draft.revision }),
+            )),
+            ToolErrorCode::NotFound
+        );
+    }
+}
+
+#[tokio::test]
+async fn show_email_in_app_is_mcp_only_scoped_and_calls_the_host_hook() {
+    let f = fx();
+    let calls = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+    let sink = calls.clone();
+    let tools = Tools::new(f.core.clone(), String::new).with_ui_opener(move |account, email| {
+        sink.lock().unwrap().push((account.into(), email.into()));
+        Ok(())
+    });
+    let email = f.emails[1].clone();
+    let input = json!({ "emailId": email });
+
+    assert_eq!(
+        tools
+            .call(&agent(), "show_in_app", input.clone())
+            .unwrap_err()
+            .code,
+        ToolErrorCode::UnknownTool
+    );
+    assert!(calls.lock().unwrap().is_empty());
+
+    let other = f.add_account();
+    let scoped = with_grant(
+        mcp(),
+        Grant::new(AccountScope::Only(vec![other]), [Action::MailRead]),
+    );
+    let hidden = tools
+        .call(&scoped, "show_in_app", input.clone())
+        .unwrap_err()
+        .code;
+    let missing = tools
+        .call(
+            &scoped,
+            "show_in_app",
+            json!({ "emailId": Uuid::new_v4().to_string() }),
+        )
+        .unwrap_err()
+        .code;
+    assert_eq!(hidden, ToolErrorCode::NotFound);
+    assert_eq!(missing, hidden);
+    assert!(calls.lock().unwrap().is_empty());
+
+    let no_read = with_grant(mcp(), Grant::new(AccountScope::All, [Action::AccountsRead]));
+    assert_eq!(
+        tools
+            .call(&no_read, "show_in_app", input.clone())
+            .unwrap_err()
+            .code,
+        ToolErrorCode::NotPermitted
+    );
+
+    let out = tools.call(&mcp(), "show_in_app", input.clone()).unwrap();
+    assert_eq!(out, json!({ "opened": true }));
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![(f.account.clone(), email.clone())]
+    );
+
+    // Without a host the default hook says so.
+    assert_eq!(
+        f.call(&mcp(), "show_in_app", input).unwrap_err().code,
+        ToolErrorCode::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn organization_reports_each_field_without_leaking_or_modifying_out_of_scope_mail() {
+    for ctx in both() {
+        let f = fx();
+        f.db.execute("UPDATE messages SET is_read = 0, is_flagged = 0", [])
+            .unwrap();
+        f.db.execute("UPDATE folders SET can_flag = 0", []).unwrap();
+        let missing = Uuid::new_v4().to_string();
+        let input =
+            json!({ "emailIds": [f.emails[0], missing], "isRead": true, "isStarred": true });
+        let denied = with_grant(
+            ctx.clone(),
+            Grant::new(
+                AccountScope::Only(vec![f.add_account()]),
+                [Action::MailOrganize],
+            ),
+        );
+        let hidden = f.call(&denied, "mail_flags", input.clone()).unwrap();
+        for item in hidden["results"].as_array().unwrap() {
+            assert_eq!(
+                item["isRead"],
+                json!({"status":"failed","errorCode":"notFound"})
+            );
+            assert_eq!(item["isStarred"], item["isRead"]);
+        }
+        assert!(!f.core.get_email(&f.emails[0]).unwrap().summary.is_read);
+        let output = f.call(&ctx, "mail_flags", input.clone()).unwrap();
+        assert_eq!(output["results"][0]["isRead"], json!({"status":"queued"}));
+        assert_eq!(
+            output["results"][0]["isStarred"],
+            json!({"status":"localOnly"})
+        );
+        assert_eq!(
+            output["results"][1]["isRead"],
+            json!({"status":"failed","errorCode":"notFound"})
+        );
+        let repeat = f.call(&ctx, "mail_flags", input).unwrap();
+        assert_eq!(repeat["results"][0]["isRead"]["status"], "unchanged");
+        assert_eq!(repeat["results"][0]["isStarred"]["status"], "unchanged");
+        let read = f.read(&ctx, 0, json!({})).unwrap();
+        assert_eq!(read["isRead"], true);
+        assert_eq!(read["isStarred"], true);
+        assert_eq!(read["pendingChanges"], true);
+        assert_eq!(read["localOnly"], false);
+    }
+}
+
+#[tokio::test]
+async fn organization_validates_batch_before_any_change_and_audits_all_fifty_targets() {
+    let f = fx();
+    f.db.execute("UPDATE messages SET is_read = 0", []).unwrap();
+    for input in [
+        json!({"emailIds": [], "isRead":true}),
+        json!({"emailIds": [f.emails[0], f.emails[0]], "isRead":true}),
+        json!({"emailIds": [f.emails[0]]}),
+        json!({"emailIds": [f.emails[0]], "isRead":null}),
+        json!({"emailIds": [f.emails[0]], "isRead":true, "delete":true}),
+        json!({"emailIds": (0..51).map(|_| Uuid::new_v4().to_string()).collect::<Vec<_>>(), "isRead":true}),
+    ] {
+        assert_eq!(
+            code(f.call(&mcp(), "mail_flags", input)),
+            ToolErrorCode::InvalidInput
+        );
+    }
+    assert!(!f.core.get_email(&f.emails[0]).unwrap().summary.is_read);
+    let ids: Vec<_> = (0..50).map(|_| Uuid::new_v4().to_string()).collect();
+    let out = f
+        .call(&mcp(), "mail_flags", json!({"emailIds":ids,"isRead":true}))
+        .unwrap();
+    assert_eq!(out["results"].as_array().unwrap().len(), 50);
+    assert!(out["results"][0].get("isStarred").is_none());
+    let records = f.audit.0.lock().unwrap();
+    assert_eq!(records.last().unwrap().resource_ids, ids);
+}
+
+#[tokio::test]
+async fn organization_actions_are_independently_required() {
+    let f = fx();
+    for (tool, input) in [
+        (
+            "mail_flags",
+            json!({"emailIds":[f.emails[0]],"isRead":true}),
+        ),
+        (
+            "mail_archive",
+            json!({"emailIds":[f.emails[0]],"archive":true}),
+        ),
+        (
+            "mail_archive",
+            json!({"emailIds":[f.emails[0]],"archive":false}),
+        ),
+        ("accounts_refresh_sync", json!({"accountId":f.account})),
+    ] {
+        let reader = with_grant(mcp(), Grant::new(AccountScope::All, [Action::MailRead]));
+        assert_eq!(
+            code(f.call(&reader, tool, input)),
+            ToolErrorCode::NotPermitted
+        );
+        assert!(!f.tools.list_for(&reader).iter().any(|item| item.id == tool));
+    }
+    let descriptors = f.tools.list(Audience::Mcp);
+    let flags = descriptors
+        .iter()
+        .find(|item| item.id == "mail_flags")
+        .unwrap();
+    assert!(
+        flags.annotations.writes_server_data
+            && flags.annotations.open_world
+            && flags.annotations.idempotent
+    );
+    let archive = descriptors
+        .iter()
+        .find(|item| item.id == "mail_archive")
+        .unwrap();
+    assert!(
+        !archive.annotations.writes_server_data
+            && !archive.annotations.open_world
+            && archive.annotations.idempotent
+    );
+}
+
+#[tokio::test]
+async fn archive_tools_preserve_atomic_scope_checks_and_search_restore_round_trip() {
+    for ctx in both() {
+        let f = fx();
+        let missing = Uuid::new_v4().to_string();
+        assert_eq!(
+            code(f.call(
+                &ctx,
+                "mail_archive",
+                json!({"emailIds":[f.emails[0],missing],"archive":true})
+            )),
+            ToolErrorCode::NotFound
+        );
+        assert!(!f.core.get_email(&f.emails[0]).unwrap().summary.archived);
+        let denied = with_grant(
+            ctx.clone(),
+            Grant::new(
+                AccountScope::Only(vec![f.add_account()]),
+                [Action::MailArchive],
+            ),
+        );
+        assert_eq!(
+            code(f.call(
+                &denied,
+                "mail_archive",
+                json!({"emailIds":[f.emails[0]],"archive":true})
+            )),
+            ToolErrorCode::NotFound
+        );
+        assert!(!f.core.get_email(&f.emails[0]).unwrap().summary.archived);
+        let out = f
+            .call(
+                &ctx,
+                "mail_archive",
+                json!({"emailIds":[f.emails[0]],"archive":true}),
+            )
+            .unwrap();
+        assert_eq!(out["processedCount"], 1);
+        assert_eq!(out["changedCount"], 1);
+        assert!(out.get("undoToken").is_none());
+        let repeat = f
+            .call(
+                &ctx,
+                "mail_archive",
+                json!({"emailIds":[f.emails[0]],"archive":true}),
+            )
+            .unwrap();
+        assert_eq!(repeat["changedCount"], 0);
+        let archived = f
+            .call(&ctx, "mail_search", json!({"archive":"only"}))
+            .unwrap();
+        assert_eq!(archived["emails"].as_array().unwrap().len(), 1);
+        assert_eq!(archived["emails"][0]["id"], f.emails[0]);
+        assert_eq!(archived["emails"][0]["archived"], true);
+        assert!(archived["emails"][0]["folderId"].is_string());
+        assert!(archived["coverage"]["headersComplete"].is_boolean());
+        assert!(archived["coverage"]["indexedBodies"].is_number());
+        assert_eq!(f.read(&ctx, 0, json!({})).unwrap()["archived"], true);
+        let restored = f
+            .call(
+                &ctx,
+                "mail_archive",
+                json!({"emailIds":[f.emails[0]],"archive":false}),
+            )
+            .unwrap();
+        assert_eq!(restored["changedCount"], 1);
+        assert!(!f.core.get_email(&f.emails[0]).unwrap().summary.archived);
+    }
+}
+
+#[tokio::test]
+async fn search_accepts_starred_and_archive_filters_and_scope_coverage_is_safe() {
+    let f = fx();
+    f.db.execute(
+        "UPDATE messages SET is_flagged = CASE WHEN id = ?1 THEN 1 ELSE 0 END",
+        [&f.emails[1]],
+    )
+    .unwrap();
+    for ctx in both() {
+        let hits = f
+            .call(
+                &ctx,
+                "mail_search",
+                json!({"starred":true,"archive":"include"}),
+            )
+            .unwrap();
+        assert_eq!(hits["emails"].as_array().unwrap().len(), 1);
+        assert_eq!(hits["emails"][0]["id"], f.emails[1]);
+        assert_eq!(hits["emails"][0]["isStarred"], true);
+        assert_eq!(
+            code(f.call(&ctx, "mail_search", json!({"archive":true}))),
+            ToolErrorCode::InvalidInput
+        );
+        assert_eq!(
+            code(f.call(&ctx, "mail_search", json!({"archive":"invalid"}))),
+            ToolErrorCode::InvalidInput
+        );
+        let empty = with_grant(
+            ctx,
+            Grant::new(AccountScope::Only(vec![]), [Action::MailRead]),
+        );
+        let output = f.call(&empty, "mail_search", json!({})).unwrap();
+        assert_eq!(output["emails"], json!([]));
+        assert_eq!(output["coverage"]["indexedBodies"], 0);
+        assert!(output["coverage"].get("syncedAfter").is_none());
+    }
+}
+
+#[tokio::test]
+async fn show_draft_is_scoped_mcp_only_and_uses_existing_draft_hook() {
+    let f = fx();
+    let draft = user_draft(&f, &f.account, "Show me");
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let sink = calls.clone();
+    let tools = Tools::new(f.core.clone(), String::new).with_draft_opener(move |account, id| {
+        sink.lock()
+            .unwrap()
+            .push((account.to_owned(), id.to_owned()));
+        Ok(())
+    });
+    let input = json!({"draftId":draft.id});
+    assert_eq!(
+        tools
+            .call(&agent(), "show_in_app", input.clone())
+            .unwrap_err()
+            .code,
+        ToolErrorCode::UnknownTool
+    );
+    let denied = with_grant(
+        mcp(),
+        Grant::new(
+            AccountScope::Only(vec![f.add_account()]),
+            [Action::MailRead],
+        ),
+    );
+    assert_eq!(
+        tools
+            .call(&denied, "show_in_app", input.clone())
+            .unwrap_err()
+            .code,
+        ToolErrorCode::NotFound
+    );
+    assert!(calls.lock().unwrap().is_empty());
+    assert_eq!(
+        tools.call(&mcp(), "show_in_app", input.clone()).unwrap(),
+        json!({"opened":true})
+    );
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![(f.account.clone(), draft.id.clone())]
+    );
+    assert_eq!(f.core.get_draft(&draft.id).unwrap(), draft);
+    assert_eq!(
+        code(f.call(&mcp(), "show_in_app", input)),
+        ToolErrorCode::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn refresh_sync_is_scoped_and_reports_an_idle_worker_without_claiming_completion() {
+    let f = fx_real(1);
+    for ctx in both() {
+        let denied = with_grant(
+            ctx.clone(),
+            Grant::new(
+                AccountScope::Only(vec![f.add_account()]),
+                [Action::MailSync],
+            ),
+        );
+        assert_eq!(
+            code(f.call(
+                &denied,
+                "accounts_refresh_sync",
+                json!({"accountId":f.account})
+            )),
+            ToolErrorCode::NotFound
+        );
+        assert_eq!(
+            code(f.call(
+                &ctx,
+                "accounts_refresh_sync",
+                json!({"accountId":Uuid::new_v4().to_string()})
+            )),
+            ToolErrorCode::NotFound
+        );
+        let output = f
+            .call(
+                &ctx,
+                "accounts_refresh_sync",
+                json!({"accountId":f.account}),
+            )
+            .unwrap();
+        assert_eq!(output["accountId"], f.account);
+        assert_eq!(output["accepted"], false);
+        assert_eq!(output["syncStatus"], "unknown");
+        assert_eq!(output["userActionRequired"], false);
+    }
+}
+
+#[path = "enhancement_tests.rs"]
+mod enhancements;
+
+#[tokio::test]
+async fn alias_smtp_configuration_is_private_to_desktop() {
+    let f = fx_real(0);
+    let identities = f
+        .core
+        .identity_save(
+            serde_json::from_value(json!({
+                "accountId": f.account, "address": "sales@example.invalid"
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    let id = identities
+        .iter()
+        .find_map(|identity| identity.id.as_ref())
+        .unwrap();
+    let before = f.call(&mcp(), "accounts_list", json!({})).unwrap();
+    let request = json!({
+        "accountId": f.account, "identityId": id,
+        "smtp": {"host":"private.invalid","port":465,"tls":"implicit","username":"private-login"},
+        "password":{"action":"replace","value":"private-password"}
+    });
+    let identities = f
+        .core
+        .identity_save_smtp(serde_json::from_value(request.clone()).unwrap())
+        .unwrap();
+    let summary = serde_json::to_value(
+        identities
+            .iter()
+            .find(|x| x.id.as_ref() == Some(id))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        summary["smtp"],
+        json!({
+            "host":"private.invalid","port":465,"tls":"implicit","username":"private-login",
+            "passwordConfigured":true,"trust":"trusted"
+        })
+    );
+    assert_eq!(f.call(&mcp(), "accounts_list", json!({})).unwrap(), before);
+    for command in [
+        "identities_save_smtp",
+        "identities_remove_smtp",
+        "identities_verify_smtp",
+    ] {
+        assert_eq!(
+            code(f.call(&mcp(), command, request.clone())),
+            ToolErrorCode::UnknownTool
+        );
+    }
+}
+
+#[tokio::test]
+async fn agents_can_list_and_choose_aliases_only_within_their_grant() {
+    let f = fx();
+    f.core
+        .identity_save_primary(
+            serde_json::from_value(json!({
+                "accountId": f.account, "replyTo": "reply@private.test",
+                "bcc": ["primary@private.test", "archive@private.test"],
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    let other = f.add_account();
+    for (account, address) in [
+        (&f.account, "sales@example.invalid"),
+        (&other, "other-alias@example.com"),
+    ] {
+        f.core
+            .identity_save(
+                serde_json::from_value(json!({"accountId": account, "address": address})).unwrap(),
+            )
+            .unwrap();
+    }
+    for ctx in both() {
+        let mut scoped = ctx.clone();
+        scoped.grant.accounts = AccountScope::Only(vec![f.account.clone()]);
+        let listed = f.call(&scoped, "accounts_list", json!({})).unwrap();
+        let account = &listed["accounts"][0];
+        assert_eq!(
+            account["senderAddresses"],
+            json!(["fixture@example.invalid", "sales@example.invalid"])
+        );
+        assert_eq!(account["defaultSenderAddress"], "fixture@example.invalid");
+
+        // The address alone picks its account.
+        let draft = f
+            .call(
+                &scoped,
+                "draft_create",
+                draft_input(json!({"senderAddress": "SALES@example.invalid"})),
+            )
+            .unwrap();
+        assert_eq!(draft["accountId"], json!(f.account));
+        assert_eq!(draft["senderEmailAddress"], "sales@example.invalid");
+        let read = f
+            .call(&scoped, "draft_read", json!({"draftId": draft["draftId"]}))
+            .unwrap();
+        assert_eq!(read["senderEmailAddress"], "sales@example.invalid");
+        assert_eq!(read["autoBcc"], 0);
+
+        // An alias of an account outside the grant looks like no alias at all.
+        for patch in [
+            json!({"senderAddress": "other-alias@example.com"}),
+            json!({"senderAddress": "other-alias@example.com", "accountId": f.account}),
+        ] {
+            let error = f
+                .call(&scoped, "draft_create", draft_input(patch))
+                .unwrap_err();
+            assert_eq!(error.code, ToolErrorCode::InvalidInput);
+            assert!(error.message.contains("senderAddress"), "{}", error.message);
+        }
+
+        // Switching back to the primary address through draft_update.
+        let updated = f
+            .call(
+                &scoped,
+                "draft_update",
+                json!({
+                    "draftId": draft["draftId"], "expectedRevision": draft["revision"],
+                    "senderAddress": "fixture@example.invalid",
+                }),
+            )
+            .unwrap();
+        let read = f
+            .call(
+                &scoped,
+                "draft_read",
+                json!({"draftId": updated["draftId"]}),
+            )
+            .unwrap();
+        assert_eq!(read["senderEmailAddress"], "fixture@example.invalid");
+        assert_eq!(read["autoBcc"], 2);
+        assert_eq!(read["bcc"], json!([]));
+        for output in [&listed, &read] {
+            assert!(!output.to_string().contains("@private.test"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn wildcard_senders_are_resolved_within_the_grant_and_keep_auto_bcc_private() {
+    let f = fx();
+    let other = f.add_account();
+    for (account, address) in [
+        (&f.account, "*@dept.test"),
+        (&other, "Sales@dept.test"),
+        (&other, "*@outside.test"),
+    ] {
+        f.core
+            .identity_save(
+                serde_json::from_value(json!({
+                    "accountId": account, "address": address, "bcc": ["audit@private.test"]
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+    }
+    for mut scoped in both() {
+        scoped.grant.accounts = AccountScope::Only(vec![f.account.clone()]);
+        let listed = f.call(&scoped, "accounts_list", json!({})).unwrap();
+        assert_eq!(listed["accounts"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            listed["accounts"][0]["senderAddresses"],
+            json!(["fixture@example.invalid", "*@dept.test"])
+        );
+        assert!(!listed.to_string().contains("audit@private.test"));
+        let draft = f
+            .call(
+                &scoped,
+                "draft_create",
+                draft_input(json!({"senderAddress": "Sales@dept.test"})),
+            )
+            .unwrap();
+        assert_eq!(draft["accountId"], f.account);
+        assert_eq!(draft["senderEmailAddress"], "Sales@dept.test");
+        let read = f
+            .call(&scoped, "draft_read", json!({"draftId": draft["draftId"]}))
+            .unwrap();
+        assert_eq!(read["autoBcc"], 1);
+        assert_eq!(read["bcc"], json!([]));
+        assert!(!read.to_string().contains("audit@private.test"));
+        for address in ["other@outside.test", "nobody@unknown.test", "*@dept.test"] {
+            let failed = f.call(&scoped, "draft_update", json!({
+                "draftId": draft["draftId"], "expectedRevision": draft["revision"], "senderAddress": address
+            })).unwrap_err();
+            assert_eq!(failed.code, ToolErrorCode::InvalidInput);
+            assert!(failed.message.contains("senderAddress"));
+        }
+        let updated = f.call(&scoped, "draft_update", json!({
+            "draftId": draft["draftId"], "expectedRevision": draft["revision"], "senderAddress": "support@dept.test"
+        })).unwrap();
+        let read = f
+            .call(
+                &scoped,
+                "draft_read",
+                json!({"draftId": updated["draftId"]}),
+            )
+            .unwrap();
+        assert_eq!(read["senderEmailAddress"], "support@dept.test");
+        assert_eq!(read["autoBcc"], 1);
+    }
+}
+
+#[tokio::test]
+async fn search_filters_by_priority_and_hides_blocked_senders() {
+    let f = fx();
+    f.db.execute(
+        "UPDATE messages SET from_address = 'vip@example.test' WHERE id = ?1",
+        params![f.emails[0]],
+    )
+    .unwrap();
+    f.db.execute(
+        "UPDATE messages SET from_address = 'blocked@example.test' WHERE id = ?1",
+        params![f.emails[1]],
+    )
+    .unwrap();
+    f.db.execute(
+        "UPDATE messages SET from_address = 'other@example.test' WHERE id = ?1",
+        params![f.emails[2]],
+    )
+    .unwrap();
+    f.core
+        .set_sender_rule(
+            "vip@example.test",
+            crate::SenderRuleState {
+                is_priority: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    f.core
+        .set_sender_rule(
+            "blocked@example.test",
+            crate::SenderRuleState {
+                is_blocked: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    for ctx in both() {
+        let all = f.call(&ctx, "mail_search", json!({})).unwrap();
+        let all_ids: Vec<&str> = all["emails"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap())
+            .collect();
+        assert!(!all_ids.contains(&f.emails[1].as_str()));
+        assert_eq!(all_ids.len(), 2);
+
+        let prio = f
+            .call(&ctx, "mail_search", json!({ "priority": true }))
+            .unwrap();
+        let prio_rows = prio["emails"].as_array().unwrap();
+        assert_eq!(prio_rows.len(), 1);
+        assert_eq!(prio_rows[0]["id"], f.emails[0]);
+        assert_eq!(prio_rows[0]["isPriority"], true);
+
+        let read_vip = f.read(&ctx, 0, json!({})).unwrap();
+        assert_eq!(read_vip["isPriority"], true);
+    }
+}
+
+#[tokio::test]
+async fn tags_list_mail_tags_search_read_and_account_scope() {
+    let f = fx();
+    let other_account = f.add_account();
+    let scoped = with_grant(
+        mcp(),
+        Grant::new(
+            AccountScope::Only([f.account.clone()].into()),
+            Grant::mcp_default().actions.clone(),
+        ),
+    );
+    let out_of_scope = with_grant(
+        mcp(),
+        Grant::new(
+            AccountScope::Only([other_account].into()),
+            Grant::mcp_default().actions.clone(),
+        ),
+    );
+
+    // Initially empty tags list.
+    let initial = f.call(&scoped, "tags_list", json!({})).unwrap();
+    assert_eq!(initial["tags"].as_array().unwrap().len(), 0);
+
+    // Without createMissing, unknown tag name fails with NotFound.
+    let missing_err = f
+        .call(
+            &scoped,
+            "mail_tags",
+            json!({ "emailIds": [f.emails[0]], "addTags": ["财务"] }),
+        )
+        .unwrap_err();
+    assert_eq!(missing_err.code, ToolErrorCode::NotFound);
+
+    // Out-of-scope email is rejected with NotFound.
+    let scope_err = f
+        .call(
+            &out_of_scope,
+            "mail_tags",
+            json!({ "emailIds": [f.emails[0]], "addTags": ["财务"], "createMissing": true }),
+        )
+        .unwrap_err();
+    assert_eq!(scope_err.code, ToolErrorCode::NotFound);
+
+    // createMissing creates the tag, applies it, and returns restore entries for undo.
+    let (res, trusted) = f.tools.call_traced(
+        &scoped,
+        "mail_tags",
+        json!({ "emailIds": [f.emails[0]], "addTags": ["财务"], "createMissing": true }),
+    );
+    let value = res.unwrap();
+    assert_eq!(value["changedCount"], 1);
+    assert_eq!(value["createdTags"].as_array().unwrap().len(), 1);
+    assert_eq!(trusted.tag_restores.len(), 1);
+    assert_eq!(trusted.tag_restores[0].email_id, f.emails[0]);
+    assert_eq!(trusted.tag_restores[0].remove_tag_ids.len(), 1);
+    let created_id = value["createdTags"][0]["id"].as_str().unwrap().to_owned();
+
+    // mail_search filters by tag name or UUID and includes tags on hits and mail_read.
+    for tag_filter in ["财务", created_id.as_str()] {
+        let found = f
+            .call(&scoped, "mail_search", json!({ "tag": tag_filter }))
+            .unwrap();
+        let hits = found["emails"].as_array().unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["id"], f.emails[0]);
+        assert_eq!(hits[0]["tags"][0]["name"], "财务");
+    }
+
+    let read = f.read(&scoped, 0, json!({})).unwrap();
+    assert_eq!(read["tags"][0]["id"], created_id);
+    assert_eq!(read["tags"][0]["name"], "财务");
+
+    // Rejected call with createMissing must NOT leave orphan tags behind.
+    let conflict_err = f
+        .call(
+            &scoped,
+            "mail_tags",
+            json!({
+                "emailIds": [f.emails[0]],
+                "addTags": ["OrphanCandidate"],
+                "removeTags": ["OrphanCandidate"],
+                "createMissing": true
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(conflict_err.code, ToolErrorCode::InvalidInput);
+    assert!(
+        f.core
+            .list_mail_tags()
+            .unwrap()
+            .iter()
+            .all(|t| t.name != "OrphanCandidate")
+    );
+
+    // Out-of-scope tags_list must NOT expose message counts from unpermitted accounts.
+    let scoped_list = f.call(&scoped, "tags_list", json!({})).unwrap();
+    assert_eq!(scoped_list["tags"][0]["totalCount"], 1);
+    let out_list = f.call(&out_of_scope, "tags_list", json!({})).unwrap();
+    assert_eq!(out_list["tags"][0]["totalCount"], 0);
+    assert_eq!(out_list["tags"][0]["unreadCount"], 0);
+
+    // Removing tag works by name.
+    let removed = f
+        .call(
+            &scoped,
+            "mail_tags",
+            json!({ "emailIds": [f.emails[0]], "removeTags": ["财务"] }),
+        )
+        .unwrap();
+    assert_eq!(removed["changedCount"], 1);
+    let after = f
+        .call(&scoped, "mail_search", json!({ "tag": "财务" }))
+        .unwrap();
+    assert_eq!(after["emails"].as_array().unwrap().len(), 0);
+}
