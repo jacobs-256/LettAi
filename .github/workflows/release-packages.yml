@@ -44,12 +44,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          # This flag belongs to the Tauri CLI. A `--` before it hands the JSON to
+          # Cargo, which then rejects it as a dotted key expression.
           config_args=()
           if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
             echo "No updater signing key is configured; building installers without update packages."
             config_args+=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
           fi
-          bun run tauri build -- "${config_args[@]}"
+          bun run tauri build "${config_args[@]}"
       - name: Verify Windows executable architectures
         if: runner.os == 'Windows'
         shell: bash
