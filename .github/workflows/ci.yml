@@ -23,9 +23,8 @@ jobs:
   # ruleset, so the workflow itself must always run: a workflow skipped by
   # `paths-ignore` leaves its required checks pending forever. A job skipped
   # through `if` reports success instead, which lets docs-only PRs merge.
-  #   - docs:    documentation and text only, nothing to build;
-  #   - site:    only website files, possibly with documentation: the website
-  #              checks run, the application's do not;
+  #   - docs:    documentation and text only, including the user guides; nothing to build;
+  #   - site:    accepted from an older classifier and treated like docs;
   #   - release: only a version bump written by `version:bump` / `version:set`
   #              plus CHANGELOG.md, checked by the light release job below;
   #   - draft:   a draft pull request; nothing runs until it is ready for review;
@@ -41,8 +40,7 @@ jobs:
   #   - mobile_ios:     true when mobile or shared core/host-rpc/platform files changed;
   #   - mobile_ts:      true when mobile/ or shared TS/provider/locale inputs changed;
   #   - server_docker:  true when server/Docker or shared files changed (skipped on pushes onto a green main when server_docker=false).
-  # `website` is separate: the website is checked whenever something it is built
-  # from changed. A push to main is `release` or `site` only on top of a commit
+  # There is no website build. A push to main is `release` only on top of a commit
   # whose CI result already passed: the application is then identical to a fully
   # checked commit. Every other push to main is `code`. The Release workflow refuses
   # tags whose CI result has not passed.
@@ -84,7 +82,7 @@ jobs:
           # Every classifier comes from the base commit, so a change cannot alter
           # how it is judged. A missing classifier or any error runs everything.
           kind=code
-          website=true
+          website=false
           platform=true
           frontend=true
           rust=true
@@ -166,8 +164,8 @@ jobs:
           fi
           # A push to main may skip only when the previous tip of main already has
           # a passing CI result and everything pushed since is a version bump of it
-          # or touches the website alone: the application is then identical to a
-          # checked commit. Documentation pushes are not skipped on main.
+          # The application is then identical to a checked commit. Documentation
+          # pushes, including the user guides, are not skipped on main.
           # A new branch reports an all-zero `before`.
           if [ "$EVENT" = "push" ] && [ -n "${BEFORE//0/}" ] &&
             git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA" &&
@@ -218,29 +216,6 @@ jobs:
       - run: bun run version:check --release
       - run: bun run version:test
 
-  # Builds the site as .github/workflows/website.yml does, without deploying it.
-  website:
-    name: Website
-    needs: changes
-    if: needs.changes.outputs.website == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      ASTRO_TELEMETRY_DISABLED: "1"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
-      # website/package.json carries the shared version.
-      - run: bun run version:check
-      - run: bun run site:check
-      - run: bun run site:build
-        env:
-          # Reads the latest release for the download page.
-          GITHUB_TOKEN: ${{ github.token }}
-
   frontend:
     name: Frontend and repository checks
     needs: changes
@@ -281,21 +256,6 @@ jobs:
         if: needs.changes.outputs.frontend == 'true'
       - run: bun run frontend:build:bundle
         if: needs.changes.outputs.frontend == 'true'
-
-  mobile:
-    name: Mobile TypeScript checks
-    needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.mobile_ts == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile --cwd mobile
-      - run: bun run mobile:typecheck
-      - run: bun run mobile:test
 
   rust:
     name: Rust (${{ matrix.os }})
@@ -379,11 +339,6 @@ jobs:
       - name: Generated TypeScript types are current
         run: bun run types:check
       - run: bun run rust:clippy
-      - name: Check mobile-ffi iOS targets
-        if: runner.os == 'macOS' && needs.changes.outputs.mobile_ios == 'true'
-        run: |
-          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-          cargo check -p lettai-mobile-ffi --locked --target aarch64-apple-ios --target aarch64-apple-ios-sim
       # nextest runs every test in its own process across all test binaries and
       # prints the slowest ones; the workspace has no doctests to run separately.
       - run: bun run rust:test:ci
@@ -413,14 +368,13 @@ jobs:
   #   - code changed: the frontend job must have passed, plus Rust when rust=true
   #     and Docker when server_docker=true;
   #   - a release PR: the release checks must have passed, the rest skipped;
-  #   - website only: the website checks must have passed, the rest skipped;
-  #   - documentation only: everything must have been skipped (or passed);
+  #   - documentation only, including an older site-only classification: everything
+  #     must have been skipped (or passed);
   #   - a draft: everything must have been skipped;
-  #   - whatever the kind, a website that had to be built must have passed;
   #   - anything failed or was cancelled, or change detection broke: fail.
   result:
     name: CI result
-    needs: [changes, release, website, frontend, mobile, rust, docker]
+    needs: [changes, release, frontend, rust, docker]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -429,19 +383,15 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           KIND: ${{ needs.changes.outputs.kind }}
-          SITE_NEEDED: ${{ needs.changes.outputs.website }}
           FRONTEND_NEEDED: ${{ needs.changes.outputs.frontend }}
-          MOBILE_TS_NEEDED: ${{ needs.changes.outputs.mobile_ts }}
           RUST_NEEDED: ${{ needs.changes.outputs.rust }}
           DOCKER_NEEDED: ${{ needs.changes.outputs.server_docker }}
-          WEBSITE: ${{ needs.website.result }}
           RELEASE: ${{ needs.release.result }}
           FRONTEND: ${{ needs.frontend.result }}
-          MOBILE: ${{ needs.mobile.result }}
           RUST: ${{ needs.rust.result }}
           DOCKER: ${{ needs.docker.result }}
         run: |
-          echo "change detection: $CHANGES (kind=$KIND, website=$SITE_NEEDED, frontend=$FRONTEND_NEEDED, mobile_ts=$MOBILE_TS_NEEDED, rust=$RUST_NEEDED, docker=$DOCKER_NEEDED)  website: $WEBSITE  release: $RELEASE  frontend: $FRONTEND  mobile: $MOBILE  rust: $RUST  docker: $DOCKER"
+          echo "change detection: $CHANGES (kind=$KIND, frontend=$FRONTEND_NEEDED, rust=$RUST_NEEDED, docker=$DOCKER_NEEDED)  release: $RELEASE  frontend: $FRONTEND  rust: $RUST  docker: $DOCKER"
           if [ "$CHANGES" != "success" ]; then
             echo "::error::Change detection did not succeed, so nothing can be trusted."
             exit 1
@@ -454,38 +404,12 @@ jobs:
               esac
             done
           }
-          case "$SITE_NEEDED" in
-            true)
-              if [ "$WEBSITE" != "success" ]; then
-                echo "::error::The website changed, so its checks must pass."
-                exit 1
-              fi
-              ;;
-            false) settled "$WEBSITE" ;;
-            *)
-              echo "::error::Unexpected change detection output website='$SITE_NEEDED'."
-              exit 1
-              ;;
-          esac
           case "$KIND" in
             code)
               if [ "$FRONTEND" != "success" ]; then
                 echo "::error::Code changed, so the frontend checks must pass."
                 exit 1
               fi
-              case "$MOBILE_TS_NEEDED" in
-                true)
-                  if [ "$MOBILE" != "success" ]; then
-                    echo "::error::Mobile TypeScript inputs changed, so the mobile checks must pass."
-                    exit 1
-                  fi
-                  ;;
-                false) settled "$MOBILE" ;;
-                *)
-                  echo "::error::Unexpected change detection output mobile_ts='$MOBILE_TS_NEEDED'."
-                  exit 1
-                  ;;
-              esac
               case "$RUST_NEEDED" in
                 true)
                   if [ "$RUST" != "success" ]; then
@@ -519,13 +443,13 @@ jobs:
                 echo "::error::A release PR must pass the release checks."
                 exit 1
               fi
-              settled "$FRONTEND" "$MOBILE" "$RUST" "$DOCKER"
+              settled "$FRONTEND" "$RUST" "$DOCKER"
               ;;
             docs | site)
-              settled "$RELEASE" "$FRONTEND" "$MOBILE" "$RUST" "$DOCKER"
+              settled "$RELEASE" "$FRONTEND" "$RUST" "$DOCKER"
               ;;
             draft)
-              settled "$RELEASE" "$FRONTEND" "$MOBILE" "$RUST" "$DOCKER"
+              settled "$RELEASE" "$FRONTEND" "$RUST" "$DOCKER"
               echo "::notice::Draft pull request: checks run once it is ready for review."
               ;;
             *)

@@ -4028,22 +4028,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lettai-mobile-ffi"
-version = "1.0.0"
-dependencies = [
- "lettai-core",
- "lettai-host-rpc",
- "percent-encoding",
- "rcgen",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "url",
- "uuid",
-]
-
-[[package]]
 name = "lettai-server"
 version = "1.0.0"
 dependencies = [

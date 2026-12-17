@@ -4,7 +4,6 @@ import { LABEL_CATALOG as ISSUE_LABEL_CATALOG } from "./issue-labels.mjs";
 
 export const PR_LABEL_CATALOG = {
   ...ISSUE_LABEL_CATALOG,
-  website: { color: "0e8a16", description: "Website and docs site" },
   ci: { color: "ededed", description: "CI workflows and repository scripts" },
   "size/XS": { color: "0e8a16", description: "Very small change (< 20 lines)" },
   "size/S": { color: "5cb85c", description: "Small change (20-99 lines)" },
@@ -142,10 +141,6 @@ const AREA_PATH_RULES = [
       /^\.dockerignore$/,
       /^compose(\.[^/]+)?\.ya?ml$/,
     ],
-  },
-  {
-    label: "website",
-    patterns: [/^website\//, /^docs\/guides\//, /^docs\/assets\/screenshots\//],
   },
   {
     label: "documentation",

@@ -9,8 +9,7 @@
   "repository": "https://github.com/jacobs-256/LettAi.git",
   "packageManager": "bun@1.3.12",
   "workspaces": [
-    "frontend",
-    "website"
+    "frontend"
   ],
   "scripts": {
     "dev": "bun run frontend:dev",
@@ -25,10 +24,6 @@
     "build": "bun run frontend:build",
     "lint": "bun run frontend:lint",
     "typecheck": "bun run frontend:typecheck",
-    "site:dev": "bun run --cwd website dev",
-    "site:build": "bun run --cwd website build",
-    "site:check": "bun run --cwd website check",
-    "site:preview": "bun run --cwd website preview",
     "tauri": "bun scripts/tauri.mjs",
     "desktop:dev": "bun run tauri dev",
     "desktop:dev:isolated": "bun scripts/dev-isolated.mjs",
@@ -57,9 +52,6 @@
     "rust:clippy": "bun scripts/mcp-sidecar.mjs --placeholder && cargo clippy --workspace --all-targets --locked -- -D warnings",
     "rust:test": "bun scripts/mcp-sidecar.mjs --placeholder && cargo test --workspace --locked",
     "rust:test:ci": "bun scripts/mcp-sidecar.mjs --placeholder && cargo nextest run --workspace --locked --profile ci",
-    "mobile:ios:rust": "bun scripts/build-mobile-ios-rust.mjs",
-    "mobile:typecheck": "bun run --cwd mobile typecheck",
-    "mobile:test": "bun run --cwd mobile test",
     "check": "bun run version:check && bun run version:test && bun run i18n:check && bun run guardrails:check && bun run types:check && bun run typecheck && bun run lint && bun run frontend:test && bun run build && bun run rust:check"
   },
   "devDependencies": {

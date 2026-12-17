@@ -10,8 +10,20 @@
             <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.08"/>
             <stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
         </linearGradient>
+        <linearGradient id="ogl-lettai-ai-ring" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#2ee6d6"/>
+            <stop offset="0.48" stop-color="#3b82f6"/>
+            <stop offset="1" stop-color="#e879f9"/>
+        </linearGradient>
+        <linearGradient id="ogl-lettai-ai-spark" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#f472b6"/>
+            <stop offset="1" stop-color="#fde7ff"/>
+        </linearGradient>
         <clipPath id="clipPath1">
             <path fill="#000000" stroke="none" d="M 60 125 L 380 125 L 380 445 L 60 445 Z"/>
+        </clipPath>
+        <clipPath id="ogl-lettai-envelope">
+            <path fill="#000000" stroke="none" d="M 220 242 L 804 242 Q 868 242 868 306 L 868 718 Q 868 782 804 782 L 220 782 Q 156 782 156 718 L 156 306 Q 156 242 220 242 Z"/>
         </clipPath>
     </defs>
     <path fill="#f5f5f3" stroke="none" d="M 0 0 L 1200 0 L 1200 630 L 0 630 Z"/>
@@ -21,9 +33,24 @@
             <path fill="url(#ogl-lettai-plate)" stroke="none" d="M 272 65 L 752 65 C 866.32294 65 959 157.67706 959 272 L 959 752 C 959 866.32294 866.32294 959 752 959 L 272 959 C 157.67706 959 65 866.32294 65 752 L 65 272 C 65 157.67706 157.67706 65 272 65 Z"/>
             <path fill="none" stroke="url(#ogl-lettai-rim)" stroke-width="8" d="M 272 69 L 752 69 C 864.1139 69 955 159.8862 955 272 L 955 752 C 955 864.1139 864.1139 955 752 955 L 272 955 C 159.8862 955 69 864.1139 69 752 L 69 272 C 69 159.8862 159.8862 69 272 69 Z"/>
             <g>
-                <path fill="#f8fafc" stroke="none" d="M 300 488 L 700 488 Q 736 488 736 524 L 736 724 Q 736 760 700 760 L 300 760 Q 264 760 264 724 L 264 524 Q 264 488 300 488 Z"/>
-                <path fill="#929bb0" stroke="none" d="M 292 512 L 512 668 L 732 512 L 684 470 L 512 598 L 340 470 Z"/>
-                <path fill="#f8fafc" stroke="none" d="M 690 222 L 720.4001 299.6 L 798 330 L 720.4001 360.4 L 690 438 L 659.6 360.4 L 582 330 L 659.6 299.6 Z"/>
+                <path fill="#929bb0" stroke="none" d="M 220 242 L 804 242 Q 868 242 868 306 L 868 718 Q 868 782 804 782 L 220 782 Q 156 782 156 718 L 156 306 Q 156 242 220 242 Z"/>
+                <g clip-path="url(#ogl-lettai-envelope)">
+                    <path fill="#7eb8d8" stroke="none" d="M 80 192 L 944 192 L 944 332 L 790 346 L 650 462 Q 512 542 374 462 L 234 346 L 80 332 Z"/>
+                </g>
+                <path fill="none" stroke="#f8fafc" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M 210 320 L 374 462 Q 512 542 650 462 L 814 320"/>
+                <path fill="#12343a" stroke="none" d="M 458 406 L 566 406 C 594.7188 406 618 429.2812 618 458 L 618 566 C 618 594.7188 594.7188 618 566 618 L 458 618 C 429.2812 618 406 594.7188 406 566 L 406 458 C 406 429.2812 429.2812 406 458 406 Z"/>
+                <path fill="none" stroke="url(#ogl-lettai-ai-ring)" stroke-width="22" d="M 458 406 L 566 406 C 594.7188 406 618 429.2812 618 458 L 618 566 C 618 594.7188 594.7188 618 566 618 L 458 618 C 429.2812 618 406 594.7188 406 566 L 406 458 C 406 429.2812 429.2812 406 458 406 Z"/>
+                <g transform="matrix(0.5 0 0 0.5 444.205 412.29)">
+                    <path fill="#f8fafc" stroke="none" d="M 21.65039 300 L 89.18946 110.839836 L 131.33789 110.839836 L 198.62305 300 L 161.67969 300 L 128.54492 200.5957 Q 123.59375 184.85353 118.134766 167.14355 Q 112.67578 149.4336 105.69336 125.3125 L 114.96094 125.3125 Q 107.978516 149.4336 102.456055 167.14355 Q 96.93359 184.85353 91.728516 200.5957 L 57.70508 300 L 21.65039 300 Z M 61.76758 254.80469 L 61.76758 227.25587 L 158.50586 227.25587 L 158.50586 254.80469 L 61.76758 254.80469 Z M 249.53125 110.839836 L 249.53125 300 L 216.01563 300 L 216.01563 110.839836 L 249.53125 110.839836 Z"/>
+                </g>
+                <g>
+                    <g transform="matrix(1 0 0 1 448 443)">
+                        <path fill="url(#ogl-lettai-ai-spark)" stroke="none" d="M 0 -28 C 5 -10 9 -7 18 0 C 9 7 5 10 0 28 C -5 10 -9 7 -18 0 C -9 -7 -5 -10 0 -28 Z"/>
+                    </g>
+                    <g transform="matrix(0.62 0 0 0.62 408 421)">
+                        <path fill="url(#ogl-lettai-ai-spark)" stroke="none" d="M 0 -28 C 5 -10 9 -7 18 0 C 9 7 5 10 0 28 C -5 10 -9 7 -18 0 C -9 -7 -5 -10 0 -28 Z"/>
+                    </g>
+                </g>
             </g>
         </g>
     </g>

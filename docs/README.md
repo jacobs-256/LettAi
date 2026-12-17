@@ -16,7 +16,6 @@
 - 理解当前账号能力：阅读[账号配置与凭证生命周期](architecture/account-configuration.md)和[应用 API](contracts/app-api.md)。
 - 数据库启动与迁移：阅读[应用数据库版本化迁移与启动](architecture/database-migrations.md)，迁移覆盖账号、邮件缓存、草稿、发件箱、全文索引与邮件整理等状态；具体编号清单以 `core/src/storage/migrations.rs` 为准，启动准入和失败重试已实现。
 - 桌面后台运行：阅读[关闭窗口、托盘与退出](architecture/desktop-lifecycle.md)，默认每次询问、平台差异和草稿安全退出已有实现，三平台实机证据分别记录。
-- 移动端架构：阅读[移动端宿主](architecture/mobile.md)，了解 Expo React Native 与 C-ABI 薄桥、原生 WebView 正文隔离、系统凭据与全平台 TLS 策略及移动后台生命周期（架构已确认，代码待合入）。
 - 修改界面：先看[界面设计语言](architecture/ui-design.md)，了解画布与岛屿结构、无分割线约定和外壳组件。
 - 开发阅读区附加功能：先看[阅读优先](architecture/reading-first.md)，附加功能出错时不能影响基础阅读。
 - 国际化适配：查看[中英文文本适配](architecture/internationalization.md)，首版已实现界面与错误文本、语言设置、多窗口同步及 Rust 通知 / 引用模板；三平台打包体验与原生通知待验，日期等区域格式化仍为 Planned。
@@ -33,7 +32,7 @@
 | 目录 | 内容 | 本阶段状态 |
 | --- | --- | --- |
 | [product/](product/README.md) | 产品目标、当前范围、兼容边界与非目标 | 当前范围 / 后续 Planned |
-| [guides/](guides/README.md) | 用户指南，`zh-CN/` 与 `en/` 一一对应，中文为主；官网文档的构建源。两处旧 `README.md` 待新指南写完后移除 | 重写中 |
+| [guides/](guides/README.md) | 用户指南，`zh-CN/` 与 `en/` 一一对应，中文为主。应用帮助菜单打开这里的页面。两处旧 `README.md` 待新指南写完后移除 | 重写中 |
 | [architecture/](architecture/README.md) | 当前包边界与后续数据、流程设计 | 部分 Implemented |
 | [contracts/](contracts/README.md) | 桌面 IPC、HTTP 与本地 / 远程 MCP 契约 | 部分 Implemented / 接口未冻结 |
 | [ai-runtime/](ai-runtime/README.md) | 模型适配、运行生命周期和权限 | Initial draft |
@@ -42,7 +41,7 @@
 | [roadmap/](roadmap/README.md) | 已有能力、桌面发布准备与后续工作 | 部分 Implemented / 后续 Planned |
 | [reference/](reference/README.md) | 外部调研、接入评估与设计参考资料 | Reference |
 
-下载入口放在根 README，安装、账号接入、MCP 配置和已知限制由 `guides/` 维护，并与实际行为同步。`guides/` 是官网文档的构建源：[`website/`](../website/README.md) 构建时直接读取 `guides/zh-CN/` 与 `guides/en/` 的 Markdown，不另行维护副本，因此其中只放面向用户的稳定说明。每页一个主题，开头用 frontmatter 写 `title` 与 `description`，文件名用英文短词且两种语言相同；只链接指南内部页面或外部网址，不链接仓库里的开发文档；新增对外连接时同步更新隐私页。
+下载入口放在根 README，安装、账号接入、MCP 配置和已知限制由 `guides/` 维护，并与实际行为同步。`guides/` 只放面向用户的稳定说明，应用帮助菜单打开 GitHub 上的对应页面。每页一个主题，开头用 frontmatter 写 `title` 与 `description`，文件名用英文短词且两种语言相同；只链接指南内部页面或外部网址，不链接仓库里的开发文档；新增对外连接时同步更新隐私页。
 
 ## 状态与维护规则
 
