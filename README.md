@@ -13,7 +13,7 @@ The local-first, AI-native email client—lightweight, fast, and built to unite 
 
 English | [简体中文](README.zh-CN.md)
 
-[Website](https://github.com/jacobs-256/LettAi) · [Docs](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/) · [Releases](https://github.com/jacobs-256/LettAi/releases)
+[Docs](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/) · [Releases](https://github.com/jacobs-256/LettAi/releases)
 
 </div>
 

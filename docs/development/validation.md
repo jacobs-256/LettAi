@@ -78,7 +78,7 @@
 
 ## 5. 当前工程检查
 
-根 Cargo workspace 包含 `core`、`host-rpc`、`desktop`、`mcp-server`、`mcp-bridge`、`mobile-ffi` 与 `server`，前端工作区位于 `frontend/`。可执行：
+根 Cargo workspace 包含 `core`、`host-rpc`、`desktop`、`mcp-server`、`mcp-bridge` 与 `server`，前端工作区位于 `frontend/`。可执行：
 
 ```sh
 bun install --frozen-lockfile
@@ -110,7 +110,7 @@ git diff --check
 各项能证明什么：
 
 - `bun run check` 串起版本、脚本测试、资源、多宿主 / 后端门禁（`guardrails:check`）、生成类型、TypeScript、lint、前端测试、生产构建与 `cargo check`；它通过说明这些自动门禁通过，不说明窗口、通知或系统凭据库在某个平台上实测过。
-- `bun run guardrails:check`（`scripts/check-backend-guardrails.mjs`）校验多宿主 `host-rpc` 对齐与后端分层门禁：确认 `host-rpc/src/lib.rs` 声明的共享领域命令与前端 `frontend/src/lib/core-rpc-client.ts` 一一对齐，禁止在 `server/src/api/rpc.rs` 或 `mobile-ffi/src/commands.rs` 复制共享分发分支或为桌面专属系统命令添加伪桩，并校验 `mail_backend` 与 `uid_validity` 的访问边界。
+- `bun run guardrails:check`（`scripts/check-backend-guardrails.mjs`）校验多宿主 `host-rpc` 对齐与后端分层门禁：确认 `host-rpc/src/lib.rs` 声明的共享领域命令与前端 `frontend/src/lib/core-rpc-client.ts` 一一对齐，禁止在 `server/src/api/rpc.rs` 复制共享分发分支或为桌面专属系统命令添加伪桩，并校验 `mail_backend` 与 `uid_validity` 的访问边界。
 - `bun run tauri dev` 验证 Vite 开发服务器、Tauri 配置、桌面编译与窗口启动；`desktop:dev:isolated` 用独立数据目录与凭据 service 启动，适合不碰正式用户数据的验收。
 - `bun run tauri build` 验证前端产物进入桌面 release 构建并生成本机平台的安装包。因为 `bundle.createUpdaterArtifacts` 打开，没有 `TAURI_SIGNING_PRIVATE_KEY` 时会在产出 `.app.tar.gz` 之后以退出码 1 结束；本地验证可加 `--config '{"bundle":{"createUpdaterArtifacts":false}}'` 关闭更新包，只在本地临时覆盖，不改仓库发布配置。签名与 `.sig` 只在 CI 的 `release` 环境里验证。
 - `cargo check -p lettai-core` 证明核心可脱离 Tauri 构建；desktop 构建证明资源嵌入、权限生成与平台链接。
@@ -126,14 +126,12 @@ CI、手动 Linux 打包检查与 Release 共用 `scripts/install-linux-build-de
 
 `.github/workflows/ci.yml` 在每个 PR 和推送到 main 时运行，应用的常规 Linux Rust / 前端任务运行在 `ubuntu-24.04` 上，运行哪些任务由变更范围决定（见[发版流程](release.md#发版-pr-的-ci)）：
 
-- 官网：构建所用的文件有变化时运行 `version:check`、`site:check` 与 `site:build`，计入 `CI result`；没有变化时跳过。只改官网时不运行下面的应用检查。
-- Ubuntu 前端与仓库门禁（`Frontend and repository checks`）：任意代码改动都运行 `version:check`、`version:test`、`i18n:check` 与 `guardrails:check`（多宿主 `host-rpc` 对齐与后端分层门禁）；当改动涉及前端输入（`frontend=true`，即触及 `frontend/`、`locales/`、`branding/`、前端依赖 / CI 清单、通用脚本或未分类路径）时，继续运行 `typecheck`、`frontend:lint:ci`、`frontend:test` 与 Vite 打包（`frontend:build:bundle`，跳过与 `typecheck` 重复的 `tsc -b`）。仅改 Rust / 后端 / 容器 / 移动端代码（`frontend=false`，含推送到已通过 CI 的 `main` 且 `frontend=false`）在通过仓库门禁后跳过前端界面检查（跨边界 DTO 一致性仍由 Ubuntu Rust 任务的 `types:check` 校验）。
+- Ubuntu 前端与仓库门禁（`Frontend and repository checks`）：任意代码改动都运行 `version:check`、`version:test`、`i18n:check` 与 `guardrails:check`（多宿主 `host-rpc` 对齐与后端分层门禁）；当改动涉及前端输入（`frontend=true`，即触及 `frontend/`、`locales/`、`branding/`、前端依赖 / CI 清单、通用脚本或未分类路径）时，继续运行 `typecheck`、`frontend:lint:ci`、`frontend:test` 与 Vite 打包（`frontend:build:bundle`，跳过与 `typecheck` 重复的 `tsc -b`）。仅改 Rust / 后端 / 容器代码（`frontend=false`，含推送到已通过 CI 的 `main` 且 `frontend=false`）在通过仓库门禁后跳过前端界面检查（跨边界 DTO 一致性仍由 Rust 任务的 `types:check` 校验）。
 - 多宿主变更范围裁剪（由基准提交上的 `scripts/check-change-scope.mjs` 与 `scripts/lib/change-scope.mjs` 的 `hostScopes` 判定，出错时回退为全量检查）：
   - **纯前端改动**（仅修改 `frontend/` 且不含 `frontend/src/generated/`）：`frontend=true`、`rust=false`，跳过全部 Rust 矩阵与 Docker 构建，仅运行前端与仓库门禁。
-  - **仅改桌面宿主**（例如 `desktop/`、`mcp-server/`、`mcp-bridge/`）：`frontend=false`，跳过前端界面检查、macOS 上的 `mobile-ffi` iOS 目标交叉检查（`mobile_ios=false`）与服务端 Docker 构建（`server_docker=false`），运行仓库门禁与桌面四平台 Rust 矩阵（`desktop_matrix=true`）。
+  - **仅改桌面宿主**（例如 `desktop/`、`mcp-server/`、`mcp-bridge/`）：`frontend=false`，跳过前端界面检查与服务端 Docker 构建（`server_docker=false`），运行仓库门禁与 Rust 检查（`desktop_matrix=true`）。Rust 检查暂时只在 macOS ARM 上运行。
   - **仅改服务端 / 容器配置**（`server/`、`Dockerfile`、`.dockerignore`、`compose*.yml`）：`frontend=false`，运行仓库门禁、Ubuntu Rust 检查与 `Server Docker image`（`docker build`）验证，不触发前端界面检查、Windows 桌面矩阵与 iOS 目标检查。
-  - **仅改移动端**（`mobile-ffi/`、`mobile/`）：`frontend=false`，运行仓库门禁、Ubuntu Rust 检查与 macOS 上的 `mobile-ffi` iOS 目标交叉检查（`aarch64-apple-ios` 与 `aarch64-apple-ios-sim`），不触发前端界面检查、Windows 桌面矩阵与 Docker 构建。
-  - **共享核心 / RPC / 构建清单改动**（`core/`、`host-rpc/`、`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`package.json` 等）：同时触发完整桌面四平台 Rust 矩阵、`mobile-ffi` iOS 目标检查与 `Server Docker image` 构建，确保所有宿主同步保持可编译与一致；其中仅改 Rust 核心或 Cargo 清单时 `frontend=false`，改动 `package.json` 等前端共享清单时 `frontend=true`。
+  - **共享核心 / RPC / 构建清单改动**（`core/`、`host-rpc/`、`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`package.json` 等）：触发 Rust 检查与 `Server Docker image` 构建，确保桌面端和自托管服务端保持可编译与一致；其中仅改 Rust 核心或 Cargo 清单时 `frontend=false`，改动 `package.json` 等前端共享清单时 `frontend=true`。
 - Rust 检查与测试：**暂时只在 macOS ARM（`macos-26`）上运行**，不跑 Ubuntu 与 Windows。这一台执行 `rust:fmt`、`types:check` 与 `rust:clippy`（`-D warnings`）。推送到 `main` 且需要桌面矩阵时，同一台再跑 `rust:test:ci`。恢复四平台时，把 `ci.yml` 里 `rust_matrix` 改回 `ubuntu-24.04`、`macos-26`、`windows-2025` 与 `windows-11-arm`。
 - 草稿 PR 不运行检查，`CI result` 直接通过；转为可审阅时重新运行。
 
@@ -637,11 +635,9 @@ Windows 额外通过插件的 WebView2 设置关闭浏览器快捷键、触摸�
 - **实机升级**：在 macOS、Windows、AppImage 用带更新器的旧版分别验证自动下载、关闭自动更新后手动下载、立即重启和退出安装，核对新版本与原有数据。覆盖取消、断网重试、系统代理、缓存恢复、安装失败及写信和发信中的退出保护。分别记录相邻与跨版本升级；deb / rpm 核对仅提示和手动更新入口。
 - **成功提示与单语更新说明**：两种安装路径均须在主窗口就绪并切到前台时只提示一次，包括离线和静默启动后唤醒。“更新说明”在存在本地保存说明时打开应用内「已更新至」弹窗（并可在「设置 → 关于」再次打开），无说明时回退打开实际安装版本的 GitHub 发布页；全新安装、同版重开、安装失败不应显示成功提示。另核对更新说明在简体中文与英文之间切换时正确拆分单语条目、分类标题与多 PR 链接，其他语言或自由格式回退原文，且发布日期跟随应用语言。
 
-## 21. 官网
+## 21. 用户指南
 
-- `bun run site:check` 核对类型、更新日志双语拆分、安装包匹配、语言选择，以及指南页面两种语言齐全且都在侧栏中；`bun run site:build` 须成功，CI 中读不到最新 Release 时失败。
-- 修改 `worker/`、`wrangler.jsonc` 或 `_redirects` 后，用 `bun run site:preview` 在 Workers 运行时核对：无语言的地址按 cookie、浏览器语言依次选择；带语言的地址不跳转；未知地址返回 404。单元测试不能代替这一步。
-- 修改页面时核对浅色、深色与手机宽度。部署后核对 `github.com/jacobs-256/LettAi` 的首页、下载链接与文档搜索。
+没有对外官网。用户指南是 `docs/guides/` 里的 Markdown，应用帮助菜单打开 GitHub 上的对应页面。修改可见行为时，中英两份指南一起改，并在 GitHub 上打开核对。
 
 ## 22. 记录与审查
 

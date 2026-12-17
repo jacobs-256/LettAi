@@ -16,7 +16,7 @@ const master = readFileSync(join(root, "branding/logo.svg"), "utf8");
 const artwork = master.replace(/^[\s\S]*?<svg\b[^>]*>/, "").replace(/<\/svg>\s*$/, "")
   .replace(/<(title|desc)\b[^>]*>[\s\S]*?<\/\1>/g, "").trim();
 const glyph = artwork.match(/<g\b[\s\S]*<\/g>/)?.[0];
-if (!glyph || !/viewBox="0 0 1024 1024"/.test(master) || !glyph.includes('fill="#929BB0"') || !glyph.includes('fill="#F8FAFC"')) {
+if (!glyph || !/viewBox="0 0 1024 1024"/.test(master) || !glyph.includes('fill="#929BB0"') || !glyph.includes('"#F8FAFC"')) {
   throw new Error("branding/logo.svg must retain the 1024-square canvas and the two-tone glyph group.");
 }
 const font = { loadSystemFonts: false, fontFiles: [join(root, "branding/fonts/LettAiBrandText.ttf")] };
@@ -34,8 +34,13 @@ function scopeIds(fragment, prefix) {
 function recolorGlyph(primary, secondary = primary, secondaryOpacity = 1) {
   const opacityAttr = secondaryOpacity < 1 ? ` fill-opacity="${secondaryOpacity}"` : "";
   return glyph
-    .replace('fill="#929BB0"', `fill="${secondary}"${opacityAttr}`)
-    .replace('fill="#F8FAFC"', `fill="${primary}"`);
+    .replaceAll('fill="#929BB0"', `fill="${secondary}"${opacityAttr}`)
+    .replaceAll('fill="#7EB8D8"', `fill="${primary}"`)
+    .replaceAll('fill="#12343A"', `fill="${secondary}"${opacityAttr}`)
+    .replaceAll('fill="url(#lettai-ai-spark)"', `fill="${primary}"`)
+    .replaceAll('stroke="url(#lettai-ai-ring)"', `stroke="${primary}"`)
+    .replaceAll('fill="#F8FAFC"', `fill="${primary}"`)
+    .replaceAll('stroke="#F8FAFC"', `stroke="${primary}"`);
 }
 const scaledGlyph = (scale = 1, primary = "#fff", secondary = primary, secondaryOpacity = 1) =>
   `<g transform="translate(512 512) scale(${scale}) translate(-512 -512)">${recolorGlyph(primary, secondary, secondaryOpacity)}</g>`;
@@ -135,14 +140,14 @@ const lightArtworkBase =
 const logoLight =
   `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="light-lettai-title light-lettai-description">\n` +
   `  <title id="light-lettai-title">LettAi</title>\n` +
-  `  <desc id="light-lettai-description">An open envelope and a four-point spark on a soft mist rounded square.</desc>\n` +
+  `  <desc id="light-lettai-description">An open envelope with a centered AI mark on a soft mist rounded square.</desc>\n` +
   `  ${scopeIds(lightArtworkBase, "light")}\n` +
   `</svg>\n`;
 
 const square = svg(1024, 1024, `${fullBleedDarkDefs("sq")}${glyph}`);
 const maskable = svg(1024, 1024, `${fullBleedDarkDefs("msk")}${scaledGlyph(0.92, "#F8FAFC", "#929BB0")}`);
 const favicon = svg(64, 64, scopeIds(artwork, "fav"), "64 64 896 896");
-const safariMask = svg(1024, 1024, scaledGlyph(1.64, "#000", "#000", 1));
+const safariMask = svg(1024, 1024, scaledGlyph(1.22, "#000", "#000", 1));
 const marks = {};
 const lockups = {};
 put("branding/variants/logo-light.svg", logoLight);
@@ -150,7 +155,7 @@ put("branding/variants/app-square.svg", square);
 put("branding/variants/app-maskable.svg", maskable);
 for (const [name, color] of [["black", "#000"], ["white", "#fff"]]) {
   const short = name === "black" ? "b" : "w";
-  marks[name] = svg(1024, 1024, scaledGlyph(1.64, color, color, 0.58));
+  marks[name] = svg(1024, 1024, scaledGlyph(1.22, color, color, 0.58));
   put(`branding/variants/mark-${name}.svg`, marks[name]);
   const word = wordmark(color);
   const wordSvg = svg(word.width + 32, word.height + 32, `<g transform="translate(16 16)">${word.body}</g>`);
@@ -326,8 +331,8 @@ preview += text("App icons (Dark default &amp; Light)", 56, 169, 18) +
   nested(scopeIds(lightArtworkBase, "p-light"), 336, 206, 212) +
   text("Soft mist", 384, 456, 15, "#666c72");
 preview += text("Monochrome marks", 640, 169, 18, "#fff") +
-  nested(scaledGlyph(1.64, "#fff", "#fff", 0.58), 668, 226, 172) +
-  `<rect x="920" y="226" width="172" height="172" rx="12" fill="#fff"/>` + nested(scaledGlyph(1.64, "#000", "#000", 0.58), 920, 226, 172);
+  nested(scaledGlyph(1.22, "#fff", "#fff", 0.58), 668, 226, 172) +
+  `<rect x="920" y="226" width="172" height="172" rx="12" fill="#fff"/>` + nested(scaledGlyph(1.22, "#000", "#000", 0.58), 920, 226, 172);
 for (const [name, y, bg] of [["black", 518, "#fff"], ["white", 710, "#15181b"]]) {
   const content = lockups[name].replace(/^<svg\b[^>]*>/, "").replace(/<\/svg>\s*$/, "");
   const width = Number(lockups[name].match(/width="([\d.]+)"/)[1]);

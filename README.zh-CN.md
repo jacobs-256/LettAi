@@ -13,7 +13,7 @@
 
 [English](README.md) | 简体中文
 
-[官网](https://github.com/jacobs-256/LettAi) · [文档](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/zh-CN/) · [发布版本](https://github.com/jacobs-256/LettAi/releases)
+[文档](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/zh-CN/) · [发布版本](https://github.com/jacobs-256/LettAi/releases)
 
 </div>
 

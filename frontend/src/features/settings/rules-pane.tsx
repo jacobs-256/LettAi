@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Add01Icon, ArrowDown01Icon, ArrowUp01Icon, Delete02Icon, Edit02Icon } from '@hugeicons/core-free-icons'
 import {
@@ -22,37 +23,37 @@ import type { LettaiClient } from '@/lib/lettai-client'
 import { SettingsGroup, SettingsLoadError, SettingsPage } from './settings-layout'
 import { RuleDialog } from './rule-dialog'
 
+const rulesKey = ['settings', 'mail-rules'] as const
+
+type LoadedRules = { rules: MailRule[]; accounts: Account[]; folders: Folder[] }
+
 /** Settings → Mail → Rules. Rules stay on this computer. */
 export function RulesPane({ client }: { client: LettaiClient }) {
   useTranslation('settings')
-  const [rules, setRules] = useState<MailRule[] | null>(null)
-  const [accounts, setAccounts] = useState<Account[]>([])
-  const [folders, setFolders] = useState<Folder[]>([])
-  const [error, setError] = useState<unknown>(null)
+  const queryClient = useQueryClient()
+  const loaded = useQuery({
+    queryKey: rulesKey,
+    queryFn: async (): Promise<LoadedRules> => {
+      const [rules, accounts] = await Promise.all([client.listMailRules(), client.listAccounts()])
+      const folders = (await Promise.all(accounts.map((account) => client.listFolders(account.id)))).flat()
+      return { rules, accounts, folders }
+    },
+  })
   const [editing, setEditing] = useState<MailRule | null | undefined>(undefined)
   const [removing, setRemoving] = useState<MailRule | null>(null)
   const [applying, setApplying] = useState<MailRule | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setError(null)
-    try {
-      const [nextRules, nextAccounts] = await Promise.all([client.listMailRules(), client.listAccounts()])
-      const nextFolders = (await Promise.all(nextAccounts.map((account) => client.listFolders(account.id)))).flat()
-      setRules(nextRules)
-      setAccounts(nextAccounts)
-      setFolders(nextFolders)
-    } catch (caught) {
-      setError(caught)
-    }
-  }, [client])
-
-  useEffect(() => { void load() }, [load])
-
-  if (error && !rules) {
-    return <SettingsLoadError message={t('settings:rulesReadFailed')} error={error} onRetry={() => void load()} />
+  const setRules = (next: MailRule[] | ((current: MailRule[]) => MailRule[])) => {
+    queryClient.setQueryData<LoadedRules>(rulesKey, (current) => (
+      current ? { ...current, rules: typeof next === 'function' ? next(current.rules) : next } : current
+    ))
   }
-  if (!rules) {
+
+  if (!loaded.data) {
+    if (loaded.isError) {
+      return <SettingsLoadError message={t('settings:rulesReadFailed')} error={loaded.error} onRetry={() => void loaded.refetch()} />
+    }
     return (
       <Delayed>
         <div className="flex justify-center p-10"><Spinner className="size-5 text-muted-foreground" /></div>
@@ -60,10 +61,11 @@ export function RulesPane({ client }: { client: LettaiClient }) {
     )
   }
 
+  const { rules, accounts, folders } = loaded.data
+
   const save = async (request: SaveMailRuleRequest) => {
     const saved = await client.saveMailRule(request)
-    setRules((current) => {
-      const rows = current ?? []
+    setRules((rows) => {
       const index = rows.findIndex((rule) => rule.id === saved.id)
       if (index < 0) return [...rows, saved]
       return rows.map((rule) => rule.id === saved.id ? saved : rule)
@@ -80,9 +82,8 @@ export function RulesPane({ client }: { client: LettaiClient }) {
     setRules(next)
     try {
       setRules(await client.reorderMailRules(next.map((rule) => rule.id)))
-    } catch (caught) {
-      setError(caught)
-      void load()
+    } catch {
+      void loaded.refetch()
     }
   }
 
@@ -97,8 +98,8 @@ export function RulesPane({ client }: { client: LettaiClient }) {
                 checked={rule.enabled}
                 aria-label={t('settings:rulesEnabled', { name: rule.name })}
                 onCheckedChange={(enabled) => {
-                  setRules((current) => current?.map((item) => item.id === rule.id ? { ...item, enabled } : item) ?? null)
-                  void client.setMailRuleEnabled(rule.id, enabled).catch(() => void load())
+                  setRules((current) => current.map((item) => item.id === rule.id ? { ...item, enabled } : item))
+                  void client.setMailRuleEnabled(rule.id, enabled).catch(() => void loaded.refetch())
                 }}
               />
               <div className="min-w-0 flex-1">
@@ -154,7 +155,7 @@ export function RulesPane({ client }: { client: LettaiClient }) {
               const rule = removing
               setRemoving(null)
               if (!rule) return
-              void client.deleteMailRule(rule.id).then(() => setRules((current) => current?.filter((item) => item.id !== rule.id) ?? [])).catch(() => void load())
+              void client.deleteMailRule(rule.id).then(() => setRules((current) => current.filter((item) => item.id !== rule.id))).catch(() => void loaded.refetch())
             }}>{t('settings:rulesDelete')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -173,7 +174,7 @@ export function RulesPane({ client }: { client: LettaiClient }) {
               if (!rule) return
               void client.applyMailRule(rule.id).then((result) => {
                 setNotice(t('settings:rulesRan', { considered: result.considered, matched: result.matched }))
-              }).catch(() => void load())
+              }).catch(() => void loaded.refetch())
             }}>{t('settings:rulesApplyConfirm')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

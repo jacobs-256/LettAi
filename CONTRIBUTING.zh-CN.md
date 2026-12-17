@@ -2,7 +2,7 @@
 
 [English](CONTRIBUTING.md) | 简体中文
 
-LettAi 包含 Rust 邮件核心（`core/`）、宿主无关的共享领域 RPC 层（`host-rpc/`）、React + TypeScript + Vite + shadcn 前端（`frontend/`，经 `CoreRpcClient` 调用共享命令）、Tauri 桌面宿主（`desktop/`）与本地 MCP 服务。桌面端是当前已发布的主力产品，收发、阅读、搜索、整理、内置 AI 与本地 MCP 均已实现；自托管服务端（`server/`）与移动端 C-ABI 桥接（`mobile-ffi/`）也在工作区内，目前处于测试 / 未发布阶段。请先阅读[文档入口](docs/README.md)、[架构总览](docs/architecture/overview.md)和[路线图](docs/roadmap/README.md)，区分现有能力、手测证据与后续规划。
+LettAi 包含 Rust 邮件核心（`core/`）、宿主无关的共享领域 RPC 层（`host-rpc/`）、React + TypeScript + Vite + shadcn 前端（`frontend/`，经 `CoreRpcClient` 调用共享命令）、Tauri 桌面宿主（`desktop/`）与本地 MCP 服务。桌面端是当前已发布的主力产品，收发、阅读、搜索、整理、内置 AI 与本地 MCP 均已实现；自托管服务端（`server/`）也在工作区内，目前处于测试 / 未发布阶段。请先阅读[文档入口](docs/README.md)、[架构总览](docs/architecture/overview.md)和[路线图](docs/roadmap/README.md)，区分现有能力、手测证据与后续规划。
 
 ## 工作方式
 
@@ -16,16 +16,16 @@ LettAi 包含 Rust 邮件核心（`core/`）、宿主无关的共享领域 RPC �
 LettAi 采用共享核心、多宿主架构，并以桌面端为主力演进主线：
 
 - **Tier 1（功能 PR 必需范围）**：`core` + `host-rpc` + `frontend`（`CoreRpcClient` 与共享 UI），在桌面端及自动化检查上完成验证。外部贡献者实现邮件领域功能时，**不需要**同步编写移动端界面或自托管专属管理页。
-- **Tier 2（暂停推进 / 按里程碑对齐）**：自托管（`server`）与移动端（`mobile-ffi` / 未来 `mobile`）目前处于未发布 / 测试阶段，功能迭代排在桌面端之后。它们只需保持可编译并通过仓库门禁；提交大型独立的 `server` 或 `mobile` 功能 PR 前，请先开 Issue 对齐。
+- **Tier 2（暂停推进 / 按里程碑对齐）**：自托管（`server`）目前处于未发布 / 测试阶段，功能迭代排在桌面端之后。它只需保持可编译并通过仓库门禁；提交大型独立的 `server` 功能 PR 前，请先开 Issue 对齐。
 - **架构红线（由 `bun run guardrails:check` 强制校验）**：
-  - 宿主无关的领域命令统一放在 `host-rpc/`（`lettai-host-rpc`）和 `frontend/src/lib/core-rpc-client.ts`，禁止在 `server/` 或 `mobile-ffi/` 中复制粘贴 `Args` 结构或重复编写共享命令分发分支。
-  - 桌面专属 OS 能力（窗口外观、托盘、开机自启、原生文件选择器、应用内更新、本地 MCP Agent 配置、原生日历等）严格留在 `desktop/` 中，并通过 `frontend/src/lib/host/capabilities.ts` 按能力门控，禁止在 `server/` 或 `mobile-ffi/` 中添加伪无操作桩（no-op stub）。
+  - 宿主无关的领域命令统一放在 `host-rpc/`（`lettai-host-rpc`）和 `frontend/src/lib/core-rpc-client.ts`，禁止在 `server/` 中复制粘贴 `Args` 结构或重复编写共享命令分发分支。
+  - 桌面专属 OS 能力（窗口外观、托盘、开机自启、原生文件选择器、应用内更新、本地 MCP Agent 配置、原生日历等）严格留在 `desktop/` 中，并通过 `frontend/src/lib/host/capabilities.ts` 按能力门控，禁止在 `server/` 中添加伪无操作桩（no-op stub）。
 - **Conventional Commit / PR 标题作用域**：共享产品能力使用领域作用域（`mail`、`accounts`、`compose`、`sync`、`ai`、`mcp`、`ui`、`rpc`）；仅影响单一宿主的 PR 使用明确的宿主作用域（`desktop`、`server`、`web`、`mobile`）。
 
 ## 工程约定
 
 - Rust 使用 Cargo 与仓库固定工具链，提交 `Cargo.lock`；前端使用 Bun 工作区，提交根目录 `bun.lock`。浏览器 mock 用于界面开发，真实收发和系统能力需通过桌面宿主验证。
-- Rust 核心合并业务与通用实现（包含 `core/src/mail/body_source.rs` 中的共享阅读正文源 `BodySource`），不单设 infra 包，也不依赖 Tauri 或 Axum。宿主无关的领域 RPC 命令统一收口在 `host-rpc`（`lettai-host-rpc`），由桌面端、`server` 与 `mobile-ffi` 共用；MCP 与内置助手复用核心应用服务和共享工具层。
+- Rust 核心合并业务与通用实现（包含 `core/src/mail/body_source.rs` 中的共享阅读正文源 `BodySource`），不单设 infra 包，也不依赖 Tauri 或 Axum。宿主无关的领域 RPC 命令统一收口在 `host-rpc`（`lettai-host-rpc`），由桌面端与 `server` 共用；MCP 与内置助手复用核心应用服务和共享工具层。
 - Rust 内部使用 `snake_case`，跨边界 JSON 使用 `camelCase`；结构化错误和权限在核心服务统一处理。
 - 凭证、邮箱正文、真实附件、模型提示词原文和本地连接配置不得进入提交、日志或测试快照。测试邮件使用合成数据。
 - 涉及同步、发送、HTML、权限和迁移的改动，应包含故障路径验证；普通文档排版修改无需新增测试。

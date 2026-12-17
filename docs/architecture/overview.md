@@ -1,12 +1,12 @@
 # LettAi 架构总览
 
-状态：**桌面邮件核心、「此刻」助手与本地 MCP 为已发布主力产品；`host-rpc` 共享领域 RPC 层、自托管 Web 宿主（`server/`）与移动端 C-ABI 桥接（`mobile-ffi/`）已入仓（后两者当前处于测试 / 未发布阶段）**。core、`host-rpc`、Tauri 宿主和 React 工作台提供账号与凭据管理、按账号路由的 IMAP / SMTP / POP3 / Exchange EWS、本地缓存和搜索、隔离阅读、邮件整理、富文本草稿与发送队列，以及内置 AI 和本地 MCP 工具入口。验证方式见[验证指引](../development/validation.md)。
+状态：**桌面邮件核心、「此刻」助手与本地 MCP 为已发布主力产品；`host-rpc` 共享领域 RPC 层与自托管 Web 宿主（`server/`）已入仓（`server/` 当前处于测试 / 未发布阶段）。**core、`host-rpc`、Tauri 宿主和 React 工作台提供账号与凭据管理、按账号路由的 IMAP / SMTP / POP3 / Exchange EWS、本地缓存和搜索、隔离阅读、邮件整理、富文本草稿与发送队列，以及内置 AI 和本地 MCP 工具入口。验证方式见[验证指引](../development/validation.md)。
 
 ## 1. 总体结构
 
-采用模块化单体、统一领域 RPC 层与轻量宿主。每个数据目录只有一个 Rust 核心实例拥有数据库、同步任务和发件队列。桌面端、自托管 [Web 宿主](web-server.md)与[移动端宿主](mobile.md)（`mobile-ffi/`，iOS / Android）均通过共享的 `host-rpc/`（`lettai-host-rpc`）分发宿主无关的领域命令，并复用 `core/src/mail/body_source.rs` 中的共享阅读正文源 `BodySource` 与 `mail_body_css`；Web 每个租户独立装配核心，各宿主使用各自的数据目录。
+采用模块化单体、统一领域 RPC 层与轻量宿主。每个数据目录只有一个 Rust 核心实例拥有数据库、同步任务和发件队列。桌面端与自托管 [Web 宿主](web-server.md)均通过共享的 `host-rpc/`（`lettai-host-rpc`）分发宿主无关的领域命令，并复用 `core/src/mail/body_source.rs` 中的共享阅读正文源 `BodySource` 与 `mail_body_css`；Web 每个租户独立装配核心，各宿主使用各自的数据目录。
 
-桌面、浏览器、移动端桥接、内置助手和 MCP 通过各自入口使用共享核心。
+桌面、浏览器、内置助手和 MCP 通过各自入口使用共享核心。
 
 ```text
 前端工作台（React + TypeScript + Vite + shadcn；账号设置、收信阅读、富文本写信与语言设置）
@@ -14,7 +14,6 @@
          ├── Tauri IPC adapter ── desktop（桌面宿主）
          └── HTTP + SSE adapter ─ server（自托管 Web 宿主，测试 / 未发布）
                                        │
-移动端原生层（规划中） ── C-ABI ── mobile-ffi（测试 / 未发布）
                                        │
                                        ▼
                         host-rpc（lettai-host-rpc：统一领域命令契约与分发）
@@ -46,7 +45,7 @@ MCP bridge 完成 token 握手后只转发 MCP 消息，本地 MCP 服务与工�
 | --- | --- | --- |
 | UI | React + TypeScript + Vite，已初始化 | 三栏工作台与设置弹窗；桌面 Tauri 适配与 Web HTTP 适配共同复用 `CoreRpcClient`（`frontend/src/lib/core-rpc-client.ts`）发起领域命令，桌面专属能力经 `frontend/src/lib/host/capabilities.ts` 门控，普通浏览器预览使用 mock |
 | UI 基础 | shadcn `base-mira` preset，已初始化 | 账号业务界面使用 shadcn 组件组合，缺少组件时按现有 preset 安装 |
-| 共享 RPC | `host-rpc`（`lettai-host-rpc`） | 桌面、Web 与移动端共享的宿主无关领域命令分发与 JSON 参数契约；与 `CoreRpcClient` 保持对齐，由 `bun run guardrails:check` 强制检查 |
+| 共享 RPC | `host-rpc`（`lettai-host-rpc`） | 桌面与 Web 共享的宿主无关领域命令分发与 JSON 参数契约；与 `CoreRpcClient` 保持对齐，由 `bun run guardrails:check` 强制检查 |
 | 文本语言 | `i18next + react-i18next`；Rust 使用有类型的共享资源子集，已实现 | 根 `locales/{zh-CN,en}/` 随包提供，语言由设置快照统一派生；宿主注入系统语言，core 不读取平台 API。首版只适配文本，日期等区域格式化另行规划 |
 | 桌面 | Tauri v2，已初始化 | 使用 `frontend/dist` / Vite `devUrl`；账号 IPC、user-data-dir 与系统凭据库装配已接通；正文经自定义协议与 opaque sandbox iframe（仅静态 `sha256` 宿主脚本）隔离；`tauri-plugin-single-instance` 使第二次启动只唤起已运行的窗口，`tauri-plugin-window-state` 记住主窗口的大小、位置与最大化 / 全屏（刻意不恢复窗口装饰与可见性，主窗口先隐藏创建、恢复后再显示）；打包版本去掉浏览器默认行为（右键菜单、刷新 / 打印 / 查找 / 检查器快捷键等），主界面靠前端拦截，Windows 另用 WebView2 设置关闭浏览器快捷键与表单记忆；邮件正文沙箱 iframe 内普通文本保留原生右键菜单，绑定链接由静态宿主脚本交主窗口弹出可信菜单 |
 | 核心 | Rust，`LettaiCore` 应用服务门面 | 账号存储采用单写入连接加锁短事务配合有界只读 WAL 快照池，宿主经阻塞线程调用；每个账号一个 tokio 后台同步任务，运行时由宿主注入；持锁期间不做网络 I/O |
@@ -62,10 +61,10 @@ MCP bridge 完成 token 握手后只转发 MCP 消息，本地 MCP 服务与工�
 
 ## 3. 目标目录与依赖
 
-关键目录直接放在仓库根目录。`core/`、`host-rpc/`、`desktop/`、`mcp-server/`、`mcp-bridge/`、`mobile-ffi/` 与 `server/` 是现有 Cargo workspace 成员，`frontend/` 与 `website/` 是 Bun 工作区包；`.github/workflows/ci.yml` 按变更范围编排前端与多平台 Rust / Docker 检查。Cargo 包名表达当前工程依赖，不冻结对外程序、安装包或镜像名称。
+关键目录直接放在仓库根目录。`core/`、`host-rpc/`、`desktop/`、`mcp-server/`、`mcp-bridge/` 与 `server/` 是现有 Cargo workspace 成员，`frontend/` 是 Bun 工作区包；`.github/workflows/ci.yml` 按变更范围编排前端与多平台 Rust / Docker 检查。Cargo 包名表达当前工程依赖，不冻结对外程序、安装包或镜像名称。
 
 ```text
-Cargo.toml                  # workspace：core + host-rpc + desktop + mcp-server + mcp-bridge + mobile-ffi + server
+Cargo.toml                  # workspace：core + host-rpc + desktop + mcp-server + mcp-bridge + server
 Cargo.lock                  # Rust 依赖解析结果
 rust-toolchain.toml          # 固定 Rust 工具链、rustfmt、Clippy
 core/                       # lettai-core，共享核心；业务与通用实现均在这里
@@ -93,7 +92,6 @@ desktop/                    # lettai-desktop，Tauri 桌面宿主（已发布主
   capabilities/             # 主窗口权限
   icons/                    # 正式桌面应用图标与托盘图标资源
 server/                     # lettai-server，多用户自托管 Web 宿主与远程 MCP（测试 / 未发布）
-mobile-ffi/                 # lettai-mobile-ffi，移动端 C-ABI 桥接（测试 / 未发布）
 frontend/                   # React + TypeScript + Vite + shadcn 前端
   src/features/accounts/    # 账号管理、修改连接与添加账号弹窗，资料与连接表单
   src/features/mail/        # 三栏邮件工作台
@@ -114,9 +112,9 @@ branding/                   # 主 Logo 源稿、品牌变体、分享素材与�
 .github/workflows/ci.yml    # 按变更范围编排的前端、多平台 Rust、iOS 目标与 Docker 检查
 ```
 
-当前依赖为 **`desktop → host-rpc → core`**、**`server → host-rpc → core`**、**`mobile-ffi → host-rpc → core`**、**`desktop → mcp-server → core`**、**`server → mcp-server → core`**；`mcp-bridge` 不链接 `core`。`server` 自行装配远程 MCP 传输与授权，与本地 MCP 共用 `mcp-server` 的工具描述符转换（`wire::to_tool`），两端向客户端公布的同一工具不会出现差异。不再单设 `infra` 包：存储、邮件协议、网络路由、模型适配与共享阅读正文源（`core/src/mail/body_source.rs` 的 `BodySource` 及 `mail_body_css` / 暗色样式辅助）随功能放入 `core` 内部模块。宿主无关意味着 `core` 与 `host-rpc` 不导入 Tauri、Axum 或 UI API；平台特定能力按需要由各自宿主实现，桌面专属 OS 能力严格留在 `desktop/` 并由 `frontend/src/lib/host/capabilities.ts` 门控，不在 `server/` 或 `mobile-ffi/` 添加伪无操作桩（由 `bun run guardrails:check` 校验）。
+当前依赖为 **`desktop → host-rpc → core`**、**`server → host-rpc → core`**、**`desktop → mcp-server → core`**、**`server → mcp-server → core`**；`mcp-bridge` 不链接 `core`。`server` 自行装配远程 MCP 传输与授权，与本地 MCP 共用 `mcp-server` 的工具描述符转换（`wire::to_tool`），两端向客户端公布的同一工具不会出现差异。不再单设 `infra` 包：存储、邮件协议、网络路由、模型适配与共享阅读正文源（`core/src/mail/body_source.rs` 的 `BodySource` 及 `mail_body_css` / 暗色样式辅助）随功能放入 `core` 内部模块。宿主无关意味着 `core` 与 `host-rpc` 不导入 Tauri、Axum 或 UI API；平台特定能力按需要由各自宿主实现，桌面专属 OS 能力严格留在 `desktop/` 并由 `frontend/src/lib/host/capabilities.ts` 门控，不在 `server/` 添加伪无操作桩（由 `bun run guardrails:check` 校验）。
 
-邮件同步、收信、发信、重试与持久化均由 Rust core 承担，前端负责展示、输入和交互。桌面 IPC、Web `/api/v1/rpc/{command}` 与移动端 C-ABI 经 `host-rpc` 共享同一套领域命令契约与核心应用服务，本地 / 远程 MCP 与内置助手复用同一工具层与服务。出现独立发布、可选重依赖或明确复用需求时，再评估拆包。
+邮件同步、收信、发信、重试与持久化均由 Rust core 承担，前端负责展示、输入和交互。桌面 IPC 与 Web `/api/v1/rpc/{command}` 经 `host-rpc` 共享同一套领域命令契约与核心应用服务，本地 / 远程 MCP 与内置助手复用同一工具层与服务。出现独立发布、可选重依赖或明确复用需求时，再评估拆包。
 
 服务商差异通过 core 内的中立兼容接口接入，具体识别与偏差处理放在 `core/src/providers/`，不在主干同步、发送、存储流程中散布品牌分支。模块边界、已发送副本对账和扩展约束以[邮箱服务商兼容层](provider-compatibility.md)为准。
 
