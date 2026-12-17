@@ -34,7 +34,7 @@ import { canSend } from '@/features/accounts/account-status'
 import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
 import { Spinner } from '@/components/ui/spinner'
 import { toast } from '@/components/ui/toast'
-import { clientFailureCode, type MailxClient } from '@/lib/mailx-client'
+import { clientFailureCode, type LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { mergeRecipients, type Recipient } from './address-parse'
 import { RecipientField, type RecipientDragData, type RecipientDropData, type RecipientFieldHandle, type RecipientRow } from './recipient-field'
@@ -90,7 +90,7 @@ export type ComposerController = {
 }
 
 type ComposerProps = {
-  client: MailxClient
+  client: LettaiClient
   draftId: string
   accounts: Account[]
   /** The subject as typed, for the window title. */

@@ -53,7 +53,7 @@ bun_version=$(sed -nE 's/.*"packageManager" *: *"bun@([^"]+)".*/\1/p' "$repo_roo
 dockerfile="$repo_root/scripts/lib/linux-builder.Dockerfile"
 deps_script="$repo_root/scripts/install-linux-build-deps.sh"
 image_hash=$(sha256sum "$dockerfile" "$deps_script" | sha256sum | cut -c1-12)
-image_tag="mailx-linux-builder:ubuntu-22.04-${rust_channel}-${bun_version}-${image_hash}"
+image_tag="lettai-linux-builder:ubuntu-22.04-${rust_channel}-${bun_version}-${image_hash}"
 
 if ! docker image inspect "$image_tag" > /dev/null 2>&1; then
   docker build \

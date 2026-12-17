@@ -13,7 +13,7 @@ beforeAll(() => {
 
 const existing: Template = {
   id: '11111111-1111-4111-8111-111111111111', name: '周报', subject: '{{today}} 周报',
-  bodyHtml: '<p><span data-mailx-var="recipientName" data-fallback="各位">收件人姓名</span>您好</p>', bodyText: '各位您好',
+  bodyHtml: '<p><span data-lettai-var="recipientName" data-fallback="各位">收件人姓名</span>您好</p>', bodyText: '各位您好',
   images: [], attachments: [{ id: 'a1', fileName: '旧附件.pdf', mediaType: 'application/pdf', size: 1024 }],
   variables: ['today', 'recipientName'], createdAt: 't', updatedAt: 't',
 }
@@ -40,7 +40,7 @@ describe('template dialog', () => {
       keptAttachments: ['a1'],
       stagedAttachments: [],
     })))
-    expect(client.saveTemplate.mock.calls[0][0].bodyHtml).toContain('data-mailx-var="recipientName"')
+    expect(client.saveTemplate.mock.calls[0][0].bodyHtml).toContain('data-lettai-var="recipientName"')
   })
 
   it('inserts variables from the toolbar and edits a chip\'s fallback', async () => {
@@ -56,7 +56,7 @@ describe('template dialog', () => {
     await userEvent.click(within(popover).getByRole('button', { name: '应用' }))
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(client.saveTemplate).toHaveBeenCalled())
-    expect(client.saveTemplate.mock.calls[0][0].bodyHtml).toMatch(/data-mailx-var="originalSender"[^>]*data-fallback="您"|data-fallback="您"[^>]*data-mailx-var="originalSender"/)
+    expect(client.saveTemplate.mock.calls[0][0].bodyHtml).toMatch(/data-lettai-var="originalSender"[^>]*data-fallback="您"|data-fallback="您"[^>]*data-lettai-var="originalSender"/)
   })
 
   it('adds and removes template attachments', async () => {

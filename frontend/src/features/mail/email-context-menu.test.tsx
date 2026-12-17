@@ -37,7 +37,7 @@ type ContactCallbacks =
 
 function everything(): Required<Omit<EmailMenuCallbacks, ContactCallbacks>> {
   return {
-    onOpen: vi.fn(), onRespond: vi.fn(), onFlag: vi.fn(), onArchive: vi.fn(), onSnooze: vi.fn(), onUnsnooze: vi.fn(), onOpenCustomSnooze: vi.fn(), canSnooze: () => true, onDelete: vi.fn(), onRemoveLocal: vi.fn(), canArchive: () => true,
+    onOpen: vi.fn(), onRespond: vi.fn(), onFlag: vi.fn(), onArchive: vi.fn(), onSnooze: vi.fn(), onUnsnooze: vi.fn(), onOpenCustomSnooze: vi.fn(), canSnooze: () => true, onDelete: vi.fn(), onEmptyFolder: vi.fn(), canEmptyFolder: () => false, onRemoveLocal: vi.fn(), canArchive: () => true,
     // Move items have their own test below; the rest keep their layout.
     onMove: vi.fn(), canMove: () => false, onMoveToInbox: vi.fn(), canMoveToInbox: () => false,
     onSaveToLocal: vi.fn(), canSaveToLocal: () => false,
@@ -66,6 +66,15 @@ describe('emailMenuActions', () => {
     expect(inTrash.onMoveToInbox).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
     // A local sent copy has no server message to move.
     expect(kinds(emailMenuActions(email('a', { localOnly: true }), callbacks)).flat()).not.toContain('move')
+  })
+
+  it('offers emptying the folder only for junk and trash', () => {
+    const callbacks = { ...everything(), canEmptyFolder: () => true }
+    const groups = emailMenuActions(email('a', { folderId: 'junk' }), callbacks)
+    expect(kinds(groups).at(-1)).toEqual(['delete', 'emptyFolder'])
+    groups.at(-1)!.find((action) => action.kind === 'emptyFolder')!.run()
+    expect(callbacks.onEmptyFolder).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
+    expect(kinds(emailMenuActions(email('a'), everything())).flat()).not.toContain('emptyFolder')
   })
 
   it('offers saving a copy to a local folder next to moving', () => {
@@ -193,6 +202,26 @@ describe('the message list right-click menu', () => {
   function rightClick(target: Element, init: MouseEventInit = {}) {
     return !fireEvent.contextMenu(target, init)
   }
+
+  it('offers emptying the folder from a junk or trash row', async () => {
+    const callbacks = { ...everything(), onSelect: vi.fn(), canEmptyFolder: () => true }
+    render(
+      <EmailList
+        title="垃圾邮件" emails={[email('a', { folderId: 'junk' })]} accounts={null} loading={false}
+        syncStatus={{ phase: 'idle', failure: null, windowCapped: false }}
+        hasMore={false} loadingMore={false} refreshing={false} stale={false} loadMoreError={null} error={null}
+        filter="all" search="" selectedId={null} previewLines="one"
+        onFilterChange={vi.fn()} onSelect={callbacks.onSelect} onLoadMore={vi.fn()}
+        onFlag={callbacks.onFlag} onArchive={callbacks.onArchive} onDelete={callbacks.onDelete}
+        onEmptyFolder={callbacks.onEmptyFolder} canEmptyFolder={callbacks.canEmptyFolder}
+        onRemoveLocal={callbacks.onRemoveLocal} canArchive={callbacks.canArchive} onRespond={callbacks.onRespond}
+      />,
+    )
+    const row = within(screen.getByRole('list', { name: '邮件列表' })).getAllByRole('listitem')[0]
+    rightClick(row)
+    const menu = await screen.findByRole('menu', { name: '邮件菜单' })
+    expect(within(menu).getByRole('menuitem', { name: '清空邮件' })).toBeInTheDocument()
+  })
 
   it('opens on a row while the native page menu stays blocked', async () => {
     const { rows } = renderList([email('a')])

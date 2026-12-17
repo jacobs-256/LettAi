@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { TemplatesState } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { templateKeys } from '@/lib/query-client'
 
 /** Reads templates and their defaults, staying synced across windows. */
-export function useTemplates(client: MailxClient) {
+export function useTemplates(client: LettaiClient) {
   const queryClient = useQueryClient()
   useEffect(() => client.onTemplatesChanged((next) => {
     queryClient.setQueryData(templateKeys.state(), next)

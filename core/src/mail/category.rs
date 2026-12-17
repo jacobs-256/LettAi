@@ -320,8 +320,8 @@ mod tests {
         let (github, code_github) = classify_message(ClassificationInput {
             from_address: "notifications@github.com",
             from_name: Some("GitHub"),
-            subject: "[MailX] Fix inbox layout (#420)",
-            list_id: Some("GuqierMcl/MailX <MailX.GuqierMcl.github.com>"),
+            subject: "[LettAi] Fix inbox layout (#420)",
+            list_id: Some("jacobs-256/LettAi <lettai.jacobs-256.github.com>"),
             list_unsubscribe: Some("<https://github.com/notifications/unsubscribe/...>"),
             ..Default::default()
         });

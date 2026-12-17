@@ -10,7 +10,7 @@ export const LOCALES = ['zh-CN', 'en']
 /** @type {Locale} */
 export const DEFAULT_LOCALE = 'zh-CN'
 
-export const LANGUAGE_COOKIE = 'mailx-lang'
+export const LANGUAGE_COOKIE = 'lettai-lang'
 
 /**
  * Inline script for every page: reading a page counts as choosing its

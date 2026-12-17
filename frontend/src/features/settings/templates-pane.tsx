@@ -21,7 +21,7 @@ import { AccountAvatar } from '@/features/accounts/account-avatar'
 import { sortAccountsForDisplay } from '@/features/accounts/account-order'
 import { loadMailTree } from '@/features/mail/mail-tree'
 import type { Account, AccountTemplateMode, DraftKind, SetAccountTemplateRequest, SetDefaultTemplateRequest, Template, TemplatesState } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { SettingsGroup, SettingsLoadError, SettingsRow } from './settings-layout'
 import { useSettings } from './settings-queries'
@@ -55,7 +55,7 @@ function templatePreview(template: Template): string {
 }
 
 /** Template management, shown below the signatures on the Compose page. */
-export function TemplatesSection({ client }: { client: MailxClient }) {
+export function TemplatesSection({ client }: { client: LettaiClient }) {
   useTranslation('settings')
   const templates = useTemplates(client)
   const settings = useSettings(client)
@@ -265,7 +265,7 @@ function accountSummary(state: TemplatesState, accountId: string): string {
 
 /** One mailbox's template for each kind of mail; reply-all follows reply unless set. */
 function AccountTemplatesDialog({ client, account, state, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   account: Account
   state: TemplatesState
   onClose: () => void

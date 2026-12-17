@@ -7,7 +7,7 @@ import { mockDraftBody } from '@/lib/mock-draft-body'
 import { exampleAccount } from '@/features/accounts/test-fixtures'
 import { MailBodyEditor } from './test-harness'
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'mailx-body://localhost/' }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'lettai-body://localhost/' }))
 
 beforeAll(() => {
   Range.prototype.getBoundingClientRect = () => new DOMRect()

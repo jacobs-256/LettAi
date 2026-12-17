@@ -21,12 +21,12 @@ pub enum SyncStatus {
     /// A sync round is running now.
     Syncing,
     /// The server rejected the login or the saved credential needs re-entry;
-    /// the user must act in MailX.
+    /// the user must act in LettAi.
     AuthError,
     /// Sync could not reach or talk to the server (network, proxy, TLS,
     /// timeout, protocol or local storage failure).
     ConnectionError,
-    /// MailX has not completed or failed a sync round for this account yet
+    /// LettAi has not completed or failed a sync round for this account yet
     /// (for example right after start). This does not mean a problem.
     Unknown,
 }
@@ -66,7 +66,7 @@ pub struct RefreshSyncOutput {
     /// The normal sync worker was asked to run. This is not completion.
     pub accepted: bool,
     pub sync_status: SyncStatus,
-    /// Login, credentials or provider policy requires the user in MailX.
+    /// Login, credentials or provider policy requires the user in LettAi.
     pub user_action_required: bool,
 }
 
@@ -77,7 +77,7 @@ pub(super) fn register_refresh(tools: &mut Tools) {
         "Request the permitted account's normal sync worker to run its next round. accepted only means \
          a running worker was notified, not that sync finished. Read accounts_list later for status. \
          Never restarts a worker stopped by authentication, missing credentials or provider policy; \
-         userActionRequired means the user must handle it in MailX. Do not loop retries for that state. \
+         userActionRequired means the user must handle it in LettAi. Do not loop retries for that state. \
          This contacts the account's mail server over its configured route and refreshes local data; \
          it does not send, delete or change server mail and cannot change settings.",
         Annotations::REFRESHES_MAIL,
@@ -127,7 +127,7 @@ pub struct AccountInfo {
     /// Used for a new draft when accountId is omitted, within this grant.
     pub is_default: bool,
     pub sync_status: SyncStatus,
-    /// RFC 3339 time of the last successful sync round since MailX started.
+    /// RFC 3339 time of the last successful sync round since LettAi started.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_synced_at: Option<String>,
 }

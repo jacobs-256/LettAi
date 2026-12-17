@@ -2,8 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { t } from '@/i18n'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { AiMagicIcon, ArrowRight01Icon, CloudSyncIcon, ComputerIcon, GlobalIcon, HardDriveIcon, InboxIcon, KeyboardIcon, LanguagesIcon, MagicWand01Icon, McpServerIcon, Notification03Icon, PaintBoardIcon, PencilEdit02Icon, Shield01Icon, SquareLock02Icon, SunriseIcon, Tag01Icon, UserMultiple02Icon } from '@hugeicons/core-free-icons'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { AiMagicIcon, ArrowRight01Icon, CloudSyncIcon, ComputerIcon, FilterIcon, GlobalIcon, HardDriveIcon, InboxIcon, KeyboardIcon, LanguagesIcon, MagicWand01Icon, McpServerIcon, Notification03Icon, PaintBoardIcon, PencilEdit02Icon, Shield01Icon, SquareLock02Icon, SunriseIcon, Tag01Icon, UserMultiple02Icon } from '@hugeicons/core-free-icons'
 import {
   Sidebar,
   SidebarGroup,
@@ -15,7 +14,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
 } from '@/components/ui/sidebar'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { SecurityPane } from './security-pane'
 import { EncryptionPane } from './encryption-pane'
 import { AiPane } from './ai-pane'
@@ -31,21 +30,22 @@ import { MailEnhancementsPane } from './mail-enhancements-pane'
 import { LocalFoldersPane } from './local-folders-pane'
 import { ReceivingPane } from './receiving-pane'
 import { TagsPane } from './tags-pane'
+import { RulesPane } from './rules-pane'
 import { McpPane } from './mcp-pane'
 import { SyncBackupPane } from './sync-backup-pane'
 import { AboutPane } from './about-pane'
 import { ShortcutsPane } from './shortcuts-pane'
 import { cn } from '@/lib/utils'
 
-/** `about` has no entry in the navigation; it opens from the MailX name and version at its foot. */
-export type SettingsSection = 'general' | 'network' | 'appearance' | 'now' | 'shortcuts' | 'notifications' | 'receiving' | 'compose' | 'contacts' | 'mailEnhancements' | 'localFolders' | 'tags' | 'security' | 'encryption' | 'translation' | 'ai' | 'mcp' | 'syncBackup' | 'about'
-/** Where the dialog opens. */
+/** `about` has no entry in the navigation; it opens from the LettAi name and version at its foot. */
+export type SettingsSection = 'general' | 'network' | 'appearance' | 'now' | 'shortcuts' | 'notifications' | 'receiving' | 'compose' | 'contacts' | 'mailEnhancements' | 'localFolders' | 'tags' | 'rules' | 'security' | 'encryption' | 'translation' | 'ai' | 'mcp' | 'syncBackup' | 'about'
+/** Where the settings pane opens. */
 export type SettingsTarget = { section: SettingsSection; contactsTab?: ContactsTab }
 
 
 
 type SettingsDialogProps = {
-  client: MailxClient
+  client: LettaiClient
   target: SettingsTarget | null
   onClose: () => void
   onOpenAccounts?: () => void
@@ -53,7 +53,7 @@ type SettingsDialogProps = {
   onViewContact?: (person: { address: string; senderName?: string | null; name: string | null }) => void
 }
 
-/** Application preferences. Email accounts have their own dialog. */
+/** Application preferences, filling the layout to the right of the mailbox navigation. Email accounts have their own dialog. */
 export function SettingsDialog({ client, target, onClose, onOpenAccounts, onReplayOnboarding, onViewContact }: SettingsDialogProps) {
   useTranslation()
   type NavItem = { id: SettingsSection; name: string; icon: IconSvgElement }
@@ -80,6 +80,7 @@ export function SettingsDialog({ client, target, onClose, onOpenAccounts, onRepl
         { id: 'translation', name: t('settings:translation'), icon: LanguagesIcon },
         { id: 'contacts', name: t('settings:contacts'), icon: UserMultiple02Icon },
         { id: 'tags', name: t('settings:tags'), icon: Tag01Icon },
+        { id: 'rules', name: t('settings:rules'), icon: FilterIcon },
         { id: 'localFolders', name: t('settings:localFolders'), icon: HardDriveIcon },
         { id: 'security', name: t('settings:security'), icon: Shield01Icon },
         { id: 'encryption', name: t('settings:encryption'), icon: SquareLock02Icon },
@@ -130,20 +131,33 @@ export function SettingsDialog({ client, target, onClose, onOpenAccounts, onRepl
     for (const child of el.children) observer.observe(child)
     return () => observer.disconnect()
   }, [target])
+  useEffect(() => {
+    if (!target) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const node = event.target
+      if (node instanceof Element && node.closest('[role="dialog"], [role="listbox"], [role="menu"]')) return
+      event.preventDefault()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [target, onClose])
+
+  if (!target) return null
 
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex h-[min(680px,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden rounded-2xl p-0 md:max-w-[780px] lg:max-w-[900px]">
-        <DialogDescription className="sr-only">{t('settings:dialogDescription')}</DialogDescription>
+    <div role="region" aria-labelledby="settings-title" data-slot="settings-pane" className="relative flex h-full min-h-0 w-full flex-col bg-background">
+      <p className="sr-only">{t('settings:dialogDescription')}</p>
         {/* Narrow windows turn the side navigation into a top strip instead of hiding it. */}
         <SidebarProvider
           style={{ '--sidebar-width': '13.5rem' } as CSSProperties}
           className="settings-sidebar grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto]"
         >
           <Sidebar collapsible="none"
-            className="h-auto w-full shrink-0 flex-row items-center border-b pr-12 md:col-start-1 md:row-start-1 md:h-full md:w-(--sidebar-width) md:flex-col md:items-stretch md:border-b-0 md:pr-0">
+            className="h-auto w-full shrink-0 flex-row items-center border-b md:col-start-1 md:row-start-1 md:h-full md:w-(--sidebar-width) md:flex-col md:items-stretch md:border-b-0">
             <SidebarHeader className="shrink-0 px-4 py-3 md:px-4 md:pt-5 md:pb-2">
-              <DialogTitle className="text-base font-semibold">{t('settings:title')}</DialogTitle>
+              <h2 id="settings-title" className="text-base font-semibold">{t('settings:title')}</h2>
             </SidebarHeader>
             <nav
               ref={navRef}
@@ -165,7 +179,7 @@ export function SettingsDialog({ client, target, onClose, onOpenAccounts, onRepl
             </nav>
           </Sidebar>
           <main className="flex min-h-0 min-w-0 transform-gpu flex-col overflow-hidden bg-(--settings-canvas) md:col-start-2 md:row-span-2 md:row-start-1">
-            <header className="flex shrink-0 items-center gap-2 px-6 pt-5 pb-3 md:pt-6 md:pr-12 md:pb-4">
+            <header className="flex shrink-0 items-center gap-2 px-6 pt-5 pb-3 md:pt-6 md:pb-4">
               <h2 className="text-lg font-semibold tracking-tight">{sectionName}</h2>
             </header>
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -189,6 +203,7 @@ export function SettingsDialog({ client, target, onClose, onOpenAccounts, onRepl
               {section === 'mailEnhancements' && <MailEnhancementsPane client={client} />}
               {section === 'localFolders' && <LocalFoldersPane client={client} />}
               {section === 'tags' && <TagsPane client={client} />}
+              {section === 'rules' && <RulesPane client={client} />}
               {section === 'security' && <SecurityPane client={client} />}
               {section === 'encryption' && <EncryptionPane client={client} />}
               {section === 'translation' && <TranslationPane client={client} onNavigate={selectSection} />}
@@ -210,15 +225,14 @@ export function SettingsDialog({ client, target, onClose, onOpenAccounts, onRepl
               )}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className={cn('text-sm font-medium', section === 'about' ? 'text-primary-foreground' : 'text-sidebar-foreground/80')}>MailX</span>
+                <span className={cn('text-sm font-medium', section === 'about' ? 'text-primary-foreground' : 'text-sidebar-foreground/80')}>LettAi</span>
                 <span className={cn('text-xs break-all tabular-nums', section === 'about' ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{__APP_VERSION__}</span>
               </span>
               <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} aria-hidden className={cn('size-4 shrink-0', section === 'about' ? 'text-primary-foreground/80' : 'text-muted-foreground')} />
             </button>
           </footer>
         </SidebarProvider>
-      </DialogContent>
-    </Dialog>
+    </div>
   )
 }
 

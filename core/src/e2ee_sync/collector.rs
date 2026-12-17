@@ -247,8 +247,8 @@ struct NetworkSecretPayload {
 fn network_secret_key(record_id: &str) -> Option<&'static str> {
     match record_id {
         "default" => Some(NETWORK_PROXY_PASSWORD_SECRET),
-        "translation" => Some("mailx/translation/proxy-password"),
-        "ai" => Some("mailx/ai/proxy-password"),
+        "translation" => Some("lettai/translation/proxy-password"),
+        "ai" => Some("lettai/ai/proxy-password"),
         _ => None,
     }
 }
@@ -289,15 +289,15 @@ fn translation_key_providers() -> [TranslationProviderId; 3] {
 }
 
 fn translation_secret_name(provider: TranslationProviderId) -> String {
-    format!("mailx/translation/{}", provider.as_str())
+    format!("lettai/translation/{}", provider.as_str())
 }
 
 fn ai_key_secret_name(connection_id: &str) -> String {
-    format!("mailx/ai/{connection_id}/api-key")
+    format!("lettai/ai/{connection_id}/api-key")
 }
 
 fn ai_headers_secret_name(connection_id: &str) -> String {
-    format!("mailx/ai/{connection_id}/headers")
+    format!("lettai/ai/{connection_id}/headers")
 }
 
 /// Collects all local Layer 1 entities matching `categories`, updates/reuses their
@@ -1714,7 +1714,7 @@ fn apply_remote_winners_inner(
                 }
             }
             record_kinds::SECRET_TRANSLATION if categories.secrets => {
-                let key_name = format!("mailx/translation/{}", env.id);
+                let key_name = format!("lettai/translation/{}", env.id);
                 if env.deleted {
                     let _ = secrets.delete(&key_name);
                     report.applied_records += 1;

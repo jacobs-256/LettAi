@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { AttachmentSummary, EmailDetail, OpenPgpDecryptedMessage } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { openPgpKeys } from '@/lib/query-client'
 
 const ARMORED_MESSAGE = '-----BEGIN PGP MESSAGE-----'
@@ -26,7 +26,7 @@ export function looksOpenPgp(email: EmailDetail): 'encrypted' | 'signed' | null 
  * in this query while the message is open (`gcTime: 0`); importing or deleting
  * keys refetches it (see `openpgp-queries.ts`).
  */
-export function useOpenPgpMessage(client: MailxClient, email: EmailDetail | null) {
+export function useOpenPgpMessage(client: LettaiClient, email: EmailDetail | null) {
   const emailId = email?.summary.id ?? ''
   return useQuery({
     queryKey: openPgpKeys.message(emailId),

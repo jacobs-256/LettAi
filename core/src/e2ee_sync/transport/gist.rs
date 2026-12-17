@@ -569,7 +569,7 @@ impl SyncTransport for GistTransport {
                 let mut body = serde_json::Map::new();
                 body.insert(
                     "description".to_owned(),
-                    Value::String("MailX E2EE Sync Vault".to_owned()),
+                    Value::String("LettAi E2EE Sync Vault".to_owned()),
                 );
                 body.insert("public".to_owned(), Value::Bool(false));
                 body.insert("files".to_owned(), Value::Object(files));
@@ -580,7 +580,7 @@ impl SyncTransport for GistTransport {
                     // Gitee PATCH /api/v5/gists/{id} requires `description`.
                     body.insert(
                         "description".to_owned(),
-                        Value::String("MailX E2EE Sync Vault".to_owned()),
+                        Value::String("LettAi E2EE Sync Vault".to_owned()),
                     );
                 }
                 body.insert("files".to_owned(), Value::Object(files));
@@ -699,7 +699,7 @@ mod tests {
                     let resp_body = match method {
                         "POST" | "PATCH" => {
                             let val: Value = serde_json::from_slice(body).unwrap();
-                            let content = val["files"]["mailx-sync.v1.json"]["content"]
+                            let content = val["files"]["lettai-sync.v1.json"]["content"]
                                 .as_str()
                                 .unwrap()
                                 .to_owned();
@@ -708,7 +708,7 @@ mod tests {
                                 "id": "gist-999",
                                 "updated_at": "2026-12-09T12:00:00Z",
                                 "files": {
-                                    "mailx-sync.v1.json": {
+                                    "lettai-sync.v1.json": {
                                         "content": content,
                                         "truncated": false
                                     }
@@ -722,7 +722,7 @@ mod tests {
                                 "id": "gist-999",
                                 "updated_at": "2026-12-09T12:00:00Z",
                                 "files": {
-                                    "mailx-sync.v1.json": {
+                                    "lettai-sync.v1.json": {
                                         "content": content,
                                         "truncated": false
                                     }
@@ -816,7 +816,7 @@ mod tests {
                         ("404 Not Found", "{}".to_owned())
                     } else if method == "GET" && path.starts_with("/api/v5/gists/code-1") {
                         let files_str = serde_json::json!({
-                            "mailx-sync.v1.json": {
+                            "lettai-sync.v1.json": {
                                 "content": "{\"v\":1}",
                                 "truncated": false
                             }

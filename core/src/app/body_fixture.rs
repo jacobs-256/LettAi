@@ -3,7 +3,7 @@ use std::{path::Path, sync::Arc};
 
 use tokio::runtime::Handle;
 
-use super::MailxCore;
+use super::LettaiCore;
 use crate::{
     AppError, ErrorCode,
     mail::render,
@@ -24,7 +24,7 @@ impl SecretStore for NoSecrets {
     }
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Build an isolated profile from synthetic MIME only. Existing databases
     /// are rejected before opening; no account exists when open starts workers.
     /// This API is absent from production builds and performs no network I/O.

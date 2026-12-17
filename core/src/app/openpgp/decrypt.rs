@@ -3,7 +3,7 @@
 //! The plaintext exists only in the returned value: nothing is written to the
 //! database, the search index, the body cache or any log. Each call decrypts
 //! again from the stored raw message.
-use super::super::MailxCore;
+use super::super::LettaiCore;
 use crate::app::{AttachmentFile, AttachmentInfo};
 use crate::mail::filename::safe_file_name;
 use crate::mail::render;
@@ -40,7 +40,7 @@ fn missing() -> AppError {
     AppError::new(ErrorCode::NotFound)
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Decrypts a downloaded message with a stored secret key and checks any
     /// signature inside against the stored public keys. A message without
     /// OpenPGP encryption gives `notEncrypted`; one encrypted only to keys

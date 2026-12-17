@@ -22,7 +22,7 @@ import {
   previewPlatformFromUrl,
 } from '@/features/window-chrome/window-host'
 import { host, mockSeed, transport } from '@/lib/host'
-import { createDesktopClient, type MailxClient } from '@/lib/mailx-client'
+import { createDesktopClient, type LettaiClient } from '@/lib/lettai-client'
 import {
   createHttpClient,
   getWebComposerState,
@@ -48,7 +48,7 @@ import { WebAuthGate } from '@/features/web-auth/web-auth-gate'
 // A plain browser in development gets synthetic data so the UI can be designed without the desktop host.
 // `?composer=<id>` previews a composer window: that tab's own mock has no such draft, so it
 // starts one (blank, first account). "Opening" a composer from the main preview opens such a tab.
-const client: MailxClient = transport === 'mock'
+const client: LettaiClient = transport === 'mock'
   ? createMockClient({
     seed: mockSeed(),
     resolveDraft: () => null,
@@ -275,7 +275,7 @@ function UpdaterTitleBar({
   oidcProviderName,
   onWebLoggedOut,
 }: {
-  client: MailxClient
+  client: LettaiClient
   webUser?: WebAuthUser
   oidcProviderName?: string | null
   onWebLoggedOut?: () => void

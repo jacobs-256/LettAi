@@ -31,7 +31,7 @@ import type { SettingsTarget } from '@/features/settings/settings-dialog'
 import { useSettings, useUpdateGeneral } from '@/features/settings/settings-queries'
 import { Island } from '@/features/shell/island'
 import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { aiKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 import { AccountStagePreview } from './account-stage-preview'
@@ -56,7 +56,7 @@ const INITIAL_PREVIEW: AddAccountPreviewState = {
 }
 
 export type OnboardingStageProps = {
-  client: MailxClient
+  client: LettaiClient
   initialAct: OnboardingAct
   mode: OnboardingMode
   accounts: Account[]
@@ -189,7 +189,7 @@ export function OnboardingStage({
             {act !== 'welcome' && (
               <div className="flex items-center gap-2 animate-in fade-in-0 duration-200 motion-reduce:animate-none">
                 <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" width={22} height={22} draggable={false} className="size-[22px]" />
-                <span className="text-sm font-semibold tracking-tight">MailX</span>
+                <span className="text-sm font-semibold tracking-tight">LettAi</span>
               </div>
             )}
           </div>

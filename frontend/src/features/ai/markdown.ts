@@ -2,7 +2,7 @@
  * Markdown for the assistant's replies (ai-chat-ui.md 4.2). `marked`'s lexer cuts the text into
  * tokens (GFM, a single newline is a line break); this module turns them into plain data, never HTML,
  * and `markdown-view.tsx` draws that data as React elements. Raw HTML stays text, images keep only
- * their description, and a link survives only with an http, https or mailto address; a `mailx://`
+ * their description, and a link survives only with an http, https or mailto address; a `lettai://`
  * link is a reference to local mail or a folder. Unfinished input (a reply still streaming) never
  * throws: `closeOpenMarkdown` closes what the end of the text has left open before it is read.
  */
@@ -34,19 +34,19 @@ export type MarkdownBlock =
   | { type: 'table'; align: TableAlign[]; header: Inline[][]; rows: Inline[][][] }
   | { type: 'rule' }
 
-/** What a `mailx://` link in a reply can point to: a mail or a folder of this app. */
+/** What a `lettai://` link in a reply can point to: a mail or a folder of this app. */
 export type RefKind = 'email' | 'folder'
 
 const REF_ID: Record<RefKind, RegExp> = {
   // Core ids are UUIDs; the mock data's ids are short words and numbers. Nothing else (no spaces, slashes or dots-only).
   email: /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/,
-  // A folder id may carry a path (`<account>:projects/mailx` in the mock data).
+  // A folder id may carry a path (`<account>:projects/lettai` in the mock data).
   folder: /^[A-Za-z0-9][A-Za-z0-9:_/-]{0,127}$/,
 }
 
-/** `mailx://email/<id>` or `mailx://folder/<id>` as a reference, or null: any other `mailx:` address is not one. */
+/** `lettai://email/<id>` or `lettai://folder/<id>` as a reference, or null: any other `lettai:` address is not one. */
 export function parseRef(url: string, label: string): Extract<Inline, { type: 'ref' }> | null {
-  const match = /^mailx:\/\/(email|folder)\/([^\s?#]+)$/.exec(url.trim())
+  const match = /^lettai:\/\/(email|folder)\/([^\s?#]+)$/.exec(url.trim())
   if (!match) return null
   const kind = match[1] as RefKind
   return REF_ID[kind].test(match[2]) ? { type: 'ref', kind, id: match[2], label } : null

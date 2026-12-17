@@ -67,7 +67,7 @@ pub enum EwsBackend {
 /// What a POP3 account leaves on the server after its mail has been fetched.
 ///
 /// A server that cannot report stable UIDLs (`UIDL`) makes deleting unsafe to
-/// confirm: session message numbers move as soon as anything is removed. MailX
+/// confirm: session message numbers move as soon as anything is removed. LettAi
 /// still lets the user choose a deleting policy there, because the server is
 /// theirs, but the settings screen warns about the consequences first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -402,7 +402,7 @@ pub enum RouteInput {
     },
 }
 
-/// How the account appears in MailX. Changing it never touches a connection.
+/// How the account appears in LettAi. Changing it never touches a connection.
 #[derive(Clone, Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountProfileInput {
@@ -425,7 +425,7 @@ fn default_use_provider_icon() -> bool {
     true
 }
 
-/// How MailX reaches the mailbox: identity, servers, credentials and route.
+/// How LettAi reaches the mailbox: identity, servers, credentials and route.
 #[derive(Clone, Debug, Deserialize, TS)]
 // The flattened connection rejects unknown remaining fields. Combining an
 // outer deny_unknown_fields with an untagged flatten rejects legacy endpoints.

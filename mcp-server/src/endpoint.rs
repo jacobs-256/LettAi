@@ -58,9 +58,9 @@ fn short_hash(path: &Path) -> u32 {
 
 /// Per-user fallback directory from the environment.
 ///
-/// macOS: `$TMPDIR/mailx-<uid>` (the per-user, per-boot temporary directory,
-/// short enough for sockets). Linux: `$XDG_RUNTIME_DIR/mailx`, which is already
-/// private to the user. Without either variable: `/tmp/mailx-<uid>`.
+/// macOS: `$TMPDIR/lettai-<uid>` (the per-user, per-boot temporary directory,
+/// short enough for sockets). Linux: `$XDG_RUNTIME_DIR/lettai`, which is already
+/// private to the user. Without either variable: `/tmp/lettai-<uid>`.
 #[cfg(unix)]
 pub fn fallback_root(uid: u32) -> FallbackRoot {
     let env_dir = |name: &str| {
@@ -71,11 +71,11 @@ pub fn fallback_root(uid: u32) -> FallbackRoot {
     let dir = if cfg!(target_os = "macos") {
         env_dir("TMPDIR")
             .unwrap_or_else(|| PathBuf::from("/tmp"))
-            .join(format!("mailx-{uid}"))
+            .join(format!("lettai-{uid}"))
     } else if let Some(runtime) = env_dir("XDG_RUNTIME_DIR") {
-        runtime.join("mailx")
+        runtime.join("lettai")
     } else {
-        PathBuf::from("/tmp").join(format!("mailx-{uid}"))
+        PathBuf::from("/tmp").join(format!("lettai-{uid}"))
     };
     FallbackRoot { dir }
 }
@@ -86,14 +86,14 @@ mod tests {
 
     fn fallback() -> FallbackRoot {
         FallbackRoot {
-            dir: PathBuf::from("/run/user/1000/mailx"),
+            dir: PathBuf::from("/run/user/1000/lettai"),
         }
     }
 
     #[test]
     fn short_data_dir_keeps_the_preferred_path() {
-        let (path, moved) = choose_socket_path(Path::new("/data/mailx"), &fallback(), 100);
-        assert_eq!(path, PathBuf::from("/data/mailx/mcp/mcp.sock"));
+        let (path, moved) = choose_socket_path(Path::new("/data/lettai"), &fallback(), 100);
+        assert_eq!(path, PathBuf::from("/data/lettai/mcp/mcp.sock"));
         assert!(!moved);
     }
 
@@ -116,7 +116,7 @@ mod tests {
         let long = PathBuf::from(format!("/{}", "a".repeat(120)));
         let (path, moved) = choose_socket_path(&long, &fallback(), 100);
         assert!(moved);
-        assert_eq!(path.parent().unwrap(), Path::new("/run/user/1000/mailx"));
+        assert_eq!(path.parent().unwrap(), Path::new("/run/user/1000/lettai"));
         assert!(
             path.file_name()
                 .unwrap()

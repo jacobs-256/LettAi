@@ -4,21 +4,21 @@
 
 ## 用户选择
 
-所有平台默认“每次询问”。主窗口关闭按钮（含对应窗口关闭快捷键）弹出“关闭 MailX 后如何处理？”；取消不改变偏好，勾选“记住我的选择，不再询问”并选择后台/退出才持久化。设置 → 通用 → 关闭主窗口时可随时改为每次询问、后台或退出，只影响下一次关闭。
+所有平台默认“每次询问”。主窗口关闭按钮（含对应窗口关闭快捷键）弹出“关闭 LettAi 后如何处理？”；取消不改变偏好，勾选“记住我的选择，不再询问”并选择后台/退出才持久化。设置 → 通用 → 关闭主窗口时可随时改为每次询问、后台或退出，只影响下一次关闭。
 
 | 平台 | 后台选项 | 恢复入口 | 最小化按钮 |
 | --- | --- | --- | --- |
 | macOS | 关闭窗口并继续运行 | 默认 Dock/Finder，启用后台隐藏 Dock 时使用菜单栏或重新启动 | 原生 Dock 最小化 |
-| Windows | 最小化到系统托盘 | 托盘左键或“打开 MailX”，应用快捷方式 | 原生任务栏最小化 |
-| Linux | 最小化到系统托盘，限有可用宿主的会话 | 托盘菜单“打开 MailX”，应用启动器 | 遵循窗口管理器 |
+| Windows | 最小化到系统托盘 | 托盘左键或“打开 LettAi”，应用快捷方式 | 原生任务栏最小化 |
+| Linux | 最小化到系统托盘，限有可用宿主的会话 | 托盘菜单“打开 LettAi”，应用启动器 | 遵循窗口管理器 |
 
-macOS 默认保留 Regular 应用身份及 Dock。开启后台隐藏 Dock 时，仅在菜单栏入口可用且其他窗口都已关闭或隐藏时切换为 Accessory。恢复主窗口前切回 Regular。Cmd+H 隐藏整个应用；Cmd+Q、应用/Dock/托盘退出，以及设置中的“退出 MailX”，直接进入退出流程，不再询问后台偏好。关闭写信窗口只处理自己的草稿。
+macOS 默认保留 Regular 应用身份及 Dock。开启后台隐藏 Dock 时，仅在菜单栏入口可用且其他窗口都已关闭或隐藏时切换为 Accessory。恢复主窗口前切回 Regular。Cmd+H 隐藏整个应用；Cmd+Q、应用/Dock/托盘退出，以及设置中的“退出 LettAi”，直接进入退出流程，不再询问后台偏好。关闭写信窗口只处理自己的草稿。
 
 主窗口选择后台时立即隐藏。默认保留当前 WebView。开启后台节能模式时，隐藏的界面保存内嵌草稿、布局并等待进行中的界面任务结束，再按本次关窗编号确认释放。等待期间重开会撤销该编号并显示原窗口。保存失败时保留原窗口及编辑内容，重新打开可查看错误。写信窗口不受影响。第二次启动只唤回同一个实例；Dock 重开同时处理主窗口隐藏/最小化状态。通知继续按既有设置运行，未改变后台 3–10 分钟目标轮询间隔，托盘不等于即时推送。
 
 ## 托盘与降级
 
-Windows/Linux 创建通知区域入口；macOS 的“在菜单栏显示 MailX”默认开启，用户可以关闭，关闭此图标不影响后台运行。原生菜单提供打开 MailX、写邮件、立即同步、设置、退出 MailX，跟随应用语言。写邮件/设置仅在工作台已订阅动作时可用，避免启动期间丢动作；不提供直接发信操作。
+Windows/Linux 创建通知区域入口；macOS 的“在菜单栏显示 LettAi”默认开启，用户可以关闭，关闭此图标不影响后台运行。原生菜单提供打开 LettAi、写邮件、立即同步、设置、退出 LettAi，跟随应用语言。写邮件/设置仅在工作台已订阅动作时可用，避免启动期间丢动作；不提供直接发信操作。
 
 Linux 创建托盘前先初始化托盘后端共用的 AppIndicator 动态库加载器；加载失败只禁用托盘与后台隐藏，不终止主窗口，且本次进程不再重试已失败的加载器。AppImage 显式打包这组动态加载的运行库，不能只依赖主程序的链接依赖扫描。
 
@@ -30,7 +30,7 @@ Linux 的 AppIndicator 对象创建成功不证明有可用宿主。后台操作
 
 macOS 在 Dock 图标（后台隐藏 Dock 时改在菜单栏）、Linux 在启动器图标、Windows 在任务栏按钮的叠加图标上显示统一收件箱的未读数，Windows 托盘图标另以蓝点提示；数字和设置在核心，桌面在后台按事件重算并合并短时间内的多次变化，主窗口隐藏时照常更新，规则见[应用接口](../contracts/app-api.md#应用图标未读角标)。Windows 的 `set_badge_count` 不生效，改由宿主绘制叠加图标，并在主窗口获得焦点时重新设置。Windows 托盘图标还可按设置在新邮件到达时闪烁，直到主窗口回到前台，规则见[应用接口](../contracts/app-api.md#托盘图标闪烁)。
 
-Linux 依赖 tao 运行时加载的 `libunity`（Unity LauncherEntry），安装包不携带它；系统缺少该库或桌面不提供 Unity 启动器接口时静默不显示。Tauri 以 `MailX.desktop` 定位启动器条目，与 deb / rpm / AppImage 实际安装的 desktop 文件名是否一致尚待实机核对。
+Linux 依赖 tao 运行时加载的 `libunity`（Unity LauncherEntry），安装包不携带它；系统缺少该库或桌面不提供 Unity 启动器接口时静默不显示。Tauri 以 `LettAi.desktop` 定位启动器条目，与 deb / rpm / AppImage 实际安装的 desktop 文件名是否一致尚待实机核对。
 
 ## 安全退出
 
@@ -49,19 +49,19 @@ Linux 依赖 tao 运行时加载的 `libunity`（Unity LauncherEntry），安装
 
 登录自动启动与静默启动已有实现。平台行为、系统策略与异常场景的证据见[验证指引](../development/validation.md#login-autostart)。
 
-设置 → 通用 → 启动提供“开机自启动”与“静默启动”，两项默认关闭。开机自启动指当前用户登录图形桌面后启动 MailX，不是开机前的系统服务。安装、升级、普通启动和设置加载都不创建启动项，只有用户主动开启才写入。关闭时移除当前用户的 MailX 启动项，重复关闭幂等。
+设置 → 通用 → 启动提供“开机自启动”与“静默启动”，两项默认关闭。开机自启动指当前用户登录图形桌面后启动 LettAi，不是开机前的系统服务。安装、升级、普通启动和设置加载都不创建启动项，只有用户主动开启才写入。关闭时移除当前用户的 LettAi 启动项，重复关闭幂等。
 
-开机自启动由系统启动项决定，不保存一个会在下次启动强制重建的 JSON 开关。主窗口通过专用 `autostart_get` / `autostart_set` 查询和操作，重新打开设置、应用重新获得焦点时重读；操作后读回确认，失败也重新读取以反映可能的部分写入。读失败显示状态无法确认并提供重试，不将失败解释为关闭。开发构建、浏览器预览和 `MAILX_DATA_DIR` 隔离配置禁用实际启动项操作。
+开机自启动由系统启动项决定，不保存一个会在下次启动强制重建的 JSON 开关。主窗口通过专用 `autostart_get` / `autostart_set` 查询和操作，重新打开设置、应用重新获得焦点时重读；操作后读回确认，失败也重新读取以反映可能的部分写入。读失败显示状态无法确认并提供重试，不将失败解释为关闭。开发构建、浏览器预览和 `LETTAI_DATA_DIR` 隔离配置禁用实际启动项操作。
 
-`general.silentStart` 是普通偏好，默认 false；旧设置补默认，非法存量值只恢复该字段。关闭自启动时静默开关置灰并保留选择，重新开启后继续使用。系统启动项只传固定的 `--mailx-autostart` 参数；只有本次收到该参数、当前启动项仍启用且静默偏好为 true 时才保持主窗口隐藏。手动启动忽略静默偏好，正常显示并聚焦；更新后的主动重启移除该参数。已有实例收到重复登录启动请求不抢焦点，收到普通启动请求则唤回主窗口。
+`general.silentStart` 是普通偏好，默认 false；旧设置补默认，非法存量值只恢复该字段。关闭自启动时静默开关置灰并保留选择，重新开启后继续使用。系统启动项只传固定的 `--lettai-autostart` 参数；只有本次收到该参数、当前启动项仍启用且静默偏好为 true 时才保持主窗口隐藏。手动启动忽略静默偏好，正常显示并聚焦；更新后的主动重启移除该参数。已有实例收到重复登录启动请求不抢焦点，收到普通启动请求则唤回主窗口。
 
 静默启动先隐藏创建主窗口，不经历显示后再隐藏的闪烁；macOS 登录启动关闭框架初始的强制激活动作，手动显示仍显式聚焦。设置与系统状态在 blocking worker 读取，等待首轮托盘检查后才决定是否保持隐藏。macOS 登录启动先以 Accessory 等待偏好与入口就绪，再按设置恢复 Dock 或保留菜单栏入口；Windows 需要成功创建托盘；Linux 还需要首轮 AppIndicator / 桌面宿主检查通过，无恢复入口则显示主窗口，不修改静默偏好。后续托盘宿主消失继续使用现有恢复窗口逻辑。同步、发件队列与 MCP 保持原生命周期。
 
 | 平台 | 当前用户启动项 | 状态与路径处理 |
 | --- | --- | --- |
-| macOS | `~/Library/LaunchAgents/com.mailxapp.desktop.autostart.plist` | 标准 plist 编码、`RunAtLoad`、绝对可执行文件路径，不配置 `KeepAlive`；读取当前 GUI domain 的 launchctl 禁用状态，只有显式开启才清除该项禁用。运行于安装镜像或非 app bundle 时拒绝注册。 |
-| Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `com.mailxapp.desktop.autostart` 值 | 始终只写当前用户，exe 路径加引号并去掉扩展路径前缀；读取 `StartupApproved\Run` 的禁用状态，只在用户显式开启时重新允许。 |
-| Linux | `$XDG_CONFIG_HOME/autostart/com.mailxapp.desktop.autostart.desktop`，未设置或非绝对路径时使用 `~/.config` | XDG Exec 参数按规范引用与转义；读取 `Hidden` / `X-GNOME-Autostart-enabled`；AppImage 使用原始 AppImage 路径，不记录临时挂载路径。 |
+| macOS | `~/Library/LaunchAgents/app.lettai.desktop.autostart.plist` | 标准 plist 编码、`RunAtLoad`、绝对可执行文件路径，不配置 `KeepAlive`；读取当前 GUI domain 的 launchctl 禁用状态，只有显式开启才清除该项禁用。运行于安装镜像或非 app bundle 时拒绝注册。 |
+| Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `app.lettai.desktop.autostart` 值 | 始终只写当前用户，exe 路径加引号并去掉扩展路径前缀；读取 `StartupApproved\Run` 的禁用状态，只在用户显式开启时重新允许。 |
+| Linux | `$XDG_CONFIG_HOME/autostart/app.lettai.desktop.autostart.desktop`，未设置或非绝对路径时使用 `~/.config` | XDG Exec 参数按规范引用与转义；读取 `Hidden` / `X-GNOME-Autostart-enabled`；AppImage 使用原始 AppImage 路径，不记录临时挂载路径。 |
 
 文件采用同目录临时文件写入、同步后原子替换。只接受固定 bool 输入，不允许前端指定文件、命令或参数；权限与来源校验只向可信 main 开放，composer、正文及 MCP 不可操作。
 
@@ -73,8 +73,8 @@ Linux 依赖 tao 运行时加载的 `libunity`（Unity LauncherEntry），安装
 
 设置 → 通用 → 默认邮件应用提供当前系统默认 `mailto:` 处理器状态检测与一键设置 / 跳转入口，启动时绝不主动弹窗催促修改默认应用。
 
-- **协议声明**：Windows 通过 NSIS `installerHooks`（`desktop/windows/hooks.nsh`）在 `HKCU` 下按微软 Default Programs 规范注册独立 ProgID `MailX.mailto`、`Software\Clients\Mail\MailX\Capabilities\URLAssociations` 与 `Software\RegisteredApplications`（卸载时仅清理自有键，不改动共享的 `Software\Classes\mailto`）；macOS 在 `desktop/Info.plist` 声明 `CFBundleURLTypes`（`mailto`、`Editor`）；Linux 在 `.deb` / `.rpm` 的 `.desktop` 模板（`desktop/linux/mailx.desktop`）声明 `MimeType=x-scheme-handler/mailto;` 与 `Exec={{exec}} %U`，AppImage 在用户主动点击设置默认时原子写入 `~/.local/share/applications/com.mailxapp.desktop.desktop` 并对路径执行桌面规范转义（含 `%` 翻倍为 `%%`）。
-- **状态检测与设置**：主窗口通过 `default_mail_get` / `default_mail_set` 查询与操作，窗口重新获得焦点时自动刷新；macOS 运行时校验 `operatingSystemVersion.majorVersion >= 12` 及 `.app` 安装路径后通过 `NSWorkspace` 检测并触发系统确认框；Windows 只读 `UserChoice\ProgId` 并在用户点击时确保 `HKCU` 注册后打开 `ms-settings:defaultapps`；Linux 经 `xdg-settings` / `xdg-mime` 检测与设置。开发态与 `MAILX_DATA_DIR` 隔离环境禁用实际修改。
+- **协议声明**：Windows 通过 NSIS `installerHooks`（`desktop/windows/hooks.nsh`）在 `HKCU` 下按微软 Default Programs 规范注册独立 ProgID `LettAi.mailto`、`Software\Clients\Mail\LettAi\Capabilities\URLAssociations` 与 `Software\RegisteredApplications`（卸载时仅清理自有键，不改动共享的 `Software\Classes\mailto`）；macOS 在 `desktop/Info.plist` 声明 `CFBundleURLTypes`（`mailto`、`Editor`）；Linux 在 `.deb` / `.rpm` 的 `.desktop` 模板（`desktop/linux/lettai.desktop`）声明 `MimeType=x-scheme-handler/mailto;` 与 `Exec={{exec}} %U`，AppImage 在用户主动点击设置默认时原子写入 `~/.local/share/applications/app.lettai.desktop.desktop` 并对路径执行桌面规范转义（含 `%` 翻倍为 `%%`）。
+- **状态检测与设置**：主窗口通过 `default_mail_get` / `default_mail_set` 查询与操作，窗口重新获得焦点时自动刷新；macOS 运行时校验 `operatingSystemVersion.majorVersion >= 12` 及 `.app` 安装路径后通过 `NSWorkspace` 检测并触发系统确认框；Windows 只读 `UserChoice\ProgId` 并在用户点击时确保 `HKCU` 注册后打开 `ms-settings:defaultapps`；Linux 经 `xdg-settings` / `xdg-mime` 检测与设置。开发态与 `LETTAI_DATA_DIR` 隔离环境禁用实际修改。
 - **唤起与防重放**：Windows / Linux 经冷启动 `argv` 与 `single_instance` 捕获 `mailto:`，macOS 经 `RunEvent::Opened` 捕获；`autostart::foreground_environment` 剥离一次性 `mailto:` 参数防止更新器重启重放。`compose.openMode == window` 时在异步任务中调用核心 `parse_mailto_url` 与 `draft_create` 并直接弹出居中独立写信窗口，不把隐藏或最小化的主窗口强行拉至浏览器前（冷启动带 `mailto:` 且具备后台入口时先隐藏创建主窗口，核心初始化失败时自动显露主窗口以展示恢复界面）；`inline` 模式或无可用发信账号 / 链接非法时经 `LifecycleState` 独立有界 FIFO 队列（上限 8 条）唤醒主窗口处理。
 
 实现：`desktop/src/default_mail.rs`、`desktop/src/default_mail/`、`desktop/src/mailto.rs`、`core/src/drafts/mailto.rs` 与前端 `default-mail-settings.tsx`。

@@ -8,11 +8,11 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::tools::{AccountScope, Grant, RequestContext};
-use crate::{Caller, CoreEvent, CreateDraftRequest, MailAddress, MailxCore, QueueSendRequest};
+use crate::{Caller, CoreEvent, CreateDraftRequest, LettaiCore, MailAddress, QueueSendRequest};
 
 struct Fixture {
     directory: TempDir,
-    core: MailxCore,
+    core: LettaiCore,
     tools: Tools,
     draft: Draft,
     changes: Arc<Mutex<usize>>,
@@ -22,7 +22,7 @@ fn fixture() -> Fixture {
     let directory = TempDir::new().unwrap();
     let changes = Arc::new(Mutex::new(0));
     let sink = changes.clone();
-    let (core, emails) = MailxCore::body_test_fixture_with_events(
+    let (core, emails) = LettaiCore::body_test_fixture_with_events(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[b"Content-Type: text/plain\r\n\r\nSynthetic"],
@@ -440,7 +440,7 @@ fn windows_accepts_disk_paths_but_not_networks_devices_or_streams() {
 async fn received_attachment_exports_are_scoped_new_files_and_require_the_write_grant() {
     let directory = TempDir::new().unwrap();
     let raw = b"MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=parts\r\n\r\n--parts\r\nContent-Type: text/plain\r\n\r\nMessage\r\n--parts\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"../../report.txt\"\r\n\r\nReport contents\r\n--parts--\r\n";
-    let (core, emails) = MailxCore::body_test_fixture_with_events(
+    let (core, emails) = LettaiCore::body_test_fixture_with_events(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[raw],
@@ -844,7 +844,7 @@ async fn mail_read_attachment_reads_text_and_binary_for_mcp_and_agent_with_bound
          --p1\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"over4m.bin\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{over_4mb_b64}\r\n\
          --p1--\r\n"
     );
-    let (core, emails) = MailxCore::body_test_fixture_with_events(
+    let (core, emails) = LettaiCore::body_test_fixture_with_events(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[raw_mixed.as_bytes()],
@@ -1070,7 +1070,7 @@ async fn mail_read_attachment_caps_the_agent_and_follows_the_html_setting() {
          --p1\r\nContent-Type: text/html; charset=utf-8\r\nContent-Disposition: attachment; filename=\"invoice.html\"\r\n\r\n<p>invoice</p>\r\n\
          --p1--\r\n"
     );
-    let (core, emails) = MailxCore::body_test_fixture_with_events(
+    let (core, emails) = LettaiCore::body_test_fixture_with_events(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[raw.as_bytes()],

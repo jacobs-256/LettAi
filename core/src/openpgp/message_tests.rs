@@ -13,7 +13,7 @@ const GNUPG_FINGERPRINT: &str = include_str!("fixtures/gnupg-rsa-fingerprint.txt
 /// GnuPG 2.4 output: a Thunderbird-style PGP/MIME message (protected subject,
 /// text part and `notes.txt`), signed and encrypted to the fixture key.
 pub(crate) const PGP_MIME_SIGNED: &[u8] = include_bytes!("fixtures/pgp-mime-signed.eml");
-/// The same entity encrypted only to a key MailX does not hold.
+/// The same entity encrypted only to a key LettAi does not hold.
 pub(crate) const PGP_MIME_OTHER: &[u8] = include_bytes!("fixtures/pgp-mime-other-recipient.eml");
 const OTHER_KEY_ID: &str = include_str!("fixtures/other-recipient-key-id.txt");
 /// A plain text body with an encrypted, unsigned armored block.

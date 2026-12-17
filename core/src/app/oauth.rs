@@ -15,7 +15,7 @@ use ts_rs::TS;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BeginOAuthAccount {
     pub provider_id: String,
-    /// How MailX reaches the provider; also the new account's route.
+    /// How LettAi reaches the provider; also the new account's route.
     pub route: RouteInput,
 }
 /// An address typed by the user after sign-in. It counts only once the mail
@@ -119,7 +119,7 @@ impl From<SignInState> for OAuthSignInResult {
     }
 }
 
-impl MailxCore {
+impl LettaiCore {
     fn record_oauth_failure(
         &self,
         stage: crate::diagnostics::OAuthDiagnosticStage,
@@ -590,7 +590,7 @@ mod tests {
     #[tokio::test]
     async fn unknown_provider_begin_and_reauthorization_fail_before_account_access() {
         let directory = tempfile::TempDir::new().unwrap();
-        let core = MailxCore::open(
+        let core = LettaiCore::open(
             directory.path(),
             Arc::new(crate::secrets::test_support::MemorySecrets::default()),
             Handle::current(),
@@ -642,7 +642,7 @@ mod tests {
 
         let directory = tempfile::TempDir::new().unwrap();
         let recorded = Arc::new(Mutex::new(Vec::new()));
-        let core = MailxCore::open(
+        let core = LettaiCore::open(
             directory.path(),
             Arc::new(crate::secrets::test_support::MemorySecrets::default()),
             Handle::current(),

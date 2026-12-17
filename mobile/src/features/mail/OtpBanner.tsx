@@ -7,8 +7,8 @@ import { useTranslation } from "react-i18next";
 
 import { GlassButton } from "@/components/glass/GlassPrimitives";
 import { mobileClient } from "@/lib/mobile-client";
-import { useMailxApp } from "@/state/app-context";
-import { useMailxTheme } from "@/theme/theme-context";
+import { useLettaiApp } from "@/state/app-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 /**
  * Isolated verification code banner (ui-design.md + verification-codes.md).
@@ -23,8 +23,8 @@ export function OtpBanner({
   onEmailTrashed?: () => void;
 }) {
   const { t } = useTranslation();
-  const { palette } = useMailxTheme();
-  const { settings, showToast } = useMailxApp();
+  const { palette } = useLettaiTheme();
+  const { settings, showToast } = useLettaiApp();
   const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -224,22 +224,22 @@ describe('heading, alignment and palette mail schema', () => {
 
 describe('signature block authoring mode', () => {
   it('keeps the source mode attribute across a parse and render round trip', () => {
-    const editor = engine('<div data-mailx-signature="sig-1" data-mailx-signature-mode="source"><p>Hi</p></div>')
+    const editor = engine('<div data-lettai-signature="sig-1" data-lettai-signature-mode="source"><p>Hi</p></div>')
     const html = editor.getHTML()
-    expect(html).toContain('data-mailx-signature="sig-1"')
-    expect(html).toContain('data-mailx-signature-mode="source"')
+    expect(html).toContain('data-lettai-signature="sig-1"')
+    expect(html).toContain('data-lettai-signature-mode="source"')
   })
 
   it('treats a missing mode attribute as visual and does not add one', () => {
-    const editor = engine('<div data-mailx-signature="sig-1"><p>Hi</p></div>')
+    const editor = engine('<div data-lettai-signature="sig-1"><p>Hi</p></div>')
     const html = editor.getHTML()
-    expect(html).toContain('data-mailx-signature="sig-1"')
-    expect(html).not.toContain('data-mailx-signature-mode')
+    expect(html).toContain('data-lettai-signature="sig-1"')
+    expect(html).not.toContain('data-lettai-signature-mode')
   })
 })
 
 const SOURCE_SIGNATURE_HTML = '<table border="1" cellpadding="4" width="100%"><tbody><tr><td style="color:#2563eb;font-family:Inter">你好</td><td><font color="red">Red</font></td></tr></tbody></table><p><img src="cid:logo@x.test" alt="Logo" width="60"></p>'
-const sourceBlock = (id = 'sig-1') => `<div data-mailx-signature="${id}" data-mailx-signature-mode="source">${SOURCE_SIGNATURE_HTML}</div>`
+const sourceBlock = (id = 'sig-1') => `<div data-lettai-signature="${id}" data-lettai-signature-mode="source">${SOURCE_SIGNATURE_HTML}</div>`
 
 function sourceEngine(content: string, images: InlineImageController | null = null) {
   const editor = new Editor({ ...mailEditorOptions(images), content })
@@ -256,7 +256,7 @@ describe('source signature atom', () => {
     // Opening a draft and saving it again must not rewrite the signature.
     expect(editor.getHTML()).toBe(sourceBlock())
 
-    const dom = editor.view.dom.querySelector<HTMLElement>('div[data-mailx-signature-mode="source"]')!
+    const dom = editor.view.dom.querySelector<HTMLElement>('div[data-lettai-signature-mode="source"]')!
     expect(dom.contentEditable).toBe('false')
     expect(dom.querySelector('table')?.getAttribute('border')).toBe('1')
     // The displayed copy applies styles through the CSSOM (the packaged app's CSP blocks the style
@@ -284,7 +284,7 @@ describe('source signature atom', () => {
 
   it('replaces the block as a whole when another signature is applied', () => {
     const editor = sourceEngine(`${sourceBlock('sig-1')}<p>Body</p>`)
-    const next = `<div data-mailx-signature="sig-2" data-mailx-signature-mode="source"><p>New</p></div>`
+    const next = `<div data-lettai-signature="sig-2" data-lettai-signature-mode="source"><p>New</p></div>`
     editor.commands.setContent(`${next}<p>Body</p>`, { emitUpdate: false })
     expect(editor.getHTML()).toBe(`${next}<p>Body</p>`)
   })
@@ -292,7 +292,7 @@ describe('source signature atom', () => {
   it('never lets the editable signature rule claim a source block', () => {
     const source = engine(sourceBlock())
     expect(source.state.doc.firstChild!.type.name).toBe('sourceSignatureBlock')
-    for (const editable of ['<div data-mailx-signature="sig-1"><p>Hi</p></div>', '<div data-mailx-signature="sig-1" data-mailx-signature-mode="visual"><p>Hi</p></div>']) {
+    for (const editable of ['<div data-lettai-signature="sig-1"><p>Hi</p></div>', '<div data-lettai-signature="sig-1" data-lettai-signature-mode="visual"><p>Hi</p></div>']) {
       expect(engine(editable).state.doc.firstChild!.type.name).toBe('signatureBlock')
     }
   })

@@ -2,12 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@/test/render'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { exampleAccount, testClient } from '@/features/accounts/test-fixtures'
 import type { Draft, DraftChanged, OutboxItem } from '@/generated/accounts'
-import type { BodyLinkRequest } from '@/lib/mailx-client'
+import type { BodyLinkRequest } from '@/lib/lettai-client'
 import { t } from '@/i18n'
 import { DraftDetail, OutboxDetail } from './compose-details'
 import { DraftBodyPreview } from './draft-body-preview'
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'mailx-body://localhost/' }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'lettai-body://localhost/' }))
 
 const account = exampleAccount()
 const bodyTitle = '邮件 HTML 正文'
@@ -58,7 +58,7 @@ describe('saved draft rich body preview', () => {
     render(<DraftDetail client={client} draftId={saved.current.id} accounts={[account]} onEdit={vi.fn()} onGone={vi.fn()} />)
     const frame = await screen.findByTitle(bodyTitle)
     fireEvent.load(frame)
-    expect(frame).toHaveAttribute('src', 'mailx-body://localhost/document/draft-one?token=draft-token-1')
+    expect(frame).toHaveAttribute('src', 'lettai-body://localhost/document/draft-one?token=draft-token-1')
     expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
     expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer')
     expect(frame).not.toHaveAttribute('srcdoc')
@@ -81,7 +81,7 @@ describe('saved draft rich body preview', () => {
     saved.current = { ...saved.current, revision: 3, subject: 'Updated saved draft', bodyHtml: '<h2>Updated</h2>', bodyText: 'Updated' }
     emitDraft({ draftId: saved.current.id, accountId: account.id, change: 'updated' })
     await screen.findByRole('heading', { name: 'Updated saved draft' })
-    await waitFor(() => expect(screen.getByTitle(bodyTitle)).toHaveAttribute('src', 'mailx-body://localhost/document/draft-one?token=draft-token-2'))
+    await waitFor(() => expect(screen.getByTitle(bodyTitle)).toHaveAttribute('src', 'lettai-body://localhost/document/draft-one?token=draft-token-2'))
     expect(client.prepareDraftBody).toHaveBeenLastCalledWith('draft-one', 3)
     expect(client.releaseBody).toHaveBeenCalledWith('draft-one', 'draft-token-1')
     expect(client.prepareBody).not.toHaveBeenCalled()
@@ -95,7 +95,7 @@ describe('saved draft rich body preview', () => {
     await waitFor(() => expect(client.prepareDraftBody).toHaveBeenCalledWith('draft-one', 2))
     rerender(<DraftBodyPreview client={client} draft={exampleDraft({ id: 'draft-two', revision: 5 })} onRefresh={vi.fn()} />)
     const frame = await screen.findByTitle(bodyTitle)
-    expect(frame).toHaveAttribute('src', 'mailx-body://localhost/document/draft-two?token=draft-token-1')
+    expect(frame).toHaveAttribute('src', 'lettai-body://localhost/document/draft-two?token=draft-token-1')
     await act(async () => { finish({ documentToken: 'late-draft-token' }) })
     expect(client.releaseBody).toHaveBeenCalledWith('draft-one', 'late-draft-token')
     expect(screen.getByTitle(bodyTitle)).toBe(frame)
@@ -114,7 +114,7 @@ describe('saved draft rich body preview', () => {
     emitLink()
     expect(client.openLink).toHaveBeenCalledExactlyOnceWith({ emailId: 'draft-one', documentToken: 'draft-token-1', requestId: 'request-one', index: 0 })
     rerender(<DraftBodyPreview client={client} draft={{ ...saved.current, revision: 3 }} onRefresh={vi.fn()} />)
-    await waitFor(() => expect(screen.getByTitle(bodyTitle)).toHaveAttribute('src', 'mailx-body://localhost/document/draft-one?token=draft-token-2'))
+    await waitFor(() => expect(screen.getByTitle(bodyTitle)).toHaveAttribute('src', 'lettai-body://localhost/document/draft-one?token=draft-token-2'))
     fireEvent.load(screen.getByTitle(bodyTitle))
     emitLink({ requestId: 'old-revision' })
     emitLink({ documentToken: 'draft-token-2', requestId: 'unsafe', url: 'javascript:alert(1)' })

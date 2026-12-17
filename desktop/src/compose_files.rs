@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use mailx_core::InlineImage;
-use mailx_core::{AddAttachmentRequest, ApiResult, AppError, Draft, ErrorCode, MailxCore};
+use lettai_core::InlineImage;
+use lettai_core::{AddAttachmentRequest, ApiResult, AppError, Draft, ErrorCode, LettaiCore};
 use serde::{Deserialize, Serialize};
 use tauri::http::HeaderMap;
 use tauri::ipc::{InvokeBody, Response};
@@ -357,9 +357,9 @@ desktop_rpc_commands!(attachments_remove, attachments_policy);
 // ------------------------------------------------------------ inline images
 
 /// Header names of `inline_images_add_bytes`; the body is the image itself.
-const DRAFT_HEADER: &str = "x-mailx-draft-id";
-const REVISION_HEADER: &str = "x-mailx-expected-revision";
-const FILE_NAME_HEADER: &str = "x-mailx-file-name";
+const DRAFT_HEADER: &str = "x-lettai-draft-id";
+const REVISION_HEADER: &str = "x-lettai-expected-revision";
+const FILE_NAME_HEADER: &str = "x-lettai-file-name";
 
 /// The draft after the images were stored, and the `cid:` handles to insert.
 #[derive(Serialize)]
@@ -507,7 +507,7 @@ fn raw_request(headers: &HeaderMap) -> Result<(AddFilesRequest, String), AppErro
 }
 
 fn insert_from_paths(
-    core: &MailxCore,
+    core: &LettaiCore,
     request: AddFilesRequest,
     paths: &[PathBuf],
 ) -> Result<InlineImagesAdded, AppError> {
@@ -524,7 +524,7 @@ fn insert_from_paths(
 }
 
 fn add_inline(
-    core: &MailxCore,
+    core: &LettaiCore,
     request: &AddFilesRequest,
     files: Vec<(String, Vec<u8>)>,
 ) -> Result<InlineImagesAdded, AppError> {
@@ -534,7 +534,7 @@ fn add_inline(
 }
 
 async fn attach_files(
-    core: MailxCore,
+    core: LettaiCore,
     request: AddFilesRequest,
     paths: Vec<PathBuf>,
 ) -> Result<Option<Draft>, AppError> {
@@ -548,7 +548,7 @@ async fn attach_files(
 /// produced. The first failure stops the rest; what was already added stays
 /// (the page reloads the draft after an error).
 fn add_all(
-    core: &MailxCore,
+    core: &LettaiCore,
     request: AddFilesRequest,
     paths: &[PathBuf],
 ) -> Result<Draft, AppError> {
@@ -582,7 +582,7 @@ fn add_all(
 /// anything is added; a failure while adding stops the rest and keeps what
 /// was already added (the page reloads the draft after an error).
 fn add_dropped(
-    core: &MailxCore,
+    core: &LettaiCore,
     request: AddFilesRequest,
     placement: Placement,
     paths: &[PathBuf],
@@ -600,7 +600,7 @@ fn add_dropped(
             return Err(AppError::new(ErrorCode::AttachmentTooLarge));
         }
         if placement == Placement::Inline {
-            if MailxCore::inline_image_supported(&bytes) {
+            if LettaiCore::inline_image_supported(&bytes) {
                 inline.push((file_name, bytes));
                 continue;
             }
@@ -662,7 +662,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("mailx-drop-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lettai-drop-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -772,13 +772,13 @@ mod tests {
     async fn dropped_images_go_inline_and_ones_the_body_refuses_are_attached() {
         use base64::Engine as _;
         let directory = tempfile::TempDir::new().unwrap();
-        let (core, _) = MailxCore::body_test_fixture(
+        let (core, _) = LettaiCore::body_test_fixture(
             directory.path(),
             tokio::runtime::Handle::current(),
             &[b"Subject: hi\r\n\r\nhi\r\n"],
         )
         .unwrap();
-        let account: String = rusqlite::Connection::open(directory.path().join("mailx.sqlite3"))
+        let account: String = rusqlite::Connection::open(directory.path().join("lettai.sqlite3"))
             .unwrap()
             .query_row("SELECT id FROM accounts", [], |row| row.get(0))
             .unwrap();
@@ -929,7 +929,7 @@ mod tests {
 
     #[test]
     fn a_directory_or_missing_file_is_refused_and_an_oversized_one_is_not_read() {
-        let dir = std::env::temp_dir().join(format!("mailx-files-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lettai-files-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert!(read_file(&dir, 10).is_err());
         assert!(read_file(&dir.join("missing"), 10).is_err());

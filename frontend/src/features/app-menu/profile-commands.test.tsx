@@ -23,7 +23,7 @@ it('publishes native options in shortcut order and only moves the checkmark on s
   const update = vi.mocked(desktop.updateNativeMenu).mockResolvedValue(undefined)
   let dispatch: (id: string) => void = () => undefined
   vi.mocked(desktop.listenToMenuEvent).mockImplementation((name, run, subscribed) => {
-    if (name === 'mailx://app-menu-action') {
+    if (name === 'lettai://app-menu-action') {
       dispatch = run as (id: string) => void
       subscribed?.()
     }

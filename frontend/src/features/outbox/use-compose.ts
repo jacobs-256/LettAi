@@ -6,18 +6,18 @@ import type { Account, ComposeOpenMode, DraftKind, OutboxChanged } from '@/gener
 import type { ComposePrefill } from '@/features/mail/mailto'
 import { toast } from '@/components/ui/toast'
 import { formatFullTime } from '@/features/mail/format'
-import { clientFailureCode, type MailxClient } from '@/lib/mailx-client'
+import { clientFailureCode, type LettaiClient } from '@/lib/lettai-client'
 import { canSend } from '@/features/accounts/account-status'
 import { composeKeys } from '@/lib/query-client'
 import { reasonText, visibleOutbox } from './outbox-text'
 import type { InlineComposer } from './use-inline-composer'
 
-export function useDrafts(client: MailxClient) {
+export function useDrafts(client: LettaiClient) {
   return useQuery({ queryKey: composeKeys.drafts(), queryFn: () => client.listDrafts() })
 }
 
 /** Unfinished sends only (queued, sending, failed, unsettled unknown), minus failures already re-sent. */
-export function useOutbox(client: MailxClient) {
+export function useOutbox(client: LettaiClient) {
   return useQuery({
     queryKey: composeKeys.outbox(),
     queryFn: async () => visibleOutbox(await client.listOutbox()),
@@ -42,7 +42,7 @@ export function openIntent(event?: { shiftKey?: boolean; detail?: number } | nul
  * existing body download, then try once more.
  */
 export function useComposeActions(
-  client: MailxClient,
+  client: LettaiClient,
   accounts: Account[],
   contextAccountId: string | null,
   { mode, inline, onChooseSender }: { mode: ComposeOpenMode; inline: InlineComposer; onChooseSender?: (intent?: OpenIntent) => void },
@@ -165,7 +165,7 @@ export function useComposeActions(
  * send (sending.md section 6). `onOpenOutbox` selects an item in the outbox view.
  */
 export function useComposeEvents(
-  client: MailxClient,
+  client: LettaiClient,
   onOpenOutbox: (outboxId: string, accountId: string) => void,
   /**
    * `onChange` sees every outbox event; `onReopen` opens a draft whose send was undone

@@ -17,7 +17,7 @@ import type {
   EmailPage,
   SettingsPatch,
   SettingsSnapshot,
-} from "@mailx/generated/accounts";
+} from "@lettai/generated/accounts";
 
 import { applyLanguagePreference } from "@/i18n";
 import { formatMobileError } from "@/lib/errors";
@@ -26,7 +26,7 @@ import {
   type CoreEventPayload,
   type MobileHostStatus,
 } from "@/lib/mobile-client";
-import { MailxThemeProvider } from "@/theme/theme-context";
+import { LettaiThemeProvider } from "@/theme/theme-context";
 
 export type MailboxScope =
   | { kind: "unifiedInbox" }
@@ -41,7 +41,7 @@ export interface UndoToastState {
   onUndo?: () => Promise<void>;
 }
 
-interface MailxAppContextValue {
+interface LettaiAppContextValue {
   ready: boolean;
   initializing: boolean;
   initError: string | null;
@@ -61,9 +61,9 @@ interface MailxAppContextValue {
   dismissToast: () => void;
 }
 
-const MailxAppContext = createContext<MailxAppContextValue | null>(null);
+const LettaiAppContext = createContext<LettaiAppContextValue | null>(null);
 
-export function MailxAppProvider({ children }: { children: React.ReactNode }) {
+export function LettaiAppProvider({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
@@ -109,7 +109,7 @@ export function MailxAppProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  // Initialize native MailxCore once (idempotent across Fast Refresh)
+  // Initialize native LettaiCore once (idempotent across Fast Refresh)
   useEffect(() => {
     let cancelled = false;
     setInitializing(true);
@@ -263,7 +263,7 @@ export function MailxAppProvider({ children }: { children: React.ReactNode }) {
     setInitAttempt((n) => n + 1);
   }, []);
 
-  const value = useMemo<MailxAppContextValue>(
+  const value = useMemo<LettaiAppContextValue>(
     () => ({
       ready,
       initializing,
@@ -301,18 +301,18 @@ export function MailxAppProvider({ children }: { children: React.ReactNode }) {
   const mailTheme = settingsQuery.data?.settings.appearance.mailTheme ?? "follow";
 
   return (
-    <MailxThemeProvider themeMode={themeMode} mailTheme={mailTheme}>
-      <MailxAppContext.Provider value={value}>
+    <LettaiThemeProvider themeMode={themeMode} mailTheme={mailTheme}>
+      <LettaiAppContext.Provider value={value}>
         {children}
-      </MailxAppContext.Provider>
-    </MailxThemeProvider>
+      </LettaiAppContext.Provider>
+    </LettaiThemeProvider>
   );
 }
 
-export function useMailxApp(): MailxAppContextValue {
-  const ctx = useContext(MailxAppContext);
+export function useLettaiApp(): LettaiAppContextValue {
+  const ctx = useContext(LettaiAppContext);
   if (!ctx) {
-    throw new Error("useMailxApp must be used inside MailxAppProvider");
+    throw new Error("useLettaiApp must be used inside LettaiAppProvider");
   }
   return ctx;
 }

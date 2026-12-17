@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { EmailSummary } from "@mailx/generated/accounts";
+import type { EmailSummary } from "@lettai/generated/accounts";
 
 import {
   buildGroupedMailRows,

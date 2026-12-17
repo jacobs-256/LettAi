@@ -11,7 +11,7 @@ WORK="$(mktemp -d)"
 gpg --batch --pinentry-mode loopback --passphrase "$PASS" --import "$FIX/gnupg-rsa-secret.asc" 2>/dev/null
 echo "$FPR:6:" | gpg --import-ownertrust 2>/dev/null
 
-# A key MailX will not hold, for the "no secret key" case.
+# A key LettAi will not hold, for the "no secret key" case.
 gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'Stranger <stranger@example.com>' ed25519 cert never 2>/dev/null
 OTHER="$(gpg --list-keys --with-colons stranger@example.com | awk -F: '/^fpr/{print $10; exit}')"
 gpg --batch --pinentry-mode loopback --passphrase '' --quick-add-key "$OTHER" cv25519 encr never 2>/dev/null

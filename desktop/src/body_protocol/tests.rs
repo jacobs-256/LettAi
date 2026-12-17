@@ -24,16 +24,16 @@ fn mime() -> Vec<u8> {
     .into_bytes()
 }
 
-fn fixture() -> (TempDir, MailxCore, Vec<String>, Connection) {
+fn fixture() -> (TempDir, LettaiCore, Vec<String>, Connection) {
     let directory = TempDir::new().unwrap();
     let raw = mime();
-    let (core, ids) = MailxCore::body_test_fixture(
+    let (core, ids) = LettaiCore::body_test_fixture(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[&raw, &raw],
     )
     .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     (directory, core, ids, db)
 }
 
@@ -87,7 +87,7 @@ fn response_headers(
 
 async fn document(
     protocol: &BodyProtocol,
-    core: &MailxCore,
+    core: &LettaiCore,
     origin: &str,
     id: &str,
 ) -> (String, String) {
@@ -127,7 +127,7 @@ async fn document(
 fn both_platform_forms_round_trip_encoded_cids_and_canonical_links() {
     let id = Uuid::new_v4().to_string();
     let token = Uuid::new_v4().to_string();
-    for origin in ["mailx-body://localhost", "http://mailx-body.localhost"] {
+    for origin in ["lettai-body://localhost", "http://lettai-body.localhost"] {
         assert_eq!(
             parse_route(&format!("{origin}/document/{id}?token={token}")),
             Some((
@@ -186,7 +186,7 @@ fn only_documents_accept_the_dark_scheme_and_autosize_hints() {
     let token = Uuid::new_v4().to_string();
     assert_eq!(
         parse_route(&format!(
-            "mailx-body://localhost/document/{id}?token={token}&scheme=dark"
+            "lettai-body://localhost/document/{id}?token={token}&scheme=dark"
         )),
         Some((
             Route::Document {
@@ -201,7 +201,7 @@ fn only_documents_accept_the_dark_scheme_and_autosize_hints() {
     );
     assert_eq!(
         parse_route(&format!(
-            "mailx-body://localhost/document/{id}?token={token}&autosize=1"
+            "lettai-body://localhost/document/{id}?token={token}&autosize=1"
         )),
         Some((
             Route::Document {
@@ -216,7 +216,7 @@ fn only_documents_accept_the_dark_scheme_and_autosize_hints() {
     );
     assert_eq!(
         parse_route(&format!(
-            "mailx-body://localhost/document/{id}?token={token}&scheme=dark&autosize=1"
+            "lettai-body://localhost/document/{id}?token={token}&scheme=dark&autosize=1"
         )),
         Some((
             Route::Document {
@@ -231,7 +231,7 @@ fn only_documents_accept_the_dark_scheme_and_autosize_hints() {
     );
     assert_eq!(
         parse_route(&format!(
-            "mailx-body://localhost/document/{id}?token={token}&bilingual=quote"
+            "lettai-body://localhost/document/{id}?token={token}&bilingual=quote"
         )),
         Some((
             Route::Document {
@@ -246,7 +246,7 @@ fn only_documents_accept_the_dark_scheme_and_autosize_hints() {
     );
     assert_eq!(
         parse_route(&format!(
-            "mailx-body://localhost/document/{id}?token={token}&scheme=dark&autosize=1&bilingual=dashed"
+            "lettai-body://localhost/document/{id}?token={token}&scheme=dark&autosize=1&bilingual=dashed"
         )),
         Some((
             Route::Document {
@@ -268,7 +268,7 @@ fn local_sent_copy_ids_are_routable_but_only_in_exact_form() {
     let token = Uuid::new_v4().to_string();
     assert_eq!(
         parse_route(&format!(
-            "mailx-body://localhost/document/{id}?token={token}"
+            "lettai-body://localhost/document/{id}?token={token}"
         )),
         Some((
             Route::Document {
@@ -290,7 +290,7 @@ fn local_sent_copy_ids_are_routable_but_only_in_exact_form() {
     ] {
         assert!(
             parse_route(&format!(
-                "mailx-body://localhost/document/{bad}?token={token}"
+                "lettai-body://localhost/document/{bad}?token={token}"
             ))
             .is_none(),
             "{bad}"
@@ -303,47 +303,47 @@ fn malformed_routes_cannot_create_an_authorized_resource() {
     let id = Uuid::new_v4().to_string();
     let token = Uuid::new_v4().to_string();
     for url in [
-        format!("https://mailx-body.localhost/document/{id}"),
-        format!("http://mailx-body.localhost:81/document/{id}"),
-        format!("mailx-body://attacker.invalid/document/{id}"),
-        format!("mailx-body://user@localhost/document/{id}"),
-        format!("mailx-body://localhost/document/{id}#fragment"),
-        format!("mailx-body://localhost/document/{id}"),
-        format!("mailx-body://localhost/document/{id}?token=bad"),
-        format!("mailx-body://localhost/document/{id}/extra"),
-        "mailx-body://localhost/document/not-a-uuid".into(),
-        format!("mailx-body://localhost/part/{id}/pixel"),
-        format!("mailx-body://localhost/part/{id}/pixel?token=bad"),
-        format!("mailx-body://localhost/part/{id}/pixel?token={token}&token={token}"),
-        format!("mailx-body://localhost/part/{id}/pixel?other={token}"),
-        format!("mailx-body://localhost/part/{id}/?token={token}"),
-        format!("mailx-body://localhost/part/{id}/bad%?token={token}"),
-        format!("mailx-body://localhost/part/{id}/%GG?token={token}"),
-        format!("mailx-body://localhost/part/{id}/%FF?token={token}"),
-        format!("mailx-body://localhost/part/{id}/%0A?token={token}"),
-        format!("mailx-body://localhost/link/{id}/-1?token={token}"),
-        format!("mailx-body://localhost/link/{id}/01?token={token}"),
-        format!("mailx-body://localhost/link/{id}/999999999999999999999999999999?token={token}"),
-        format!("mailx-body://localhost/unknown/{id}"),
-        format!("mailx-body://localhost/document/{id}?token={token}&scheme=light"),
-        format!("mailx-body://localhost/document/{id}?token={token}&scheme=dark&x=1"),
-        format!("mailx-body://localhost/document/{id}?scheme=dark&token={token}"),
-        format!("mailx-body://localhost/part/{id}/pixel?token={token}&scheme=dark"),
-        format!("mailx-body://localhost/document/{id}?token={token}&autosize=0"),
-        format!("mailx-body://localhost/document/{id}?token={token}&autosize=true"),
-        format!("mailx-body://localhost/document/{id}?token={token}&autosize=1&scheme=dark"),
-        format!("mailx-body://localhost/document/{id}?token={token}&autosize=1&autosize=1"),
-        format!("mailx-body://localhost/document/{id}?token={token}&scheme=dark&autosize=1&x=1"),
-        format!("mailx-body://localhost/part/{id}/pixel?token={token}&autosize=1"),
-        format!("mailx-body://localhost/remote/{id}/0?token={token}&autosize=1"),
-        format!("mailx-body://localhost/link/{id}/0?token={token}&autosize=1"),
-        format!("mailx-body://localhost/action/{id}/0?token={token}&autosize=1"),
-        format!("mailx-body://localhost/document/{id}?token={token}&bilingual=evil"),
+        format!("https://lettai-body.localhost/document/{id}"),
+        format!("http://lettai-body.localhost:81/document/{id}"),
+        format!("lettai-body://attacker.invalid/document/{id}"),
+        format!("lettai-body://user@localhost/document/{id}"),
+        format!("lettai-body://localhost/document/{id}#fragment"),
+        format!("lettai-body://localhost/document/{id}"),
+        format!("lettai-body://localhost/document/{id}?token=bad"),
+        format!("lettai-body://localhost/document/{id}/extra"),
+        "lettai-body://localhost/document/not-a-uuid".into(),
+        format!("lettai-body://localhost/part/{id}/pixel"),
+        format!("lettai-body://localhost/part/{id}/pixel?token=bad"),
+        format!("lettai-body://localhost/part/{id}/pixel?token={token}&token={token}"),
+        format!("lettai-body://localhost/part/{id}/pixel?other={token}"),
+        format!("lettai-body://localhost/part/{id}/?token={token}"),
+        format!("lettai-body://localhost/part/{id}/bad%?token={token}"),
+        format!("lettai-body://localhost/part/{id}/%GG?token={token}"),
+        format!("lettai-body://localhost/part/{id}/%FF?token={token}"),
+        format!("lettai-body://localhost/part/{id}/%0A?token={token}"),
+        format!("lettai-body://localhost/link/{id}/-1?token={token}"),
+        format!("lettai-body://localhost/link/{id}/01?token={token}"),
+        format!("lettai-body://localhost/link/{id}/999999999999999999999999999999?token={token}"),
+        format!("lettai-body://localhost/unknown/{id}"),
+        format!("lettai-body://localhost/document/{id}?token={token}&scheme=light"),
+        format!("lettai-body://localhost/document/{id}?token={token}&scheme=dark&x=1"),
+        format!("lettai-body://localhost/document/{id}?scheme=dark&token={token}"),
+        format!("lettai-body://localhost/part/{id}/pixel?token={token}&scheme=dark"),
+        format!("lettai-body://localhost/document/{id}?token={token}&autosize=0"),
+        format!("lettai-body://localhost/document/{id}?token={token}&autosize=true"),
+        format!("lettai-body://localhost/document/{id}?token={token}&autosize=1&scheme=dark"),
+        format!("lettai-body://localhost/document/{id}?token={token}&autosize=1&autosize=1"),
+        format!("lettai-body://localhost/document/{id}?token={token}&scheme=dark&autosize=1&x=1"),
+        format!("lettai-body://localhost/part/{id}/pixel?token={token}&autosize=1"),
+        format!("lettai-body://localhost/remote/{id}/0?token={token}&autosize=1"),
+        format!("lettai-body://localhost/link/{id}/0?token={token}&autosize=1"),
+        format!("lettai-body://localhost/action/{id}/0?token={token}&autosize=1"),
+        format!("lettai-body://localhost/document/{id}?token={token}&bilingual=evil"),
         format!(
-            "mailx-body://localhost/document/{id}?token={token}&bilingual=quote&bilingual=tint"
+            "lettai-body://localhost/document/{id}?token={token}&bilingual=quote&bilingual=tint"
         ),
-        format!("mailx-body://localhost/document/{id}?token={token}&bilingual=quote&autosize=1"),
-        format!("mailx-body://localhost/part/{id}/pixel?token={token}&bilingual=quote"),
+        format!("lettai-body://localhost/document/{id}?token={token}&bilingual=quote&autosize=1"),
+        format!("lettai-body://localhost/part/{id}/pixel?token={token}&bilingual=quote"),
     ] {
         assert!(
             parse_route(&url).is_none(),
@@ -387,7 +387,7 @@ async fn delivery_is_reported_only_after_the_document_is_served() {
 async fn document_loads_real_png_with_current_message_only_csp_and_new_tokens() {
     let (_directory, core, ids, _db) = fixture();
     let protocol = BodyProtocol::new(false);
-    for origin in ["mailx-body://localhost", "http://mailx-body.localhost"] {
+    for origin in ["lettai-body://localhost", "http://lettai-body.localhost"] {
         let (part_url, link_url) = document(&protocol, &core, origin, &ids[0]).await;
         let (Route::Part { token, .. }, _) = parse_route(&part_url).unwrap() else {
             panic!("part route")
@@ -421,14 +421,14 @@ async fn part_index_route_serves_relative_references_under_the_document_csp() {
          --rel--\r\n"
     )
     .into_bytes();
-    let (core, ids) = MailxCore::body_test_fixture(
+    let (core, ids) = LettaiCore::body_test_fixture(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[&raw, &raw],
     )
     .unwrap();
     let protocol = BodyProtocol::new(false);
-    let origin = "mailx-body://localhost";
+    let origin = "lettai-body://localhost";
     let prepared = protocol.prepare(&core, ids[0].clone()).await.unwrap();
     let url = format!(
         "{origin}/document/{}?token={}",
@@ -463,7 +463,7 @@ async fn part_index_route_serves_relative_references_under_the_document_csp() {
 async fn invalid_unready_cross_message_and_non_get_requests_fail_without_events() {
     let (_directory, core, ids, db) = fixture();
     let protocol = BodyProtocol::new(false);
-    let origin = "mailx-body://localhost";
+    let origin = "lettai-body://localhost";
     let (part, link) = document(&protocol, &core, origin, &ids[0]).await;
     let (Route::Part { token, .. }, _) = parse_route(&part).unwrap() else {
         panic!("part route")
@@ -528,7 +528,7 @@ async fn invalid_unready_cross_message_and_non_get_requests_fail_without_events(
 async fn link_get_only_requests_confirmation_and_confirmation_is_consumed_once() {
     let (_directory, core, ids, _db) = fixture();
     let protocol = BodyProtocol::new(false);
-    let (part, link) = document(&protocol, &core, "mailx-body://localhost", &ids[0]).await;
+    let (part, link) = document(&protocol, &core, "lettai-body://localhost", &ids[0]).await;
     let (Route::Part { token, .. }, _) = parse_route(&part).unwrap() else {
         panic!("part route")
     };
@@ -612,7 +612,7 @@ async fn edits_and_changed_link_mapping_revoke_pending_confirmations() {
     ] {
         let (_directory, core, ids, db) = fixture();
         let protocol = BodyProtocol::new(false);
-        let (part, link) = document(&protocol, &core, "mailx-body://localhost", &ids[0]).await;
+        let (part, link) = document(&protocol, &core, "lettai-body://localhost", &ids[0]).await;
         let (_, event) = protocol
             .serve(&core, request(Method::GET, &link), APP_ORIGIN)
             .await;
@@ -647,7 +647,7 @@ async fn edits_and_changed_link_mapping_revoke_pending_confirmations() {
 async fn expired_tokens_and_pending_confirmations_are_rejected() {
     let (_directory, core, ids, _db) = fixture();
     let protocol = BodyProtocol::new(false);
-    let (part, link) = document(&protocol, &core, "mailx-body://localhost", &ids[0]).await;
+    let (part, link) = document(&protocol, &core, "lettai-body://localhost", &ids[0]).await;
     let (_, event) = protocol
         .serve(&core, request(Method::GET, &link), APP_ORIGIN)
         .await;
@@ -686,7 +686,7 @@ async fn expired_tokens_and_pending_confirmations_are_rejected() {
 
 async fn numbered_document(
     protocol: &BodyProtocol,
-    core: &MailxCore,
+    core: &LettaiCore,
     id: &str,
 ) -> (String, String) {
     let prepared = protocol.prepare(core, id.to_owned()).await.unwrap();
@@ -696,7 +696,7 @@ async fn numbered_document(
             request(
                 Method::GET,
                 &format!(
-                    "mailx-body://localhost/document/{id}?token={}",
+                    "lettai-body://localhost/document/{id}?token={}",
                     prepared.document_token
                 ),
             ),
@@ -761,7 +761,7 @@ async fn numbered_links_require_a_loaded_bound_document_and_never_navigate() {
         )
         .await;
     assert_eq!(image.status(), StatusCode::OK);
-    let direct = resource_url("mailx-body://localhost", "link", &ids[0], "0", &token);
+    let direct = resource_url("lettai-body://localhost", "link", &ids[0], "0", &token);
     let (response, event) = protocol
         .serve(&core, request(Method::GET, &direct), APP_ORIGIN)
         .await;
@@ -1054,11 +1054,11 @@ async fn numbered_links_recheck_identity_mapping_and_binding_before_confirmation
 
 #[tokio::test]
 async fn remote_routes_require_a_current_document_grant_and_policy() {
-    use mailx_core::RemoteImagePolicy::{Ask, Automatic, Never};
+    use lettai_core::RemoteImagePolicy::{Ask, Automatic, Never};
     let raw = b"Content-Type: text/html\r\n\r\n<img src=\"https://example.invalid/image\">";
     let directory = TempDir::new().unwrap();
     let (core, ids) =
-        MailxCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[raw])
+        LettaiCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[raw])
             .unwrap();
     let protocol = BodyProtocol::default();
     let id = &ids[0];
@@ -1143,11 +1143,11 @@ async fn remote_routes_require_a_current_document_grant_and_policy() {
 
 #[tokio::test]
 async fn image_retry_rotates_only_an_existing_valid_grant() {
-    use mailx_core::RemoteImagePolicy::Ask;
+    use lettai_core::RemoteImagePolicy::Ask;
     let raw = b"Content-Type: text/html\r\n\r\n<img src=\"https://127.0.0.1/private\">";
     let directory = TempDir::new().unwrap();
     let (core, ids) =
-        MailxCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[raw])
+        LettaiCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[raw])
             .unwrap();
     let protocol = BodyProtocol::default();
     let id = &ids[0];
@@ -1293,13 +1293,13 @@ async fn reader_documents_fold_the_trailing_quote_without_scripts_and_still_bind
     let directory = TempDir::new().unwrap();
     let raw = quoted_mime();
     let (core, ids) =
-        MailxCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[&raw])
+        LettaiCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[&raw])
             .unwrap();
     let protocol = BodyProtocol::default();
     let id = &ids[0];
     for (locale, label) in [
-        (mailx_core::SupportedLocale::En, "Show quoted text"),
-        (mailx_core::SupportedLocale::ZhCn, "显示引用内容"),
+        (lettai_core::SupportedLocale::En, "Show quoted text"),
+        (lettai_core::SupportedLocale::ZhCn, "显示引用内容"),
     ] {
         protocol.set_locale(locale);
         let prepared = protocol.prepare(&core, id.clone()).await.unwrap();
@@ -1316,7 +1316,7 @@ async fn reader_documents_fold_the_trailing_quote_without_scripts_and_still_bind
             html.contains(&format!("<summary>{label}</summary>")),
             "{html}"
         );
-        assert!(html.contains("<details class=\"mailx-quote\">"));
+        assert!(html.contains("<details class=\"lettai-quote\">"));
         let body_start = html.find("<body>").expect("body start");
         assert!(!html[body_start..].contains("<script"));
         // Reply text stays outside; the image inside the fold is bound.
@@ -1327,7 +1327,7 @@ async fn reader_documents_fold_the_trailing_quote_without_scripts_and_still_bind
             folded.contains(&format!("src=\"{BODY_ORIGIN}/part/{id}/")),
             "{folded}"
         );
-        assert!(!html.contains("data-mailx-"));
+        assert!(!html.contains("data-lettai-"));
     }
 }
 
@@ -1366,7 +1366,7 @@ async fn autosize_documents_emit_static_hash_csp_head_script_and_sanitized_css()
     .as_bytes()
     .to_vec();
     let (core, ids) =
-        MailxCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[&raw])
+        LettaiCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[&raw])
             .unwrap();
     let protocol = BodyProtocol::default();
     let id = &ids[0];
@@ -1468,8 +1468,8 @@ async fn autosize_documents_emit_static_hash_csp_head_script_and_sanitized_css()
     let head_end = auto_html.find("</head>").expect("head end");
     let body_start = auto_html.find("<body>").expect("body start");
     assert!(link_pos < head_end && script_pos < head_end && head_end < body_start);
-    assert!(auto_html.contains("mailx-autosize-active"));
-    assert!(auto_html.contains("mailx-autosize-clamped"));
+    assert!(auto_html.contains("lettai-autosize-active"));
+    assert!(auto_html.contains("lettai-autosize-clamped"));
     assert!(auto_html.contains("flushPaint"));
     assert!(!auto_html.contains("max-height"));
     assert!(!auto_html.contains("orientation"));
@@ -1546,7 +1546,7 @@ async fn preview_image_resolves_bound_parts_and_enforces_token_and_remote_policy
             BodyImageSource::Part {
                 cid: "pixel".into(),
             },
-            mailx_core::RemoteImagePolicy::Ask,
+            lettai_core::RemoteImagePolicy::Ask,
         )
         .await
         .expect("bound inline cid image previews");
@@ -1560,24 +1560,24 @@ async fn preview_image_resolves_bound_parts_and_enforces_token_and_remote_policy
             BodyImageSource::Part {
                 cid: "pixel".into(),
             },
-            mailx_core::RemoteImagePolicy::Automatic,
+            lettai_core::RemoteImagePolicy::Automatic,
         ),
         (
             ids[0].as_str(),
             BodyImageSource::Part {
                 cid: "bad\ncid".into(),
             },
-            mailx_core::RemoteImagePolicy::Automatic,
+            lettai_core::RemoteImagePolicy::Automatic,
         ),
         (
             ids[0].as_str(),
             BodyImageSource::Remote { index: 0 },
-            mailx_core::RemoteImagePolicy::Ask,
+            lettai_core::RemoteImagePolicy::Ask,
         ),
         (
             ids[0].as_str(),
             BodyImageSource::Remote { index: 0 },
-            mailx_core::RemoteImagePolicy::Never,
+            lettai_core::RemoteImagePolicy::Never,
         ),
     ] {
         let err = protocol
@@ -1598,7 +1598,7 @@ async fn preview_image_resolves_bound_parts_and_enforces_token_and_remote_policy
             BodyImageSource::Part {
                 cid: "pixel".into(),
             },
-            mailx_core::RemoteImagePolicy::Automatic,
+            lettai_core::RemoteImagePolicy::Automatic,
         )
         .await
         .err()

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { FieldDescription, FieldSet } from '@/components/ui/field'
 import { toast } from '@/components/ui/toast'
 import { SETTINGS_CARD_CLASS, SettingsGroup, SettingsPage } from '@/features/settings/settings-layout'
-import { clientFailure, MailxClientError, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, LettaiClientError, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { changeDraft, clearSecrets, draftToRoute, initialDraft, type AccountDraft } from './account-draft'
 import { PasswordField, RouteFields, TextField } from './connection-form'
@@ -19,7 +19,7 @@ import { shortFingerprint } from './connection-trust'
 import { failureText } from './use-connection-verification'
 
 type Props = {
-  client: MailxClient
+  client: LettaiClient
   account: Account | null
   initialDraft?: AccountDraft
   initialError?: ClientFailure | null
@@ -49,7 +49,7 @@ function ewsDraft(account: Account | null): AccountDraft {
 }
 
 function failure(field: string, message: string): never {
-  throw new MailxClientError({ code: 'validation', field, message })
+  throw new LettaiClientError({ code: 'validation', field, message })
 }
 
 function ewsConnection(draft: AccountDraft, account: Account | null): ConnectionInput {

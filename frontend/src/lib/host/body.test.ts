@@ -10,7 +10,7 @@ async function loadBody(env: { host: 'desktop' | 'browser'; webTransport: boolea
       return env.host === 'desktop' ? 'ipc' : 'mock'
     },
   }))
-  vi.doMock('@tauri-apps/api/core', () => ({ convertFileSrc: () => 'mailx-body://localhost/' }))
+  vi.doMock('@tauri-apps/api/core', () => ({ convertFileSrc: () => 'lettai-body://localhost/' }))
   vi.doMock('@/features/web-auth/auth-api', () => ({ getActiveWebBodyOrigin: () => null }))
   return import('./body')
 }

@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import { useTranslation } from 'react-i18next'
 import { t } from '@/i18n'
 import { toast } from '@/components/ui/toast'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { announcementKey, announcements, shouldAnnounce } from './announce'
 import { restartBlockedText } from './details'
 import { InstalledNotesDialog, UpdateDialog } from './update-dialog'
@@ -21,7 +21,7 @@ type ManualCheck = {
  * turns transitions into toasts and mounts the modal. Composer windows never
  * mount this.
  */
-export function UpdaterProvider({ client, children }: { client: MailxClient; children: ReactNode }) {
+export function UpdaterProvider({ client, children }: { client: LettaiClient; children: ReactNode }) {
   useTranslation()
   const [snapshot, setSnapshot] = useState<UpdateSnapshot>(IDLE_UPDATE)
   const [installedUpdate, setInstalledUpdate] = useState<InstalledUpdateInfo | null>(null)

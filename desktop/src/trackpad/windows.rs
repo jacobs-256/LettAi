@@ -4,7 +4,7 @@ use std::ffi::c_void;
 use tauri::WebviewWindow;
 
 unsafe extern "C" {
-    fn mailx_attach_touchpad(
+    fn lettai_attach_touchpad(
         hwnd: *mut c_void,
         context: *mut c_void,
         event: extern "C" fn(*mut c_void, i32),
@@ -34,7 +34,7 @@ pub(crate) fn attach(window: &WebviewWindow) {
     let _ = window.with_webview(move |_| {
         if let Ok(hwnd) = target.hwnd() {
             let context = Box::into_raw(Box::new(target)).cast::<c_void>();
-            if unsafe { mailx_attach_touchpad(hwnd.0, context, boundary, drop_context) } == 0 {
+            if unsafe { lettai_attach_touchpad(hwnd.0, context, boundary, drop_context) } == 0 {
                 drop_context(context);
             }
         }

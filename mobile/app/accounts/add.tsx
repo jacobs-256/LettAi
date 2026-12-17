@@ -26,7 +26,7 @@ import type {
   ProxyKind,
   RouteInput,
   TlsMode,
-} from "@mailx/generated/accounts";
+} from "@lettai/generated/accounts";
 
 import {
   GlassButton,
@@ -39,8 +39,8 @@ import {
 } from "@/features/accounts/providers";
 import { formatMobileError } from "@/lib/errors";
 import { generateUuidV4, mobileClient } from "@/lib/mobile-client";
-import { useMailxApp } from "@/state/app-context";
-import { useMailxTheme } from "@/theme/theme-context";
+import { useLettaiApp } from "@/state/app-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 const ACCOUNT_COLORS = [
   null,
@@ -56,8 +56,8 @@ export default function AddEditAccountScreen() {
   const { editId } = useLocalSearchParams<{ editId?: string }>();
   const router = useRouter();
   const { t, i18n } = useTranslation();
-  const { palette } = useMailxTheme();
-  const { showToast } = useMailxApp();
+  const { palette } = useLettaiTheme();
+  const { showToast } = useLettaiApp();
   const queryClient = useQueryClient();
   const isZh = i18n.language.startsWith("zh");
 

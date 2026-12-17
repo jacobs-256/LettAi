@@ -7,5 +7,5 @@ import { resolve } from 'node:path'
 test('robots.txt allows crawlers and names the sitemap', () => {
   const text = readFileSync(resolve(import.meta.dir, '../../public/robots.txt'), 'utf8')
   expect(text).toContain('User-agent: *\nAllow: /')
-  expect(text).toContain('Sitemap: https://mailxapp.com/sitemap-index.xml')
+  expect(text).toContain('Sitemap: https://github.com/jacobs-256/LettAi/sitemap-index.xml')
 })

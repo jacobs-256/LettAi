@@ -19,7 +19,7 @@ function makeStatus(
     backend: phase === 'unconfigured' ? null : {
       kind: 'webdav',
       url: 'https://dav.example.com',
-      remotePath: 'mailx/mailx-sync.v1.json',
+      remotePath: 'lettai/lettai-sync.v1.json',
       username: 'alice',
       credentialConfigured: true,
       allowInsecureHttp: false,

@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { requestSettings } from '@/features/settings/settings-requests'
 import { useSettings } from '@/features/settings/settings-queries'
 import { TitleBarActions } from '@/features/window-chrome/title-bar'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mcpClientGroups, mcpStatusText } from './mcp-status-text'
 import { useMcpStatus } from './use-mcp-status'
 
@@ -15,7 +15,7 @@ import { useMcpStatus } from './use-mcp-status'
  * A green dot means a client is connected; a red dot reports a failure.
  * Starting or running without clients has no dot. The label also states the status.
  */
-export function McpTitleIcon({ client }: { client: MailxClient }) {
+export function McpTitleIcon({ client }: { client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const settings = useSettings(client)
   const status = useMcpStatus(client)

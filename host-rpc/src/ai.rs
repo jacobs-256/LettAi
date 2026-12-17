@@ -1,8 +1,8 @@
 //! AI provider connection, model selection, catalog, and test commands.
 
-use mailx_core::secrets::SecretValue;
-use mailx_core::settings::ServiceRoute;
-use mailx_core::{
+use lettai_core::secrets::SecretValue;
+use lettai_core::settings::ServiceRoute;
+use lettai_core::{
     AiModelRef, AiModelSource, AppError, RemoveAiModel, SaveAiConnection, SaveAiModel,
 };
 use serde::Deserialize;
@@ -153,7 +153,7 @@ pub(crate) async fn dispatch<C: HostRpcContext>(
                 let res = ctx.ai()?.set_proxy_password(args.password).await?;
                 if let Ok(core) = ctx.core() {
                     core.notify_e2ee_dirty(
-                        mailx_core::e2ee_sync::model::record_kinds::SECRET_NETWORK,
+                        lettai_core::e2ee_sync::model::record_kinds::SECRET_NETWORK,
                         "ai",
                         false,
                     );
@@ -168,7 +168,7 @@ pub(crate) async fn dispatch<C: HostRpcContext>(
                 let res = ctx.ai()?.remove_proxy_password().await?;
                 if let Ok(core) = ctx.core() {
                     core.notify_e2ee_dirty(
-                        mailx_core::e2ee_sync::model::record_kinds::SECRET_NETWORK,
+                        lettai_core::e2ee_sync::model::record_kinds::SECRET_NETWORK,
                         "ai",
                         true,
                     );

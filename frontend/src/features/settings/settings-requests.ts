@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { SettingsTarget } from './settings-dialog'
 
-const EVENT = 'mailx:open-settings'
+const EVENT = 'lettai:open-settings'
 
 /** Asks the main window's workbench to open the settings dialog, from anywhere (the title bar). */
 export function requestSettings(target: SettingsTarget) {

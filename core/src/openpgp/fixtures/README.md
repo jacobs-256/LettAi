@@ -1,6 +1,6 @@
 # OpenPGP 测试数据
 
-这些文件全部由 GnuPG 2.4 在临时密钥环中生成，只用于测试，不属于任何真实身份（地址均为 `example.com`）。修改或重新生成后，用 `cargo test -p mailx-core --lib openpgp` 核对。
+这些文件全部由 GnuPG 2.4 在临时密钥环中生成，只用于测试，不属于任何真实身份（地址均为 `example.com`）。修改或重新生成后，用 `cargo test -p lettai-core --lib openpgp` 核对。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -40,17 +40,17 @@ bash generate-messages.sh .
 for f in *.eml; do tr -d '\r' < "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
 ```
 
-## 用 GnuPG 检查 MailX 生成的邮件
+## 用 GnuPG 检查 LettAi 生成的邮件
 
-`compose_tests.rs` 中的 `writes_gnupg_interop_samples_when_asked` 在设置 `MAILX_GPG_INTEROP_DIR` 时，用测试私钥生成一封只签名、一封签名并加密的邮件并写入该目录：
+`compose_tests.rs` 中的 `writes_gnupg_interop_samples_when_asked` 在设置 `LETTAI_GPG_INTEROP_DIR` 时，用测试私钥生成一封只签名、一封签名并加密的邮件并写入该目录：
 
 ```sh
-export MAILX_GPG_INTEROP_DIR="$(mktemp -d)"   # Windows 上用 Windows 路径
-cargo test -p mailx-core --lib openpgp::compose_tests::writes_gnupg_interop_samples_when_asked
+export LETTAI_GPG_INTEROP_DIR="$(mktemp -d)"   # Windows 上用 Windows 路径
+cargo test -p lettai-core --lib openpgp::compose_tests::writes_gnupg_interop_samples_when_asked
 export GNUPGHOME="$(mktemp -d)"
 gpg --batch --pinentry-mode loopback --passphrase 'gpg test passphrase' --import gnupg-rsa-secret.asc
-gpg --verify "$MAILX_GPG_INTEROP_DIR/signed-part.asc" "$MAILX_GPG_INTEROP_DIR/signed-part.txt"
-gpg --batch --pinentry-mode loopback --passphrase 'gpg test passphrase' --decrypt "$MAILX_GPG_INTEROP_DIR/encrypted.asc"
+gpg --verify "$LETTAI_GPG_INTEROP_DIR/signed-part.asc" "$LETTAI_GPG_INTEROP_DIR/signed-part.txt"
+gpg --batch --pinentry-mode loopback --passphrase 'gpg test passphrase' --decrypt "$LETTAI_GPG_INTEROP_DIR/encrypted.asc"
 ```
 
 两条命令都应报告 `Good signature`，解密结果为带 `protected-headers="v1"` 与受保护主题的 MIME 实体。

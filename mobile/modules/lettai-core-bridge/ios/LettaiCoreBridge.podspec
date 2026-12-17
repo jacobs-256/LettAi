@@ -1,10 +1,10 @@
 Pod::Spec.new do |s|
-  s.name             = 'MailxCoreBridge'
+  s.name             = 'LettaiCoreBridge'
   s.version          = '0.1.0'
-  s.summary          = 'MailX mobile C-ABI bridge to mailx-core'
-  s.description      = 'Links MailxMobileFfi.xcframework into Expo Modules with Keychain SecretStore, QuickLook attachment preview, and isolated WKWebView'
-  s.author           = 'GuqierMcl'
-  s.homepage         = 'https://mailxapp.com'
+  s.summary          = 'LettAi mobile C-ABI bridge to lettai-core'
+  s.description      = 'Links LettaiMobileFfi.xcframework into Expo Modules with Keychain SecretStore, QuickLook attachment preview, and isolated WKWebView'
+  s.author           = 'jacobs-256'
+  s.homepage         = 'https://github.com/jacobs-256/LettAi'
   s.platforms        = { :ios => '16.0' }
   s.source           = { git: '' }
   s.static_framework = true
@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
 
   s.source_files = "**/*.{h,m,mm,swift}"
-  s.vendored_frameworks = "MailxMobileFfi.xcframework"
+  s.vendored_frameworks = "LettaiMobileFfi.xcframework"
   s.libraries = "resolv"
   s.frameworks = "Security", "SystemConfiguration", "CoreFoundation", "WebKit", "QuickLook"
 

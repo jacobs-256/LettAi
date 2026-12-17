@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import type { McpStatus } from './types'
 
 /**
  * Live MCP server status. `null` until the host has answered once; events that
  * arrive before the initial read are newer than it and win.
  */
-export function useMcpStatus(client: MailxClient): McpStatus | null {
+export function useMcpStatus(client: LettaiClient): McpStatus | null {
   const [status, setStatus] = useState<McpStatus | null>(null)
   useEffect(() => {
     let live = true

@@ -84,7 +84,7 @@ impl Entry {
             }
             #[cfg(any(target_os = "linux", test))]
             Format::DesktopEntry => Ok(format!(
-                "[Desktop Entry]\nType=Application\nName=MailX\nExec={} {MARKER}\nTerminal=false\nStartupNotify=false\n",
+                "[Desktop Entry]\nType=Application\nName=LettAi\nExec={} {MARKER}\nTerminal=false\nStartupNotify=false\n",
                 quote_exec(executable)?).into_bytes()),
         }
     }
@@ -181,7 +181,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         .parent()
         .ok_or_else(|| io::Error::other("missing entry directory"))?;
     fs::create_dir_all(directory)?;
-    let temporary = directory.join(format!(".mailx-autostart-{}", uuid::Uuid::new_v4()));
+    let temporary = directory.join(format!(".lettai-autostart-{}", uuid::Uuid::new_v4()));
     let result = (|| {
         let mut file = fs::OpenOptions::new()
             .write(true)
@@ -258,7 +258,7 @@ mod tests {
             let temp = tempfile::tempdir().unwrap();
             let entry = Entry {
                 path: temp.path().join("nested/startup"),
-                executable: PathBuf::from("/应用/Mail X & \"资料\"/mailx"),
+                executable: PathBuf::from("/应用/Mail X & \"资料\"/lettai"),
                 format,
             };
             assert!(!entry.enabled().unwrap());
@@ -291,11 +291,11 @@ mod tests {
 
     #[test]
     fn xdg_external_disabling_and_configuration_directories_are_respected() {
-        let bytes = b"[Desktop Entry]\nType=Application\nExec=\"/opt/Mail X\" --mailx-autostart\n";
+        let bytes = b"[Desktop Entry]\nType=Application\nExec=\"/opt/Mail X\" --lettai-autostart\n";
         for extra in [
             "Hidden=true",
             "X-GNOME-Autostart-enabled=false",
-            "Exec=/tmp/old-mailx",
+            "Exec=/tmp/old-lettai",
         ] {
             let modified = format!("{}{extra}\n", std::str::from_utf8(bytes).unwrap());
             assert!(!desktop_enabled(modified.as_bytes(), bytes).unwrap());
@@ -312,8 +312,8 @@ mod tests {
             home.join(".config")
         );
         assert_eq!(
-            quote_exec("/应用/Mail X%/mailx").unwrap(),
-            "\"/应用/Mail X%%/mailx\""
+            quote_exec("/应用/Mail X%/lettai").unwrap(),
+            "\"/应用/Mail X%%/lettai\""
         );
         assert!(quote_exec("/tmp/injected\nExec=other").is_err());
     }

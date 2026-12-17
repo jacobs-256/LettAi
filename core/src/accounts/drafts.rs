@@ -615,7 +615,7 @@ impl AccountService {
         // no lookups, which keeps every autosave cheap.
         let sender_changed = sender.is_some() || account_changed;
         let follows = (sender_changed || content.to != current.to || !unchanged_body)
-            && content.body_html.contains("data-mailx-var");
+            && content.body_html.contains("data-lettai-var");
         let content = if follows {
             let sender_address = match &sender {
                 Some(next) => next.as_deref(),

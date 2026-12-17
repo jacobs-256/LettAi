@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { Account, AccountRemoval } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import {
@@ -15,7 +15,7 @@ type Summary = { drafts: number; queued: number; unknown: number }
 
 export function RemoveAccountDialog({ account, client, onClose, onBusyChange, onRemoved, onReload }: {
   account: Account
-  client: MailxClient
+  client: LettaiClient
   onClose: () => void
   onBusyChange: (busy: boolean) => void
   onRemoved: (result: AccountRemoval) => void

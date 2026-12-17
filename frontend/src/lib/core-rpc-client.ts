@@ -57,6 +57,7 @@ import type {
   E2eeSyncConfigInput,
   E2eeSyncStatus,
   EmailDeletion,
+  FolderEmpty,
   EmailDetail,
   EmailListQuery,
   EmailMove,
@@ -70,12 +71,16 @@ import type {
   IdentitySmtpTarget,
   IdentitySuggestion,
   LocalFolderDeletion,
+  ServerFolderRemoval,
   LocalFolderSave,
   MailCategory,
   MailOverview,
   MailOverviewQuery,
   MailStateChanged,
   MailTag,
+  MailRule,
+  MailRuleRun,
+  SaveMailRuleRequest,
   MarkReadScope,
   MarkScopeReadOutcome,
   MessagesDeleted,
@@ -158,18 +163,18 @@ export type ClientFailure = AppError | {
   field: null
 }
 
-export class MailxClientError extends Error {
+export class LettaiClientError extends Error {
   readonly failure: ClientFailure
 
   constructor(failure: ClientFailure) {
     super(failure.message)
-    this.name = 'MailxClientError'
+    this.name = 'LettaiClientError'
     this.failure = failure
   }
 }
 
 export function clientFailure(error: unknown): ClientFailure {
-  if (error instanceof MailxClientError) return error.failure
+  if (error instanceof LettaiClientError) return error.failure
   // Never display raw IPC exceptions: they may contain host paths or input values.
   return { code: 'transport', message: '与桌面应用的通信中断，请重新加载配置后重试。', field: null }
 }
@@ -179,40 +184,40 @@ export function clientFailureCode(error: unknown): ClientFailure['code'] {
   return clientFailure(error).code
 }
 
-/** Host events (`mailx://...`) that the clients subscribe to. */
+/** Host events (`lettai://...`) that the clients subscribe to. */
 export const HOST_EVENTS = {
-  backfill: 'mailx://backfill',
-  outbox: 'mailx://outbox',
-  sentCopies: 'mailx://sent-copies',
-  drafts: 'mailx://drafts',
-  appClosing: 'mailx://app-closing',
-  appCloseCancelled: 'mailx://app-close-cancelled',
-  composerCloseRequested: 'mailx://composer-close-requested',
+  backfill: 'lettai://backfill',
+  outbox: 'lettai://outbox',
+  sentCopies: 'lettai://sent-copies',
+  drafts: 'lettai://drafts',
+  appClosing: 'lettai://app-closing',
+  appCloseCancelled: 'lettai://app-close-cancelled',
+  composerCloseRequested: 'lettai://composer-close-requested',
   filesDropped: 'composer://files-dropped',
-  settingsChanged: 'mailx://settings-changed',
-  signaturesChanged: 'mailx://signatures-changed',
-  identitiesChanged: 'mailx://identities-changed',
-  templatesChanged: 'mailx://templates-changed',
-  updater: 'mailx://updater-state',
-  mcp: 'mailx://mcp-status-changed',
-  assistant: 'mailx://assistant',
-  assistantConversations: 'mailx://assistant-conversations',
+  settingsChanged: 'lettai://settings-changed',
+  signaturesChanged: 'lettai://signatures-changed',
+  identitiesChanged: 'lettai://identities-changed',
+  templatesChanged: 'lettai://templates-changed',
+  updater: 'lettai://updater-state',
+  mcp: 'lettai://mcp-status-changed',
+  assistant: 'lettai://assistant',
+  assistantConversations: 'lettai://assistant-conversations',
   /** The event stream resumed after a gap; cached state may be stale. */
-  resync: 'mailx://resync',
-  syncState: 'mailx://sync-state',
-  accountRemoved: 'mailx://account-removed',
-  flags: 'mailx://flags',
-  verificationCodeCopied: 'mailx://verification-code-copied',
-  verificationCodeChanged: 'mailx://verification-code-changed',
-  snoozeDue: 'mailx://snooze-due',
-  mailStateChanged: 'mailx://mail-state-changed',
-  deletions: 'mailx://deletions',
-  moves: 'mailx://moves',
-  emailPreviews: 'mailx://email-previews',
-  bodyDownloadProgress: 'mailx://body-download-progress',
-  linkRequest: 'mailx://link-request',
-  actionItemRequest: 'mailx://action-item-request',
-  e2eeSync: 'mailx://e2ee-sync',
+  resync: 'lettai://resync',
+  syncState: 'lettai://sync-state',
+  accountRemoved: 'lettai://account-removed',
+  flags: 'lettai://flags',
+  verificationCodeCopied: 'lettai://verification-code-copied',
+  verificationCodeChanged: 'lettai://verification-code-changed',
+  snoozeDue: 'lettai://snooze-due',
+  mailStateChanged: 'lettai://mail-state-changed',
+  deletions: 'lettai://deletions',
+  moves: 'lettai://moves',
+  emailPreviews: 'lettai://email-previews',
+  bodyDownloadProgress: 'lettai://body-download-progress',
+  linkRequest: 'lettai://link-request',
+  actionItemRequest: 'lettai://action-item-request',
+  e2eeSync: 'lettai://e2ee-sync',
 } as const
 
 /** Transport abstraction shared by Desktop (Tauri IPC), Web (HTTP/SSE), and future Mobile (FFI). */
@@ -243,7 +248,7 @@ function randomUuid(): string {
 
 /**
  * Creates all host-agnostic domain RPC methods and core event subscriptions
- * backed by `mailx-host-rpc` (`SHARED_RPC_COMMANDS`).
+ * backed by `lettai-host-rpc` (`SHARED_RPC_COMMANDS`).
  *
  * Kept strictly free of DOM, browser, and Tauri imports so it can be shared
  * across Desktop, Web, and React Native hosts.
@@ -302,7 +307,7 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
         )
         if (signal?.aborted) throw abortError()
         if (result.verificationId !== verificationId) {
-          throw new MailxClientError(clientFailure(null))
+          throw new LettaiClientError(clientFailure(null))
         }
         return result
       } finally {
@@ -319,12 +324,16 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
 
     // --- Folders ---
     listFolders: (accountId: string) => call<Folder[]>('folders_list', { accountId }),
+    createServerFolder: (accountId: string, name: string, parentId: string | null = null) =>
+      call<Folder>('folders_create', { accountId, name, parentId }),
     createLocalFolder: (name: string, parentId: string | null = null) =>
       call<Folder>('folders_create_local', { name, parentId }),
     renameLocalFolder: (folderId: string, name: string) =>
       call<Folder>('folders_rename_local', { folderId, name }),
     deleteLocalFolder: (folderId: string) =>
       call<LocalFolderDeletion>('folders_delete_local', { folderId }),
+    deleteServerFolder: (folderId: string, messages: 'empty' | 'delete' | 'move', targetFolderId: string | null = null) =>
+      call<ServerFolderRemoval>('folders_delete', { folderId, messages, targetFolderId }),
     saveEmailsToLocal: (emailIds: string[], targetFolderId: string, deleteOriginal: boolean) =>
       call<LocalFolderSave>('emails_save_to_local', { emailIds, targetFolderId, deleteOriginal }),
     undoLocalImport: (batchId: string) => call<number>('local_import_undo', { batchId }),
@@ -357,6 +366,8 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
       subscribe<FlagWriteBack>(HOST_EVENTS.flags, listener),
     deleteEmails: (emailIds: string[], confirmedPermanent: boolean, partial = false) =>
       call<EmailDeletion>('emails_delete', { emailIds, confirmedPermanent, partial }),
+    emptyFolder: (folderId: string, confirmedPermanent: boolean) =>
+      call<FolderEmpty>('emails_empty_folder', { folderId, confirmedPermanent }),
     undoDelete: (batchId: string) => call<void>('emails_undo_delete', { batchId }),
     moveEmails: (emailIds: string[], targetFolderId: string, partial = false) =>
       call<EmailMove>('emails_move', { emailIds, targetFolderId, partial }),
@@ -391,6 +402,12 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
     updateMailTag: (request: UpdateMailTagRequest) => call<MailTag>('tags_update', { request }),
     deleteMailTag: (id: string) => call<void>('tags_delete', { id }),
     reorderMailTags: (tagIds: string[]) => call<MailTag[]>('tags_reorder', { request: { tagIds } }),
+    listMailRules: () => call<MailRule[]>('mail_rules_list', {}),
+    saveMailRule: (request: SaveMailRuleRequest) => call<MailRule>('mail_rules_save', request),
+    deleteMailRule: (id: string) => call<void>('mail_rules_delete', { id }),
+    setMailRuleEnabled: (id: string, enabled: boolean) => call<MailRule>('mail_rules_set_enabled', { id, enabled }),
+    reorderMailRules: (ids: string[]) => call<MailRule[]>('mail_rules_reorder', { ids }),
+    applyMailRule: (id: string) => call<MailRuleRun>('mail_rules_apply', { id }),
     getAvatar: (accountId: string, address: string) =>
       call<AvatarImage | null>('avatars_get', { accountId, address }),
     clearImageCache: () => call<void>('image_cache_clear'),

@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { useRef } from 'react'
 import type { Account } from '@/generated/accounts'
 import { Dialog, DialogContent, DialogDescription } from '@/components/ui/dialog'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { AddAccountFlow, type AddAccountFlowHandle } from './add-account-flow'
 
 type AddAccountDialogProps = {
-  client: MailxClient
+  client: LettaiClient
   open: boolean
   /** Existing accounts, so the suggested color differs from theirs. */
   accounts: Account[]

@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import type { AiCatalogProvider, AiConnectionState, AiHeaderInput, AiModelRef, AiProtocol, AiState } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { aiKeys, settingsKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 import { modelRef } from './ai-models'
@@ -130,7 +130,7 @@ export type AiConnectCompleteInfo = {
 }
 
 export type AiConnectFlowProps = {
-  client: MailxClient
+  client: LettaiClient
   state: AiState
   editing: AiConnectionState | null
   mode?: AiConnectMode
@@ -237,7 +237,7 @@ export function AiConnectFlow({
 }
 
 function ProviderPick({ client, providers, loading, onPick }: {
-  client: MailxClient
+  client: LettaiClient
   providers: AiCatalogProvider[]
   loading: boolean
   onPick: (provider: AiCatalogProvider) => void
@@ -327,14 +327,14 @@ function ProviderPick({ client, providers, loading, onPick }: {
 }
 
 function ConnectionForm({ client, state, editing, provider, embedded, onBack, onCancel, onSaved }: {
-  client: MailxClient
+  client: LettaiClient
   state: AiState
   editing: AiConnectionState | null
   provider: AiCatalogProvider
   embedded: boolean
   onBack?: () => void
   onCancel: () => void
-  onSaved: (saved: Awaited<ReturnType<MailxClient['aiSaveConnection']>>, verified: boolean) => void
+  onSaved: (saved: Awaited<ReturnType<LettaiClient['aiSaveConnection']>>, verified: boolean) => void
 }) {
   useTranslation()
   const isCustom = provider.id === CUSTOM_ID
@@ -667,7 +667,7 @@ function ConnectionForm({ client, state, editing, provider, embedded, onBack, on
 
 /** After a provider is connected, pick the default model (and optionally grant consent in onboarding/quickSetup). */
 function ChooseModel({ client, connection, mode, onState, onClose, onComplete }: {
-  client: MailxClient
+  client: LettaiClient
   connection: ModelPickerConnection
   mode: AiConnectMode
   onState: (state: AiState) => void

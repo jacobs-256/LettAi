@@ -1,4 +1,4 @@
--- Moves to another server folder the user requested but MailX has not yet
+-- Moves to another server folder the user requested but LettAi has not yet
 -- finished on the server. While a row exists the message shows in the target
 -- folder; the messages row keeps its server location in the source folder.
 -- Undo is possible while started = 0. On success the messages row is rewritten

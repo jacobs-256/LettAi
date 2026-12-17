@@ -1,10 +1,10 @@
 import { i18n, t } from '@/i18n'
-import { clientFailureCode, type MailxClient } from '@/lib/mailx-client'
+import { clientFailureCode, type LettaiClient } from '@/lib/lettai-client'
 import { downloadPercent, type UpdateFailureStage, type UpdateSnapshot } from './types'
 
 /** Where the release page lives; the "view on GitHub" link under the notes. */
 export function releaseUrl(version: string): string {
-  return `https://github.com/GuqierMcl/MailX/releases/tag/v${encodeURIComponent(version)}`
+  return `https://github.com/jacobs-256/LettAi/releases/tag/v${encodeURIComponent(version)}`
 }
 
 export function releaseDate(date: number | null, locale = i18n.language): string | null {
@@ -29,7 +29,7 @@ export function indicatorLabel(snapshot: UpdateSnapshot): string | null {
 }
 
 /** Retries the step that failed; a failed download keeps its version. */
-export function retry(client: MailxClient, stage: UpdateFailureStage) {
+export function retry(client: LettaiClient, stage: UpdateFailureStage) {
   return stage === 'check' ? client.checkForUpdates() : client.downloadUpdate()
 }
 

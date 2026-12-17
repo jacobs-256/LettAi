@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from '@/test/render'
 import { testClient } from '@/features/accounts/test-fixtures'
 import type { AiConnectionState, AiModelRef, AiState, TranslationKeyState, TranslationSettings } from '@/generated/accounts'
 import { i18n } from '@/i18n'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { DEFAULT_TRANSLATION } from './settings-queries'
 import type { SettingsSection } from './settings-dialog'
 import { TranslationPane } from './translation-pane'
@@ -23,7 +23,7 @@ async function setup(
   return { client, saved }
 }
 
-const failure = (code: 'translationKeyRejected' | 'translationNetwork') => new MailxClientError({ code, message: 'x', field: null })
+const failure = (code: 'translationKeyRejected' | 'translationNetwork') => new LettaiClientError({ code, message: 'x', field: null })
 const choose = async (trigger: string | RegExp, option: string) => {
   await userEvent.click(await screen.findByRole('combobox', { name: trigger }))
   await userEvent.click(await screen.findByRole('option', { name: option }))

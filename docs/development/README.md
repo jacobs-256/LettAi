@@ -47,7 +47,7 @@ bun run version:test
 bun run release:notes
 
 # 独立检查核心，不构建桌面 GUI
-cargo check -p mailx-core --locked
+cargo check -p lettai-core --locked
 
 # Rust 检查
 bun run rust:check
@@ -62,7 +62,7 @@ bun run server:check
 bun run server:test
 # 本地启动；数据目录与主密钥由环境变量给出，见 server/README.md
 bun run server:run
-# 构建容器镜像（等价于 docker build -t mailx-server:local .）
+# 构建容器镜像（等价于 docker build -t lettai-server:local .）
 bun run server:image
 
 # 前端检查
@@ -79,7 +79,7 @@ bun run check
 bun run frontend:test
 
 # 核心账号及存储测试
-cargo test -p mailx-core --locked
+cargo test -p lettai-core --locked
 
 # 本地验证码识别探测（合成邮件，无账号与网络访问）
 bun run otp:probe --eml tests/fixtures/verification-code/sample.eml
@@ -92,21 +92,21 @@ bun run types:check
 git diff --check
 ```
 
-展示用的虚构数据集（`frontend/src/lib/mock-showcase.ts`）供截图使用，默认数据集不受影响。普通浏览器运行 `bun run dev` 时在地址后加 `?seed=showcase`；桌面开发版的数据来自真实核心，需要毛玻璃等原生窗口效果时，用 `VITE_MAILX_SEED=showcase bun run desktop:dev:isolated` 启动，才会改用同一份 mock 后端（只影响开发构建，生产构建不读这个变量，`bun run tauri build` 也不会设置它）。数据集里的人物、机构与域名均为虚构：非服务商地址只用 `example.*` 保留域名，Gmail、Outlook、iCloud、QQ、163 等服务商地址统一使用 `alex.morgan.demo` 这类 demo 用户名，避免撞上真实邮箱。
+展示用的虚构数据集（`frontend/src/lib/mock-showcase.ts`）供截图使用，默认数据集不受影响。普通浏览器运行 `bun run dev` 时在地址后加 `?seed=showcase`；桌面开发版的数据来自真实核心，需要毛玻璃等原生窗口效果时，用 `VITE_LETTAI_SEED=showcase bun run desktop:dev:isolated` 启动，才会改用同一份 mock 后端（只影响开发构建，生产构建不读这个变量，`bun run tauri build` 也不会设置它）。数据集里的人物、机构与域名均为虚构：非服务商地址只用 `example.*` 保留域名，Gmail、Outlook、iCloud、QQ、163 等服务商地址统一使用 `alex.morgan.demo` 这类 demo 用户名，避免撞上真实邮箱。
 
 `bun run dev`（也可写作 `bun dev`）只启动 Vite；`bun tauri dev`（等价于 `bun run tauri dev`）由根脚本调用 Tauri CLI，并通过 `desktop/tauri.conf.json` 启动 Vite 和桌面宿主。`bun run build` 只生成 `frontend/dist`；`bun tauri build` 会先构建该目录，再编译桌面 release 二进制。由于 Tauri 在编译时检查 `frontendDist`，单独执行 `cargo check --workspace` 前也需要先执行 `bun run build`，并先执行 `bun run mcp:sidecar -- --placeholder` 放好 MCP bridge 占位文件（`desktop/binaries/`，Tauri 编译时要求其存在）；`bun run check` 包含前端构建和 Rust 检查，`bun run rust:*` 中的 check / clippy / test 只自动准备 bridge 占位文件。`bun tauri dev` / `bun tauri build` 会先通过 `scripts/mcp-sidecar.mjs` 构建并放置真实的 bridge。当前 `bundle.active=true`，本机安装包输出到 `target/release/bundle/`；默认还会生成更新包，缺少更新签名私钥时构建会失败，本地使用上方关闭 `createUpdaterArtifacts` 的命令。对外安装包由 `.github/workflows/release.yml` 在推送版本标签后构建：macOS 安装包使用 Developer ID 签名并公证，Windows 与 Linux 尚未做操作系统代码签名，各平台更新包均已签名，流程见[发版流程](release.md)。
 
-当前桌面前端先通过 `MailxClient → app_get_startup_status` 等启动 IPC 等待宿主 Ready，再进入账号导航和邮件工作台；应用偏好可在核心启动失败时单独读取。账号配置经 `accounts_* IPC → AccountService` 完成读写，保存配置本身不访问邮箱服务器，连接测试与同步另行触发。普通浏览器的 `bun run dev` 使用合成 mock，语言等预览设置可保存在浏览器，但没有系统凭据及真实核心能力；生产构建在普通浏览器打开时会显示需要桌面应用。两者均不是桌面已保存配置的替代后端。
+当前桌面前端先通过 `LettaiClient → app_get_startup_status` 等启动 IPC 等待宿主 Ready，再进入账号导航和邮件工作台；应用偏好可在核心启动失败时单独读取。账号配置经 `accounts_* IPC → AccountService` 完成读写，保存配置本身不访问邮箱服务器，连接测试与同步另行触发。普通浏览器的 `bun run dev` 使用合成 mock，语言等预览设置可保存在浏览器，但没有系统凭据及真实核心能力；生产构建在普通浏览器打开时会显示需要桌面应用。两者均不是桌面已保存配置的替代后端。
 
-桌面数据目录是以产品名命名的 `MailX`（Tauri `app_data_dir()` 的同级，不含 identifier；macOS 为 `~/Library/Application Support/MailX`），包含 `mailx.sqlite3`、`mailx.lock` 与应用偏好 `settings.json`，不写入仓库或当前工作目录；系统凭据 service 固定为 `MailX`。应用标识（`com.mailxapp.desktop`）仍决定 Tauri 的 WebView 存储、缓存和窗口位置文件的位置，这些可重建。`bun run tauri dev` 与已安装版共用同一数据目录、凭据和 identifier：已安装版运行时，单实例插件（按 identifier 识别）会让开发版把已安装版的窗口调到前台后直接退出；不运行已安装版时，开发版会读写真实数据，较新的迁移还会升级数据库，使旧版本无法打开。日常开发建议用 `bun run desktop:dev:isolated`：它把 `MAILX_DATA_DIR` 设为与 `MailX` 同级的 `MailX-dev`（已设置 `MAILX_DATA_DIR` 时用该值），凭据 service 随之变为 `MailX.MailX-dev`，并以 `--config` 把 identifier 覆盖为 `com.mailxapp.desktop.dev`，因此单实例锁、WebView 存储和窗口位置也与已安装版分开，两者可以同时运行；只改其中一项不足以隔离（数据目录按产品名定位，与 identifier 无关）。首次使用可加 `-- --copy-installed` 复制已安装版的数据：数据库用 `VACUUM INTO` 取一份一致快照（已安装版运行时也可以），另复制 `settings.json`、`blobs/` 与 `image-cache/`，不复制锁文件、MCP 端点与窗口状态；目标目录非空时拒绝，需加 `--replace` 才会清空重建，`--copy-only` 只复制不启动。密码与密钥保存在系统凭据库，不会被复制，需在开发配置里重新输入或重新登录。复制出的账号连的仍是真实邮箱：在开发版里标记、删除或发信同样作用于服务器。需要隔离的临时配置（冒烟测试、试验）时设置环境变量 `MAILX_DATA_DIR` 为一个绝对路径：数据改放该目录，凭据 service 同时改为 `MailX.<目录名>`，不会读到或覆盖正式密码。测试通过宿主/核心显式注入隔离临时目录；不要用真实邮箱或秘密做公开测试样本。
+桌面数据目录是以产品名命名的 `LettAi`（Tauri `app_data_dir()` 的同级，不含 identifier；macOS 为 `~/Library/Application Support/LettAi`），包含 `lettai.sqlite3`、`lettai.lock` 与应用偏好 `settings.json`，不写入仓库或当前工作目录；系统凭据 service 固定为 `LettAi`。应用标识（`app.lettai.desktop`）仍决定 Tauri 的 WebView 存储、缓存和窗口位置文件的位置，这些可重建。`bun run tauri dev` 与已安装版共用同一数据目录、凭据和 identifier：已安装版运行时，单实例插件（按 identifier 识别）会让开发版把已安装版的窗口调到前台后直接退出；不运行已安装版时，开发版会读写真实数据，较新的迁移还会升级数据库，使旧版本无法打开。日常开发建议用 `bun run desktop:dev:isolated`：它把 `LETTAI_DATA_DIR` 设为与 `LettAi` 同级的 `LettAi-dev`（已设置 `LETTAI_DATA_DIR` 时用该值），凭据 service 随之变为 `LettAi.LettAi-dev`，并以 `--config` 把 identifier 覆盖为 `app.lettai.desktop.dev`，因此单实例锁、WebView 存储和窗口位置也与已安装版分开，两者可以同时运行；只改其中一项不足以隔离（数据目录按产品名定位，与 identifier 无关）。首次使用可加 `-- --copy-installed` 复制已安装版的数据：数据库用 `VACUUM INTO` 取一份一致快照（已安装版运行时也可以），另复制 `settings.json`、`blobs/` 与 `image-cache/`，不复制锁文件、MCP 端点与窗口状态；目标目录非空时拒绝，需加 `--replace` 才会清空重建，`--copy-only` 只复制不启动。密码与密钥保存在系统凭据库，不会被复制，需在开发配置里重新输入或重新登录。复制出的账号连的仍是真实邮箱：在开发版里标记、删除或发信同样作用于服务器。需要隔离的临时配置（冒烟测试、试验）时设置环境变量 `LETTAI_DATA_DIR` 为一个绝对路径：数据改放该目录，凭据 service 同时改为 `LettAi.<目录名>`，不会读到或覆盖正式密码。测试通过宿主/核心显式注入隔离临时目录；不要用真实邮箱或秘密做公开测试样本。
 
 正常 Tauri 开发和构建使用 `frontend/dist`，不再在 `desktop/` 内维护另一份前端资源。Tauri 生成的 schema 与命令权限文件忽略提交，由 `build.rs` 重新生成。`git diff --check` 不覆盖未跟踪文件，新文件需额外检查。
 
 ### macOS 开发签名与钥匙串授权
 
-`bun run tauri dev`、`bun run desktop:dev` 和 `bun run desktop:dev:isolated` 在 macOS 上自动使用固定的本机开发签名身份。首次启动时，`scripts/macos-dev-signing.mjs` 生成自签名代码签名证书和独立的签名钥匙串，保存在 `~/Library/Application Support/MailX/development-signing`；以后在不同工作树和清理构建目录后继续复用。无需 Developer ID，签名私钥不进入仓库。
+`bun run tauri dev`、`bun run desktop:dev` 和 `bun run desktop:dev:isolated` 在 macOS 上自动使用固定的本机开发签名身份。首次启动时，`scripts/macos-dev-signing.mjs` 生成自签名代码签名证书和独立的签名钥匙串，保存在 `~/Library/Application Support/LettAi/development-signing`；以后在不同工作树和清理构建目录后继续复用。无需 Developer ID，签名私钥不进入仓库。
 
-`scripts/tauri.mjs` 通过 Cargo runner 在每次 debug 构建完成后签名、验证，再启动桌面程序，包括 Tauri watch 自动重编译后的启动。runner 的 shell 脚本签名后用 `exec` 替换为应用，使 Tauri 在重编译和退出时能直接管理应用进程。代码身份要求同时绑定 `com.mailxapp.desktop.dev` 和固定证书指纹，因此二进制内容变化后仍具有相同的钥匙串访问身份。首次使用已有 vault 时可能需要授权一次；钥匙串已解锁且授权已保存、签名证书不变时，后续重新构建可以继续使用这份授权。该身份仅用于开发代码签名，不会改变 Tauri 的应用 identifier、数据目录或凭证 service；日常开发和智能体调试仍建议通过 `bun run desktop:dev:isolated` 启动。
+`scripts/tauri.mjs` 通过 Cargo runner 在每次 debug 构建完成后签名、验证，再启动桌面程序，包括 Tauri watch 自动重编译后的启动。runner 的 shell 脚本签名后用 `exec` 替换为应用，使 Tauri 在重编译和退出时能直接管理应用进程。代码身份要求同时绑定 `app.lettai.desktop.dev` 和固定证书指纹，因此二进制内容变化后仍具有相同的钥匙串访问身份。首次使用已有 vault 时可能需要授权一次；钥匙串已解锁且授权已保存、签名证书不变时，后续重新构建可以继续使用这份授权。该身份仅用于开发代码签名，不会改变 Tauri 的应用 identifier、数据目录或凭证 service；日常开发和智能体调试仍建议通过 `bun run desktop:dev:isolated` 启动。
 
 macOS 的启动入口转发 `SIGINT` / `SIGTERM` 到独立的子进程组；直接启动和隔离入口均支持智能体在没有终端时停止整个开发会话，包含桌面应用、Cargo 和 Vite。
 
@@ -117,7 +117,7 @@ macOS 的启动入口转发 `SIGINT` / `SIGTERM` 到独立的子进程组；直�
 默认脚本测试不操作系统钥匙串。macOS 上可显式运行合成凭证测试：
 
 ```sh
-MAILX_TEST_MACOS_KEYCHAIN=1 bun test ./scripts/macos-dev-signing.test.mjs
+LETTAI_TEST_MACOS_KEYCHAIN=1 bun test ./scripts/macos-dev-signing.test.mjs
 ```
 
 该测试使用临时签名身份与合成凭证，检查不同构建保持相同代码身份且无需交互读取钥匙串，并清理临时钥匙串。实际执行结果与桌面验证范围见[验证指引](validation.md)；设计细节见[系统凭据库](../architecture/secret-vault.md#8-macos-开发构建的稳定代码身份)。
@@ -130,14 +130,14 @@ MAILX_TEST_MACOS_KEYCHAIN=1 bun test ./scripts/macos-dev-signing.test.mjs
 
 ## 3. 包边界
 
-MailX 自有 Logo 的唯一设计源文件为 `branding/logo.svg`。更新后执行 `bun run icons:generate`，会同步品牌素材、桌面图标和网页图标；`bun run icons:check` 验证派生资源与源稿一致。这套工具仅适用于 MailX 自有品牌，在其设计资源变更时运行，无需加入每次应用构建。详见[品牌资源说明](../../branding/README.md)。
+LettAi 自有 Logo 的唯一设计源文件为 `branding/logo.svg`。更新后执行 `bun run icons:generate`，会同步品牌素材、桌面图标和网页图标；`bun run icons:check` 验证派生资源与源稿一致。这套工具仅适用于 LettAi 自有品牌，在其设计资源变更时运行，无需加入每次应用构建。详见[品牌资源说明](../../branding/README.md)。
 
 - **core**：账号、认证与路由配置、SQLite / blob 存储、IMAP 同步与正文缓存、全文搜索、草稿与附件、发件队列、删除 / 本机归档及共享工具服务。可直接依赖协议和数据库库，不依赖 Tauri、Axum 或 UI。
 - **host-rpc**：多宿主共用的宿主无关领域 RPC 分发与参数契约，由 `desktop`、`server`、`mobile-ffi` 共用并与 `frontend/src/lib/core-rpc-client.ts` 对齐。
 - **desktop**：Tauri 生命周期、窗口、受限 IPC、用户数据目录和系统凭据库装配，以及后台同步、发送、通知、更新器、自动启动与本地 MCP 生命周期。IPC 负责适配核心调用，不承载邮件业务。
-- **frontend**：React + TypeScript + Vite + shadcn（Mira preset）；账号业务界面由 shadcn 组件组成，缺少组件时按现有配置安装。MailxClient 隔离传输，Rust DTO 生成 TypeScript，表单状态与应用契约分别维护。
+- **frontend**：React + TypeScript + Vite + shadcn（Mira preset）；账号业务界面由 shadcn 组件组成，缺少组件时按现有配置安装。LettaiClient 隔离传输，Rust DTO 生成 TypeScript，表单状态与应用契约分别维护。
 - **mcp-server**：本地 IPC 监听、握手认证和 MCP 工具适配（含共享 `wire::to_tool` 转换），调用共享核心工具服务；由宿主授予动作和账号范围。
-- **mcp-bridge**：连接外部客户端 stdio 与运行中 MailX 的本地 IPC，随桌面包以 `mailx-mcp` 发布；不直接访问邮件数据库或凭证。
+- **mcp-bridge**：连接外部客户端 stdio 与运行中 LettAi 的本地 IPC，随桌面包以 `lettai-mcp` 发布；不直接访问邮件数据库或凭证。
 - **server**：多用户自托管宿主（测试 / 未发布，Tier 2）。实例认证（本地密码加 TOTP、OIDC）、租户运行时与容量回收、主站 API / SSE、独立正文源、远程 MCP 与内置 OAuth；共享领域命令经 `host-rpc` 透传，复用 `core` 的邮件与工具能力。见 [`server/README.md`](../../server/README.md)。
 - **mobile-ffi**：移动端 C-ABI 桥接（测试 / 未发布，Tier 2），经 `host-rpc` 复用共享领域命令。
 

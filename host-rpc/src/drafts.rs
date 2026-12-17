@@ -1,6 +1,6 @@
 //! Draft lifecycle and attachment metadata/removal commands.
 
-use mailx_core::{
+use lettai_core::{
     AppError, CreateDraftFromRequest, CreateDraftRequest, RemoveAttachmentRequest,
     UpdateDraftRequest,
 };

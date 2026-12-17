@@ -4,14 +4,14 @@ import { toast } from '@/components/ui/toast'
 import type { EmailSummary } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 
 /**
  * Single-message quick actions on the Now page's unread list: mark read, toggle
  * star, and local archive, each using the host's existing write-back and undo flows.
  */
-export function useNowMailActions(client: MailxClient) {
+export function useNowMailActions(client: LettaiClient) {
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const running = useRef(new Set<string>())

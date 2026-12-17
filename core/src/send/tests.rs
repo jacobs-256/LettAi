@@ -14,7 +14,7 @@ use mail_parser::MimeHeaders;
 use super::types::*;
 use super::{Clock, SendConfig};
 use crate::accounts::sync_plan::tests::{config, connection_update};
-use crate::app::MailxCore;
+use crate::app::LettaiCore;
 use crate::drafts::types::Draft;
 use crate::events::{CoreEvent, Events};
 use crate::net::test_support::{TestTls, dead_port};
@@ -35,7 +35,7 @@ pub(super) fn id() -> String {
 
 pub(super) struct Fx {
     dir: TempDir,
-    pub(super) core: MailxCore,
+    pub(super) core: LettaiCore,
     clock: Clock,
     events: Arc<Mutex<Vec<CoreEvent>>>,
     tls: TestTls,
@@ -48,11 +48,11 @@ fn open_core(
     clock: Clock,
     tls: &TestTls,
     timeouts: Timeouts,
-) -> (MailxCore, Arc<Mutex<Vec<CoreEvent>>>) {
+) -> (LettaiCore, Arc<Mutex<Vec<CoreEvent>>>) {
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = events.clone();
     let sink: Events = Arc::new(move |event: &CoreEvent| sink.lock().unwrap().push(event.clone()));
-    let core = MailxCore::open_with(
+    let core = LettaiCore::open_with(
         dir,
         secrets,
         Handle::current(),
@@ -1272,7 +1272,7 @@ async fn opening_the_core_purges_blank_drafts_only() {
 }
 
 fn store_connection(fx: &Fx) -> rusqlite::Connection {
-    let db = rusqlite::Connection::open(fx.dir.path().join("mailx.sqlite3")).unwrap();
+    let db = rusqlite::Connection::open(fx.dir.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     db
 }
@@ -1894,7 +1894,7 @@ async fn a_removed_alias_is_not_sent_from() {
     save("*@race.test");
     let draft = with_alias("new@race.test");
     let item = fx.queue(&draft, 30);
-    let db = rusqlite::Connection::open(fx.dir.path().join("mailx.sqlite3")).unwrap();
+    let db = rusqlite::Connection::open(fx.dir.path().join("lettai.sqlite3")).unwrap();
     db.execute_batch("CREATE TRIGGER remove_claimed_alias AFTER UPDATE OF state ON outbox
         WHEN NEW.state = 'sending' BEGIN
             DELETE FROM sender_identities WHERE account_id = NEW.account_id AND address = '*@race.test';

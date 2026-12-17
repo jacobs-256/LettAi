@@ -8,8 +8,8 @@ use uuid::Uuid;
 use super::*;
 use crate::accounts::sync_plan::tests::config;
 use crate::{
-    Caller, CreateDraftFromRequest, CreateDraftRequest, Draft, DraftOrigin, ErrorCode, MailAddress,
-    MailxCore, QueueSendRequest,
+    Caller, CreateDraftFromRequest, CreateDraftRequest, Draft, DraftOrigin, ErrorCode, LettaiCore,
+    MailAddress, QueueSendRequest,
 };
 
 const CJK: &str = "你好😀世界👨‍👩‍👧漢字🎉";
@@ -29,7 +29,7 @@ impl ToolAudit for Sink {
 
 struct Fx {
     _dir: TempDir,
-    core: MailxCore,
+    core: LettaiCore,
     db: Connection,
     emails: Vec<String>,
     account: String,
@@ -44,7 +44,7 @@ fn fx() -> Fx {
     let long = "abcdefghij".repeat(1_200);
     let raws = [plain("hello world"), plain(CJK), plain(&long)];
     let refs: Vec<&[u8]> = raws.iter().map(Vec::as_slice).collect();
-    let (core, emails) = MailxCore::body_test_fixture_with_events(
+    let (core, emails) = LettaiCore::body_test_fixture_with_events(
         dir.path(),
         tokio::runtime::Handle::current(),
         &refs,
@@ -59,7 +59,7 @@ fn fx() -> Fx {
 /// uid of message `i` is `i + 1`.
 fn fx_real(count: usize) -> Fx {
     let dir = TempDir::new().unwrap();
-    let core = MailxCore::open(
+    let core = LettaiCore::open(
         dir.path(),
         Arc::new(crate::secrets::test_support::MemorySecrets::default()),
         tokio::runtime::Handle::current(),
@@ -73,8 +73,8 @@ fn fx_real(count: usize) -> Fx {
     fx_from(dir, core, emails)
 }
 
-fn fx_from(dir: TempDir, core: MailxCore, emails: Vec<String>) -> Fx {
-    let db = Connection::open(dir.path().join("mailx.sqlite3")).unwrap();
+fn fx_from(dir: TempDir, core: LettaiCore, emails: Vec<String>) -> Fx {
+    let db = Connection::open(dir.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     let account: String = db
         .query_row("SELECT id FROM accounts", [], |r| r.get(0))
@@ -292,7 +292,7 @@ async fn mail_help_returns_input_schema_for_a_named_tool() {
         .unwrap();
     assert_eq!(help["inputSchema"], descriptor.input_schema);
     assert_eq!(
-        f.call(&ctx, "mail_help", json!({ "tool": "mailx_mail_move" }))
+        f.call(&ctx, "mail_help", json!({ "tool": "lettai_mail_move" }))
             .unwrap(),
         help
     );
@@ -385,7 +385,7 @@ async fn a_missing_action_is_not_permitted_and_is_checked_on_every_call() {
 #[tokio::test]
 async fn list_accounts_reports_only_scoped_accounts_without_secrets() {
     let dir = TempDir::new().unwrap();
-    let core = MailxCore::open(
+    let core = LettaiCore::open(
         dir.path(),
         Arc::new(crate::secrets::test_support::MemorySecrets::default()),
         tokio::runtime::Handle::current(),
@@ -2015,7 +2015,7 @@ fn inbox_id(f: &Fx) -> String {
 #[tokio::test]
 async fn list_folders_without_an_account_lists_only_permitted_accounts() {
     let dir = TempDir::new().unwrap();
-    let core = MailxCore::open(
+    let core = LettaiCore::open(
         dir.path(),
         Arc::new(crate::secrets::test_support::MemorySecrets::default()),
         tokio::runtime::Handle::current(),

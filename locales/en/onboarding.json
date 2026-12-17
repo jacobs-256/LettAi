@@ -1,5 +1,5 @@
 {
-  "stageLabel": "Welcome to MailX",
+  "stageLabel": "Welcome to LettAi",
   "progressLabel": "Onboarding progress",
   "steps": {
     "welcome": "Welcome",
@@ -9,14 +9,14 @@
   "language": "Switch language",
   "exitReplay": "Back to mail",
   "welcome": {
-    "title": "Welcome to MailX",
+    "title": "Welcome to LettAi",
     "subtitle": "A local-first, AI-native mail workbench. Your messages and credentials stay on this computer so you can read calmly and think clearly.",
     "start": "Get started",
     "networkSettings": "Need a proxy or appearance tweak first? Open Settings",
     "trust": {
       "local": {
         "title": "Stored locally",
-        "detail": "Mail, search index and caches live on your device with no MailX relay server"
+        "detail": "Mail, search index and caches live on your device with no LettAi relay server"
       },
       "keychain": {
         "title": "Keychain-protected",
@@ -31,7 +31,7 @@
   "account": {
     "title": "Connect your first mailbox",
     "titleMore": "Add another mailbox",
-    "subtitle": "Pick a common email provider or enter custom IMAP / SMTP or Exchange details. No MailX account needed.",
+    "subtitle": "Pick a common email provider or enter custom IMAP / SMTP or Exchange details. No LettAi account needed.",
     "backToWelcome": "Back to welcome",
     "backToAi": "Back to AI setup",
     "connectedTitle_one": "{{count}} mailbox connected",
@@ -43,7 +43,7 @@
       "method": {
         "eyebrow": "Unified inbox",
         "title": "All mailboxes together, instant offline reading",
-        "description": "MailX syncs directly with your mail servers, indexes locally for fast search, and spots verification codes automatically.",
+        "description": "LettAi syncs directly with your mail servers, indexes locally for fast search, and spots verification codes automatically.",
         "sampleSender1": "Product Design",
         "sampleSubject1": "Q4 experience review notes & timeline",
         "sampleTag1": "Work",
@@ -56,7 +56,7 @@
         "eyebrow": "Connection guide",
         "verified": "Connection verified",
         "waiting": "Credentials connect directly to your mail server",
-        "oauthTip": "Sign-in completes on Microsoft's official page in your browser — MailX never sees or stores your password.",
+        "oauthTip": "Sign-in completes on Microsoft's official page in your browser — LettAi never sees or stores your password.",
         "secretTip": "Use an app-specific password or client authorization code from your provider's web settings instead of your webmail password.",
         "ewsTip": "Auto-discover or enter your organization's self-hosted Exchange server, with optional per-account proxy routing.",
         "manualTip": "Configure incoming (IMAP) and outgoing (SMTP) servers independently, with optional proxy routing for this account."
@@ -83,11 +83,11 @@
     "addAnother": "Add another"
   },
   "ai": {
-    "title": "Unlock MailX's full AI workbench",
+    "title": "Unlock LettAi's full AI workbench",
     "subtitle": "Connect your own AI API or local model for Now briefings, mail chat, long-email summaries, calendar extraction and AI writing.",
     "skip": "Set up later, go to mail",
-    "finishReady": "Enter MailX",
-    "enableAndEnter": "Enable AI & enter MailX",
+    "finishReady": "Enter LettAi",
+    "enableAndEnter": "Enable AI & enter LettAi",
     "alreadyConfiguredTitle": "AI assistant is ready",
     "alreadyConfiguredDescription": "Default model: {{model}}. You can jump straight into your mail or connect another provider.",
     "addAnotherProvider": "Add another provider",
@@ -131,6 +131,6 @@
     "aiReady": "{{service}} assistant ready",
     "subtitleWithAi": "Your AI mail workbench is ready, with mail syncing quietly in the background.",
     "subtitleMailOnly": "Your mail workbench is ready. Connect AI anytime in Now or Settings.",
-    "enterPrompt": "Click anywhere to enter MailX"
+    "enterPrompt": "Click anywhere to enter LettAi"
   }
 }

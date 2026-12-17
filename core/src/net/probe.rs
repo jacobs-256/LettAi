@@ -23,7 +23,7 @@ use super::{NetError, OutboundPolicy, ProxyRoute, outbound_policy, tls_config, t
 use crate::accounts::types::ProxyKind;
 use crate::secrets::SecretValue;
 
-/// Probe destination host (already within MailX's documented update-check origin).
+/// Probe destination host (already within LettAi's documented update-check origin).
 pub const PROBE_TARGET_HOST: &str = "github.com";
 /// Probe destination TLS port.
 pub const PROBE_TARGET_PORT: u16 = 443;

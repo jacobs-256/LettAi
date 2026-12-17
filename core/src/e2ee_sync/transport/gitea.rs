@@ -384,7 +384,7 @@ impl SyncTransport for GiteaTransport {
                 payload.insert("sha".to_owned(), Value::String(sha));
                 payload.insert(
                     "message".to_owned(),
-                    Value::String("MailX E2EE sync".to_owned()),
+                    Value::String("LettAi E2EE sync".to_owned()),
                 );
                 if let Some(b) = branch {
                     payload.insert("branch".to_owned(), Value::String(b.to_owned()));
@@ -397,7 +397,7 @@ impl SyncTransport for GiteaTransport {
                 payload.insert("content".to_owned(), Value::String(content_b64));
                 payload.insert(
                     "message".to_owned(),
-                    Value::String("MailX E2EE sync".to_owned()),
+                    Value::String("LettAi E2EE sync".to_owned()),
                 );
                 if let Some(b) = branch {
                     payload.insert("branch".to_owned(), Value::String(b.to_owned()));
@@ -490,14 +490,15 @@ mod tests {
                         ("GET", "/api/v1/repos/alice/missing")
                         | (
                             "GET",
-                            "/api/v1/repos/alice/missing/contents/mailx/mailx-sync.v1.json",
+                            "/api/v1/repos/alice/missing/contents/lettai/lettai-sync.v1.json",
                         ) => ("404 Not Found", "{}".to_owned()),
-                        ("GET", "/api/v1/repos/alice/mailx-backup") => {
-                            ("200 OK", r#"{"full_name":"alice/mailx-backup"}"#.to_owned())
-                        }
+                        ("GET", "/api/v1/repos/alice/lettai-backup") => (
+                            "200 OK",
+                            r#"{"full_name":"alice/lettai-backup"}"#.to_owned(),
+                        ),
                         (
                             "GET",
-                            "/api/v1/repos/alice/mailx-backup/contents/mailx/mailx-sync.v1.json",
+                            "/api/v1/repos/alice/lettai-backup/contents/lettai/lettai-sync.v1.json",
                         ) => {
                             let guard = state.lock().unwrap();
                             match guard.as_ref() {
@@ -514,7 +515,7 @@ mod tests {
                         }
                         (
                             "POST",
-                            "/api/v1/repos/alice/mailx-backup/contents/mailx/mailx-sync.v1.json",
+                            "/api/v1/repos/alice/lettai-backup/contents/lettai/lettai-sync.v1.json",
                         ) => {
                             let val: Value = serde_json::from_slice(body).unwrap();
                             let b64 = val["content"].as_str().unwrap().to_owned();
@@ -527,7 +528,7 @@ mod tests {
                         }
                         (
                             "PUT",
-                            "/api/v1/repos/alice/mailx-backup/contents/mailx/mailx-sync.v1.json",
+                            "/api/v1/repos/alice/lettai-backup/contents/lettai/lettai-sync.v1.json",
                         ) => {
                             let val: Value = serde_json::from_slice(body).unwrap();
                             let expected_sha = val["sha"].as_str().unwrap_or("");
@@ -575,7 +576,7 @@ mod tests {
 
         let transport = GiteaTransport::new(
             &format!("http://{addr}"),
-            "alice/mailx-backup",
+            "alice/lettai-backup",
             "",
             SecretValue::new("tok".into()),
             NetRoute::default(),
@@ -642,11 +643,11 @@ mod tests {
                             r#"{"full_name":"alice/big-repo","empty":false,"default_branch":"main"}"#
                                 .to_owned(),
                         ),
-                        "/api/v1/repos/alice/big-repo/contents/mailx/mailx-sync.v1.json?ref=main" => (
+                        "/api/v1/repos/alice/big-repo/contents/lettai/lettai-sync.v1.json?ref=main" => (
                             "200 OK",
                             r#"{"sha":"big-sha-1","size":2048,"content":""}"#.to_owned(),
                         ),
-                        "/api/v1/repos/alice/big-repo/raw/mailx/mailx-sync.v1.json?ref=main" => (
+                        "/api/v1/repos/alice/big-repo/raw/lettai/lettai-sync.v1.json?ref=main" => (
                             "200 OK",
                             r#"{"vault":"from-raw-endpoint"}"#.to_owned(),
                         ),

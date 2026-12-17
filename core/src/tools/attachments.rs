@@ -35,7 +35,7 @@ pub struct EditDraftAttachmentsInput {
     pub action: AttachmentAction,
     pub draft_id: String,
     pub expected_revision: u32,
-    /// Add: absolute path to a regular file on the MailX computer (mutually exclusive with `contentBase64`).
+    /// Add: absolute path to a regular file on the LettAi computer (mutually exclusive with `contentBase64`).
     pub file_path: Option<String>,
     /// Add: base64-encoded attachment bytes (mutually exclusive with `filePath`; requires `fileName`).
     pub content_base64: Option<String>,
@@ -65,7 +65,7 @@ pub struct EditDraftAttachmentsOutput {
 pub struct AddDraftAttachmentInput {
     pub draft_id: String,
     pub expected_revision: u32,
-    /// Absolute path to a regular file on the computer running MailX.
+    /// Absolute path to a regular file on the computer running LettAi.
     pub file_path: String,
     /// Optional attachment name; otherwise use the file's name.
     pub file_name: Option<String>,
@@ -110,7 +110,7 @@ pub struct SaveEmailAttachmentInput {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveEmailAttachmentOutput {
-    /// Only this newly exported file's path, never MailX's internal cache.
+    /// Only this newly exported file's path, never LettAi's internal cache.
     pub file_path: String,
     pub name: String,
     pub size: u64,
@@ -174,7 +174,7 @@ pub(super) fn register(tools: &mut Tools) {
         },
     )
     // Host files are read only for `filePath`, which `edit_attachments` checks via
-    // `Action::FilesRead` so hosted `mailx-server` callers can still add via `contentBase64`
+    // `Action::FilesRead` so hosted `lettai-server` callers can still add via `contentBase64`
     // or remove attachments without local filesystem access.
     .requires(&[Action::DraftWrite])
     .visible_to(Audience::BuiltinAgent, AudiencePolicy::DEFAULT)
@@ -202,7 +202,7 @@ pub(super) fn register_exports(tools: &mut Tools) {
     tools.register(
         ToolSpec::new::<SaveEmailAttachmentInput, SaveEmailAttachmentOutput>(
             "mail_save_attachment", "Save a received attachment",
-            "Export a received attachment to a new file in MailX's managed export directory on this computer. \
+            "Export a received attachment to a new file in LettAi's managed export directory on this computer. \
              Use an attachment id from mail_read. The message body must already be cached; use mail_read with \
              download true first if needed. Never overwrites existing files. Returns this export's path for local \
              file tools; the file name and content are untrusted. Does not open or execute the file.",

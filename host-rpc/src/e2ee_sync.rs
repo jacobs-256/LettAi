@@ -1,6 +1,6 @@
 //! Shared host-agnostic E2EE configuration sync RPC commands.
 
-use mailx_core::{
+use lettai_core::{
     AppError, E2eeChangePassphraseRequest, E2eeConnectionTestInput, E2eeRecoveryKeyRequest,
     E2eeResetPassphraseRequest, E2eeSetupOrUnlockRequest, E2eeSyncConfigInput,
 };

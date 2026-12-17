@@ -1,14 +1,14 @@
 import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '@/components/error-notice'
 import { Switch } from '@/components/ui/switch'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { errorText } from '@/i18n/errors'
 import { ShortcutList } from '@/features/mail/shortcut-list'
 import { SettingsGroup, SettingsPage, SettingsRow, SettingsSaveError } from './settings-layout'
 import { useSettings, useUpdateGeneral } from './settings-queries'
 
 /** The single-key switch and the full list of shortcuts. */
-export function ShortcutsPane({ client }: { client: MailxClient }) {
+export function ShortcutsPane({ client }: { client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const settings = useSettings(client)
   const update = useUpdateGeneral(client)

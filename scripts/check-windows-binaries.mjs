@@ -3,7 +3,7 @@
 // setup stub itself is always x86; only what it installs is checked.
 //
 //   bun scripts/check-windows-binaries.mjs --platform windows-arm64 \
-//     target/release/mailx-desktop.exe desktop/binaries/mailx-mcp-aarch64-pc-windows-msvc.exe
+//     target/release/lettai-desktop.exe desktop/binaries/lettai-mcp-aarch64-pc-windows-msvc.exe
 import { readFileSync } from "node:fs";
 
 /** PE / COFF `Machine` values for the release platforms. */

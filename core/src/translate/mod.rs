@@ -83,7 +83,7 @@ fn analyze(html: &str, include_quotes: bool) -> (Html, Vec<walk::Planned>, bool)
 }
 
 /// Segments in document order. `include_quotes == false` skips the folded
-/// quote (`details.mailx-quote`) subtrees.
+/// quote (`details.lettai-quote`) subtrees.
 pub fn extract(html: &str, include_quotes: bool) -> Result<Vec<Segment>, ExtractError> {
     extract_checked(html, include_quotes).map(|extraction| extraction.segments)
 }
@@ -133,7 +133,7 @@ fn apply_all(html: &str, include_quotes: bool, translations: &[Option<String>]) 
 }
 
 /// Like [`apply`], but keeps each original segment in place and appends its
-/// translated counterpart right below it in a styled `.mailx-tr` block.
+/// translated counterpart right below it in a styled `.lettai-tr` block.
 pub fn apply_bilingual(
     html: &str,
     include_quotes: bool,

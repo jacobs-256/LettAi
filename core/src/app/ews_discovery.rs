@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use super::MailxCore;
+use super::LettaiCore;
 use crate::accounts::types::{EwsConnectionConfig, RouteInput};
 use crate::accounts::{draft_connection::route_from_input, normalize_email_address};
 use crate::error::{AppError, ErrorCode};
@@ -102,7 +102,7 @@ impl DiscoveryRegistry {
     }
 }
 
-impl MailxCore {
+impl LettaiCore {
     pub async fn discover_ews_settings(
         &self,
         request: DiscoverEwsSettings,
@@ -264,7 +264,7 @@ mod tests {
     #[tokio::test]
     async fn a_password_without_a_host_grant_is_rejected_before_network() {
         let directory = tempfile::TempDir::new().unwrap();
-        let core = MailxCore::open(
+        let core = LettaiCore::open(
             directory.path(),
             std::sync::Arc::new(crate::secrets::test_support::MemorySecrets::default()),
             tokio::runtime::Handle::current(),

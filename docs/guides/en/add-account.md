@@ -1,16 +1,16 @@
 ---
 title: Add an account
-description: Connect your personal or work mailboxes to MailX and manage existing accounts.
+description: Connect your personal or work mailboxes to LettAi and manage existing accounts.
 ---
 
-You do not need a MailX account. Just add the email accounts you already use.
+You do not need a LettAi account. Just add the email accounts you already use.
 
 ## Add your first mailbox
 
-1. On first launch, MailX opens a welcome guide — click **Get started** (you can add more accounts anytime from **Accounts** in the sidebar, or reopen the guide under **Settings → About**).
+1. On first launch, LettAi opens a welcome guide — click **Get started** (you can add more accounts anytime from **Accounts** in the sidebar, or reopen the guide under **Settings → About**).
 2. Choose your email provider.
 3. Follow the sign-in prompt or enter your email address and client password, and optionally click **Test login** to verify the connection.
-4. Give the mailbox a name, icon and color tag, then click **Finish**. MailX starts syncing in the background right away and lets you optionally connect an AI model or skip straight to your mail.
+4. Give the mailbox a name, icon and color tag, then click **Finish**. LettAi starts syncing in the background right away and lets you optionally connect an AI model or skip straight to your mail.
 
 :::tip[Why can't I use my regular webmail password?]
 To protect your account, providers like Gmail, iCloud, QQ and 163 require a separate **app password** or **authorization code** for desktop mail apps. It is only used for sending and receiving mail, separate from your main password, and can be replaced anytime.
@@ -23,16 +23,16 @@ Open your provider below to see how to get your sign-in details:
 <details>
 <summary><strong>Outlook / Microsoft 365 (browser sign-in)</strong></summary>
 
-Both sign in through your browser, so MailX never sees your password:
+Both sign in through your browser, so LettAi never sees your password:
 
 - Choose **Outlook** for a personal `@outlook.com`, `@hotmail.com` or `@live.com` address.
 - Choose **Microsoft 365** for a work or school address.
 
-Click **Sign in in browser**, finish signing in on Microsoft's page, then return to MailX, give the mailbox a name and click **Done**. You do not need to enable extra client toggles in Outlook web settings, and personal vs. work/school accounts are recognized automatically; new accounts follow MailX's application default network setting (including your system proxy). If MailX cannot open the mailbox:
+Click **Sign in in browser**, finish signing in on Microsoft's page, then return to LettAi, give the mailbox a name and click **Done**. You do not need to enable extra client toggles in Outlook web settings, and personal vs. work/school accounts are recognized automatically; new accounts follow LettAi's application default network setting (including your system proxy). If LettAi cannot open the mailbox:
 
 - For a personal Outlook account, make sure the Microsoft account has an active Outlook mailbox and check `account.live.com/activity` in case a recent sign-in needs confirmation.
 - If you use a proxy or VPN, make sure your network can reach Microsoft's sign-in and mail services.
-- For a work or school account, ask your organization's administrator to approve MailX's mail access.
+- For a work or school account, ask your organization's administrator to approve LettAi's mail access.
 
 </details>
 
@@ -43,9 +43,9 @@ Both personal `@gmail.com` / `@googlemail.com` addresses and custom-domain work 
 
 1. Turn on [2-Step Verification](https://support.google.com/accounts/answer/185839) for your Google Account.
 2. Create a 16-character password on Google's [App passwords](https://support.google.com/accounts/answer/185833) page.
-3. Choose **Gmail** in MailX, enter your full email address and paste that password (without spaces). If the outgoing connection cannot connect on the default port `465`, open **Advanced settings** and switch the outgoing port to `587` with its matching security option.
+3. Choose **Gmail** in LettAi, enter your full email address and paste that password (without spaces). If the outgoing connection cannot connect on the default port `465`, open **Advanced settings** and switch the outgoing port to `587` with its matching security option.
 
-Changing your Google Account password turns off existing app passwords; generate a new one and update it in MailX. Note: accounts that use only security keys, Advanced Protection, or work/school policies that disable app passwords cannot create app passwords and cannot be added yet.
+Changing your Google Account password turns off existing app passwords; generate a new one and update it in LettAi. Note: accounts that use only security keys, Advanced Protection, or work/school policies that disable app passwords cannot create app passwords and cannot be added yet.
 
 </details>
 
@@ -54,9 +54,9 @@ Changing your Google Account password turns off existing app passwords; generate
 
 1. Make sure you have an `@icloud.com`, `@me.com` or `@mac.com` address and two-factor authentication turned on for your Apple Account.
 2. Visit `account.apple.com` and create an app-specific password under **Sign-In and Security → App-Specific Passwords**.
-3. Choose **iCloud** in MailX and enter your iCloud Mail address and that password.
+3. Choose **iCloud** in LettAi and enter your iCloud Mail address and that password.
 
-Changing or resetting your Apple Account password revokes app-specific passwords; create a new one and update it in MailX.
+Changing or resetting your Apple Account password revokes app-specific passwords; create a new one and update it in LettAi.
 
 </details>
 
@@ -65,14 +65,14 @@ Changing or resetting your Apple Account password revokes app-specific passwords
 
 1. Sign in to your provider's webmail in a browser and open its settings.
 2. Turn on email client access and generate an **authorization code**.
-3. Choose the provider in MailX, enter your full email address and paste the authorization code as the password.
+3. Choose the provider in LettAi, enter your full email address and paste the authorization code as the password.
 
 </details>
 
 <details>
 <summary><strong>Sina Mail</strong></summary>
 
-Choose **Sina Free Mail** for a free `@sina.com` or `@sina.cn` address. In Sina webmail, [turn on client access and generate an authorization code](https://help.sina.com.cn/comquestiondetail/view/1566/) (both steps are needed), then enter your address and code in MailX. For Sina VIP mailboxes, use **Manual setup**.
+Choose **Sina Free Mail** for a free `@sina.com` or `@sina.cn` address. In Sina webmail, [turn on client access and generate an authorization code](https://help.sina.com.cn/comquestiondetail/view/1566/) (both steps are needed), then enter your address and code in LettAi. For Sina VIP mailboxes, use **Manual setup**.
 
 </details>
 
@@ -83,7 +83,7 @@ If Feishu or Lark hosts your company mailbox, choose **Feishu Mail (China)** or 
 
 1. Ask your administrator to allow third-party mail clients.
 2. In the Feishu or Lark desktop app, open **Settings → Mail → Third-party email client login** and generate a device-specific password.
-3. Enter your full member email address and that password in MailX.
+3. Enter your full member email address and that password in LettAi.
 
 </details>
 
@@ -94,7 +94,7 @@ Choose **Alibaba Cloud Mail** for an `@aliyun.com` address, or **Alibaba Mail (E
 
 1. Sign in to webmail (`mail.aliyun.com` or `qiye.aliyun.com`) and make sure client access is enabled (for enterprise accounts, your administrator must allow third-party mail clients).
 2. If **third-party client security password** is turned on or enforced, open **Settings → Account & Security → Account Security** in webmail and generate a 16-character security password.
-3. Enter your full email address and password in MailX (use the 16-character security password when enabled). If your enterprise tenant uses Hong Kong, Singapore, or legacy `mxhichina.com` servers, update the hosts in **Advanced settings**.
+3. Enter your full email address and password in LettAi (use the 16-character security password when enabled). If your enterprise tenant uses Hong Kong, Singapore, or legacy `mxhichina.com` servers, update the hosts in **Advanced settings**.
 
 </details>
 
@@ -116,11 +116,11 @@ Until you turn it on, the form keeps reminding you that the mailbox only receive
 
 POP3 works differently from IMAP, so it is worth knowing this before you rely on it:
 
-- **Downloading is saving.** Each message is downloaded whole to this computer, so opening it needs no network. MailX does not keep a separate snippet, so bookmarking, search and export all use the complete message already on this device.
-- **New mail is checked on a fixed rhythm.** POP3 has no push: MailX signs in and looks for new mail every 60 seconds while it is in front and every 10 minutes in the background, and checks at once when you return to it. The first download of an old mailbox goes message by message and can take a while.
+- **Downloading is saving.** Each message is downloaded whole to this computer, so opening it needs no network. LettAi does not keep a separate snippet, so bookmarking, search and export all use the complete message already on this device.
+- **New mail is checked on a fixed rhythm.** POP3 has no push: LettAi signs in and looks for new mail every 60 seconds while it is in front and every 10 minutes in the background, and checks at once when you return to it. The first download of an old mailbox goes message by message and can take a while.
 - **The folders are fixed.** The account has an Inbox, Sent and Trash, and cannot show other folders on the server the way IMAP does. Read and star state only changes on this computer and is not written back to the server.
 - **Organizing is local.** **Move to…** only moves messages into folders on this device, and it happens at once with no undo. Moving between accounts is still not supported.
-- **Changing the receiving server deletes mail that exists only here.** If messages in this account are only on this computer (for example, their server copies were deleted), MailX asks before switching to another receiving server, and the messages cannot be recovered after you confirm.
+- **Changing the receiving server deletes mail that exists only here.** If messages in this account are only on this computer (for example, their server copies were deleted), LettAi asks before switching to another receiving server, and the messages cannot be recovered after you confirm.
 
 **Server copy** (in the settings for an existing account): what happens to the server's copy after download — **Keep on server** (the default), **Delete after download**, or **Delete after a number of days**. The days are counted from the moment a message was first fully downloaded here, and changing the number takes effect at once. A deleted server copy cannot be recovered; mail already downloaded here is unaffected. If the server does not support `UIDL`, the settings remind you that deleting there may re-download messages or delete the wrong one.
 
@@ -136,10 +136,10 @@ Both the server-copy choices and the one-time option live under **Server copy** 
 
 If your provider is not listed, choose **Manual setup** and enter the incoming (IMAP) and outgoing (SMTP) server addresses, ports and encryption settings provided by your mail service.
 
-- **Certificate can't be verified**: if testing the login or verifying the connection says the server certificate can't be verified, click **View certificate** to see who it was issued to, when it is valid and its fingerprint. If you're sure it is your mail server (you can check the fingerprint with your administrator), click **Trust this certificate**. MailX then accepts this one certificate for this account only, and asks again if it changes. If the certificate is revoked, badly signed or not meant for servers, the dialog says it has a serious problem; someone is more likely impersonating the server, and you have to tick a confirmation before you can trust it.
+- **Certificate can't be verified**: if testing the login or verifying the connection says the server certificate can't be verified, click **View certificate** to see who it was issued to, when it is valid and its fingerprint. If you're sure it is your mail server (you can check the fingerprint with your administrator), click **Trust this certificate**. LettAi then accepts this one certificate for this account only, and asks again if it changes. If the certificate is revoked, badly signed or not meant for servers, the dialog says it has a serious problem; someone is more likely impersonating the server, and you have to tick a confirmation before you can trust it.
 - **Server without encryption**: you can set Connection security to **None** after confirming in a dialog. Your password and mail then travel in plain text, so others on the same network may see them. Only use it if the server really does not support encryption.
 
-Older versions of MailX can't read an account that uses no encryption or a trusted certificate.
+Older versions of LettAi can't read an account that uses no encryption or a trusted certificate.
 
 </details>
 
@@ -150,12 +150,12 @@ Open **Accounts** in the sidebar to adjust any mailbox:
 - **Name and look**: change the display name, sender name, icon and color tag (handy for telling mailboxes apart in the unified inbox). Changes save automatically.
 - **Sending addresses**: add aliases to a mailbox to send from them; replies also use the address a message was sent to. You can make an alias the default for new mail, or keep it out of the sender list. Set the alias up with your email provider first; see [Writing and sending](writing.md).
 - **Reply-to and automatic Bcc.** Edit the primary address or an alias to set where replies go and up to five addresses that always get a blind copy. Each sending address keeps its own settings. To send from different addresses at a domain your provider has enabled, add `*@example.com` as an alias and enter the specific address when composing. The default for new messages must be a specific address.
-- **Outgoing server.** For an alias on an IMAP/SMTP account, edit the address and choose **Set up separately**. Enter the server, port, encryption, username and password supplied by your provider, then save. Use **Verify login** on the alias row to check the saved connection. If login fails, MailX reports the failure without switching servers. To use the account server again, edit the alias, choose **Remove separate server**, confirm and save.
+- **Outgoing server.** For an alias on an IMAP/SMTP account, edit the address and choose **Set up separately**. Enter the server, port, encryption, username and password supplied by your provider, then save. Use **Verify login** on the alias row to check the saved connection. If login fails, LettAi reports the failure without switching servers. To use the account server again, edit the alias, choose **Remove separate server**, confirm and save.
 - **Sent copy.** Edit the primary address or an alias and choose a folder under **Sent copy**. You can choose a mail folder in this account, including Archive. Choose **Default** to restore the usual behavior for that address.
 - **Addresses from Sent mail.** The sending addresses section suggests addresses found in the mailbox’s synced Sent folder. **Add** opens a form with the address filled in. Review it and save to enable the alias, or choose **Dismiss** to hide the suggestion for that account.
 - **Check or update sign-in**: use **Verify connection** and **Edit connection** (or **Sign in again** for browser sign-in accounts) at the bottom of the page. Updating an expired password keeps all your mail and settings intact.
-- **Per-account proxy**: each mailbox can have its own proxy. If the proxy cannot be reached, MailX stops rather than quietly connecting directly.
-- **Status indicators**: an amber exclamation mark means a temporary network issue that MailX will retry on its own; a red mark means sync has stopped — open the account to see why and how to fix it.
+- **Per-account proxy**: each mailbox can have its own proxy. If the proxy cannot be reached, LettAi stops rather than quietly connecting directly.
+- **Status indicators**: an amber exclamation mark means a temporary network issue that LettAi will retry on its own; a red mark means sync has stopped — open the account to see why and how to fix it.
 - **Remove account**: click **Remove account** in red at the bottom left to remove the account and its local cache from this computer. Mail on your provider's server is not deleted.
 - **Server copy (POP3)**: keep mail on the server after download, delete it after download, or delete it after a number of days. A deleted server copy cannot be recovered; mail already downloaded here is unaffected.
 - **Delete the server copy when I delete it here (POP3)**: unavailable while the policy keeps every copy, because then a local delete would have no server copy to remove.

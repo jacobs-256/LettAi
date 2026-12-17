@@ -3,7 +3,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use mailx_core::{
+use lettai_core::{
     ApiResult, AppError, CloseBehavior, ErrorCode, SettingsSnapshot, SupportedLocale,
 };
 use serde::{Deserialize, Serialize};
@@ -14,8 +14,8 @@ use crate::commands::{authorize, parse, respond};
 use crate::state::DesktopState;
 use crate::window_chrome::{self, MAIN_WINDOW, Platform};
 
-const EVENT: &str = "mailx://lifecycle";
-const DESKTOP_ACTION_EVENT: &str = "mailx://desktop-action";
+const EVENT: &str = "lettai://lifecycle";
+const DESKTOP_ACTION_EVENT: &str = "lettai://desktop-action";
 const MAX_PENDING_MAILTO: usize = 8;
 
 /// How long after the main window exists its page may take to make its first
@@ -203,7 +203,7 @@ pub(crate) fn close_without_page(app: &AppHandle) -> bool {
     if bypass {
         crate::diagnostics::record(
             app,
-            mailx_core::diagnostics::DiagnosticEvent::CloseWithoutUi,
+            lettai_core::diagnostics::DiagnosticEvent::CloseWithoutUi,
         );
     }
     bypass
@@ -664,7 +664,7 @@ pub(crate) fn app_get_lifecycle(
             if first && window.label() == MAIN_WINDOW {
                 crate::diagnostics::record(
                     window.app_handle(),
-                    mailx_core::diagnostics::DiagnosticEvent::UiBoot,
+                    lettai_core::diagnostics::DiagnosticEvent::UiBoot,
                 );
             }
             snapshot(window.app_handle(), &state)

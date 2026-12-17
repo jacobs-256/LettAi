@@ -9,7 +9,7 @@ import { LOCALES, localePath } from '../i18n'
 
 const locale = LOCALES.find((item) => Astro.url.pathname.startsWith(`/${item}/`)) ?? LOCALES[0]
 const siteTitleHref = localePath(locale, '/')
-const siteTitle = locale === 'zh-CN' ? 'MailX 文档' : 'MailX Docs'
+const siteTitle = locale === 'zh-CN' ? 'LettAi 文档' : 'LettAi Docs'
 ---
 
 <a href={siteTitleHref} class="site-title sl-flex">

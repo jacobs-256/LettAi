@@ -21,7 +21,7 @@ export function ErrorNotice({ layout = 'inline', message, detail, actionLabel, o
       centered && 'flex min-h-0 flex-1 flex-col overflow-y-auto p-2 text-center')}>
       <div className={cn('flex min-w-0 gap-y-2',
         centered ? 'm-auto max-w-sm shrink-0 flex-col items-center' : 'flex-wrap items-center gap-x-2')}>
-        <div role="alert" className="min-w-0 max-w-full wrap-anywhere">
+        <div role="alert" className="min-w-0 max-w-full wrap-anywhere text-destructive">
           <div>{message}</div>
           {detail && <div className="mt-1 text-xs/relaxed">{detail}</div>}
         </div>

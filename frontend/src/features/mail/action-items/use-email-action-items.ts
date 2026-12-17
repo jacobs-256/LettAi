@@ -6,7 +6,7 @@ import type {
   EmailDetail,
   ErrorCode,
 } from '@/generated/accounts'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import { useAssistantRun } from '@/features/ai/use-assistant-run'
 import { useAssistantUsable } from '@/features/ai/use-assistant-usable'
 import { DEFAULT_ACTION_ITEMS, useSettings, useUpdateAssistant } from '@/features/settings/settings-queries'
@@ -16,7 +16,7 @@ export type ActionItemsPhase = 'idle' | 'working' | 'done' | 'consent' | 'error'
 const AUTO_EXTRACT_DEBOUNCE_MS = 1000
 
 const failureCode = (error: unknown): ErrorCode => {
-  const code = error instanceof MailxClientError ? error.failure.code : null
+  const code = error instanceof LettaiClientError ? error.failure.code : null
   return code && code !== 'hostUnavailable' && code !== 'transport' ? code : 'internal'
 }
 
@@ -78,7 +78,7 @@ export type EmailActionItemsState = {
 }
 
 export function useEmailActionItems(
-  client: MailxClient,
+  client: LettaiClient,
   email: EmailDetail | null,
   summaryWorking = false,
 ): EmailActionItemsState {

@@ -50,7 +50,7 @@ export const UNIFIED_TITLES: Record<FolderRole, string> = {
 }
 
 /**
- * Server drafts and archive folders keep their own names: MailX's 草稿 and 归档
+ * Server drafts and archive folders keep their own names: LettAi's 草稿 and 归档
  * are local views, and the sidebar must not show two of either.
  */
 const ROLE_LABELS: Record<FolderRole, string | null> = {

@@ -8,7 +8,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
 
-use super::MailxCore;
+use super::LettaiCore;
 use crate::accounts::AccountService;
 use crate::events::{
     CoreEvent, Events, MailChangeSource, MailStateChangeKind, MailStateChanged, SnoozeDue,
@@ -74,7 +74,7 @@ impl SnoozeUndoRegistry {
 }
 
 /// Background worker that wakes snoozed messages when their `snoozed_until`
-/// arrives — including overdue messages that came due while MailX was closed.
+/// arrives — including overdue messages that came due while LettAi was closed.
 pub(super) struct SnoozeManager {
     notify: Arc<Notify>,
     stop: Arc<AtomicBool>,
@@ -250,7 +250,7 @@ async fn wake_and_next_due(service: Arc<Mutex<AccountService>>, events: Events) 
     next_due
 }
 
-impl MailxCore {
+impl LettaiCore {
     pub fn change_email_snooze(
         &self,
         email_ids: &[String],

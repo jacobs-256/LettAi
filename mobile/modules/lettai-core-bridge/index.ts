@@ -9,7 +9,7 @@ export interface CoreEventPayload {
   json: string;
 }
 
-export interface MailxBodyLinkPressEvent {
+export interface LettaiBodyLinkPressEvent {
   nativeEvent: {
     emailId: string;
     index: number;
@@ -17,28 +17,28 @@ export interface MailxBodyLinkPressEvent {
   };
 }
 
-export interface MailxBodyLoadedEvent {
+export interface LettaiBodyLoadedEvent {
   nativeEvent: {
     url: string;
   };
 }
 
-export interface MailxBodyErrorEvent {
+export interface LettaiBodyErrorEvent {
   nativeEvent: {
     message: string;
   };
 }
 
-export interface MailxBodyViewProps extends ViewProps {
+export interface LettaiBodyViewProps extends ViewProps {
   bodyUrl: string | null;
   darkMode?: boolean;
   bottomInset?: number;
-  onLinkPress?: (event: MailxBodyLinkPressEvent) => void;
-  onBodyLoaded?: (event: MailxBodyLoadedEvent) => void;
-  onBodyError?: (event: MailxBodyErrorEvent) => void;
+  onLinkPress?: (event: LettaiBodyLinkPressEvent) => void;
+  onBodyLoaded?: (event: LettaiBodyLoadedEvent) => void;
+  onBodyError?: (event: LettaiBodyErrorEvent) => void;
 }
 
-interface MailxCoreBridgeNativeModule {
+interface LettaiCoreBridgeNativeModule {
   initCore(dataDir?: string | null): Promise<string>;
   shutdownCore(): Promise<string>;
   invoke(command: string, payloadJson: string): Promise<string>;
@@ -54,10 +54,10 @@ interface MailxCoreBridgeNativeModule {
 }
 
 const nativeModule =
-  requireNativeModule<MailxCoreBridgeNativeModule>("MailxCoreBridge");
+  requireNativeModule<LettaiCoreBridgeNativeModule>("LettaiCoreBridge");
 
-export const MailxBodyView =
-  requireNativeView<MailxBodyViewProps>("MailxCoreBridge");
+export const LettaiBodyView =
+  requireNativeView<LettaiBodyViewProps>("LettaiCoreBridge");
 
 export async function initCore(dataDir?: string | null): Promise<string> {
   return nativeModule.initCore(dataDir ?? null);

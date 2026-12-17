@@ -1,6 +1,6 @@
 [package]
-name = "mailx-desktop"
-description = "Tauri desktop host for MailX"
+name = "lettai-desktop"
+description = "Tauri desktop host for LettAi"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -15,9 +15,9 @@ cc = "1"
 tauri-build.workspace = true
 
 [dependencies]
-mailx-core.workspace = true
-mailx-host-rpc.workspace = true
-mailx-mcp-server = { path = "../mcp-server" }
+lettai-core.workspace = true
+lettai-host-rpc.workspace = true
+lettai-mcp-server = { path = "../mcp-server" }
 serde.workspace = true
 dunce = "1.0.5"
 fontdb = "0.24"
@@ -77,7 +77,7 @@ tauri-plugin-prevent-default = { version = "6", features = ["platform-windows"] 
 
 [dev-dependencies]
 tempfile = "3"
-mailx-core = { workspace = true, features = ["test-support"] }
+lettai-core = { workspace = true, features = ["test-support"] }
 rusqlite = { version = "0.39", features = ["bundled"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tauri = { workspace = true, features = ["test"] }

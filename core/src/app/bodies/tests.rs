@@ -25,12 +25,12 @@ fn synthetic_mail(color: [u8; 3], marker: &str, cid: &str) -> (Vec<u8>, Vec<u8>)
     (raw, image)
 }
 
-fn fixture(raws: &[&[u8]]) -> (TempDir, MailxCore, Vec<String>, Connection) {
+fn fixture(raws: &[&[u8]]) -> (TempDir, LettaiCore, Vec<String>, Connection) {
     let directory = TempDir::new().unwrap();
     let (core, ids) =
-        MailxCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), raws)
+        LettaiCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), raws)
             .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     (directory, core, ids, db)
 }
 
@@ -376,7 +376,7 @@ async fn numbered_links_reject_invalid_members_without_renumbering() {
         "javascript:alert(1)",
         "file:///private",
         "data:text/html,bad",
-        "mailx-body://localhost/link/other/0",
+        "lettai-body://localhost/link/other/0",
     ] {
         db.execute(
             "UPDATE message_bodies SET links = ?1",
@@ -409,7 +409,7 @@ async fn links_recheck_current_database_value_and_allowed_scheme() {
         "javascript:alert(1)",
         "file:///private",
         "data:text/html,bad",
-        "mailx-body://localhost/link/other/0",
+        "lettai-body://localhost/link/other/0",
     ] {
         db.execute(
             "UPDATE message_bodies SET links = ?1",
@@ -444,7 +444,7 @@ async fn fixture_rejects_nonempty_profiles_before_opening_them() {
     let directory = TempDir::new().unwrap();
     std::fs::write(directory.path().join("existing-data"), b"untouched").unwrap();
     let result =
-        MailxCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[]);
+        LettaiCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[]);
     assert!(matches!(
         result,
         Err(AppError {
@@ -452,7 +452,7 @@ async fn fixture_rejects_nonempty_profiles_before_opening_them() {
             ..
         })
     ));
-    assert!(!directory.path().join("mailx.sqlite3").exists());
+    assert!(!directory.path().join("lettai.sqlite3").exists());
     assert_eq!(
         std::fs::read(directory.path().join("existing-data")).unwrap(),
         b"untouched"
@@ -1027,7 +1027,7 @@ async fn partial_to_full_upgrade_preserves_live_bindings_and_cached_translations
          --rel--\r\n\
          --outer\r\nContent-Type: application/pdf; name=\"report.pdf\"\r\n\
          Content-Disposition: attachment; filename=\"report.pdf\"\r\n\
-         X-MailX-Deferred-Attachment: 20480\r\n\r\n\
+         X-LettAi-Deferred-Attachment: 20480\r\n\r\n\
          --outer--\r\n"
     )
     .into_bytes();

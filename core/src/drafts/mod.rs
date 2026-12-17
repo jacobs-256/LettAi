@@ -1,6 +1,6 @@
 //! Local drafts: storage-independent types, validation and reply / forward
 //! generation. Persistence lives in `storage::drafts`; the service methods are
-//! on `AccountService` and `MailxCore`.
+//! on `AccountService` and `LettaiCore`.
 pub mod attachments;
 pub(crate) mod body;
 pub(crate) mod compose;

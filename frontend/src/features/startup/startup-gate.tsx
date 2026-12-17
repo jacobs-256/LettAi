@@ -7,7 +7,7 @@ import { ErrorNotice } from '@/components/error-notice'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import type { StartupStatus } from '@/generated/startup'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { loadMailTree } from '@/features/mail/mail-tree'
 import { Workbench } from '@/features/mail/workbench'
@@ -16,10 +16,10 @@ const POLL_INTERVAL_MS = 500
 
 type QueryFailure = ClientFailure
 
-export function StartupGate({ client, children }: { client: MailxClient; children?: React.ReactNode }) {
+export function StartupGate({ client, children }: { client: LettaiClient; children?: React.ReactNode }) {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<StartupStatus | null>(null)
-  const [primedClient, setPrimedClient] = useState<MailxClient | null>(null)
+  const [primedClient, setPrimedClient] = useState<LettaiClient | null>(null)
   const [queryFailure, setQueryFailure] = useState<QueryFailure | null>(null)
   const [retrying, setRetrying] = useState(false)
   const treePrimed = primedClient === client

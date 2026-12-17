@@ -3,7 +3,7 @@
 //! SQLite WAL allows concurrent readers alongside a single active `BEGIN IMMEDIATE`
 //! writer as long as readers use independent `rusqlite::Connection` handles.
 //! Each slot in [`ReadServicePool`] owns a `PRAGMA query_only = ON` connection to
-//! `mailx.sqlite3` while sharing the immutable [`BlobStore`], [`SecretStore`],
+//! `lettai.sqlite3` while sharing the immutable [`BlobStore`], [`SecretStore`],
 //! diagnostic sink, and once-per-message anomaly deduplication set with the
 //! primary writer [`AccountService`].
 
@@ -14,7 +14,7 @@ use std::sync::{Condvar, Mutex};
 use super::AccountService;
 use crate::AppError;
 
-/// Default number of read-only WAL snapshot connections per [`crate::MailxCore`].
+/// Default number of read-only WAL snapshot connections per [`crate::LettaiCore`].
 /// Four slots cover concurrent list/search, folder/badge, detail, and overview
 /// queries without multiplying file-descriptor pressure.
 pub(crate) const DEFAULT_READ_POOL_SIZE: usize = 4;

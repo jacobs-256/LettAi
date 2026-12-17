@@ -19,7 +19,7 @@ import type {
   TranslationProxyPasswordState,
 } from '@/generated/accounts'
 import { AI_PROVIDER } from '@/features/mail/translation/languages'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { aiKeys, e2eeSyncKeys, networkKeys, translationKeys } from '@/lib/query-client'
 import { useAiState } from './ai-queries'
 import { NetworkRouteTestRows, ProxyPasswordFields, ProxyRows } from './proxy-rows'
@@ -52,7 +52,7 @@ export function NetworkPane({
   onNavigate,
   onOpenAccounts,
 }: {
-  client: MailxClient
+  client: LettaiClient
   onNavigate?: (section: SettingsSection) => void
   onOpenAccounts?: () => void
 }) {
@@ -108,7 +108,7 @@ function DefaultRouteGroup({
   route,
   update,
 }: {
-  client: MailxClient
+  client: LettaiClient
   route: DefaultNetworkRoute
   update: ReturnType<typeof useUpdateNetwork>
 }) {
@@ -382,7 +382,7 @@ function FeaturesRouteGroup({
   onNavigate,
   onOpenAccounts,
 }: {
-  client: MailxClient
+  client: LettaiClient
   defaultRoute: DefaultNetworkRoute
   translation: import('@/generated/accounts').TranslationSettings
   updateTranslation: ReturnType<typeof useUpdateTranslation>
@@ -577,7 +577,7 @@ function FeaturesRouteGroup({
   )
 }
 
-function CrossDeviceSyncGroup({ client }: { client: MailxClient }) {
+function CrossDeviceSyncGroup({ client }: { client: LettaiClient }) {
   useTranslation()
   const queryClient = useQueryClient()
   const statusQuery = useQuery({

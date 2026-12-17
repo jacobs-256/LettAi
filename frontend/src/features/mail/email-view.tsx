@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDelayedFlag } from '@/hooks/use-delayed-flag'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { AttachmentList } from './attachment-list'
 import { BodyDocument, BodySkeleton } from './body-document'
@@ -77,7 +77,7 @@ export function RemoveLocalCopyDialog({ open, onOpenChange, onConfirm }: { open:
 
 export type EmailViewProps = {
   attachmentDisplay?: import('@/generated/accounts').AttachmentDisplay
-  client: MailxClient
+  client: LettaiClient
   /** Marks the open message read or starred; the list shows it at once. */
   onFlag: (email: EmailSummary, flag: 'read' | 'starred', wanted: boolean) => void
   /** Closes the reader. Nothing else closes it except opening another message. */
@@ -149,7 +149,7 @@ export type EmailViewProps = {
 
 /** Runs the dates and to-dos hook on its own, so a failure there only takes that add-on away. */
 export function ActionItemsSource({ slot, client, email, summaryWorking }: {
-  slot: AddonSlot<EmailActionItemsState>; client: MailxClient; email: EmailDetail | null; summaryWorking: boolean
+  slot: AddonSlot<EmailActionItemsState>; client: LettaiClient; email: EmailDetail | null; summaryWorking: boolean
 }) {
   // Its functions only act; the state is in plain fields.
   usePublishAddon(slot, useEmailActionItems(client, email, summaryWorking), true)
@@ -606,7 +606,7 @@ function Body({
 }: {
   email: EmailDetail
   providerId?: string | null
-  client: MailxClient
+  client: LettaiClient
   downloading: boolean
   onDownload: () => void
   reloadVersion?: number

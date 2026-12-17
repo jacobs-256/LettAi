@@ -170,7 +170,7 @@ impl Session {
                 body_timeout(size),
                 fetch_bodystructure(
                     self.inner.get_mut(),
-                    &format!("MAILXB{}", self.body_tag),
+                    &format!("LETTAIB{}", self.body_tag),
                     uid,
                 ),
             )
@@ -190,7 +190,7 @@ impl Session {
                             body_timeout(size),
                             fetch_sections(
                                 self.inner.get_mut(),
-                                &format!("MAILXB{}", self.body_tag),
+                                &format!("LETTAIB{}", self.body_tag),
                                 uid,
                                 &plan.sections,
                             ),
@@ -291,7 +291,7 @@ impl Session {
         }
         let guard = self.body_guard.clone().ok_or_else(protocol)?;
         self.body_tag = self.body_tag.wrapping_add(1).max(1);
-        let tag = format!("MAILXB{}", self.body_tag);
+        let tag = format!("LETTAIB{}", self.body_tag);
         guard.reset_budget();
         self.body_poisoned = true;
         let result = timeout(
@@ -995,7 +995,7 @@ fn parse_mime_node(
         }
     }
     if let Some(size) = deferred_size {
-        headers.push_str(&format!("\r\nX-MailX-Deferred-Attachment: {size}"));
+        headers.push_str(&format!("\r\nX-LettAi-Deferred-Attachment: {size}"));
     }
     Ok(MimeNode::Leaf {
         section,
@@ -1281,7 +1281,7 @@ fn synthesize_partial(
                     raw.extend_from_slice(format!("{disposition_line}\r\n").as_bytes());
                 }
                 raw.extend_from_slice(
-                    format!("X-MailX-Deferred-Attachment: {size}\r\n\r\n").as_bytes(),
+                    format!("X-LettAi-Deferred-Attachment: {size}\r\n\r\n").as_bytes(),
                 );
             } else {
                 raw.extend_from_slice(parts.get(section).ok_or_else(protocol)?);

@@ -1,7 +1,7 @@
 {
   "source": "branding/logo.svg",
-  "sourceSha256": "9d804bea16d16189dee6b28d412649f86dc912dd18d7183e5ef36353c5c88f65",
-  "fontSha256": "39d194ae944e499bb82911c5b3bb08298808ad72e74a381360d6c83889e06d1f",
+  "sourceSha256": "8e311cfc0999d3acdab5a98875ad71152df31101456b8be8f67e04ab21513bd8",
+  "fontSha256": "3ba017116be156b0f2c1e24dd8e79d422e734f468a10a4ae4ca6a555ab0d0c1d",
   "generator": "scripts/generate-icons.mjs",
   "files": [
     {
@@ -11,1107 +11,1107 @@
     },
     {
       "path": "branding/mobile/android/mipmap-hdpi/ic_launcher_background.png",
-      "bytes": 466,
-      "sha256": "86261c995b432e91265fd32ca912be6d9470a409dcc9ee9764e0808baaff7ccd",
+      "bytes": 475,
+      "sha256": "9de5273787d670c9f1cea64170bdfcb9c45c3e5d1670732f5959b2f2df7106f4",
       "width": 162,
       "height": 162
     },
     {
       "path": "branding/mobile/android/mipmap-hdpi/ic_launcher_foreground.png",
-      "bytes": 1610,
-      "sha256": "2da0846633daced32a534098aa678ed22d5ca86f0963fb888a784e9640399220",
+      "bytes": 1084,
+      "sha256": "346c03d293abb36c45fd1f1258839f36a9608904f3e94003c4478f36b714c763",
       "width": 162,
       "height": 162
     },
     {
       "path": "branding/mobile/android/mipmap-hdpi/ic_launcher_monochrome.png",
-      "bytes": 1469,
-      "sha256": "f33b49d45f8b2332a77c12066339926a1fd643f5b8882936761f03627d93ddeb",
+      "bytes": 1070,
+      "sha256": "5715573f08e2f02b67df36b46c189ecc9c12caf85a27caca9b91abd0e11fe1c8",
       "width": 162,
       "height": 162
     },
     {
       "path": "branding/mobile/android/mipmap-hdpi/ic_launcher_round.png",
-      "bytes": 4613,
-      "sha256": "bbca3d2143fb5a2d32df2455c729f815104a22276230b8d92806e15e2bf493b6",
+      "bytes": 2489,
+      "sha256": "db19d8542ea6c2b621a8e56e4941b42b34b1058b63554d649ffa71c2a833d826",
       "width": 72,
       "height": 72
     },
     {
       "path": "branding/mobile/android/mipmap-hdpi/ic_launcher.png",
-      "bytes": 4417,
-      "sha256": "76bb310f64b399f192767f28206656f1d75d88de94c0826d2b77b44974135b92",
+      "bytes": 2886,
+      "sha256": "9f06f3b063f36259558ed396eb33d1176f1bd71faa70b433488a6356020e2a00",
       "width": 72,
       "height": 72
     },
     {
       "path": "branding/mobile/android/mipmap-mdpi/ic_launcher_background.png",
-      "bytes": 307,
-      "sha256": "97ecf050554e25687717113030d59af5f1d8c62416494551dbafc24281684bfb",
+      "bytes": 327,
+      "sha256": "fb983389deea2e740f1f408d010d111cef7463a874f7cbfc129d56c80ec5ca57",
       "width": 108,
       "height": 108
     },
     {
       "path": "branding/mobile/android/mipmap-mdpi/ic_launcher_foreground.png",
-      "bytes": 1103,
-      "sha256": "a2831b1f89a59d9d75b5c0bf75be010868639071e94c19ef6a4edbee157e7430",
+      "bytes": 710,
+      "sha256": "9c2fae19c5962bc78e935088f3fb44c376d63850678895ff1caa3ff1a239597e",
       "width": 108,
       "height": 108
     },
     {
       "path": "branding/mobile/android/mipmap-mdpi/ic_launcher_monochrome.png",
-      "bytes": 978,
-      "sha256": "a1286913272c476fe754bdf7b5b428e026cd60f1c273f63ee88a23dd7dc75267",
+      "bytes": 708,
+      "sha256": "1f6f1efbaa5a616ee1ae9063418791837aacb4d446888dae05175c9be6acf2d7",
       "width": 108,
       "height": 108
     },
     {
       "path": "branding/mobile/android/mipmap-mdpi/ic_launcher_round.png",
-      "bytes": 2814,
-      "sha256": "87713653838285417a0bea06790400f6434c01c765851e157c16f9c300e9e073",
+      "bytes": 1728,
+      "sha256": "a38b8e3e0e337dc18ff56864a7b3b78fcef2e9c1aa46b8945baa4ff3426ba54d",
       "width": 48,
       "height": 48
     },
     {
       "path": "branding/mobile/android/mipmap-mdpi/ic_launcher.png",
-      "bytes": 2651,
-      "sha256": "ac96380d5bd39659d5d346eb68edbb32ab60da95f9ffbac945a53a6398a32c37",
+      "bytes": 1752,
+      "sha256": "9f2b7e23d48e8f718de6f182c6e3d15cb5ca4da3376ee2f7d456ca74d7e59357",
       "width": 48,
       "height": 48
     },
     {
       "path": "branding/mobile/android/mipmap-xhdpi/ic_launcher_background.png",
-      "bytes": 612,
-      "sha256": "9ade1c8e639ee0adca1cbafbc86ade55ee1bafc27e1c2398b3ff0d4e6584f849",
+      "bytes": 648,
+      "sha256": "0987a83e9527375632157e4ce23052b283da5c2ef018490af3c1aac87802810b",
       "width": 216,
       "height": 216
     },
     {
       "path": "branding/mobile/android/mipmap-xhdpi/ic_launcher_foreground.png",
-      "bytes": 2162,
-      "sha256": "d9fed92e348974329e06727bbac08d36108408d95331d265f9ce6d08ee36144d",
+      "bytes": 1443,
+      "sha256": "ca42bd352d39fbb3fab1abdb69ae8fe1642a750c302bf14cd5721b1846772dc0",
       "width": 216,
       "height": 216
     },
     {
       "path": "branding/mobile/android/mipmap-xhdpi/ic_launcher_monochrome.png",
-      "bytes": 1939,
-      "sha256": "f49fa3f36117f7e2de7bec94c652e137f5e5f96278c1836ba0f3c43db26f57c1",
+      "bytes": 1426,
+      "sha256": "f77ea1c947b89f914cfcd74c1925ba48762bca1e27eafbd61cfafdbdac3359b4",
       "width": 216,
       "height": 216
     },
     {
       "path": "branding/mobile/android/mipmap-xhdpi/ic_launcher_round.png",
-      "bytes": 6590,
-      "sha256": "ae97aa2c741fbeafd28d00ab4d1ee6b1392546df9a0e9ac609555f9fe189036f",
+      "bytes": 3415,
+      "sha256": "16b3e31eb441ee6e8a9d4edb11db88d01938c34aaadcb4c0546d4d455212badb",
       "width": 96,
       "height": 96
     },
     {
       "path": "branding/mobile/android/mipmap-xhdpi/ic_launcher.png",
-      "bytes": 6382,
-      "sha256": "fa74874cf5d4925e437a0fe841e5e8622f0ed349a607655ef898b5f242e1b97b",
+      "bytes": 3695,
+      "sha256": "3f16284d4cb7fb99c6f1d2fecf6493a679eba5591c1ba5e58b53b3f051912b4a",
       "width": 96,
       "height": 96
     },
     {
       "path": "branding/mobile/android/mipmap-xxhdpi/ic_launcher_background.png",
-      "bytes": 1009,
-      "sha256": "85939790492c8b970818a663578d7e792ef1ccfa32e1bc4760df7860ab9ea13f",
+      "bytes": 1051,
+      "sha256": "689576c83fae7e2140934c4a1f0e31cc936ee7f5d836d980573074974a85dff6",
       "width": 324,
       "height": 324
     },
     {
       "path": "branding/mobile/android/mipmap-xxhdpi/ic_launcher_foreground.png",
-      "bytes": 3122,
-      "sha256": "586bfdec4516113c1c14417af4f93e90fa8370cb1a82bae8a263de69efb8be49",
+      "bytes": 2175,
+      "sha256": "b9bdd33c515921079bfd03488988a6d8b18643a4173939067580ef8f819a33fa",
       "width": 324,
       "height": 324
     },
     {
       "path": "branding/mobile/android/mipmap-xxhdpi/ic_launcher_monochrome.png",
-      "bytes": 2850,
-      "sha256": "ee857f15f3de6d193aed1db2835e7c78ad07a3890ae477a03728377508801aae",
+      "bytes": 2149,
+      "sha256": "41bab7d3b0f96b8f0830e35add942a4e78fc67953ccc4f326c15db47b263b2fa",
       "width": 324,
       "height": 324
     },
     {
       "path": "branding/mobile/android/mipmap-xxhdpi/ic_launcher_round.png",
-      "bytes": 9992,
-      "sha256": "a7a1cb8e98c85cea43adbab7eda58e5785b44ab365044b10de86bbb5dc86ef36",
+      "bytes": 5206,
+      "sha256": "ba47cac4c8085b193519fda3169fdfbe810af4ce73bb5cf78555d460c6a330bc",
       "width": 144,
       "height": 144
     },
     {
       "path": "branding/mobile/android/mipmap-xxhdpi/ic_launcher.png",
-      "bytes": 9745,
-      "sha256": "1cefba17d3f77e7cfa119ba3a7a0f591d3eb7bd73460fd8f02dea8aba0e476d7",
+      "bytes": 5623,
+      "sha256": "3b78d75fa686343999ef25e42345b7a2c25d880288fa8fe17b188adf83bc2e4c",
       "width": 144,
       "height": 144
     },
     {
       "path": "branding/mobile/android/mipmap-xxxhdpi/ic_launcher_background.png",
-      "bytes": 1509,
-      "sha256": "f764cc6d69a95cfd0bc196858df12c10aae249cc7092f72d8b6b88702e0f4595",
+      "bytes": 1535,
+      "sha256": "b45941300f82ea1669f95b0604b3423bd8ae2a7c9ead744ee9639e15a092c6d9",
       "width": 432,
       "height": 432
     },
     {
       "path": "branding/mobile/android/mipmap-xxxhdpi/ic_launcher_foreground.png",
-      "bytes": 4452,
-      "sha256": "103d916179fc268bb83a507a6207f838ac205f711f6c4a1a0a917c43f088b269",
+      "bytes": 3101,
+      "sha256": "a9bb92ed3924b9f08de3a48070f70ac93e85664fe695851cf5d188e99b2c0ad4",
       "width": 432,
       "height": 432
     },
     {
       "path": "branding/mobile/android/mipmap-xxxhdpi/ic_launcher_monochrome.png",
-      "bytes": 4160,
-      "sha256": "aeb5b3d71bfaa9032fb88bdbbfa2d26e05effecac59384c509edabfcb5d72a85",
+      "bytes": 3067,
+      "sha256": "66f51d27def0d3adc3163947eea2e9d31fd784d5c5f023b7896c87498deb9d34",
       "width": 432,
       "height": 432
     },
     {
       "path": "branding/mobile/android/mipmap-xxxhdpi/ic_launcher_round.png",
-      "bytes": 13564,
-      "sha256": "a47e8c641c76efa0946cc19d35bd0e8fcff17d924eb7b0e40b53a5cc789fb231",
+      "bytes": 7139,
+      "sha256": "6be8e0ad4510f8c8e7aa4f42485a07b1c0627b824fe2b9c19d3272656e91acb3",
       "width": 192,
       "height": 192
     },
     {
       "path": "branding/mobile/android/mipmap-xxxhdpi/ic_launcher.png",
-      "bytes": 12919,
-      "sha256": "c0a45582aab290d700432674733d0db0fd4545a04ae5567632dc41bad6aded11",
+      "bytes": 7483,
+      "sha256": "cadf8879d9c2c826c5216e3257765eb24df2058cd14349c07fa035016f27af1e",
       "width": 192,
       "height": 192
     },
     {
       "path": "branding/mobile/ios/AppIcon-20x20@1x.png",
-      "bytes": 378,
-      "sha256": "9b094b1238a31732b6835b245bd1b7a10eb8c3df3784ec08b95c112be7773201",
+      "bytes": 345,
+      "sha256": "7abbe6d7bbc8d5ff858bc71c6c29f37dd7042cc4e307778e65f234c32ab521b8",
       "width": 20,
       "height": 20
     },
     {
       "path": "branding/mobile/ios/AppIcon-20x20@2x-1.png",
-      "bytes": 775,
-      "sha256": "d2568d6a680228b0c3fdeedf72b7691da9e721c6de44ef8a9f7ab071c616ad05",
+      "bytes": 650,
+      "sha256": "e14e83d235a4ef36ce6e2d6ad7ccdfee10e37e66bb02d64eb807a1bf41f383fe",
       "width": 40,
       "height": 40
     },
     {
       "path": "branding/mobile/ios/AppIcon-20x20@2x.png",
-      "bytes": 775,
-      "sha256": "d2568d6a680228b0c3fdeedf72b7691da9e721c6de44ef8a9f7ab071c616ad05",
+      "bytes": 650,
+      "sha256": "e14e83d235a4ef36ce6e2d6ad7ccdfee10e37e66bb02d64eb807a1bf41f383fe",
       "width": 40,
       "height": 40
     },
     {
       "path": "branding/mobile/ios/AppIcon-20x20@3x.png",
-      "bytes": 1074,
-      "sha256": "db8ac93d9fcfbd04c253594963635a199799136ce0abc047f19b90c5343c4ba0",
+      "bytes": 912,
+      "sha256": "f1a1cb0dfabf073999f6b6b00fc36a69b0e150a5172df44390a586c579d874a0",
       "width": 60,
       "height": 60
     },
     {
       "path": "branding/mobile/ios/AppIcon-29x29@1x.png",
-      "bytes": 518,
-      "sha256": "ccf55f0991ed6abca73921f04170fdda26e4d08b353da59b465b4ad3c9398292",
+      "bytes": 507,
+      "sha256": "74356e44c75a7057a74f6b70a1f6004cca468480c7d817199481a60661d21777",
       "width": 29,
       "height": 29
     },
     {
       "path": "branding/mobile/ios/AppIcon-29x29@2x-1.png",
-      "bytes": 1047,
-      "sha256": "e68708870fb91557a069891d328f81fb8c67b6e918205ccb2c48c352fe8cc2fa",
+      "bytes": 860,
+      "sha256": "cc070bb7afdb2a44ebe5e8e6967d89c1ef073d5b0bb88226ea820132fe47657f",
       "width": 58,
       "height": 58
     },
     {
       "path": "branding/mobile/ios/AppIcon-29x29@2x.png",
-      "bytes": 1047,
-      "sha256": "e68708870fb91557a069891d328f81fb8c67b6e918205ccb2c48c352fe8cc2fa",
+      "bytes": 860,
+      "sha256": "cc070bb7afdb2a44ebe5e8e6967d89c1ef073d5b0bb88226ea820132fe47657f",
       "width": 58,
       "height": 58
     },
     {
       "path": "branding/mobile/ios/AppIcon-29x29@3x.png",
-      "bytes": 1480,
-      "sha256": "4a1317d6b49c4a641bd0e2d91f779f325e09a6893fbae8f1b98165850e54339d",
+      "bytes": 1217,
+      "sha256": "da83f99ba8ccf7080b068a2d0e43abd67e805fd3a8dbc1eafa7e46736dadb625",
       "width": 87,
       "height": 87
     },
     {
       "path": "branding/mobile/ios/AppIcon-40x40@1x.png",
-      "bytes": 775,
-      "sha256": "d2568d6a680228b0c3fdeedf72b7691da9e721c6de44ef8a9f7ab071c616ad05",
+      "bytes": 650,
+      "sha256": "e14e83d235a4ef36ce6e2d6ad7ccdfee10e37e66bb02d64eb807a1bf41f383fe",
       "width": 40,
       "height": 40
     },
     {
       "path": "branding/mobile/ios/AppIcon-40x40@2x-1.png",
-      "bytes": 1218,
-      "sha256": "b08bfb29ada87ba6764a461a54a68b559127e469bc306039a3adfb1d8c267828",
+      "bytes": 1092,
+      "sha256": "026a55d22154800e7a2ce47fb97ccb7cf06495e7dfcad853708970374f378583",
       "width": 80,
       "height": 80
     },
     {
       "path": "branding/mobile/ios/AppIcon-40x40@2x.png",
-      "bytes": 1218,
-      "sha256": "b08bfb29ada87ba6764a461a54a68b559127e469bc306039a3adfb1d8c267828",
+      "bytes": 1092,
+      "sha256": "026a55d22154800e7a2ce47fb97ccb7cf06495e7dfcad853708970374f378583",
       "width": 80,
       "height": 80
     },
     {
       "path": "branding/mobile/ios/AppIcon-40x40@3x.png",
-      "bytes": 1964,
-      "sha256": "b3461179a602c80365ad1dbe39564c72a5fd013524042901982a46a1a6c9f566",
+      "bytes": 1570,
+      "sha256": "5b42c59dc23fdb6bc4865533f359cf466a2de2ceb1b081c891ced2ad074d20a7",
       "width": 120,
       "height": 120
     },
     {
       "path": "branding/mobile/ios/AppIcon-512@2x.png",
-      "bytes": 14265,
-      "sha256": "cf3a111b0f58d4a01caf20a5c8b3f2fb1a9b2ad209a2334111abdb12ff968813",
+      "bytes": 12323,
+      "sha256": "71e63317d5a80656938d4716870a04148b2ebfda136c6fcd213578cd886b96fd",
       "width": 1024,
       "height": 1024
     },
     {
       "path": "branding/mobile/ios/AppIcon-60x60@2x.png",
-      "bytes": 1964,
-      "sha256": "b3461179a602c80365ad1dbe39564c72a5fd013524042901982a46a1a6c9f566",
+      "bytes": 1570,
+      "sha256": "5b42c59dc23fdb6bc4865533f359cf466a2de2ceb1b081c891ced2ad074d20a7",
       "width": 120,
       "height": 120
     },
     {
       "path": "branding/mobile/ios/AppIcon-60x60@3x.png",
-      "bytes": 2666,
-      "sha256": "82755eab2e036560b598672ad7b16c606791d017492d3853e8a3aaf7ee73826b",
+      "bytes": 2211,
+      "sha256": "b3f314b7b156da24a578a17bcd7707bb3b43017771605f515c182025c5d4a53b",
       "width": 180,
       "height": 180
     },
     {
       "path": "branding/mobile/ios/AppIcon-76x76@1x.png",
-      "bytes": 1273,
-      "sha256": "ae5a4b75c89e6ad92e3f6238fa03625258f25689e9c89c8cdec0d7cac573b24c",
+      "bytes": 1086,
+      "sha256": "9f604d437d4c7606c27914d74c0584204dbd2dc15dee53143ad8899eca8ab357",
       "width": 76,
       "height": 76
     },
     {
       "path": "branding/mobile/ios/AppIcon-76x76@2x.png",
-      "bytes": 2402,
-      "sha256": "de28e7b287c0db916023fcba4ec90a1297f925e56ed97ef805bfda3efa3be114",
+      "bytes": 1898,
+      "sha256": "3f2af05bb8a55ae68038845daf114427dbdae457be6568b8408b0209be79906d",
       "width": 152,
       "height": 152
     },
     {
       "path": "branding/mobile/ios/AppIcon-83.5x83.5@2x.png",
-      "bytes": 2280,
-      "sha256": "ba43d5e04f166d8b08b8c90b72a93f45b2efa5dce1ea96bdc82f571cff4f36e2",
+      "bytes": 1996,
+      "sha256": "1362835c739d39af3853390257d1fa8a757b52e99200e8bcefb5fbef92e94292",
       "width": 167,
       "height": 167
     },
     {
       "path": "branding/png/app-1024.png",
-      "bytes": 42128,
-      "sha256": "2b7cc8967af28acb2c1f3f8be3b66ce905066619586383789c9cddb0f032fcde",
+      "bytes": 38622,
+      "sha256": "d3f68a2f53714a130ab0613a4609fb3c21889496169fe15ac533e42f8f798a26",
       "width": 1024,
       "height": 1024
     },
     {
       "path": "branding/png/app-128.png",
-      "bytes": 4585,
-      "sha256": "d08f6a8011733fb36236a4aa748b40bf0ba80f5521415420fcfc9848f67ed55c",
+      "bytes": 4456,
+      "sha256": "197f1d5d644e50d13b42d85e5a3581fcc738f21197e07e3e27a00d272b2aec92",
       "width": 128,
       "height": 128
     },
     {
       "path": "branding/png/app-16.png",
-      "bytes": 597,
-      "sha256": "95998e23ecd14a273ee8a21d6bad1e117ec0888007cc57d4ed2c0b0cda9bb218",
+      "bytes": 610,
+      "sha256": "e0041595176b728e488456f1c8f6daf1caaa2818dc54c551a2cd9083e1ec185d",
       "width": 16,
       "height": 16
     },
     {
       "path": "branding/png/app-192.png",
-      "bytes": 6916,
-      "sha256": "c88d677f1ea19b891addaf400ec337a74b98879da3fa131ec2012d8f99e32f39",
+      "bytes": 6599,
+      "sha256": "481033737bed11fc52973c104363f94a5bee814d96c3621402b321137775a27a",
       "width": 192,
       "height": 192
     },
     {
       "path": "branding/png/app-2048.png",
-      "bytes": 95424,
-      "sha256": "61d3184ed8d87bcbcd9a8a306c500849f57b08ed14afe87f279b4f8a033ce54b",
+      "bytes": 88959,
+      "sha256": "1bdb1eeb9c8208026dd1a34200ebcea7cbfa525e207d653d74a653e998ee0230",
       "width": 2048,
       "height": 2048
     },
     {
       "path": "branding/png/app-24.png",
-      "bytes": 965,
-      "sha256": "c51c6009268ccffd1a779ff7e127913a00d8a68f734d459ae93604840cdc22b7",
+      "bytes": 931,
+      "sha256": "ff058a6438fc27d6e9d49c8724a302bde6ba7ea8b5ed46806470c0a49c24044a",
       "width": 24,
       "height": 24
     },
     {
       "path": "branding/png/app-256.png",
-      "bytes": 9187,
-      "sha256": "2d94b637375144f46a22d148f57010d013328dede43388ce9c5b6a079d796d8e",
+      "bytes": 8847,
+      "sha256": "00c974e30487b3f30277c0d8f7277b5afe48d57ff81452aec467da37260f5678",
       "width": 256,
       "height": 256
     },
     {
       "path": "branding/png/app-32.png",
-      "bytes": 1212,
-      "sha256": "9153a77ab69ea6087dde227cf5e36d53e58bb8a79e611cb5dbe56a685a1695fd",
+      "bytes": 1192,
+      "sha256": "5c0ad3b8cd5cf4087a756662dc2b9eb31fcb48a136931b4564e29c9e385b0057",
       "width": 32,
       "height": 32
     },
     {
       "path": "branding/png/app-48.png",
-      "bytes": 1726,
-      "sha256": "867127a5bd73d125f23190e2c217d01cede46478a2e45109e3972cf3b88bf8ae",
+      "bytes": 1711,
+      "sha256": "83460cfcbabeaa41033098182f2c3530b12ada7b3116053e253951b90b962b3d",
       "width": 48,
       "height": 48
     },
     {
       "path": "branding/png/app-512.png",
-      "bytes": 19054,
-      "sha256": "7af86c7c7ec7b8f925c39dead3577fb8ea5ea0eafe294db7c52c862c404afb65",
+      "bytes": 18135,
+      "sha256": "cb679df477e77e5216b20eee2e82afe5c0cde944c32d056704e67f1e0571dec2",
       "width": 512,
       "height": 512
     },
     {
       "path": "branding/png/app-64.png",
-      "bytes": 2320,
-      "sha256": "79c08e6b84b0395c8086f876d9a6fcb3723714d24f85ddabcec8eeb2b7ff770f",
+      "bytes": 2283,
+      "sha256": "1c8dfaf94de5c68b4759df033f793568bfa24c65f968674dbcc2d2fb8276b6d8",
       "width": 64,
       "height": 64
     },
     {
       "path": "branding/png/app-96.png",
-      "bytes": 3363,
-      "sha256": "573f247cfa3bd21f3c6f6468a8bc6d4b31d9534ce2cd7e0f146659f5919c29ed",
+      "bytes": 3273,
+      "sha256": "d663737fd6b264d7381e424bb66a874b8e532f93f310abecf148829c4f616379",
       "width": 96,
       "height": 96
     },
     {
       "path": "branding/png/app-light-1024.png",
-      "bytes": 41431,
-      "sha256": "22052d5192ef96ac161d8eede8f482fc6ed9737fcb766677f151a0af3e8af323",
+      "bytes": 36482,
+      "sha256": "c8e1c7dec7756d4f2eb93e7c4f9be441903a4400e4fa608ce341413733d24fdf",
       "width": 1024,
       "height": 1024
     },
     {
       "path": "branding/png/app-light-128.png",
-      "bytes": 4086,
-      "sha256": "5f83643f2f829ead647ed970e66c3c97a0fb39e62b7e9c4f939cc6bba4f5a786",
+      "bytes": 3902,
+      "sha256": "9f6b961aba1435f37066628c411ae7ecefbd4c2bcc6edd86fed302ef29a1ebcc",
       "width": 128,
       "height": 128
     },
     {
       "path": "branding/png/app-light-256.png",
-      "bytes": 8375,
-      "sha256": "48650e7cd37fee9364378b12bbb887cc701203cef02c5e69c98a72dc89e2865d",
+      "bytes": 7836,
+      "sha256": "f30661dc919705a06bc6f52db37145b81066514094fdbc7b258208de89664654",
       "width": 256,
       "height": 256
     },
     {
       "path": "branding/png/app-light-32.png",
-      "bytes": 1153,
-      "sha256": "7ebd03fe0d009ae509389ba3daad0e8b0228b4efae4661f026533ca6652fc239",
+      "bytes": 1114,
+      "sha256": "fccbf5c477e6c78080a194c3b167e90b45e6b4ff9a5d309ddbdfa0a909a4db62",
       "width": 32,
       "height": 32
     },
     {
       "path": "branding/png/app-light-512.png",
-      "bytes": 18025,
-      "sha256": "4331125ee24e9f9ec48031ac85c723cafcde86c6b6b193c791ac6e2ece14f85a",
+      "bytes": 16765,
+      "sha256": "8bba3ee665525eb327dd5e587dbc423960be00673157714478595e3e69cad6ce",
       "width": 512,
       "height": 512
     },
     {
       "path": "branding/png/app-light-64.png",
-      "bytes": 2108,
-      "sha256": "d7a74a865bcb4b0f39f5706a91d384393d785ec38b72d3da955ed194c6b564bc",
+      "bytes": 2081,
+      "sha256": "9a7dbf756aca6aba6e7d19c63ac8282016550fd54b32161131e8e238718e03a3",
       "width": 64,
       "height": 64
     },
     {
       "path": "branding/png/logo-horizontal-black-1024.png",
-      "bytes": 28560,
-      "sha256": "cabce62e39b01c246aa65a6c98854a06a972798cf1d4ea509a0b571e980d2c83",
+      "bytes": 24469,
+      "sha256": "9f2466c62b36b454f37813c7711b2b134fb423b33fb8db5193ab05d7875761f9",
       "width": 1024,
-      "height": 362
+      "height": 355
     },
     {
       "path": "branding/png/logo-horizontal-black-2048.png",
-      "bytes": 61269,
-      "sha256": "05b1cb786bda4e26efda0606f566152dd299edbdc6dac99c80722d673b06b8c9",
+      "bytes": 53157,
+      "sha256": "394f4e80711eabeaa0a1da72be9f9a2aafdd987bc6dd1a232facb32164c2f794",
       "width": 2048,
-      "height": 724
+      "height": 710
     },
     {
       "path": "branding/png/logo-horizontal-black-512.png",
-      "bytes": 13359,
-      "sha256": "b31cc309025b346e3849d5521d3f61eb65484986235cc497d21412a9878b5ba8",
+      "bytes": 11025,
+      "sha256": "910217dd404b602b46ed26c409af28cf4dfba452376fa410edab5b5bfc85ca3e",
       "width": 512,
-      "height": 181
+      "height": 178
     },
     {
       "path": "branding/png/logo-horizontal-white-1024.png",
-      "bytes": 32170,
-      "sha256": "5ef10b2d7cd3df41387ba6b250c405015da993aca67299079a446de85e63425c",
+      "bytes": 27489,
+      "sha256": "7aaf4fbaf4a5160bb009b6f0db3adf86634f6f9e863800b3337778d277403f6b",
       "width": 1024,
-      "height": 362
+      "height": 355
     },
     {
       "path": "branding/png/logo-horizontal-white-2048.png",
-      "bytes": 70441,
-      "sha256": "96a6b7cda69a0e956449898a1f14ebae998ce443cbcc5fdc7c5bb85debc6da1b",
+      "bytes": 59710,
+      "sha256": "a3792e8dd201f616a073922e08ffa138b993f9246a66c6424be2517d6707a959",
       "width": 2048,
-      "height": 724
+      "height": 710
     },
     {
       "path": "branding/png/logo-horizontal-white-512.png",
-      "bytes": 14840,
-      "sha256": "7d6beae5286c1fc9f2341caa1ec0bc09b44c2a54ed500080bf3444f074d1ffbc",
+      "bytes": 12304,
+      "sha256": "89cad2471f25b97d850354670e0e2a2028349573f2fe3603989185aef29a9d90",
       "width": 512,
-      "height": 181
+      "height": 178
     },
     {
       "path": "branding/png/logo-stacked-black-1280.png",
-      "bytes": 64115,
-      "sha256": "63bd366e8c4cba3107799c0d0f655ca8576848c1413e855255d7cef6b625ac10",
+      "bytes": 56182,
+      "sha256": "118bd349c2744388783dd918c160f20ee25635d78a70c44aa3dd8f9866a50133",
       "width": 1280,
       "height": 1520
     },
     {
       "path": "branding/png/logo-stacked-black-640.png",
-      "bytes": 30291,
-      "sha256": "6ba556757eaeb53288c70f10cc0e945da59b4913ff3c64d9e067a38573dcb849",
+      "bytes": 27933,
+      "sha256": "971fe8c7776f7749b0d252682241d735cbd4f44b56ce9fe1f41bad416c671a2c",
       "width": 640,
       "height": 760
     },
     {
       "path": "branding/png/logo-stacked-white-1280.png",
-      "bytes": 69558,
-      "sha256": "93dc0799789d609b7f12bce4e5c67944f286e275ec33fc5c1e78fe79e8e75130",
+      "bytes": 60767,
+      "sha256": "80ea238fbea816908b89cfef72b357c87382a81c11be2ae621fc1eb42e386ca1",
       "width": 1280,
       "height": 1520
     },
     {
       "path": "branding/png/logo-stacked-white-640.png",
-      "bytes": 32332,
-      "sha256": "cb599342c07486270295f82f34939e8bad618d9cdb9bc40812315cb60a1ce426",
+      "bytes": 29799,
+      "sha256": "7cb677fdb9b99424c7e8e133274738c25833ca7741a100440c316a33e4b60a59",
       "width": 640,
       "height": 760
     },
     {
       "path": "branding/png/mark-black-1024.png",
-      "bytes": 27297,
-      "sha256": "f844b43fe210ad2247bcb3624104f27f72be5b7eaeb6fd6e518fdee1d67facc8",
+      "bytes": 18541,
+      "sha256": "bdf5e522062c18c64a3169011ae06a33cae7a5299f414b819ce4e5832de82467",
       "width": 1024,
       "height": 1024
     },
     {
       "path": "branding/png/mark-black-128.png",
-      "bytes": 2341,
-      "sha256": "3f020e6e3ea3f75f6e4edaf0719d23d76f4b754c5834b98bf3845bb932928da0",
+      "bytes": 1791,
+      "sha256": "286ed4e3771aa34d92760ccde797d8d9ee1d4991349cbbd49ffad1a4a6a255f4",
       "width": 128,
       "height": 128
     },
     {
       "path": "branding/png/mark-black-256.png",
-      "bytes": 5276,
-      "sha256": "93975bbbce284f9678f8085769b08334ee5a3f2a9ab02cca5bbf415db28f157b",
+      "bytes": 3686,
+      "sha256": "c6078beaa95bd30712af6664d90ed314efcedd0d2435a724936619f2b0afcc4e",
       "width": 256,
       "height": 256
     },
     {
       "path": "branding/png/mark-black-512.png",
-      "bytes": 12149,
-      "sha256": "577c50ca20e90a649330d097fcbd6c9ae9ba44596f4d60cdf700b625b3bbd84a",
+      "bytes": 7885,
+      "sha256": "dd677422279255d6a2abf5f00d9f1ed0a1456c5719528e200c70fcfd4190884a",
       "width": 512,
       "height": 512
     },
     {
       "path": "branding/png/mark-black-64.png",
-      "bytes": 1174,
-      "sha256": "9bbd4a9e72d4c7983da232ed169a68a32cbb20242d2a43cbf872df565f243eba",
+      "bytes": 823,
+      "sha256": "39e5f032d1d4a9e3fb48cde65367d2ef2c661ac47c8cbd94fad825cbb2f4bfbe",
       "width": 64,
       "height": 64
     },
     {
       "path": "branding/png/mark-white-1024.png",
-      "bytes": 33372,
-      "sha256": "4d62bd1106a1e11c97797dcf223bdb9ece6a00da11c6ad904d3f9ea1959b0557",
+      "bytes": 18392,
+      "sha256": "98f53c0d545be94024fa2f8e37376236fdd8470a29c46a5d2c35309e33869959",
       "width": 1024,
       "height": 1024
     },
     {
       "path": "branding/png/mark-white-128.png",
-      "bytes": 2580,
-      "sha256": "43bf005c489b35262d0e8cfa757bbfd90aa50295619573f08333812e1a4a96eb",
+      "bytes": 1861,
+      "sha256": "3ef4d9eb977c9da3dd74eb32e3d375406d7ab1fbe3794b57f2a48cde99ee94de",
       "width": 128,
       "height": 128
     },
     {
       "path": "branding/png/mark-white-256.png",
-      "bytes": 6440,
-      "sha256": "8f6b15df5b797729ef47fb497f5f95c80d1f65234f1e8672484b5de89f219b3d",
+      "bytes": 3245,
+      "sha256": "35aa18eae6e51bef135a5423b84f805b78b50c1b7f0a308914d2b3cd4b90c022",
       "width": 256,
       "height": 256
     },
     {
       "path": "branding/png/mark-white-512.png",
-      "bytes": 14577,
-      "sha256": "9d6210cdeddba2ec45045dfa6060c8543421fd59dbd91da2fdbedae603dbe731",
+      "bytes": 7421,
+      "sha256": "40b5c52b65174ee207c761f7106bec49c78107d3e0813d8b6cb32a2c787ceabf",
       "width": 512,
       "height": 512
     },
     {
       "path": "branding/png/mark-white-64.png",
-      "bytes": 1258,
-      "sha256": "91911c25e8c763a435ee441e7e0ef1ab0175174356a2b0931afd154d1ac56de5",
+      "bytes": 838,
+      "sha256": "992aa2419694731f9e366167963e092c76f8a2746c6c0b97bfe2e491b3c89895",
       "width": 64,
       "height": 64
     },
     {
       "path": "branding/png/mcp-app-1024.png",
-      "bytes": 39397,
-      "sha256": "c5b1f7e26a5dddade7ac1c17efc3bb92ef32d4b5231852885df06bde2319ee82",
+      "bytes": 32929,
+      "sha256": "a1e126e34a8d450485866c6a17262e4163f5e6745ce7abf5fff8c155b92cc409",
       "width": 1024,
       "height": 1024
     },
     {
       "path": "branding/png/mcp-app-256.png",
-      "bytes": 7368,
-      "sha256": "355ee889c3cc05eade18808ee20e119a9bbefe969cf8d06b30a4045c475b2d46",
+      "bytes": 6295,
+      "sha256": "293ce99605c819e1638b9616a8e7fc0bdfdb17855853065dc101b1bcf95ddc84",
       "width": 256,
       "height": 256
     },
     {
       "path": "branding/png/mcp-app-64.png",
-      "bytes": 1781,
-      "sha256": "4aa0fef2436fe2c41749774cd78ef4dc6af67654ff470214878ab193ec0c19a9",
+      "bytes": 1549,
+      "sha256": "dc9324f31e921bb071a4e2037441f5681497674b256f77c0d7ae0651f0bee18d",
       "width": 64,
       "height": 64
     },
     {
       "path": "branding/png/wordmark-black-1024.png",
-      "bytes": 21429,
-      "sha256": "0da3a6535c491a3dd0fb35623d8e39df0582e0c56669dc378e7006470b9fb35b",
+      "bytes": 16784,
+      "sha256": "94fa0918e6818cf1ae651f58a4b44c91ed127068cadc76e6a8c994e8d22ba047",
       "width": 1024,
-      "height": 346
+      "height": 337
     },
     {
       "path": "branding/png/wordmark-black-512.png",
-      "bytes": 9860,
-      "sha256": "240bc8b23fc288f5631726415d4cb015cad4ac21ed32f5e1f8278d70ae5b5692",
+      "bytes": 7512,
+      "sha256": "491879814c45e048ba747fdfa2cad5d5192d1aa77ad17611cd2c0c165a468184",
       "width": 512,
-      "height": 173
+      "height": 169
     },
     {
       "path": "branding/png/wordmark-white-1024.png",
-      "bytes": 27775,
-      "sha256": "5f4c23df0e3ff80da4e8a9cd9c991fea0e8e943172f6ee95d583efacc8f4f960",
+      "bytes": 20808,
+      "sha256": "416bafe38a056679585c1fe082a481e1bc3070a5a0f8590d571c227ff7da43b8",
       "width": 1024,
-      "height": 346
+      "height": 337
     },
     {
       "path": "branding/png/wordmark-white-512.png",
-      "bytes": 12492,
-      "sha256": "7bd246f58f42a1a9697c0813863c564edf4f2b3ca97cdb578ec6cb72beae9ad6",
+      "bytes": 9272,
+      "sha256": "cebd992b9f3bdab849697ffda57ad00cb8d554ee1c9aa2cf272db62f6b0c13ef",
       "width": 512,
-      "height": 173
+      "height": 169
     },
     {
       "path": "branding/preview.png",
-      "bytes": 91214,
-      "sha256": "6070476ec34de116a5e1efbaacbc8a64720b3b1d17f5a4762a516b16d549aef9",
+      "bytes": 83682,
+      "sha256": "9fa841cd97b28ebde2625124074f37c7e2368e1665aad555c474ac1144533d4d",
       "width": 1200,
       "height": 1140
     },
     {
       "path": "branding/social/avatar-1024.png",
-      "bytes": 22364,
-      "sha256": "73958a89f1340649326b98db05181a834d7a542ca68c1d7ca9ebc27aa3cb06cd",
+      "bytes": 18472,
+      "sha256": "e373719aff226f87c10816103aadad9c5ebe59090e3963e9af698a47e6a997d7",
       "width": 1024,
       "height": 1024
     },
     {
       "path": "branding/social/avatar-400.png",
-      "bytes": 7107,
-      "sha256": "22d39ea872cb462d1f1a33ab91f4b1d2c9a74c946eda4d27cb3ef459586f0f91",
+      "bytes": 6436,
+      "sha256": "24c4e73f9b1a9c0a47662cd9d60aa6a057ccc43bb46469875001cca785ddd531",
       "width": 400,
       "height": 400
     },
     {
       "path": "branding/social/avatar.svg",
-      "bytes": 1024,
-      "sha256": "2b9363ed83a1ae809892d8e50b6603b78791fdc8800fd8c7cefb2950a9129e71"
+      "bytes": 815,
+      "sha256": "7f9018832f7978f7a6ed401318bb2eceddc6957cec094bf816dec582a1ea0314"
     },
     {
       "path": "branding/social/github-social-dark.png",
-      "bytes": 35336,
-      "sha256": "e39f3db9311404935266f061fa99fd6d62341416c11c8e6e39388438752c1e97",
+      "bytes": 32475,
+      "sha256": "60bded011bc05f6219858ecbb5bf4394984d2e361ebf693e4776b3400ad1b926",
       "width": 1280,
       "height": 640
     },
     {
       "path": "branding/social/github-social-dark.svg",
-      "bytes": 46700,
-      "sha256": "bbd12f1950c4bcbbd318e23b87da99a12f6891a0de7fcaaaf015e725b27ef563"
+      "bytes": 43684,
+      "sha256": "003b4744df2847015122ef2fac2128d837e21dc39518da2fed7eae7e8026eb6b"
     },
     {
       "path": "branding/social/github-social-light.png",
-      "bytes": 35913,
-      "sha256": "572996abd9c384c7cf709aed11c600a609636ba786d09702bf3798036b6c2e26",
+      "bytes": 32847,
+      "sha256": "902a4eb00429dbc6e5e02ac3cdbff766843e1e31c420233b411a7a22a234494a",
       "width": 1280,
       "height": 640
     },
     {
       "path": "branding/social/github-social-light.svg",
-      "bytes": 46700,
-      "sha256": "73c16187f6e0c4d6de62287ce493902136133e256ccf736496beaf996e79404a"
+      "bytes": 43684,
+      "sha256": "afc914a5cb3660a8efc21010e882b2be5b5d25b1e0d8601cf18597c9290c2723"
     },
     {
       "path": "branding/social/open-graph-dark.png",
-      "bytes": 34955,
-      "sha256": "71471cc261ba316d2f9c4ebbfcc8321e57a81a21058d75e8b6d14bfb035b63f2",
+      "bytes": 32150,
+      "sha256": "5dd549a1d3de5ec66fe177ae45fd0f0b79cae6daea9c475c2c6f8bcedac6bab6",
       "width": 1200,
       "height": 630
     },
     {
       "path": "branding/social/open-graph-dark.svg",
-      "bytes": 46719,
-      "sha256": "f4d0698fad1abe4037c72cd7f1697054da873cce5d09ddcfd43dbf595afdb944"
+      "bytes": 43703,
+      "sha256": "78e91021f1b37981a01735f6f481ec2d6efc2c36bfeb5b6c84c4b9e1a938b17b"
     },
     {
       "path": "branding/social/open-graph-light.png",
-      "bytes": 35523,
-      "sha256": "f5f5d8d2cd2bd62f7ccca6eae66bacf5ef91defd0ec67bb46f168236ab4542ae",
+      "bytes": 32536,
+      "sha256": "9d4b6074808205b0aee6c4f35a154ebd6a80bb62e844c3f94e6a5452b3d57859",
       "width": 1200,
       "height": 630
     },
     {
       "path": "branding/social/open-graph-light.svg",
-      "bytes": 46719,
-      "sha256": "97873da7606a62cb7ec3788b0950b28a76c28fb114f651cef47a2725d1dbec41"
+      "bytes": 43703,
+      "sha256": "1a4419747d9974b135ca23f89b6753886fa7968680902d29af0800c1c3b414c4"
     },
     {
       "path": "branding/variants/app-maskable.svg",
-      "bytes": 1024,
-      "sha256": "2b9363ed83a1ae809892d8e50b6603b78791fdc8800fd8c7cefb2950a9129e71"
+      "bytes": 815,
+      "sha256": "7f9018832f7978f7a6ed401318bb2eceddc6957cec094bf816dec582a1ea0314"
     },
     {
       "path": "branding/variants/app-square.svg",
-      "bytes": 951,
-      "sha256": "683dd622bb7416b99cb6b2d8505e6044b12dc62edc50e00ad0790cd2dfd71b61"
+      "bytes": 742,
+      "sha256": "826e6c38355b526ff50a507317e188009dcfa76b7ff5770881f1dc624b87a109"
     },
     {
       "path": "branding/variants/logo-horizontal-black.svg",
-      "bytes": 6119,
-      "sha256": "ffb3d729d92c0a84e8da2cb47f99c76ed7dcb8cb4664ac42043fee4d189693da"
+      "bytes": 4645,
+      "sha256": "e953f2f3bae7b581075cb05e6753edcf49eefd3bb88d64db8b140df61ac173c1"
     },
     {
       "path": "branding/variants/logo-horizontal-white.svg",
-      "bytes": 6119,
-      "sha256": "861de38f3ab32aa7ca8ccd5f8a3892e91259ac0c7b4d62a10e7b70205335d1a2"
+      "bytes": 4645,
+      "sha256": "84049e47c83ce845501d46c4a29b9627b805215ca2713a443476133237b415f4"
     },
     {
       "path": "branding/variants/logo-light.svg",
-      "bytes": 1647,
-      "sha256": "18156c00a35fd6c7090347b66424a452b809d7e9f3dc7fe332c6feb9e9936180"
+      "bytes": 1436,
+      "sha256": "f29c4f1e9f7f16b301920cb8acb42b7dae627b4c45e9c454133005e90742fd24"
     },
     {
       "path": "branding/variants/logo-stacked-black.svg",
-      "bytes": 6127,
-      "sha256": "9637ee2fde5a6e8ccefc04b965457cfb2af1756e69d8e08b37e0142f747270e1"
+      "bytes": 4731,
+      "sha256": "e310c1dbcd5c7e7ff4d9e48940b7e7c6a1570869776b49ca14dbbe52e40bd336"
     },
     {
       "path": "branding/variants/logo-stacked-white.svg",
-      "bytes": 6127,
-      "sha256": "59868c41c93f39eb4db052a719082326e788bd9cef5bcb2aa04e614f59e9f6a0"
+      "bytes": 4731,
+      "sha256": "0f5e30280e6625459952157db0b2b296601559e0054c922fb799f16af7948cf1"
     },
     {
       "path": "branding/variants/mark-black.svg",
-      "bytes": 719,
-      "sha256": "a3352dd86bfcf1fd2d9c73d2b38869f606c15934ba98840db401fe2c0e01596a"
+      "bytes": 508,
+      "sha256": "22eaafdc0342847d2b06e6b8c4ee762ad8ab9e30c098200cdfb6ffe47590dc2e"
     },
     {
       "path": "branding/variants/mark-white.svg",
-      "bytes": 719,
-      "sha256": "9100d2adbdda482da25cb95706b5a94b87249918470b4a003ea39e20f5e0638e"
+      "bytes": 508,
+      "sha256": "e83044c7238df7d2df1a3321d4f5350638081d7087094b28fb79b5a506896517"
     },
     {
       "path": "branding/variants/mcp-app.svg",
-      "bytes": 1247,
-      "sha256": "576034e1e696136ce39c7c84b6dddae3db089579413dd0771c1ab687c4a67055"
+      "bytes": 1036,
+      "sha256": "3ba9c031775a3eaa6501157ba3cf3c09b3122bf550125bca4a3eec8c92a2d482"
     },
     {
       "path": "branding/variants/wordmark-black.svg",
-      "bytes": 4684,
-      "sha256": "cdd8d0c1d2aaa77118e4696a0a5239c3ea5407455dd680fe4847782a88bc515e"
+      "bytes": 3419,
+      "sha256": "7b2441c5217784c8393a572bc27e7c54b4bfc536aba40bec073dda2fc319dacf"
     },
     {
       "path": "branding/variants/wordmark-white.svg",
-      "bytes": 4684,
-      "sha256": "c7156b02b8bb53ce24d3e9f5341d97acd1fae5d83aea55d565e30670ae507246"
+      "bytes": 3419,
+      "sha256": "a25d20ee7ff006bcc2223cd54ea3e7d402892e855d28699de60de47af0f2560c"
     },
     {
       "path": "desktop/icons/128x128.png",
-      "bytes": 3749,
-      "sha256": "e7f238a46c0af22f01bf428e20b1a284be96275dee082fbafe56db85adffd2b3",
+      "bytes": 3653,
+      "sha256": "9c13b5dae6fc8ca1c7f8f60dcadd0eaeac2e847a08322979ed9345bc424597ba",
       "width": 128,
       "height": 128
     },
     {
       "path": "desktop/icons/128x128@2x-light.png",
-      "bytes": 8375,
-      "sha256": "48650e7cd37fee9364378b12bbb887cc701203cef02c5e69c98a72dc89e2865d",
+      "bytes": 7836,
+      "sha256": "f30661dc919705a06bc6f52db37145b81066514094fdbc7b258208de89664654",
       "width": 256,
       "height": 256
     },
     {
       "path": "desktop/icons/128x128@2x.png",
-      "bytes": 7794,
-      "sha256": "6a57493a34d2f9c4fbb916699fed08549793ac9e1d64f022ddd7c2ef36c5edeb",
+      "bytes": 7438,
+      "sha256": "4389dba02e28c20db95745eb55bf8078084e7cc1e4acfafafb4a2a91f2498e33",
       "width": 256,
       "height": 256
     },
     {
       "path": "desktop/icons/32x32-light.png",
-      "bytes": 1153,
-      "sha256": "7ebd03fe0d009ae509389ba3daad0e8b0228b4efae4661f026533ca6652fc239",
+      "bytes": 1114,
+      "sha256": "fccbf5c477e6c78080a194c3b167e90b45e6b4ff9a5d309ddbdfa0a909a4db62",
       "width": 32,
       "height": 32
     },
     {
       "path": "desktop/icons/32x32.png",
-      "bytes": 1004,
-      "sha256": "334e5db7c58675385681f0e0f29957c4b13fd76362fd8cfc97301cd96fbbd865",
+      "bytes": 991,
+      "sha256": "05068ad860215e3f224ba66e345c69d44217dd7a0083ff071930f125912f74b6",
       "width": 32,
       "height": 32
     },
     {
       "path": "desktop/icons/64x64.png",
-      "bytes": 1933,
-      "sha256": "2c5b369a5f1ee766d416accb2e89bac0a74405098a735032277772ff3d436a27",
+      "bytes": 1918,
+      "sha256": "898f5a6210b48d5bf1129876f8dd92d8c78a9d853bcf3726371301a83cc05a51",
       "width": 64,
       "height": 64
     },
     {
       "path": "desktop/icons/icon-light.png",
-      "bytes": 18025,
-      "sha256": "4331125ee24e9f9ec48031ac85c723cafcde86c6b6b193c791ac6e2ece14f85a",
+      "bytes": 16765,
+      "sha256": "8bba3ee665525eb327dd5e587dbc423960be00673157714478595e3e69cad6ce",
       "width": 512,
       "height": 512
     },
     {
       "path": "desktop/icons/icon.icns",
-      "bytes": 87254,
-      "sha256": "4a8bbd16df0f85129e7a147ac5a6689394f92e56ccc944be456d01c2526350de"
+      "bytes": 85562,
+      "sha256": "4675c8f0f5d87dc66c365052fd8526e7198bb878b13af40a47ab4bd043935892"
     },
     {
       "path": "desktop/icons/icon.ico",
-      "bytes": 15835,
-      "sha256": "92c38067ca5a9b72516769fb66349d6120bab215dc3fd912fcbcfd7679a744ef"
+      "bytes": 15365,
+      "sha256": "09bbc0c5c1633f0a2ec06b6313e6a343847dd3f1e6b81c4b0194a96739a5b2c8"
     },
     {
       "path": "desktop/icons/icon.png",
-      "bytes": 15315,
-      "sha256": "2a87409030086aa4b96adfaa755180f53e5a90c193aba299f2103e1efbbf7240",
+      "bytes": 15165,
+      "sha256": "560a8ce22018467200ea6adbe052776a3ac6077a90e6441336aa25bccdd83e12",
       "width": 512,
       "height": 512
     },
     {
       "path": "desktop/icons/icon.svg",
-      "bytes": 1671,
-      "sha256": "9d804bea16d16189dee6b28d412649f86dc912dd18d7183e5ef36353c5c88f65"
+      "bytes": 1456,
+      "sha256": "8e311cfc0999d3acdab5a98875ad71152df31101456b8be8f67e04ab21513bd8"
     },
     {
-      "path": "desktop/icons/mcp/mailx-mcp.ico",
-      "bytes": 14447,
-      "sha256": "989feb9f06dc89b86116e993274649594af76d5dc0739944280293c512da4b2a"
+      "path": "desktop/icons/mcp/lettai-mcp.ico",
+      "bytes": 12580,
+      "sha256": "95d2e2845e018410d8f9abe5caa6696d2e66da0ce744ca0b74474d4388de4307"
     },
     {
       "path": "desktop/icons/Square107x107Logo.png",
-      "bytes": 3198,
-      "sha256": "967202d8469ee1709e8385ce17ac0ecc893dab48090c610771dfa951dd889f2f",
+      "bytes": 3174,
+      "sha256": "87e4ff95201cb4aa34f71a27a45c29c2a34d62ad11fca659a8ad690ea333e0c9",
       "width": 107,
       "height": 107
     },
     {
       "path": "desktop/icons/Square142x142Logo.png",
-      "bytes": 4187,
-      "sha256": "b7bee1084e2e75eba0d55486605be8521e30f53c3d6407cb88c90e004cb89699",
+      "bytes": 4064,
+      "sha256": "391cc7d1b94a337f230c3fb726de43e31d60e10774b3bd5ce33fda0d4474d373",
       "width": 142,
       "height": 142
     },
     {
       "path": "desktop/icons/Square150x150Logo.png",
-      "bytes": 4467,
-      "sha256": "8a0d6cc42927699699d964c3907ed7540cbcb77dd2e37baa47612b79248a6e4d",
+      "bytes": 4217,
+      "sha256": "41a0142ce2f4d9a72bc969996d50acd2d78af92f0f2dc7481a6e4ec03d9df6bf",
       "width": 150,
       "height": 150
     },
     {
       "path": "desktop/icons/Square284x284Logo.png",
-      "bytes": 8474,
-      "sha256": "c60f6012df439831ca2396b2966a3f432cc99b91552f823fe27f32f9fb6f735f",
+      "bytes": 8213,
+      "sha256": "4a89dcb8e5698335d05d2fbbb4787c9f779d4c2a384055302057c1aab4084141",
       "width": 284,
       "height": 284
     },
     {
       "path": "desktop/icons/Square30x30Logo.png",
-      "bytes": 947,
-      "sha256": "e45512f9e3f400fb6511e4ac376c6f297dcb8fc64666562c2177b65b4f5aad89",
+      "bytes": 960,
+      "sha256": "d19a13ced68b4617d2acb0aab09692212030ae6e76a8db8f158398abf550a3a9",
       "width": 30,
       "height": 30
     },
     {
       "path": "desktop/icons/Square310x310Logo.png",
-      "bytes": 9329,
-      "sha256": "2b45b195bdd1af2ad5742b13eacad2e5ca201c3e52303937b7c36c2081644747",
+      "bytes": 8942,
+      "sha256": "295797379e6220a63ed25377a660952fd5edd6f0d1b424fab7219aeb61c6e353",
       "width": 310,
       "height": 310
     },
     {
       "path": "desktop/icons/Square44x44Logo.png",
-      "bytes": 1371,
-      "sha256": "1668c5302df38fdb9d3e11de5eaeeaa911775d71745612dfaac9a0b4c8db2fc6",
+      "bytes": 1467,
+      "sha256": "ba63bdc67572fdafd4b78d49fa0a004fa87238337849c3a27c028763cb75f86c",
       "width": 44,
       "height": 44
     },
     {
       "path": "desktop/icons/Square71x71Logo.png",
-      "bytes": 2184,
-      "sha256": "583eba72f73d8504917be3358323bb9d44176e3f3dbe7beb42f06f07bd2a0938",
+      "bytes": 2115,
+      "sha256": "78d53361a1712562e32484e299ad0ee0d1e632155bd12a15b1b9a8c5267e6a1c",
       "width": 71,
       "height": 71
     },
     {
       "path": "desktop/icons/Square89x89Logo.png",
-      "bytes": 2721,
-      "sha256": "da82e4b0c9036b4b6969c6239b1e1c55c47cdee480ddda1e3a4a209e83b1d022",
+      "bytes": 2625,
+      "sha256": "6c96898736ff0805b5c2098b87c1436a823eed319740f146d36523f1fbca1c92",
       "width": 89,
       "height": 89
     },
     {
       "path": "desktop/icons/StoreLogo.png",
-      "bytes": 1537,
-      "sha256": "8be5b7fb756532b805d51a45511b39768dbff58ac6acfb6d895f201f2b39c383",
+      "bytes": 1564,
+      "sha256": "2dadb56cb8438bbd4e0d9f6b0a23d76216f714b0d3be7147e90862d3e3d1e075",
       "width": 50,
       "height": 50
     },
     {
       "path": "desktop/icons/tray/tray-black-16.png",
-      "bytes": 291,
-      "sha256": "ddb7c140385fae93932996e2fc6d5f72db8b2eb0f5b292a2a9d93acf2d59ca7c",
+      "bytes": 254,
+      "sha256": "827722bd3abe59f8e505765ede56d13e5841ef4a04b98cb99f2399e3658e2c27",
       "width": 16,
       "height": 16
     },
     {
       "path": "desktop/icons/tray/tray-black-20.png",
-      "bytes": 355,
-      "sha256": "af9b77b9241250d949f07a6aaec1cdf0e6249b1707a6ea49bb0dca1d4a6bd197",
+      "bytes": 304,
+      "sha256": "1ad853e675bfc44d85b8b14dafbad6f946330e5ec5b584f44f833f3f3bb636a7",
       "width": 20,
       "height": 20
     },
     {
       "path": "desktop/icons/tray/tray-black-24.png",
-      "bytes": 421,
-      "sha256": "22d0023d46136e98bd0d83c5dbf058b482822c328fd325203bb351859fede3a8",
+      "bytes": 326,
+      "sha256": "5d44b23f7ddf5fd174927488cb3d25d3abd1925313b1a9d5bc7dd08e1d658832",
       "width": 24,
       "height": 24
     },
     {
       "path": "desktop/icons/tray/tray-black-32.png",
-      "bytes": 590,
-      "sha256": "bafb20030f28407cad25030fe6ff5a273eaadd1ab5c8b653074f0260c19ba370",
+      "bytes": 428,
+      "sha256": "f77c7e7c466331aba4984cd9413310bb1b03144cd6cf30bb7dbe4b850279d4b1",
       "width": 32,
       "height": 32
     },
     {
       "path": "desktop/icons/tray/tray-black-40.png",
-      "bytes": 728,
-      "sha256": "37bba209474bfe3945394b9cb287b34345acaae3afd4ad8bf118635973f7d2bb",
+      "bytes": 559,
+      "sha256": "50bc016e997c4d46bfb957ce41d1f25decb7ac692cf7928c1a94276f7153b4fb",
       "width": 40,
       "height": 40
     },
     {
       "path": "desktop/icons/tray/tray-black-48.png",
-      "bytes": 824,
-      "sha256": "e54ba129fd98e8e60d3f560ece654f36e86b2d3e5e603574a46acea5ed0bfbc0",
+      "bytes": 617,
+      "sha256": "e09556313f35fd0daee011455be39a4f17d3df52864a9589fde67e69d1bbc901",
       "width": 48,
       "height": 48
     },
     {
       "path": "desktop/icons/tray/tray-black-64.png",
-      "bytes": 1174,
-      "sha256": "9bbd4a9e72d4c7983da232ed169a68a32cbb20242d2a43cbf872df565f243eba",
+      "bytes": 823,
+      "sha256": "39e5f032d1d4a9e3fb48cde65367d2ef2c661ac47c8cbd94fad825cbb2f4bfbe",
       "width": 64,
       "height": 64
     },
     {
       "path": "desktop/icons/tray/tray-black.svg",
-      "bytes": 719,
-      "sha256": "a3352dd86bfcf1fd2d9c73d2b38869f606c15934ba98840db401fe2c0e01596a"
+      "bytes": 508,
+      "sha256": "22eaafdc0342847d2b06e6b8c4ee762ad8ab9e30c098200cdfb6ffe47590dc2e"
     },
     {
       "path": "desktop/icons/tray/tray-white-16.png",
-      "bytes": 315,
-      "sha256": "1db077ce4669c00e09048b0501ca24dd7a1afeeebba5eb2c585f83ac174370e7",
+      "bytes": 258,
+      "sha256": "9fb4e5b06159d5e44d457a690128fcfbbb35d3a6f3d3e31a335322079efe0567",
       "width": 16,
       "height": 16
     },
     {
       "path": "desktop/icons/tray/tray-white-20.png",
-      "bytes": 389,
-      "sha256": "9a4a809e300fa1e0535bf85a5e744b45389c671ab0fc0415dd02ecda370b0eff",
+      "bytes": 307,
+      "sha256": "14deb54760d3f1c5ebd4f9c3fa6f2556d963b6de9c528e3f8ca4ebb73e650be5",
       "width": 20,
       "height": 20
     },
     {
       "path": "desktop/icons/tray/tray-white-24.png",
-      "bytes": 452,
-      "sha256": "fe7476a218631b00c28f23da3c7e045c7d20ae49206bae7748f8a71ba00052a5",
+      "bytes": 333,
+      "sha256": "4b0f82a6e453213f5fb5d9f6284a5a5b6705ef6888aade7dbfcbf9280907c353",
       "width": 24,
       "height": 24
     },
     {
       "path": "desktop/icons/tray/tray-white-32.png",
-      "bytes": 657,
-      "sha256": "647d1f7ae2cda9f3e25d5535f5b804808a65f4466523b6f3c4fce5938a5f5758",
+      "bytes": 437,
+      "sha256": "a7f2ce27509b0d1c1555fe61f1a6dedbed5211deb567ff78ca5695fa33eb901e",
       "width": 32,
       "height": 32
     },
     {
       "path": "desktop/icons/tray/tray-white-40.png",
-      "bytes": 776,
-      "sha256": "e98584f552a5ef0fe5a94116e1340e9e87f91045ca37e85073d58d5d5c3ed8c4",
+      "bytes": 546,
+      "sha256": "4f6401cd17f2d6048773968d6116dd386d5dbd93f9de95e93a27cae620106d3f",
       "width": 40,
       "height": 40
     },
     {
       "path": "desktop/icons/tray/tray-white-48.png",
-      "bytes": 983,
-      "sha256": "427e4040450ea70d3e79e4579a1010ac556d94104b839dfafdb146599b1826cf",
+      "bytes": 599,
+      "sha256": "508b9f0807a1a6cf40c9fdc23cc7719591b63add78f65bad465ee0e57c170631",
       "width": 48,
       "height": 48
     },
     {
       "path": "desktop/icons/tray/tray-white-64.png",
-      "bytes": 1258,
-      "sha256": "91911c25e8c763a435ee441e7e0ef1ab0175174356a2b0931afd154d1ac56de5",
+      "bytes": 838,
+      "sha256": "992aa2419694731f9e366167963e092c76f8a2746c6c0b97bfe2e491b3c89895",
       "width": 64,
       "height": 64
     },
     {
       "path": "desktop/icons/tray/tray-white.svg",
-      "bytes": 719,
-      "sha256": "9100d2adbdda482da25cb95706b5a94b87249918470b4a003ea39e20f5e0638e"
+      "bytes": 508,
+      "sha256": "e83044c7238df7d2df1a3321d4f5350638081d7087094b28fb79b5a506896517"
     },
     {
       "path": "desktop/icons/tray/trayTemplate.png",
-      "bytes": 393,
-      "sha256": "b9c551af699c74eb64aa694083b17ea72ff8ce627235b3e3106e408a2e820e01",
+      "bytes": 334,
+      "sha256": "1fa49854699610381dc2d159efbf930dbb244ecbe6e67cbc8c62e6149afc3378",
       "width": 22,
       "height": 22
     },
     {
       "path": "desktop/icons/tray/trayTemplate@2x.png",
-      "bytes": 742,
-      "sha256": "680bbf4a7a1fcc22865ff2579a939b523c986900850b2cd2f3fa7dd6c2ef6e65",
+      "bytes": 607,
+      "sha256": "7b10d4d0df75b8dc5c85bf332c8c464a7c1995f41750dd841e03a1cb1efaf07e",
       "width": 44,
       "height": 44
     },
     {
       "path": "frontend/public/apple-touch-icon.png",
-      "bytes": 2666,
-      "sha256": "82755eab2e036560b598672ad7b16c606791d017492d3853e8a3aaf7ee73826b",
+      "bytes": 2211,
+      "sha256": "b3f314b7b156da24a578a17bcd7707bb3b43017771605f515c182025c5d4a53b",
       "width": 180,
       "height": 180
     },
     {
       "path": "frontend/public/favicon-16x16.png",
-      "bytes": 582,
-      "sha256": "c725239c15255fd7badb7724a22fc9da4bbcfc064d2e4245dd4afe9465b9fef6",
+      "bytes": 581,
+      "sha256": "54b6a8bda92e509f36e6460b7fe5c88d1faeee927b5a09862c333d88ad47d676",
       "width": 16,
       "height": 16
     },
     {
       "path": "frontend/public/favicon-32x32.png",
-      "bytes": 1212,
-      "sha256": "801e61d2444f3c9032ccb008989c8ca9f4bc612f3ddd32af4a3b5acd8d91e7ab",
+      "bytes": 1183,
+      "sha256": "f43beeb5798e9a807ff52ffa7475bdae7d1d3a95a4488085b4539da9a82da6e3",
       "width": 32,
       "height": 32
     },
     {
       "path": "frontend/public/favicon-48x48.png",
-      "bytes": 1757,
-      "sha256": "1442e365fa3562fea69cddbecc2734cd919b7a1cc19777d8077c7d94e01b35b5",
+      "bytes": 1715,
+      "sha256": "fcf9292b30eff8b9a3a41631755c4c5164e415455e3f88f02d5c4a6726d2996b",
       "width": 48,
       "height": 48
     },
     {
       "path": "frontend/public/favicon.ico",
-      "bytes": 3605,
-      "sha256": "dee5f1ce23035833a5501e41f37ff2e3cd2b27da7e0d97a99ce71c81461ea844"
+      "bytes": 3533,
+      "sha256": "617131e7cf4b2235f31ce225a2687025af5a3aecbe82a5249c1dea04a2efdbf2"
     },
     {
       "path": "frontend/public/favicon.svg",
-      "bytes": 1458,
-      "sha256": "30784a9176e43ae6253bc8bd0e6b8a95caa279a230652f2fe34e81eac435ae16"
+      "bytes": 1251,
+      "sha256": "f19c2fb5c43b90975d519d0744340fb453956a4f906f1654d9af1b67e40ecd3a"
     },
     {
       "path": "frontend/public/logo-light.svg",
-      "bytes": 1647,
-      "sha256": "18156c00a35fd6c7090347b66424a452b809d7e9f3dc7fe332c6feb9e9936180"
+      "bytes": 1436,
+      "sha256": "f29c4f1e9f7f16b301920cb8acb42b7dae627b4c45e9c454133005e90742fd24"
     },
     {
       "path": "frontend/public/logo.svg",
-      "bytes": 1671,
-      "sha256": "9d804bea16d16189dee6b28d412649f86dc912dd18d7183e5ef36353c5c88f65"
+      "bytes": 1456,
+      "sha256": "8e311cfc0999d3acdab5a98875ad71152df31101456b8be8f67e04ab21513bd8"
     },
     {
       "path": "frontend/public/pwa/icon-192.png",
-      "bytes": 6916,
-      "sha256": "c88d677f1ea19b891addaf400ec337a74b98879da3fa131ec2012d8f99e32f39",
+      "bytes": 6599,
+      "sha256": "481033737bed11fc52973c104363f94a5bee814d96c3621402b321137775a27a",
       "width": 192,
       "height": 192
     },
     {
       "path": "frontend/public/pwa/icon-512.png",
-      "bytes": 19054,
-      "sha256": "7af86c7c7ec7b8f925c39dead3577fb8ea5ea0eafe294db7c52c862c404afb65",
+      "bytes": 18135,
+      "sha256": "cb679df477e77e5216b20eee2e82afe5c0cde944c32d056704e67f1e0571dec2",
       "width": 512,
       "height": 512
     },
     {
       "path": "frontend/public/pwa/maskable-192.png",
-      "bytes": 3420,
-      "sha256": "f58fcb1a99e6a9d105d80c55bb9deac949b81e7f500e73bac9849454d02b373c",
+      "bytes": 3071,
+      "sha256": "92301c7cc133c352f0d56767f0e2b81dad6315b9ec3995d3f749d8e9abdf7698",
       "width": 192,
       "height": 192
     },
     {
       "path": "frontend/public/pwa/maskable-512.png",
-      "bytes": 9179,
-      "sha256": "c7fca73b74822ddb90e66fcf6d055dcda82972a7098ad9aef4d4e17b8badc091",
+      "bytes": 8402,
+      "sha256": "fbb3a96af72b5180aad951110b6d3f72db90d9a8539ef0e87569fb49223421ee",
       "width": 512,
       "height": 512
     },
     {
       "path": "frontend/public/safari-pinned-tab.svg",
-      "bytes": 699,
-      "sha256": "494ae8aaa457f437bc05981c875f3329068658bd6f8c47faa63ce3ee5c8f056d"
+      "bytes": 488,
+      "sha256": "9817354fe32bd9854c062258ea362c480a087b610897eef4ef18d182ac801fc2"
     },
     {
       "path": "frontend/public/site.webmanifest",
-      "bytes": 710,
-      "sha256": "eb3a1dadfa03c803b8dccdddb0d5b85b00d91f824dcabb951e7b37fec4d2c61b"
+      "bytes": 712,
+      "sha256": "94583ee3c08c46ffcdb4d293687222e88855e9147f22fc058a0403e032882cda"
     }
   ]
 }

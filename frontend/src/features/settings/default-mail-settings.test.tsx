@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { testClient } from '@/features/accounts/test-fixtures'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { DefaultMailSettings } from './default-mail-settings'
 
 describe('default email app settings', () => {
@@ -67,7 +67,7 @@ describe('default email app settings', () => {
         available: true,
         opensSystemSettings: false,
       })
-      throw new MailxClientError({ code: 'storageUnavailable', field: 'defaultMail', message: '/private/raw OS path' })
+      throw new LettaiClientError({ code: 'storageUnavailable', field: 'defaultMail', message: '/private/raw OS path' })
     })
     render(<DefaultMailSettings client={client} />)
     const button = await screen.findByRole('button', { name: '设为默认' })
@@ -96,7 +96,7 @@ describe('default email app settings', () => {
       opensSystemSettings: false,
     })
     render(<DefaultMailSettings client={client} />)
-    expect(await screen.findByText(/请在安装后的 MailX 中设置默认邮件应用/)).toBeInTheDocument()
+    expect(await screen.findByText(/请在安装后的 LettAi 中设置默认邮件应用/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '设为默认' })).toBeDisabled()
   })
 })

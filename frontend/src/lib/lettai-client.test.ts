@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { createDesktopClient, MailxClientError } from './mailx-client'
+import { createDesktopClient, LettaiClientError } from './lettai-client'
 import { createHttpClient } from './http-client'
 import { setActiveCsrfToken } from '@/features/web-auth/auth-api'
 import { emailQuery } from '@/features/mail/format'
@@ -166,9 +166,9 @@ describe('desktop client boundary', () => {
     vi.mocked(isTauri).mockReturnValue(false)
     const client = createDesktopClient()
     expect(client.available).toBe(false)
-    await expect(client.listAccounts()).rejects.toBeInstanceOf(MailxClientError)
-    await expect(client.listEmails(emailQuery({}))).rejects.toBeInstanceOf(MailxClientError)
-    await expect(client.getEmail('email-id')).rejects.toBeInstanceOf(MailxClientError)
+    await expect(client.listAccounts()).rejects.toBeInstanceOf(LettaiClientError)
+    await expect(client.listEmails(emailQuery({}))).rejects.toBeInstanceOf(LettaiClientError)
+    await expect(client.getEmail('email-id')).rejects.toBeInstanceOf(LettaiClientError)
     expect(invoke).not.toHaveBeenCalled()
   })
 
@@ -400,7 +400,7 @@ describe('unsaved connection verification boundary', () => {
 
   it('refuses a report from a different attempt', async () => {
     vi.mocked(invoke).mockResolvedValue({ ok: true, data: { verificationId: 'different-attempt', ...protocols }, requestId: 'wrong' })
-    await expect(createDesktopClient().verifyDraftConnection(connection)).rejects.toBeInstanceOf(MailxClientError)
+    await expect(createDesktopClient().verifyDraftConnection(connection)).rejects.toBeInstanceOf(LettaiClientError)
   })
 
   it('does not start a test which was already cancelled', async () => {

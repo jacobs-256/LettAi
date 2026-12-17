@@ -6,7 +6,7 @@ import type { ThemeMode } from '@/generated/accounts'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TitleBarActions } from '@/features/window-chrome/title-bar'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { useSettings, useUpdateAppearance } from './settings-queries'
 
 const ORDER: ThemeMode[] = ['system', 'light', 'dark']
@@ -14,7 +14,7 @@ const ORDER: ThemeMode[] = ['system', 'light', 'dark']
 const ICONS = { system: ComputerIcon, light: Sun03Icon, dark: Moon02Icon }
 
 /** Title-bar button that cycles the color mode: system, light, dark. */
-export function ThemeToggle({ client }: { client: MailxClient }) {
+export function ThemeToggle({ client }: { client: LettaiClient }) {
   useTranslation()
   const LABELS: Record<ThemeMode, string> = { system: t('settings:system'), light: t('settings:light'), dark: t('settings:dark') }
   const settings = useSettings(client)

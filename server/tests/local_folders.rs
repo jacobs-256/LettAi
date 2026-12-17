@@ -8,10 +8,10 @@ use axum::Router;
 use axum::body::Body;
 use axum::response::Response;
 use http::{Method, Request, StatusCode, header};
-use mailx_core::MAX_IMPORT_FILES;
-use mailx_server::auth::{CreatedSession, SESSION_COOKIE_NAME};
-use mailx_server::config::ServerConfig;
-use mailx_server::state::AppState;
+use lettai_core::MAX_IMPORT_FILES;
+use lettai_server::auth::{CreatedSession, SESSION_COOKIE_NAME};
+use lettai_server::config::ServerConfig;
+use lettai_server::state::AppState;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -30,17 +30,17 @@ impl Harness {
         let data = tempfile::tempdir().expect("temp data dir");
         let dir = data.path().to_string_lossy().into_owned();
         let cfg = ServerConfig::from_lookup(move |k| match k {
-            "MAILX_DATA_DIR" => Some(dir.clone()),
-            "MAILX_MASTER_KEY" => Some("ab".repeat(32)),
-            "MAILX_PUBLIC_ORIGIN" => Some(TEST_ORIGIN.to_owned()),
-            "MAILX_AUTH_MODE" => Some("oidc".to_owned()),
-            "MAILX_OIDC_ISSUER" => Some("https://idp.example.test".to_owned()),
-            "MAILX_OIDC_CLIENT_ID" => Some("mailx-web".to_owned()),
+            "LETTAI_DATA_DIR" => Some(dir.clone()),
+            "LETTAI_MASTER_KEY" => Some("ab".repeat(32)),
+            "LETTAI_PUBLIC_ORIGIN" => Some(TEST_ORIGIN.to_owned()),
+            "LETTAI_AUTH_MODE" => Some("oidc".to_owned()),
+            "LETTAI_OIDC_ISSUER" => Some("https://idp.example.test".to_owned()),
+            "LETTAI_OIDC_CLIENT_ID" => Some("lettai-web".to_owned()),
             _ => None,
         })
         .expect("test configuration is valid");
         let state = AppState::new(cfg).expect("app state opens");
-        let app = mailx_server::api::router(Arc::clone(&state));
+        let app = lettai_server::api::router(Arc::clone(&state));
         Self { state, app, data }
     }
 
@@ -90,7 +90,7 @@ fn multipart_request(
     session: Option<&CreatedSession>,
     parts: &[(&str, &[u8])],
 ) -> Request<Body> {
-    let boundary = "----mailx-test-boundary";
+    let boundary = "----lettai-test-boundary";
     let mut body = Vec::new();
     for (filename, content) in parts {
         body.extend_from_slice(

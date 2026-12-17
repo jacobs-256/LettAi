@@ -8,7 +8,7 @@ import { AiConsentDialog } from '@/features/ai/ai-consent-dialog'
 import { AiGeneratedMark, AiMark } from '@/features/ai/ai-mark'
 import { AiWorkingLine } from '@/features/ai/ai-working'
 import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import type { NowSummary } from './use-now-summary'
 import type { EntranceMode } from './motion'
@@ -28,7 +28,7 @@ const SWAP_MS = 200
  * A sentence that is already finished when it appears (a cached answer) gets one sheen of the AI
  * gradient across it; one that streamed in does not, and nothing runs with reduced motion.
  */
-export function SummaryLine({ client, preset, summary, mode }: { client: MailxClient; preset: ReactNode; summary: NowSummary; mode: EntranceMode }) {
+export function SummaryLine({ client, preset, summary, mode }: { client: LettaiClient; preset: ReactNode; summary: NowSummary; mode: EntranceMode }) {
   useTranslation()
   const reduced = usePrefersReducedMotion()
   const [asking, setAsking] = useState(false)

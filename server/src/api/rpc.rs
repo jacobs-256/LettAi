@@ -1,6 +1,6 @@
-//! Typed HTTP RPC dispatcher (`/api/v1/rpc/{command}`) for `mailx-server`.
+//! Typed HTTP RPC dispatcher (`/api/v1/rpc/{command}`) for `lettai-server`.
 //!
-//! All host-agnostic domain commands delegate directly to `mailx-host-rpc`
+//! All host-agnostic domain commands delegate directly to `lettai-host-rpc`
 //! under `RpcScope::Main`. Only server/web-specific commands (OAuth device
 //! flow, isolated body token store, remote MCP settings, inline composer
 //! tracking, web verification-code copy) are handled here.
@@ -9,13 +9,13 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mailx_core::{
+use lettai_core::{
     ActionItemExportInput, ActionItemStatus, AiService, AppError, Assistant, BeginOAuthAccount,
-    BeginOAuthReauthorization, ConfirmOAuthMailbox, CreateOAuthAccount, ErrorCode, MailxCore,
+    BeginOAuthReauthorization, ConfirmOAuthMailbox, CreateOAuthAccount, ErrorCode, LettaiCore,
     OAuthSessionRequest, RemoteImagePolicy, SenderIdentity, SettingsChanged, SettingsSnapshot,
     SettingsStore, SignaturesState, StartupStatus, TemplatesState,
 };
-use mailx_host_rpc::{
+use lettai_host_rpc::{
     BatchIdArgs, EmptyArgs, HostRpcContext, RpcScope, WriteArgs, parse_args, to_json,
 };
 use serde::Deserialize;
@@ -30,7 +30,7 @@ struct ServerRpcContext<'a> {
 }
 
 impl HostRpcContext for ServerRpcContext<'_> {
-    fn core(&self) -> Result<MailxCore, AppError> {
+    fn core(&self) -> Result<LettaiCore, AppError> {
         self.runtime.touch();
         Ok(self.runtime.core.clone())
     }
@@ -38,7 +38,7 @@ impl HostRpcContext for ServerRpcContext<'_> {
     fn run_core<T, F>(&self, op: F) -> impl Future<Output = Result<T, AppError>> + Send
     where
         T: Send + 'static,
-        F: FnOnce(&MailxCore) -> Result<T, AppError> + Send + 'static,
+        F: FnOnce(&LettaiCore) -> Result<T, AppError> + Send + 'static,
     {
         self.runtime.run_blocking(op)
     }
@@ -73,7 +73,7 @@ impl HostRpcContext for ServerRpcContext<'_> {
         if let Ok(val) = serde_json::to_value(SettingsChanged {
             revision: snapshot.revision,
         }) {
-            self.runtime.emit_sse("mailx://settings-changed", val);
+            self.runtime.emit_sse("lettai://settings-changed", val);
         }
     }
 
@@ -83,7 +83,7 @@ impl HostRpcContext for ServerRpcContext<'_> {
                 revision: snapshot.revision,
             })
         {
-            self.runtime.emit_sse("mailx://settings-changed", val);
+            self.runtime.emit_sse("lettai://settings-changed", val);
         }
     }
 
@@ -93,19 +93,19 @@ impl HostRpcContext for ServerRpcContext<'_> {
 
     fn on_identities_changed(&self, identities: &[SenderIdentity]) {
         if let Ok(val) = serde_json::to_value(identities) {
-            self.runtime.emit_sse("mailx://identities-changed", val);
+            self.runtime.emit_sse("lettai://identities-changed", val);
         }
     }
 
     fn on_signatures_changed(&self, state: &SignaturesState) {
         if let Ok(val) = serde_json::to_value(state) {
-            self.runtime.emit_sse("mailx://signatures-changed", val);
+            self.runtime.emit_sse("lettai://signatures-changed", val);
         }
     }
 
     fn on_templates_changed(&self, state: &TemplatesState) {
         if let Ok(val) = serde_json::to_value(state) {
-            self.runtime.emit_sse("mailx://templates-changed", val);
+            self.runtime.emit_sse("lettai://templates-changed", val);
         }
     }
 }
@@ -197,7 +197,7 @@ fn emit_mcp_settings_and_status(
     if let Ok(val) = serde_json::to_value(SettingsChanged {
         revision: snap.revision,
     }) {
-        runtime.emit_sse("mailx://settings-changed", val);
+        runtime.emit_sse("lettai://settings-changed", val);
     }
     let status = if state.config.remote_mcp_enabled && snap.settings.mcp.enabled {
         json!({ "state": "running", "clients": [] })
@@ -214,9 +214,9 @@ pub async fn dispatch(
     command: &str,
     payload: Value,
 ) -> Result<Value, AppError> {
-    if mailx_host_rpc::is_shared_command(command) {
+    if lettai_host_rpc::is_shared_command(command) {
         let ctx = ServerRpcContext { runtime };
-        return mailx_host_rpc::dispatch(&ctx, RpcScope::Main, command, payload).await;
+        return lettai_host_rpc::dispatch(&ctx, RpcScope::Main, command, payload).await;
     }
 
     match command {
@@ -229,7 +229,7 @@ pub async fn dispatch(
         // --- Provider Help & Device OAuth ---
         "accounts_open_provider_help" => {
             let args: ProviderIdArgs = parse_args(payload)?;
-            let url = mailx_core::provider_help_url(&args.provider_id)?;
+            let url = lettai_core::provider_help_url(&args.provider_id)?;
             to_json(json!({ "url": url }))
         }
         "accounts_oauth_begin" => {
@@ -348,7 +348,7 @@ pub async fn dispatch(
         // Decrypted OpenPGP HTML for the isolated body view; the binding stays
         // in this user's token store (docs/architecture/openpgp.md).
         "openpgp_prepare_body" => {
-            let args: mailx_host_rpc::EmailIdArgs = parse_args(payload)?;
+            let args: lettai_host_rpc::EmailIdArgs = parse_args(payload)?;
             to_json(
                 runtime
                     .body_store
@@ -422,7 +422,7 @@ pub async fn dispatch(
                 )
                 .await?;
             if let Ok(val) = serde_json::to_value(&event) {
-                runtime.emit_sse("mailx://link-request", val);
+                runtime.emit_sse("lettai://link-request", val);
             }
             Ok(Value::Null)
         }
@@ -487,7 +487,7 @@ pub async fn dispatch(
         }
         "mail_copy_action_item_text" => {
             let args: ActionExportArgs = parse_args(payload)?;
-            let text = MailxCore::format_action_item_task_text(&args.input)?;
+            let text = LettaiCore::format_action_item_task_text(&args.input)?;
             let _ = runtime
                 .core
                 .set_action_item_status(

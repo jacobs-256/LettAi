@@ -9,7 +9,7 @@ import { DEFAULT_LAYOUT } from '@/features/shell/layout-defaults'
 import { DEFAULT_APPEARANCE } from '@/lib/appearance'
 import { DEFAULT_BADGE, DEFAULT_NOTIFICATIONS } from '@/features/notifications/defaults'
 import { DEFAULT_NOW } from '@/features/now/modules/defaults'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { createQueryClient, identityKeys, mailKeys } from '@/lib/query-client'
 import { searchFor } from '@/test/search'
 import { withTitleBar } from '@/test/title-bar'
@@ -745,7 +745,7 @@ describe('synced inbox headers', () => {
     const gone = email('gone')
     const { client } = setup([gone])
     // The core refuses a message that was deleted or replaced: its detail is "not found".
-    client.getEmail.mockRejectedValue(new MailxClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+    client.getEmail.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
     render(withTitleBar(<Workbench client={client} />))
     await screen.findByRole('list', { name: '邮件列表' })
     await userEvent.click(rows()[0])

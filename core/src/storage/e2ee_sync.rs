@@ -1044,7 +1044,7 @@ impl Storage {
     /// - Strips any incoming `trusted_certificate` pin unless this local device already
     ///   has that exact account + endpoint trusted locally.
     /// - For dangerous connections (`TlsMode::Plaintext`, `http://` EWS, or remote pin),
-    ///   leaves `trusted_endpoints_json = '[]'` when newly synced/changed so MailX
+    ///   leaves `trusted_endpoints_json = '[]'` when newly synced/changed so LettAi
     ///   reports `CredentialTrust::NeedsConfirmation` and pauses connections until the
     ///   user confirms on this device.
     /// - Returns `(receive_secret_ref, submit_secret_ref, proxy_secret_ref)` so the
@@ -1195,7 +1195,7 @@ impl Storage {
                     )
                 });
 
-            let make_secret_ref = |acct_id: &str| format!("mailx/{acct_id}/{}", Uuid::new_v4());
+            let make_secret_ref = |acct_id: &str| format!("lettai/{acct_id}/{}", Uuid::new_v4());
             let mut retained_secret_refs: Vec<String> = Vec::new();
 
             let (recv_secret_ref, submit_secret_ref) = match &effective_conn {
@@ -1765,7 +1765,7 @@ impl Storage {
                 } else {
                     (
                         Uuid::new_v4().to_string(),
-                        format!("mailx/{}/{}", payload.account_id, Uuid::new_v4()),
+                        format!("lettai/{}/{}", payload.account_id, Uuid::new_v4()),
                         Vec::new(),
                     )
                 };

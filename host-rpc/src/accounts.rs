@@ -1,6 +1,6 @@
 //! Account management and connection verification commands.
 
-use mailx_core::{
+use lettai_core::{
     AppError, CancelConnectionVerification, CancelDraftVerification, CreateAccountRequest,
     DiscoverEwsSettings, RemoveAccountRequest, UpdateAccountRouteRequest, UpdateConnectionRequest,
     UpdateProfileRequest, VerifyAccountConnection, VerifyDraftConnection,

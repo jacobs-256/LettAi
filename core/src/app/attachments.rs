@@ -1,7 +1,7 @@
 //! Saving attachments. The core hands a host the decoded bytes and a safe file
 //! name from the message's local raw copy; where those bytes go (a save dialog
 //! on the desktop, an HTTP download on a server) is the host's business.
-use super::MailxCore;
+use super::LettaiCore;
 use crate::{AppError, ErrorCode, mail::filename::safe_file_name, mail::render};
 use std::collections::HashSet;
 
@@ -44,7 +44,7 @@ fn info(part: &render::RenderedPart) -> AttachmentInfo {
     }
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Metadata of a listed attachment of a downloaded message. Fails with
     /// `NotFound` for a message that is gone, whose body is not available, or an
     /// id that is not one of its listed attachments.
@@ -220,7 +220,7 @@ mod tests {
              <svg onload=alert(1)></svg>\r\n\
              --mix--\r\n"
         );
-        let (core, ids) = MailxCore::body_test_fixture(
+        let (core, ids) = LettaiCore::body_test_fixture(
             dir.path(),
             tokio::runtime::Handle::current(),
             &[raw.as_bytes()],

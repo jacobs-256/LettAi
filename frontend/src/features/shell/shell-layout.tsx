@@ -125,8 +125,8 @@ export function ShellLayout({ navLabel, nav, rail, navWidth, navCollapsed, menuB
     if (!nextFolded && next !== navWidth) onNavChange({ navWidth: next })
   }
 
-  // Sidebar (or rail), the content at its narrowest, the aside, and the 0.5rem gutters between them.
-  const overlay = asideRoom ? windowWidth < (folded ? NAV_RAIL : width) + asideRoom.content + asideRoom.aside + 24 : false
+  // Sidebar (or rail), the content at its narrowest, the aside, the 4px nav gutter and the 8px gaps beside the aside and the window edge.
+  const overlay = asideRoom ? windowWidth < (folded ? NAV_RAIL : width) + asideRoom.content + asideRoom.aside + 20 : false
 
   return (
     <div data-slot="shell-layout" className="relative flex h-full min-h-0 pr-2 pb-2">

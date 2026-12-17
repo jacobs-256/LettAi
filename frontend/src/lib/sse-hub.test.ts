@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { subscribeWebSessionExpired } from '@/features/web-auth/auth-api'
-import { HOST_EVENTS } from './mailx-client'
+import { HOST_EVENTS } from './lettai-client'
 import { SseHub } from './http-client'
 
 class FakeEventSource {
@@ -288,10 +288,10 @@ describe('SseHub', () => {
     const hub = new SseHub()
     const settings: unknown[] = []
     const stopSettings = hub.subscribe(HOST_EVENTS.settingsChanged, (payload) => settings.push(payload))
-    const stopOther = hub.subscribe('mailx://other', () => undefined)
+    const stopOther = hub.subscribe('lettai://other', () => undefined)
 
     FakeEventSource.instances[0].emit(
-      'mailx-state',
+      'lettai-state',
       messageEvent(JSON.stringify({ event: HOST_EVENTS.settingsChanged, payload: { revision: 3 } })),
     )
     expect(settings).toEqual([{ revision: 3 }])

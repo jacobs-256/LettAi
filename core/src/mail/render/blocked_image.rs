@@ -1,7 +1,7 @@
 //! Passive, layout-preserving placeholders for locally blocked remote images.
 //!
 //! Only invoked at serving time inside `bind(...)` when a provenance-marked
-//! `data-mailx-remote` `<img>` slot is not resolved to a bound URL. Stored
+//! `data-lettai-remote` `<img>` slot is not resolved to a bound URL. Stored
 //! `sanitized_html` remains untouched so image-slot analysis, quote folding,
 //! translation, and later one-time loading continue to operate on the original
 //! sanitized `<img>` nodes.
@@ -109,7 +109,7 @@ impl StyleDecls {
 
 /// Replace an unresolved remote `<img>` node in-place under a Reading-First
 /// panic boundary. If anything unexpectedly fails, falls back to stripping
-/// `data-mailx-*` attributes from the original element so the body stays readable.
+/// `data-lettai-*` attributes from the original element so the body stays readable.
 pub(super) fn replace_unresolved_remote_img(tree: &mut Tree<Node>, id: NodeId) {
     let ok = crate::diagnostics::addon(
         || {
@@ -133,7 +133,7 @@ pub(super) fn replace_unresolved_remote_img(tree: &mut Tree<Node>, id: NodeId) {
     {
         element
             .attrs
-            .retain(|(name, _)| !name.local.starts_with("data-mailx-"));
+            .retain(|(name, _)| !name.local.starts_with("data-lettai-"));
     }
 }
 
@@ -197,7 +197,7 @@ impl Placeholder {
 
         if is_pixel {
             return Self {
-                classes: "mailx-blocked-pixel".to_owned(),
+                classes: "lettai-blocked-pixel".to_owned(),
                 style: None,
                 role: None,
                 aria_hidden: true,
@@ -212,9 +212,9 @@ impl Placeholder {
             || effective_height_px.is_some_and(|h| h <= 8.0);
 
         if is_spacer {
-            let mut classes = String::from("mailx-blocked-spacer");
+            let mut classes = String::from("lettai-blocked-spacer");
             if is_display_block {
-                classes.push_str(" mailx-blocked-spacer--block");
+                classes.push_str(" lettai-blocked-spacer--block");
             }
             let mut decls = Vec::new();
             push_width_decl(&mut decls, style_width_entry, attr_width_raw);
@@ -240,14 +240,14 @@ impl Placeholder {
             || effective_height_px.is_some_and(|h| h < 28.0);
 
         if is_compact {
-            let mut classes = String::from("mailx-blocked-image mailx-blocked-image--compact");
+            let mut classes = String::from("lettai-blocked-image lettai-blocked-image--compact");
             if effective_width_px.is_some_and(|w| w < 22.0)
                 || effective_height_px.is_some_and(|h| h < 22.0)
             {
-                classes.push_str(" mailx-blocked-image--tiny");
+                classes.push_str(" lettai-blocked-image--tiny");
             }
             if is_display_block {
-                classes.push_str(" mailx-blocked-image--block");
+                classes.push_str(" lettai-blocked-image--block");
             }
 
             let mut decls = Vec::new();
@@ -309,16 +309,16 @@ impl Placeholder {
             || style_height_raw.is_some_and(|v| !v.eq_ignore_ascii_case("auto"))
             || attr_height_raw.and_then(attr_css_len).is_some();
 
-        let mut classes = String::from("mailx-blocked-image");
+        let mut classes = String::from("lettai-blocked-image");
         if is_display_block {
-            classes.push_str(" mailx-blocked-image--block");
+            classes.push_str(" lettai-blocked-image--block");
         }
         if effective_height_px.is_some_and(|h| h >= 88.0)
             && effective_width_px.is_none_or(|w| w >= 120.0)
         {
-            classes.push_str(" mailx-blocked-image--tall");
+            classes.push_str(" lettai-blocked-image--tall");
         } else if !has_declared_height {
-            classes.push_str(" mailx-blocked-image--unsized");
+            classes.push_str(" lettai-blocked-image--unsized");
         }
 
         let mut decls = Vec::new();
@@ -393,14 +393,14 @@ impl Placeholder {
 
         if self.has_icon {
             let mut icon = Element::new(html_qual("span"), Vec::new());
-            push_attr(&mut icon, "class", "mailx-blocked-image__icon");
+            push_attr(&mut icon, "class", "lettai-blocked-image__icon");
             push_attr(&mut icon, "aria-hidden", "true");
             node.append(Node::Element(icon));
         }
 
         if let Some(caption) = self.caption {
             let mut alt_el = Element::new(html_qual("span"), Vec::new());
-            push_attr(&mut alt_el, "class", "mailx-blocked-image__alt");
+            push_attr(&mut alt_el, "class", "lettai-blocked-image__alt");
             let mut alt_node = node.append(Node::Element(alt_el));
             alt_node.append(Node::Text(Text {
                 text: caption.into(),
@@ -706,24 +706,24 @@ mod tests {
     fn hidden_attribute_and_one_sided_pixel_collapse() {
         assert_eq!(
             placeholder_html(r#"<img hidden width="300" height="200">"#),
-            r#"<span class="mailx-blocked-pixel" aria-hidden="true"></span>"#
+            r#"<span class="lettai-blocked-pixel" aria-hidden="true"></span>"#
         );
         assert_eq!(
             placeholder_html(r#"<img width="1">"#),
-            r#"<span class="mailx-blocked-pixel" aria-hidden="true"></span>"#
+            r#"<span class="lettai-blocked-pixel" aria-hidden="true"></span>"#
         );
         assert_eq!(
             placeholder_html(r#"<img height="2">"#),
-            r#"<span class="mailx-blocked-pixel" aria-hidden="true"></span>"#
+            r#"<span class="lettai-blocked-pixel" aria-hidden="true"></span>"#
         );
     }
 
     #[test]
     fn tiny_icons_legacy_align_and_fluid_newsletter_images_preserve_layout() {
         let tiny = placeholder_html(r#"<img width="16" height="16" alt="Info">"#);
-        assert!(tiny.contains("mailx-blocked-image--compact mailx-blocked-image--tiny"));
+        assert!(tiny.contains("lettai-blocked-image--compact lettai-blocked-image--tiny"));
         assert!(tiny.contains(r#"aria-label="Info""#));
-        assert!(!tiny.contains("mailx-blocked-image__alt"));
+        assert!(!tiny.contains("lettai-blocked-image__alt"));
 
         let aligned =
             placeholder_html(r#"<img width="120" height="60" align="left" hspace="8" vspace="4">"#);
@@ -740,7 +740,7 @@ mod tests {
         let fluid = placeholder_html(
             r#"<img width="600" height="240" style="width:100%;max-width:600px;height:auto" alt="Hero">"#,
         );
-        assert!(fluid.contains("mailx-blocked-image--tall"), "{fluid}");
+        assert!(fluid.contains("lettai-blocked-image--tall"), "{fluid}");
         assert!(
             fluid.contains("width:100%;aspect-ratio:600/240;height:auto;max-width:600px"),
             "{fluid}"
@@ -772,7 +772,7 @@ mod tests {
             r#"<img width="1" height="240" style="width:100%;height:240px" alt="Banner">"#,
         );
         assert!(
-            fluid_override.contains("mailx-blocked-image mailx-blocked-image--tall"),
+            fluid_override.contains("lettai-blocked-image lettai-blocked-image--tall"),
             "{fluid_override}"
         );
         assert!(
@@ -784,7 +784,7 @@ mod tests {
             r#"<img width="50" height="50" style="width:100%;height:auto" alt="Fluid">"#,
         );
         assert!(
-            !fluid_compact.contains("mailx-blocked-image--compact"),
+            !fluid_compact.contains("lettai-blocked-image--compact"),
             "{fluid_compact}"
         );
         assert!(
@@ -795,7 +795,7 @@ mod tests {
         let divider = placeholder_html(r#"<img width="100%" height="1" style="display:block">"#);
         assert_eq!(
             divider,
-            r#"<span class="mailx-blocked-spacer mailx-blocked-spacer--block" aria-hidden="true" style="width:100%;height:1px"></span>"#
+            r#"<span class="lettai-blocked-spacer lettai-blocked-spacer--block" aria-hidden="true" style="width:100%;height:1px"></span>"#
         );
     }
 
@@ -846,12 +846,12 @@ mod tests {
     fn malformed_attributes_and_addon_fallback_keep_message_readable() {
         let html = concat!(
             r#"<p>Important text</p>"#,
-            r#"<img data-mailx-remote="https://cdn.example/x.png" width="３００" height="NaN" style=";;;width:;;;" alt="🚀   Emoji   ">"#,
+            r#"<img data-lettai-remote="https://cdn.example/x.png" width="３００" height="NaN" style=";;;width:;;;" alt="🚀   Emoji   ">"#,
         );
         let bound = super::super::bind_resources(html, |_| None);
         assert!(bound.contains("Important text"), "{bound}");
-        assert!(bound.contains("mailx-blocked-image--unsized"), "{bound}");
+        assert!(bound.contains("lettai-blocked-image--unsized"), "{bound}");
         assert!(bound.contains("🚀 Emoji</span></span>"), "{bound}");
-        assert!(!bound.contains("data-mailx-remote"), "{bound}");
+        assert!(!bound.contains("data-lettai-remote"), "{bound}");
     }
 }

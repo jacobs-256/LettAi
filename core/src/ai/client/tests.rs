@@ -58,7 +58,7 @@ async fn openai_compatible_lists_models_with_a_bearer_key() {
     assert_eq!(request.method, "GET");
     assert_eq!(request.target, "/v1/models");
     assert_eq!(request.header("authorization"), Some("Bearer sk-test"));
-    assert_eq!(request.header("user-agent"), Some("MailX"));
+    assert_eq!(request.header("user-agent"), Some("LettAi"));
     assert_eq!(request.header("x-api-key"), None);
 }
 

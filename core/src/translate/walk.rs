@@ -87,7 +87,7 @@ fn is_inline(name: &str) -> bool {
 }
 
 fn is_quote(element: &Element) -> bool {
-    element.name() == "details" && element.classes().any(|class| class == "mailx-quote")
+    element.name() == "details" && element.classes().any(|class| class == "lettai-quote")
 }
 
 fn is_skipped(node: Ref, element: &Element, include_quotes: bool) -> bool {

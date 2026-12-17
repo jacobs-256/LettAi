@@ -102,7 +102,7 @@ fn local_copy_lifecycle_follows_the_sent_list_rules() {
     // Not part of the inbox scope.
     assert!(listed(&f, &text_query("Offer")).is_empty());
     // A server copy with the same Message-ID replaces it.
-    put_sent(&mut f, &[sent_copy("local-1@mailx.test", 5)]);
+    put_sent(&mut f, &[sent_copy("local-1@lettai.test", 5)]);
     assert!(!indexed(&f, &copy));
     assert_eq!(
         f.service
@@ -315,7 +315,7 @@ fn starred_filter_precedes_pagination_and_combines_with_text_and_archive() {
 fn starred_filter_excludes_local_sent_copies_but_false_includes_them() {
     let mut f = setup();
     let copy = local_copy(&f, 1, "2026-10-18T10:00:00.000Z", "Offer letter", 0);
-    let mut server = sent_copy("different@mailx.test", 3);
+    let mut server = sent_copy("different@lettai.test", 3);
     server.is_flagged = true;
     put_sent(&mut f, &[server]);
     let starred = EmailListQuery {

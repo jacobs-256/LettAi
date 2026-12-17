@@ -2,14 +2,14 @@ import { useEffect, useRef } from 'react'
 import { toast } from '@/components/ui/toast'
 import type { WindowHost } from '@/features/window-chrome/window-host'
 import { t } from '@/i18n'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { releaseUrl } from './details'
 import { useUpdater } from './updater-context'
 
 const NOTICE_DURATION_MS = 8000
 
 /** Mounted once the workbench is ready; waits for a silent launch to come forward. */
-export function InstalledUpdateNotice({ client, host }: { client: MailxClient; host: WindowHost | null }) {
+export function InstalledUpdateNotice({ client, host }: { client: LettaiClient; host: WindowHost | null }) {
   const { snapshot: { installedUpdateVersion: version }, installedUpdate, openInstalledNotes } = useUpdater()
   const shown = useRef<string | null>(null)
   const installedRef = useRef(installedUpdate)

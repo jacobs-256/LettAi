@@ -1,5 +1,5 @@
 [package]
-name = "mailx-mobile-ffi"
+name = "lettai-mobile-ffi"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -10,12 +10,12 @@ repository.workspace = true
 publish.workspace = true
 
 [lib]
-name = "mailx_mobile_ffi"
+name = "lettai_mobile_ffi"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
-mailx-core.workspace = true
-mailx-host-rpc.workspace = true
+lettai-core.workspace = true
+lettai-host-rpc.workspace = true
 percent-encoding = "2"
 serde.workspace = true
 serde_json = "1"

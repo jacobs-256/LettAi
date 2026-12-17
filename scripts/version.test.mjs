@@ -185,7 +185,7 @@ describe("a project on disk", () => {
   });
 
   function project(version = "0.1.0") {
-    const dir = mkdtempSync(join(tmpdir(), "mailx-version-"));
+    const dir = mkdtempSync(join(tmpdir(), "lettai-version-"));
     dirs.push(dir);
     const write = (file, text) => {
       mkdirSync(dirname(join(dir, file)), { recursive: true });
@@ -194,11 +194,11 @@ describe("a project on disk", () => {
     write("package.json", `{\n  "name": "root",\n  "version": "${version}",\n  "repository": "https://example.test/o/r.git",\n  "workspaces": ["frontend"]\n}\n`);
     write("frontend/package.json", `{\n  "name": "fe",\n  "version": "${version}",\n  "dependencies": { "x": "1.0.0" }\n}\n`);
     write("Cargo.toml", `[workspace]\nmembers = ["core", "desktop"]\n\n[workspace.package]\nedition = "2024"\nversion = "${version}"\nauthors = ["a"]\n\n[workspace.dependencies]\nserde = "1"\n`);
-    write("core/Cargo.toml", `[package]\nname = "mailx-core"\nversion.workspace = true\n`);
-    write("desktop/Cargo.toml", `[package]\nname = "mailx-desktop"\nversion.workspace = true\n`);
+    write("core/Cargo.toml", `[package]\nname = "lettai-core"\nversion.workspace = true\n`);
+    write("desktop/Cargo.toml", `[package]\nname = "lettai-desktop"\nversion.workspace = true\n`);
     write(
       "Cargo.lock",
-      `version = 4\n\n[[package]]\nname = "mailx-core"\nversion = "${version}"\ndependencies = [\n "serde",\n]\n\n[[package]]\nname = "mailx-desktop"\nversion = "${version}"\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n`,
+      `version = 4\n\n[[package]]\nname = "lettai-core"\nversion = "${version}"\ndependencies = [\n "serde",\n]\n\n[[package]]\nname = "lettai-desktop"\nversion = "${version}"\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n`,
     );
     return dir;
   }
@@ -228,7 +228,7 @@ describe("a project on disk", () => {
 
   test("a member that does not inherit the workspace version is rejected", () => {
     const dir = project();
-    writeFileSync(join(dir, "core/Cargo.toml"), `[package]\nname = "mailx-core"\nversion = "0.1.0"\n`);
+    writeFileSync(join(dir, "core/Cargo.toml"), `[package]\nname = "lettai-core"\nversion = "0.1.0"\n`);
     expect(() => checkVersions(dir)).toThrow();
   });
 

@@ -8,7 +8,7 @@ import { ErrorNotice } from '@/components/error-notice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import type { AttachmentDisplay, OpenPgpDecryptedMessage, OpenPgpSignatureStatus } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { AttachmentList } from '../attachment-list'
 import { BodySession, BodySkeleton } from '../body-document'
@@ -108,7 +108,7 @@ const TONE_CLASS: Record<Tone, string> = {
  * rendered by React as a text node.
  */
 export function DecryptedBody({ client, emailId, sender, message, attachmentDisplay, forceLight = false }: {
-  client: MailxClient
+  client: LettaiClient
   emailId: string
   /** The message's From address, to say when a signature belongs to someone else. */
   sender: string
@@ -149,7 +149,7 @@ function DecryptedText({ text }: { text: string }) {
 }
 
 /** The decrypted HTML in the isolated body view, falling back to text if it cannot be prepared. */
-function DecryptedHtml({ client, emailId, text, forceLight }: { client: MailxClient; emailId: string; text: string; forceLight: boolean }) {
+function DecryptedHtml({ client, emailId, text, forceLight }: { client: LettaiClient; emailId: string; text: string; forceLight: boolean }) {
   const { visible, settings, dark } = useBodyEnvironment(client)
   const [version, setVersion] = useState(0)
   const [failed, setFailed] = useState(false)

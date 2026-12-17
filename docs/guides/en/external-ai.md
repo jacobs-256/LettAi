@@ -3,7 +3,7 @@ title: Connect other AI tools
 description: Let other AI tools on your computer (such as Claude Code, Cursor or Codex) read and handle your mail locally.
 ---
 
-In addition to the built-in assistant, MailX can expose a local connection (MCP) so other AI tools on your computer — such as Claude Code, Codex, Cursor, OpenCode, Hermes, Trae, Kimi Code or ZCode — can search your mail, organize messages, prepare drafts or send email.
+In addition to the built-in assistant, LettAi can expose a local connection (MCP) so other AI tools on your computer — such as Claude Code, Codex, Cursor, OpenCode, Hermes, Trae, Kimi Code or ZCode — can search your mail, organize messages, prepare drafts or send email.
 
 This feature is **off by default**.
 
@@ -20,14 +20,14 @@ They **cannot delete mail by default**; if you want an external tool to clear un
 
 1. Open **Settings → MCP**, turn on the switch and review the authorization prompt.
 2. Under **Connect an agent**, pick your tool:
-   - **Claude Code, Codex, OpenCode, Hermes, Kimi Code, ZCode**: MailX adds itself to your personal configuration while keeping your existing settings. For ZCode, send `/reload` in an open task.
+   - **Claude Code, Codex, OpenCode, Hermes, Kimi Code, ZCode**: LettAi adds itself to your personal configuration while keeping your existing settings. For ZCode, send `/reload` in an open task.
    - **Cursor, Trae**: opens the tool's official import flow so you can confirm inside that app.
    - **Other MCP-compatible tools**: expand manual configuration and copy the command or snippet into your tool.
-3. Reload the tool if needed, then click **Check MailX connection** to confirm setup.
+3. Reload the tool if needed, then click **Check LettAi connection** to confirm setup.
 
 ## Good to know
 
-- **Keep MailX running**: external tools stay connected even when you close the main window and leave MailX in the background. Quitting MailX completely or turning MCP off disconnects them right away.
+- **Keep LettAi running**: external tools stay connected even when you close the main window and leave LettAi in the background. Quitting LettAi completely or turning MCP off disconnects them right away.
 - **Connection indicator**: while enabled, an MCP icon appears in the top-right title bar, with a green dot whenever a tool is connected.
 - **Turn off anytime**: toggle MCP off under **Settings → MCP** to stop access immediately. Any message already queued in the Outbox must be canceled there.
 - **Exported attachments**: files exported by an external tool stay on your computer until you remove them.

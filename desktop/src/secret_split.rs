@@ -13,13 +13,13 @@
 
 use std::sync::Arc;
 
-use mailx_core::secrets::{SecretStore, SecretStoreError, SecretValue};
+use lettai_core::secrets::{SecretStore, SecretStoreError, SecretValue};
 
 /// UTF-16 code units one Windows item holds (2560 bytes).
 pub(crate) const WINDOWS_ITEM_LIMIT: usize = 1280;
 /// Starts the header item of a split value. A control character cannot begin
 /// a password or a stored grant, so a header never looks like a plain value.
-const MAGIC: &str = "\u{1}mailx-split:v1:";
+const MAGIC: &str = "\u{1}lettai-split:v1:";
 /// Upper bound on parts, far above any stored grant (128 x 1280 units).
 const MAX_PARTS: usize = 128;
 

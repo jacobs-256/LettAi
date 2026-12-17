@@ -126,7 +126,7 @@ async fn post_inner(call: Post<'_>) -> Result<Reply, ErrorCode> {
         .header(header::HOST, base.authority())
         .header(header::CONTENT_TYPE, "application/json")
         .header(header::ACCEPT, "application/json")
-        .header(header::USER_AGENT, "MailX")
+        .header(header::USER_AGENT, "LettAi")
         .body(Full::new(Bytes::from(body)))
         .map_err(|_| ErrorCode::TranslationInvalidResponse)?;
     for (name, value) in headers {

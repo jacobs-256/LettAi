@@ -44,20 +44,20 @@ test("custom Tauri runners and environment overrides cannot silently bypass sign
 });
 
 test("only the debug desktop host is eligible, including after resolving symbolic links", () => {
-  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "mailx-runner-")));
+  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "lettai-runner-")));
   try {
     for (const profile of ["debug", "release"]) {
       mkdirSync(join(directory, profile));
-      writeFileSync(join(directory, profile, "mailx-desktop"), "synthetic executable");
+      writeFileSync(join(directory, profile, "lettai-desktop"), "synthetic executable");
     }
-    writeFileSync(join(directory, "debug", "mailx-mcp"), "synthetic executable");
-    expect(developmentBinary(join(directory, "debug", "mailx-desktop"))).toBe(join(directory, "debug", "mailx-desktop"));
-    expect(() => developmentBinary(join(directory, "release", "mailx-desktop"))).toThrow("only accepts");
-    expect(() => developmentBinary(join(directory, "debug", "mailx-mcp"))).toThrow("only accepts");
+    writeFileSync(join(directory, "debug", "lettai-mcp"), "synthetic executable");
+    expect(developmentBinary(join(directory, "debug", "lettai-desktop"))).toBe(join(directory, "debug", "lettai-desktop"));
+    expect(() => developmentBinary(join(directory, "release", "lettai-desktop"))).toThrow("only accepts");
+    expect(() => developmentBinary(join(directory, "debug", "lettai-mcp"))).toThrow("only accepts");
     if (process.platform !== "win32") {
-      rmSync(join(directory, "debug", "mailx-desktop"));
-      symlinkSync(join(directory, "release", "mailx-desktop"), join(directory, "debug", "mailx-desktop"));
-      expect(() => developmentBinary(join(directory, "debug", "mailx-desktop"))).toThrow("only accepts");
+      rmSync(join(directory, "debug", "lettai-desktop"));
+      symlinkSync(join(directory, "release", "lettai-desktop"), join(directory, "debug", "lettai-desktop"));
+      expect(() => developmentBinary(join(directory, "debug", "lettai-desktop"))).toThrow("only accepts");
     }
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -68,7 +68,7 @@ const shellTest = process.platform === "darwin" || process.platform === "linux" 
 const shellRunner = fileURLToPath(new URL("./macos-dev-runner.sh", import.meta.url));
 
 function runnerFixture() {
-  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "mailx runner test ")));
+  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "lettai runner test ")));
   const runtime = join(directory, "runtime with spaces");
   const signer = join(directory, "fake signer.mjs");
   const binary = join(directory, "native app");
@@ -77,16 +77,16 @@ function runnerFixture() {
   symlinkSync(process.execPath, runtime);
   writeFileSync(signer, [
     'import { writeFileSync } from "node:fs";',
-    'writeFileSync(process.env.MAILX_RUNNER_TEST_SIGN_LOG, JSON.stringify(process.argv.slice(2)));',
-    'process.exit(Number(process.env.MAILX_RUNNER_TEST_SIGN_EXIT || "0"));',
+    'writeFileSync(process.env.LETTAI_RUNNER_TEST_SIGN_LOG, JSON.stringify(process.argv.slice(2)));',
+    'process.exit(Number(process.env.LETTAI_RUNNER_TEST_SIGN_EXIT || "0"));',
   ].join("\n"));
   return {
     directory, binary, signingLog, applicationLog,
     args: [shellRunner, runtime, signer, binary],
     env: {
       ...process.env,
-      MAILX_RUNNER_TEST_SIGN_LOG: signingLog,
-      MAILX_RUNNER_TEST_APP_LOG: applicationLog,
+      LETTAI_RUNNER_TEST_SIGN_LOG: signingLog,
+      LETTAI_RUNNER_TEST_APP_LOG: applicationLog,
     },
     cleanup: () => rmSync(directory, { recursive: true, force: true }),
   };
@@ -97,7 +97,7 @@ shellTest("the shell signs first then replaces itself with the app, preserving P
   try {
     writeFileSync(fixture.binary, [
       "#!/bin/sh",
-      'test -f "$MAILX_RUNNER_TEST_SIGN_LOG" || exit 97',
+      'test -f "$LETTAI_RUNNER_TEST_SIGN_LOG" || exit 97',
       'printf \'%s\\n\' "$$"',
       'for argument do printf \'%s\\n\' "$argument"; done',
       "exit 23",
@@ -116,10 +116,10 @@ shellTest("the shell signs first then replaces itself with the app, preserving P
 shellTest("a failed signature stops the runner before launching the app", () => {
   const fixture = runnerFixture();
   try {
-    writeFileSync(fixture.binary, '#!/bin/sh\n: > "$MAILX_RUNNER_TEST_APP_LOG"\n', { mode: 0o700 });
+    writeFileSync(fixture.binary, '#!/bin/sh\n: > "$LETTAI_RUNNER_TEST_APP_LOG"\n', { mode: 0o700 });
     const result = spawnSync("/bin/sh", fixture.args, {
       encoding: "utf8",
-      env: { ...fixture.env, MAILX_RUNNER_TEST_SIGN_EXIT: "42" },
+      env: { ...fixture.env, LETTAI_RUNNER_TEST_SIGN_EXIT: "42" },
       timeout: 10000,
     });
     expect(result.error).toBeUndefined();
@@ -183,7 +183,7 @@ shellTest("SIGTERM reaches the app at the runner PID without leaving a child pro
 
 const macTest = process.platform === "darwin" ? test : test.skip;
 macTest("stopping the outer wrapper without a terminal stops its entire subprocess group", async () => {
-  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "mailx process group test ")));
+  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "lettai process group test ")));
   const wrapper = join(directory, "wrapper.mjs");
   const cli = join(directory, "fake-cli.mjs");
   const grandchild = join(directory, "grandchild.mjs");
@@ -205,7 +205,7 @@ macTest("stopping the outer wrapper without a terminal stops its entire subproce
       "const finish = () => { if (stopping && childClosed) process.exit(0); };",
       'process.on("SIGTERM", () => {',
       "  stopping = true;",
-      '  appendFileSync(process.env.MAILX_RUNNER_TEST_SIGNAL_LOG, `cli:${process.pid}\\n`);',
+      '  appendFileSync(process.env.LETTAI_RUNNER_TEST_SIGNAL_LOG, `cli:${process.pid}\\n`);',
       "  finish();",
       "});",
       // The fake CLI intentionally never forwards a signal to its child. It
@@ -217,14 +217,14 @@ macTest("stopping the outer wrapper without a terminal stops its entire subproce
     writeFileSync(grandchild, [
       'import { appendFileSync } from "node:fs";',
       'process.on("SIGTERM", () => {',
-      '  appendFileSync(process.env.MAILX_RUNNER_TEST_SIGNAL_LOG, `grandchild:${process.pid}\\n`);',
+      '  appendFileSync(process.env.LETTAI_RUNNER_TEST_SIGNAL_LOG, `grandchild:${process.pid}\\n`);',
       "  process.exit(0);",
       "});",
       'process.stdout.write(`grandchild:${process.pid}\\n`);',
       "setInterval(() => {}, 1000);",
     ].join("\n"));
     child = spawn(process.execPath, [wrapper, cli, grandchild], {
-      env: { ...process.env, MAILX_RUNNER_TEST_SIGNAL_LOG: signals },
+      env: { ...process.env, LETTAI_RUNNER_TEST_SIGNAL_LOG: signals },
       stdio: ["ignore", "pipe", "pipe"],
     });
     const closed = new Promise((resolve, reject) => {

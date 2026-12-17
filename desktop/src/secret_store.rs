@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use mailx_core::secrets::{SecretStore, SecretStoreError, SecretValue};
+use lettai_core::secrets::{SecretStore, SecretStoreError, SecretValue};
 
 /// Only native, durable credential stores are enabled in Cargo.toml. Never use
 /// keyring's mock/default fallback as a production backend.
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-compile_error!("MailX needs a native SecretStore adapter on this platform");
+compile_error!("LettAi needs a native SecretStore adapter on this platform");
 
 /// The credential store the application uses. macOS asks for permission per
 /// keychain item, so there every secret lives in one item (see `secret_vault`);
@@ -110,9 +110,9 @@ mod tests {
     #[ignore = "requires an unlocked native credential store"]
     fn native_vault_migrates_and_cleans_up() {
         use crate::secret_vault::VaultSecretStore;
-        let service = format!("com.mailxapp.test.{}", uuid::Uuid::new_v4());
+        let service = format!("com.lettai.test.{}", uuid::Uuid::new_v4());
         let per_item = || Arc::new(SystemSecretStore::new(service.clone()));
-        let key = "mailx/synthetic/entry";
+        let key = "lettai/synthetic/entry";
         let secret = SecretValue::new(uuid::Uuid::new_v4().to_string());
         let result = (|| {
             per_item().set(key, &secret)?;
@@ -155,7 +155,7 @@ mod tests {
     #[test]
     #[ignore = "requires an unlocked native credential store"]
     fn native_secret_store_roundtrip() {
-        let store = SystemSecretStore::new(format!("com.mailxapp.test.{}", uuid::Uuid::new_v4()));
+        let store = SystemSecretStore::new(format!("com.lettai.test.{}", uuid::Uuid::new_v4()));
         let key = "synthetic-entry";
         let value = SecretValue::new(uuid::Uuid::new_v4().to_string());
         assert!(store.get(key).expect("native store readable").is_none());

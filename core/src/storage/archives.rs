@@ -1,7 +1,7 @@
 //! Local-only archive of inbox messages.
 //!
 //! Archiving never talks to the server: the message stays in INBOX there and
-//! MailX only stops listing it in the inbox views. The state lives in
+//! LettAi only stops listing it in the inbox views. The state lives in
 //! `message_archives`, keyed by account, mailbox source and the message's
 //! `Message-ID` header, so it survives a UIDVALIDITY reset that rebuilds the
 //! message rows. Mail without that header is keyed by its local id and comes

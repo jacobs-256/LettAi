@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { testClient } from '@/features/accounts/test-fixtures'
 import type { AttachmentSummary } from '@/generated/accounts'
-import { MailxClientError, type AttachmentSaveOutcome } from '@/lib/mailx-client'
+import { LettaiClientError, type AttachmentSaveOutcome } from '@/lib/lettai-client'
 import { AttachmentList } from './attachment-list'
 import { classifyAttachmentVisual, isPreviewableImageAttachment, middleTruncateFilename } from './attachment-format'
 import { i18n } from '@/i18n'
@@ -37,7 +37,7 @@ afterEach(() => vi.useRealTimers())
 
 describe('attachment list', () => {
   it('switches existing labels and failures without changing attachment data or saving again', async () => {
-    const client = setup((mock) => mock.saveAttachment.mockRejectedValue(new MailxClientError({
+    const client = setup((mock) => mock.saveAttachment.mockRejectedValue(new LettaiClientError({
       code: 'storageUnavailable', field: null, message: 'legacy message must not be shown',
     })))
     await userEvent.click(screen.getByRole('button', { name: '保存附件 notes.txt' }))
@@ -148,7 +148,7 @@ describe('attachment list', () => {
 
   it('shows the fixed failure message and allows trying again', async () => {
     const client = setup((c) => c.saveAttachment.mockRejectedValueOnce(
-      new MailxClientError({ code: 'storageUnavailable', message: '无法读写本地数据，请检查可用空间与访问权限。', field: null }),
+      new LettaiClientError({ code: 'storageUnavailable', message: '无法读写本地数据，请检查可用空间与访问权限。', field: null }),
     ))
     const button = screen.getByRole('button', { name: '保存附件 季度报告.pdf' })
     await userEvent.click(button)

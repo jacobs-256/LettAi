@@ -112,19 +112,19 @@ describe('first-paint cache', () => {
     cacheAppearance(appearance)
     expect(cachedAppearance()).toEqual(appearance)
 
-    localStorage.setItem('mailx.appearance', '{"fontSize":"large"}')
+    localStorage.setItem('lettai.appearance', '{"fontSize":"large"}')
     expect(cachedAppearance()).toEqual({ ...DEFAULT_APPEARANCE, interfaceFontSize: 17, mailFontSize: 16 })
-    localStorage.setItem('mailx.appearance', '{"fontSize":"small"}')
+    localStorage.setItem('lettai.appearance', '{"fontSize":"small"}')
     expect(cachedAppearance()).toEqual({ ...DEFAULT_APPEARANCE, interfaceFontSize: 15, mailFontSize: 13 })
 
-    localStorage.setItem('mailx.appearance', '{"theme":"sepia","interfaceFontSize":99,"mailFontSize":3,"listDividers":"yes"}')
+    localStorage.setItem('lettai.appearance', '{"theme":"sepia","interfaceFontSize":99,"mailFontSize":3,"listDividers":"yes"}')
     expect(cachedAppearance()).toEqual(DEFAULT_APPEARANCE)
-    localStorage.setItem('mailx.appearance', '{oops')
+    localStorage.setItem('lettai.appearance', '{oops')
     expect(cachedAppearance()).toEqual(DEFAULT_APPEARANCE)
   })
 
   it('falls back to the legacy theme key before settings exist', () => {
-    localStorage.setItem('mailx.theme', 'dark')
+    localStorage.setItem('lettai.theme', 'dark')
     expect(cachedAppearance().theme).toBe('dark')
   })
 })

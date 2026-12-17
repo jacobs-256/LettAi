@@ -26,7 +26,7 @@ export class FailureBoundary extends React.Component<
   }
 
   override componentDidCatch(error: Error): void {
-    console.warn(`[MailX FailureBoundary:${this.props.area}]`, error.message);
+    console.warn(`[LettAi FailureBoundary:${this.props.area}]`, error.message);
   }
 
   override render(): React.ReactNode {

@@ -1,10 +1,10 @@
 import { createContext, useContext } from 'react'
 import type { Account, Folder } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 
 /** What the chat's parts need from the place that hosts them (the Now page today, the reader and composer later). */
 export type ChatEnv = {
-  client: MailxClient
+  client: LettaiClient
   /** Opens a mail in the reader, as the host does for its own links. */
   onOpenEmail: (email: { id: string; accountId: string }) => void
   /** Opens a draft in the compose window. */

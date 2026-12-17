@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { StartupGate } from './startup-gate'
 import { testClient } from '@/features/accounts/test-fixtures'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -25,7 +25,7 @@ describe('startup gate', () => {
   })
 
   it('keeps account UI unmounted until the host reports ready', async () => {
-    const pending = deferred<Awaited<ReturnType<MailxClient['getStartupStatus']>>>()
+    const pending = deferred<Awaited<ReturnType<LettaiClient['getStartupStatus']>>>()
     const client = testClient()
     client.getStartupStatus.mockReturnValueOnce(pending.promise)
     render(<StartupGate client={client}><span>ready content</span></StartupGate>)
@@ -37,7 +37,7 @@ describe('startup gate', () => {
     expect(screen.queryByText('ready content')).not.toBeInTheDocument()
     expect(client.listAccounts).not.toHaveBeenCalled()
     await act(async () => { pending.resolve({ state: 'ready', revision: 1 }) })
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '欢迎使用 MailX' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '欢迎使用 LettAi' })).toBeInTheDocument())
     expect(screen.getByText('ready content')).toBeInTheDocument()
     expect(client.listAccounts).toHaveBeenCalledTimes(1)
   })
@@ -51,7 +51,7 @@ describe('startup gate', () => {
     await waitFor(() => expect(client.getStartupStatus).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => setTimeout(resolve, 550))
     await waitFor(() => expect(client.getStartupStatus).toHaveBeenCalledTimes(2))
-    expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 MailX' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 LettAi' })).toBeInTheDocument()
     await new Promise((resolve) => setTimeout(resolve, 550))
     expect(client.getStartupStatus).toHaveBeenCalledTimes(2)
   })

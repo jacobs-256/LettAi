@@ -6,11 +6,11 @@ import { testClient } from '@/features/accounts/test-fixtures'
 import { DEFAULT_ASSISTANT } from '@/features/settings/settings-queries'
 import type { AiState, AssistantEvent, AssistantEventKind, EmailDetail, EmailSummarySettings, RunSnapshot } from '@/generated/accounts'
 import { i18n } from '@/i18n'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { EmailView } from '../email-view'
 import { useEmailSummary } from './use-email-summary'
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'mailx-body://localhost/' }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'lettai-body://localhost/' }))
 
 const CONNECTION = { id: 'c1', providerId: 'openai', name: 'OpenAI', protocol: 'openaiCompatible' as const, baseUrl: 'https://api.openai.com/v1', useProxy: false, hasKey: true }
 const ready: AiState = {
@@ -160,7 +160,7 @@ describe('email summary', () => {
 
   it('a failed run offers a retry, and the card can copy, regenerate, ask, collapse and close', async () => {
     const user = userEvent.setup()
-    const { client, emit, onAsk } = await setup({ start: [new MailxClientError({ code: 'aiNetwork', message: '', field: null }), snapshot({ runId: 'r2' }), snapshot({ runId: 'r3' })] })
+    const { client, emit, onAsk } = await setup({ start: [new LettaiClientError({ code: 'aiNetwork', message: '', field: null }), snapshot({ runId: 'r2' }), snapshot({ runId: 'r3' })] })
     await user.click(await button())
     await user.click(await screen.findByRole('button', { name: '生成摘要' }))
     await waitFor(() => expect(within(card()!).getByText(/没能生成摘要/)).toBeInTheDocument())

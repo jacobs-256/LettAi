@@ -2,7 +2,7 @@ export const editCommands = ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'
 export type EditCommand = typeof editCommands[number]
 
 export const definitions = {
-  mailx: ['about', 'update', 'settings', 'accounts', 'quit'],
+  lettai: ['about', 'update', 'settings', 'accounts', 'quit'],
   file: ['compose', 'attach', 'close'],
   edit: [...editCommands, 'search'],
   view: ['toggleSidebar', 'toggleReader', 'toggleAssistant', 'appearance', 'toggleFullscreen'],

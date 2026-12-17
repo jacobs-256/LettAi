@@ -10,7 +10,7 @@ import type { UpdateSnapshot } from './types'
 import { UpdaterProvider } from './updater-provider'
 
 const installed = { canInstall: true, phase: 'idle', installedUpdateVersion: '0.2.0' } satisfies UpdateSnapshot
-const title = 'MailX 已更新至 0.2.0'
+const title = 'LettAi 已更新至 0.2.0'
 
 function chrome(focused: boolean): WindowChrome {
   return { platform: 'macos', leading: [], trailing: [], translucent: false, state: { focused, maximized: false, fullscreen: false } }
@@ -49,7 +49,7 @@ describe('installed update notice', () => {
     expect(client.acknowledgeUpdateInstalled).toHaveBeenCalledTimes(1)
 
     await userEvent.click(within(notice).getByRole('button', { name: '更新说明' }))
-    expect(client.openExternalLink).toHaveBeenCalledExactlyOnceWith('https://github.com/GuqierMcl/MailX/releases/tag/v0.2.0')
+    expect(client.openExternalLink).toHaveBeenCalledExactlyOnceWith('https://github.com/jacobs-256/LettAi/releases/tag/v0.2.0')
   })
 
   it('does not present or acknowledge while in the background, even on a late focused snapshot', async () => {
@@ -86,7 +86,7 @@ describe('installed update notice', () => {
       installedUpdate: {
         version: '0.2.0',
         current: '0.1.0',
-        notes: '### 🚀 Feature\n\n- Faster sync. / 更快的邮件同步。 ([#12](https://github.com/GuqierMcl/MailX/pull/12))',
+        notes: '### 🚀 Feature\n\n- Faster sync. / 更快的邮件同步。 ([#12](https://github.com/jacobs-256/LettAi/pull/12))',
         date: 1767254400,
       },
     }
@@ -99,12 +99,12 @@ describe('installed update notice', () => {
 
     await userEvent.click(within(notice).getByRole('button', { name: '更新说明' }))
     expect(client.openExternalLink).not.toHaveBeenCalled()
-    const modal = await screen.findByRole('dialog', { name: '已更新至 MailX 0.2.0' })
+    const modal = await screen.findByRole('dialog', { name: '已更新至 LettAi 0.2.0' })
     expect(within(modal).getByText('🚀 新功能')).toBeInTheDocument()
     expect(within(modal).getByText('更快的邮件同步。')).toBeInTheDocument()
     expect(within(modal).queryByText(/Faster sync/)).not.toBeInTheDocument()
 
     await userEvent.click(within(modal).getByRole('button', { name: '在 GitHub 查看' }))
-    expect(client.openExternalLink).toHaveBeenCalledExactlyOnceWith('https://github.com/GuqierMcl/MailX/releases/tag/v0.2.0')
+    expect(client.openExternalLink).toHaveBeenCalledExactlyOnceWith('https://github.com/jacobs-256/LettAi/releases/tag/v0.2.0')
   })
 })

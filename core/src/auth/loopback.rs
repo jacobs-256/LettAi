@@ -73,7 +73,7 @@ macro_rules! page {
         concat!(
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">",
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
-            "<meta name=\"referrer\" content=\"no-referrer\"><title>MailX</title>",
+            "<meta name=\"referrer\" content=\"no-referrer\"><title>LettAi</title>",
             "<style>body{font:16px/1.6 system-ui,sans-serif;max-width:28rem;margin:20vh auto;padding:0 1.5rem;color:#222}",
             "h1{font-size:1.25rem;margin:0 0 .25rem}p{margin:0 0 1.5rem;color:#555}",
             "@media(prefers-color-scheme:dark){body{background:#1b1b1b;color:#eee}p{color:#aaa}}</style></head><body>",
@@ -85,15 +85,15 @@ macro_rules! page {
 }
 const PAGE_DONE: &str = page!(
     "Sign-in complete",
-    "You can close this tab and return to MailX.",
+    "You can close this tab and return to LettAi.",
     "登录完成",
-    "可以关闭此页面，返回 MailX。"
+    "可以关闭此页面，返回 LettAi。"
 );
 const PAGE_FAILED: &str = page!(
     "Sign-in was not completed",
-    "Return to MailX and try again.",
+    "Return to LettAi and try again.",
     "未能完成登录",
-    "请返回 MailX 后重试。"
+    "请返回 LettAi 后重试。"
 );
 async fn read_callback(mut stream: TcpStream, redirect: &Url) -> Result<Url, OAuthError> {
     let mut bytes = Vec::new();

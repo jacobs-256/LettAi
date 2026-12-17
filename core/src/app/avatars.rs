@@ -28,7 +28,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use ts_rs::TS;
 
-use super::MailxCore;
+use super::LettaiCore;
 use crate::{
     AppError, ErrorCode,
     accounts::AccountService,
@@ -288,7 +288,7 @@ impl AvatarBinding {
 type ImageFuture<'a> =
     Pin<Box<dyn Future<Output = Result<InlineImage, ImageFetchError>> + Send + 'a>>;
 
-impl MailxCore {
+impl LettaiCore {
     /// The caller checks the independent avatar opt-in before and after this
     /// request. No remote-image display grant is implied by an avatar lookup.
     pub async fn sender_avatar(
@@ -572,9 +572,9 @@ mod tests {
     };
     use tempfile::TempDir;
 
-    fn fixture() -> (TempDir, MailxCore, Account) {
+    fn fixture() -> (TempDir, LettaiCore, Account) {
         let directory = TempDir::new().unwrap();
-        let core = MailxCore::open(
+        let core = LettaiCore::open(
             directory.path(),
             Arc::new(MemorySecrets::default()),
             tokio::runtime::Handle::current(),
@@ -590,7 +590,7 @@ mod tests {
         (directory, core, account)
     }
 
-    fn update_route(core: &MailxCore, account: &Account, route: Value) -> Account {
+    fn update_route(core: &LettaiCore, account: &Account, route: Value) -> Account {
         let mut input = config(route);
         input["authentication"]["password"] = json!({"action":"keep"});
         core.accounts()
@@ -758,7 +758,7 @@ mod tests {
     const SENDER: &str = "news@notion.so";
 
     async fn lookup(
-        core: &MailxCore,
+        core: &LettaiCore,
         account: &Account,
         address: &str,
         calls: &AtomicUsize,

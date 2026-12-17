@@ -1,0 +1,94 @@
+name: Release packages
+
+# Publishing a GitHub Release builds the two desktop installers and attaches
+# them to that release. Windows x64 is the 64-bit x86 build (not 32-bit, not ARM).
+# "Run workflow" builds the same installers and keeps them as run artifacts only.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-packages-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS 26 and later need an app built with SDK 26 or later.
+          - { name: macos-arm64, os: macos-26 }
+          - { name: windows-x64, os: windows-2025 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+          # A Windows cache saved on C: cannot be restored when the job lands on D:.
+          no-cache: ${{ runner.os == 'Windows' }}
+      - run: bun install --frozen-lockfile
+      - name: Build installers
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          config_args=()
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            echo "No updater signing key is configured; building installers without update packages."
+            config_args+=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
+          fi
+          bun run tauri build -- "${config_args[@]}"
+      - name: Verify Windows executable architectures
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          sidecar=$(find desktop/binaries -maxdepth 1 -name 'lettai-mcp-*windows*.exe' | head -n 1)
+          test -n "$sidecar"
+          bun scripts/check-windows-binaries.mjs --platform "${{ matrix.name }}" target/release/lettai-desktop.exe "$sidecar"
+      - name: Check the macOS SDK
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app=$(find target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$app"
+          bash scripts/check-macos-sdk.sh "$app"
+      - name: Collect and rename installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(bun -e 'console.log(JSON.parse(require("fs").readFileSync("package.json","utf8")).version)')
+          mkdir dist-release
+          find target/release/bundle -type f \
+            \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.app.tar.gz' -o -name '*.sig' \) \
+            -exec cp -v {} dist-release/ \;
+          bun scripts/release-assets.mjs \
+            --dir dist-release \
+            --version "$version" \
+            --platform "${{ matrix.name }}"
+          ls -l dist-release
+          test -n "$(find dist-release -type f ! -name '*.sig' | head -n 1)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.name }}
+          path: dist-release/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Attach installers to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist-release/* --clobber

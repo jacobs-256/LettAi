@@ -1,10 +1,10 @@
 # 本地优先邮件数据模型演进
 
-状态：**Implemented（Phase 0–4）**。本页定义 MailX 从“以 IMAP 镜像为中心”演进为“本地优先、协议无关”的核心邮件数据模型设计，服务于离线所有权管理、本机文件夹与 `.eml` / `.mbox` 导入导出，以及其后接入的 POP3 收信。读路径去游标耦合、所有权与 `folder_seq`、本机容器、导入导出与 POP3 均已按本设计落地；第 3–5 节保留设计时的约束与真值表，个别条目实现时采用了更保守的取舍，已在相应位置注明。当前已有表结构与迁移历史见[存储、搜索与备份](storage-search.md)和[数据库迁移与启动](database-migrations.md)。
+状态：**Implemented（Phase 0–4）**。本页定义 LettAi 从“以 IMAP 镜像为中心”演进为“本地优先、协议无关”的核心邮件数据模型设计，服务于离线所有权管理、本机文件夹与 `.eml` / `.mbox` 导入导出，以及其后接入的 POP3 收信。读路径去游标耦合、所有权与 `folder_seq`、本机容器、导入导出与 POP3 均已按本设计落地；第 3–5 节保留设计时的约束与真值表，个别条目实现时采用了更保守的取舍，已在相应位置注明。当前已有表结构与迁移历史见[存储、搜索与备份](storage-search.md)和[数据库迁移与启动](database-migrations.md)。
 
 ## 1. 背景与现状约束
 
-MailX 现有邮件存储已实现多账号同步、按需正文缓存（`BlobStore` 内容寻址）、全文搜索、会话聚合、本地归档、标记写回、删除撤销与文件夹移动，但底层隐含了多项 IMAP 镜像假设：
+LettAi 现有邮件存储已实现多账号同步、按需正文缓存（`BlobStore` 内容寻址）、全文搜索、会话聚合、本地归档、标记写回、删除撤销与文件夹移动，但底层隐含了多项 IMAP 镜像假设：
 
 - **读路径强绑定同步游标**：列表、会话、概览、正文、归档、移动中视图与已发送对账查询普遍执行 `INNER JOIN folder_sync_cursors ON folder_id AND uid_validity`（`core/src/storage/messages.rs`、`core/src/storage/bodies.rs`、`core/src/storage/deletions.rs`、`core/src/storage/archives.rs`、`core/src/storage/messages/sent_copies.rs`；注：`search_index.rs` 本身不 JOIN 游标），导致没有同步游标的本机邮件无法进入统一管线。
 - **历史完整性假设所有可同步文件夹都有游标、且每个账号都有 Inbox**：
@@ -58,7 +58,7 @@ MailX 现有邮件存储已实现多账号同步、按需正文缓存（`BlobSto
 - **POP3 连接与删服策略存储**：
   - 仿照 `ews_connections` 新建 `pop3_connections`；发信直接复用 `mail_connections(protocol = 'smtp')`，账号级网络路由自动继承 `network_routes`（自定义代理失败不回退直连）。
   - 信任证书字段命名与 CHECK 严格对齐 `0043_connection_security.sql` 与 `0044_ews_trusted_certificate.sql`（`trusted_certificate`，64 位小写十六进制 SHA-256，且仅 `tls <> 'none'` 允许设置）；不加密与信任证书危险选项沿用[网络与安全](network-security.md#用户自定义服务器的危险选项)仅允许用户在界面手动开启。
-  - 删服策略持久化在 `pop3_connections` 中，默认最安全档位 **`keepForever` + `delete_on_server_when_deleted_locally = 0`**，任何删服策略仅由用户在账号设置界面手动开启。服务器不支持 `UIDL` 时**仍然允许**用户选择 `deleteAfterFetch` / `deleteAfterDays` 与本地删联动：账号和邮件属于用户，MailX 不代为决定，但界面必须在该策略被选中时明确提示风险（见下）。库级 CHECK 只约束事实而非选择：`deleteAfterDays` 必须带 1–3650 的天数，其他策略不得带天数；`supports_uidl` 只记录探测结果，探测永远不会改写用户已选的策略。
+  - 删服策略持久化在 `pop3_connections` 中，默认最安全档位 **`keepForever` + `delete_on_server_when_deleted_locally = 0`**，任何删服策略仅由用户在账号设置界面手动开启。服务器不支持 `UIDL` 时**仍然允许**用户选择 `deleteAfterFetch` / `deleteAfterDays` 与本地删联动：账号和邮件属于用户，LettAi 不代为决定，但界面必须在该策略被选中时明确提示风险（见下）。库级 CHECK 只约束事实而非选择：`deleteAfterDays` 必须带 1–3650 的天数，其他策略不得带天数；`supports_uidl` 只记录探测结果，探测永远不会改写用户已选的策略。
 
 ```sql
 ALTER TABLE accounts ADD COLUMN protocol_kind TEXT
@@ -159,7 +159,7 @@ CREATE TABLE blob_retirements (
 
 ### 3.5 POP3 专属状态表
 
-借鉴 Thunderbird `popstate.dat` 按 UIDL 记账防止重复拉取的经验，同时针对 Thunderbird 在 UIDL 漂移重下和 `DELE` 断线回滚上的已知痛点，采用代理主键 + 显式状态机作为 MailX 的自有增强方案：
+借鉴 Thunderbird `popstate.dat` 按 UIDL 记账防止重复拉取的经验，同时针对 Thunderbird 在 UIDL 漂移重下和 `DELE` 断线回滚上的已知痛点，采用代理主键 + 显式状态机作为 LettAi 的自有增强方案：
 
 ```sql
 CREATE TABLE pop3_uidl_state (
@@ -191,9 +191,9 @@ CREATE INDEX pop3_uidl_pending_delete
     WHERE state IN ('fetched', 'delete_pending') AND server_delete_after IS NOT NULL;
 ```
 
-- **两段删服确认（MailX 针对 RFC 1939 `DELE` 仅在 `QUIT` 生效的增强）**：本轮发出 `DELE` 仅记 `delete_issued` 与 `delete_issued_at`；只有下一轮 `UIDL` 列表确认其已从服务器消失，才迁入 `deleted` 并写 `server_deleted_at`，同时将对应 `messages.sync_link_state` 置为 `'detached'`（`remote_state` 保持 `'present'`）。
+- **两段删服确认（LettAi 针对 RFC 1939 `DELE` 仅在 `QUIT` 生效的增强）**：本轮发出 `DELE` 仅记 `delete_issued` 与 `delete_issued_at`；只有下一轮 `UIDL` 列表确认其已从服务器消失，才迁入 `deleted` 并写 `server_deleted_at`，同时将对应 `messages.sync_link_state` 置为 `'detached'`（`remote_state` 保持 `'present'`）。
 - **UIDL 漂移合并（吸取 Thunderbird 整箱重下的教训）**：当已知 UIDL 成批消失且出现同数量新 UIDL 时，先按 `(message_id_header, size)` 匹配并原地更新 `uidl`（不丢失 `first_seen_at` 与删服计时），未命中再按新邮件拉取。
-- **无 UIDL 时的稳定指纹身份与删服风险提示**：CAPA 探测结果持久化到 `pop3_connections.supports_uidl` / `supports_top`；探测只写这两个字段，**不改写用户已选的删服策略**。当 `supports_uidl = 0`（`uidl_kind = 'fingerprint'`）时，**严禁将易位移的会话内消息序号写入 `uidl` 唯一键**，改为由 `TOP <n> 0`（若 `supports_top = 0` 则跳过该邮件、不为其计算身份，也绝不为取头部而读整封正文）加 `LIST` 尺寸计算确定性指纹 `seqfp:<sha256(normalized Message-ID | Date | From | Subject | size)>` 存入 `uidl` 列。无 UIDL 模式**允许**用户开启 `deleteAfterFetch` / `deleteAfterDays`，因为服务器与邮件都属于用户；MailX 的职责是把后果说清楚：账号设置在选中会删信的策略时显示明确提示——该服务器不支持 UIDL，删除后无法用稳定编号确认，可能出现重复拉取或删错邮件。删服执行本身仍受数据安全底线约束（见 §4.4 第 3 条），指纹模式下 `DELE` 只按本轮 `RETR` 成功的会话序号发出，不跨轮记忆序号。**实现比本节草案更保守**：`delete_on_server_when_deleted_locally` 只在 `supports_uidl = 1` 时推进为 `delete_pending`，无 UIDL 时本机删除只写 `deleted_locally_at`、不删服务器副本（无法跨轮确认为同一封）；按天删除仍按每轮重算的指纹执行。
+- **无 UIDL 时的稳定指纹身份与删服风险提示**：CAPA 探测结果持久化到 `pop3_connections.supports_uidl` / `supports_top`；探测只写这两个字段，**不改写用户已选的删服策略**。当 `supports_uidl = 0`（`uidl_kind = 'fingerprint'`）时，**严禁将易位移的会话内消息序号写入 `uidl` 唯一键**，改为由 `TOP <n> 0`（若 `supports_top = 0` 则跳过该邮件、不为其计算身份，也绝不为取头部而读整封正文）加 `LIST` 尺寸计算确定性指纹 `seqfp:<sha256(normalized Message-ID | Date | From | Subject | size)>` 存入 `uidl` 列。无 UIDL 模式**允许**用户开启 `deleteAfterFetch` / `deleteAfterDays`，因为服务器与邮件都属于用户；LettAi 的职责是把后果说清楚：账号设置在选中会删信的策略时显示明确提示——该服务器不支持 UIDL，删除后无法用稳定编号确认，可能出现重复拉取或删错邮件。删服执行本身仍受数据安全底线约束（见 §4.4 第 3 条），指纹模式下 `DELE` 只按本轮 `RETR` 成功的会话序号发出，不跨轮记忆序号。**实现比本节草案更保守**：`delete_on_server_when_deleted_locally` 只在 `supports_uidl = 1` 时推进为 `delete_pending`，无 UIDL 时本机删除只写 `deleted_locally_at`、不删服务器副本（无法跨轮确认为同一封）；按天删除仍按每轮重算的指纹执行。
 - **不依赖游标的通用落库入口与职责边界**：现有 `store_message_batch`（`core/src/storage/messages.rs`）通过 `current_target` 强校验 `folder_sync_cursors`。因为 POP3 与本机容器不伪造游标行，须新增独立的无游标落库入口 `store_sequenced_message_batch(batch, BatchDefaults { sync_link_state, body_retention })`（按 `folder_seq.generation` 校验代际、从 `folder_seq` 分配单调 `uid`、在单事务内写入 `messages` 并更新文件夹计数；FTS 刷新、会话聚合与事件派发由调用方按单封或批次粒度显式调用）。POP3 传入 `linked + authoritative`，本机导入传入 `local_only + authoritative`，互不混淆。
 - **墓碑清理**：`deleted_locally_at` 防止本地删除后重复拉取；对服务器侧也已不存在的记录按过期窗口（如 90 天）定期清理；来源切换后旧 `mailbox_source_id` 的 `pop3_uidl_state` 记录在切换事务内一并清理，避免无界累积。
 

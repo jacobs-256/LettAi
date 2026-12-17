@@ -1,6 +1,6 @@
 //! Email signature management and draft application commands.
 
-use mailx_core::{
+use lettai_core::{
     AppError, ApplyDraftSignatureRequest, SaveSignatureRequest, SetAccountSignatureRequest,
     SetDefaultSignatureRequest,
 };

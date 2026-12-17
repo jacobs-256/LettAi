@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { toast } from '@/components/ui/toast'
 import { exampleAccount, testClient } from './test-fixtures'
 import { SignInAgain } from './sign-in-again'
@@ -46,7 +46,7 @@ describe('sign in again', () => {
 
   it('reports a failed sign-in as a plain toast', async () => {
     const client = testClient()
-    client.finishOAuthReauthorization.mockRejectedValue(new MailxClientError({ code: 'oauthMailboxRefused', message: '', field: null }))
+    client.finishOAuthReauthorization.mockRejectedValue(new LettaiClientError({ code: 'oauthMailboxRefused', message: '', field: null }))
     const onSignedIn = vi.fn()
     render(<SignInAgain client={client} account={oauthAccount('needsReauthorization')} onSignedIn={onSignedIn} />)
     await userEvent.click(screen.getByRole('button', { name: '重新登录' }))
@@ -58,7 +58,7 @@ describe('sign in again', () => {
     const client = testClient()
     let release: (reason: unknown) => void = () => undefined
     client.finishOAuthReauthorization.mockImplementation(() => new Promise((_resolve, reject) => { release = reject }))
-    client.cancelOAuthAccount.mockImplementation(async () => { release(new MailxClientError({ code: 'oauthSessionExpired', message: '', field: null })) })
+    client.cancelOAuthAccount.mockImplementation(async () => { release(new LettaiClientError({ code: 'oauthSessionExpired', message: '', field: null })) })
     render(<SignInAgain client={client} account={oauthAccount('needsReauthorization')} onSignedIn={vi.fn()} />)
     await userEvent.click(screen.getByRole('button', { name: '重新登录' }))
     await userEvent.click(await screen.findByRole('button', { name: '取消' }))

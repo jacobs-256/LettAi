@@ -78,7 +78,7 @@ fn setup() -> Fixture {
     let secrets = Arc::new(MemorySecrets::default());
     let mut service = AccountService::open(directory.path(), secrets.clone()).unwrap();
     let (account, target) = add_account(&mut service);
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     service
         .ensure_generation(&target, "2026-09-18")
@@ -2180,12 +2180,12 @@ fn put_sent(f: &mut Fixture, records: &[MessageRecord]) {
 fn matching_sent_copy_releases_the_accepted_snapshot_exactly_once() {
     let mut f = setup();
     let account = f.account.id.clone();
-    outbox_row(&f, &account, "a", "<sent-a@mailx.test>", "accepted");
-    put_sent(&mut f, &[sent_copy("sent-a@mailx.test", 1)]);
+    outbox_row(&f, &account, "a", "<sent-a@lettai.test>", "accepted");
+    put_sent(&mut f, &[sent_copy("sent-a@lettai.test", 1)]);
 
     let (hash, size, released, copy) = snapshot_of(&f, "a");
     assert_eq!((hash, size, released), (None, None, true));
-    assert_eq!(copy.as_deref(), Some("<sent-a@mailx.test>"));
+    assert_eq!(copy.as_deref(), Some("<sent-a@lettai.test>"));
     let stamp: String =
         f.db.query_row(
             "SELECT snapshot_released_at FROM outbox WHERE id = ?1",
@@ -2199,8 +2199,8 @@ fn matching_sent_copy_releases_the_accepted_snapshot_exactly_once() {
     put_sent(
         &mut f,
         &[
-            sent_copy("sent-a@mailx.test", 1),
-            sent_copy("other@mailx.test", 2),
+            sent_copy("sent-a@lettai.test", 1),
+            sent_copy("other@lettai.test", 2),
         ],
     );
     let again: String =
@@ -2213,7 +2213,7 @@ fn matching_sent_copy_releases_the_accepted_snapshot_exactly_once() {
     assert_eq!(again, stamp);
     assert_eq!(
         snapshot_of(&f, "a").3.as_deref(),
-        Some("<sent-a@mailx.test>")
+        Some("<sent-a@lettai.test>")
     );
 }
 
@@ -2221,9 +2221,9 @@ fn matching_sent_copy_releases_the_accepted_snapshot_exactly_once() {
 fn a_different_message_id_releases_nothing() {
     let mut f = setup();
     let account = f.account.id.clone();
-    outbox_row(&f, &account, "a", "<sent-a@mailx.test>", "accepted");
+    outbox_row(&f, &account, "a", "<sent-a@lettai.test>", "accepted");
     // Same subject and time as the outbox row cannot match; only the id does.
-    put_sent(&mut f, &[sent_copy("sent-b@mailx.test", 1)]);
+    put_sent(&mut f, &[sent_copy("sent-b@lettai.test", 1)]);
     assert_eq!(
         snapshot_of(&f, "a"),
         (Some("h".repeat(64)), Some(10), false, None)
@@ -2240,12 +2240,12 @@ fn only_accepted_rows_are_released() {
         ("u", "unknown"),
         ("f", "failed"),
     ] {
-        outbox_row(&f, &account, id, &format!("<{id}@mailx.test>"), state);
+        outbox_row(&f, &account, id, &format!("<{id}@lettai.test>"), state);
     }
     let copies: Vec<_> = ["q", "s", "u", "f"]
         .iter()
         .enumerate()
-        .map(|(i, id)| sent_copy(&format!("{id}@mailx.test"), i as u32 + 1))
+        .map(|(i, id)| sent_copy(&format!("{id}@lettai.test"), i as u32 + 1))
         .collect();
     put_sent(&mut f, &copies);
     for id in ["q", "s", "u", "f"] {
@@ -2261,8 +2261,8 @@ fn only_accepted_rows_are_released() {
 fn copies_outside_the_sent_folder_release_nothing() {
     let mut f = setup();
     let account = f.account.id.clone();
-    outbox_row(&f, &account, "a", "<sent-a@mailx.test>", "accepted");
-    put(&mut f, &[sent_copy("sent-a@mailx.test", 1)]);
+    outbox_row(&f, &account, "a", "<sent-a@lettai.test>", "accepted");
+    put(&mut f, &[sent_copy("sent-a@lettai.test", 1)]);
     assert_eq!(snapshot_of(&f, "a").3, None);
 }
 
@@ -2271,9 +2271,9 @@ fn matching_is_per_account() {
     let mut f = setup();
     let account = f.account.id.clone();
     let other = add_account(&mut f.service).0;
-    outbox_row(&f, &other.id, "b", "<shared@mailx.test>", "accepted");
-    outbox_row(&f, &account, "a", "<shared@mailx.test>", "accepted");
-    put_sent(&mut f, &[sent_copy("shared@mailx.test", 1)]);
+    outbox_row(&f, &other.id, "b", "<shared@lettai.test>", "accepted");
+    outbox_row(&f, &account, "a", "<shared@lettai.test>", "accepted");
+    put_sent(&mut f, &[sent_copy("shared@lettai.test", 1)]);
     assert!(snapshot_of(&f, "a").2);
     assert_eq!(
         snapshot_of(&f, "b"),
@@ -2286,7 +2286,7 @@ fn matching_is_per_account() {
 fn sent_mime(subject: &str, attachments: usize) -> Vec<u8> {
     let mut raw = format!(
         "From: me@example.test\r\nTo: a@example.test, b@example.test\r\nSubject: {subject}\r\n\
-         Message-ID: <local@mailx.test>\r\nMIME-Version: 1.0\r\n\
+         Message-ID: <local@lettai.test>\r\nMIME-Version: 1.0\r\n\
          Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\n\
          Content-Type: text/plain; charset=utf-8\r\n\r\nLocal body text\r\n"
     );
@@ -2320,7 +2320,7 @@ fn local_copy(f: &Fixture, n: u32, accepted_at: &str, subject: &str, attachments
             local_id(n),
             f.account.id,
             format!("m{n:0>35}"),
-            format!("<local-{n}@mailx.test>"),
+            format!("<local-{n}@lettai.test>"),
             blob.sha256,
             i64::try_from(blob.size).unwrap(),
             subject,

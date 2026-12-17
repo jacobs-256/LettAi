@@ -1,5 +1,5 @@
 //! New-mail notifications on the desktop: the system notification center plus,
-//! for MailX's own sounds, a sound played here.
+//! for LettAi's own sounds, a sound played here.
 //!
 //! What may be announced at all (switch, muted accounts, previews) is decided
 //! by the core for every host (`NewMail::for_delivery`); this module only adds
@@ -52,7 +52,7 @@ type CodeActionHandler = Arc<dyn Fn(CodeAction) + Send + Sync>;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use mailx_core::{
+use lettai_core::{
     NewMail, NotificationSettings, NotificationSound, OutboxChanged, OutboxState, SnoozeDue,
     SupportedLocale,
 };
@@ -63,11 +63,11 @@ use tauri_plugin_notification::NotificationExt;
 use crate::window_chrome::{self, MAIN_WINDOW};
 
 /// Pushed to the main window when the user clicks a notification.
-pub(crate) const OPEN_EVENT: &str = "mailx://notification-open";
+pub(crate) const OPEN_EVENT: &str = "lettai://notification-open";
 /// Keys of the payload a notification carries back when it is clicked.
-const ACCOUNT_KEY: &str = "mailxAccountId";
-const EMAIL_KEY: &str = "mailxEmailId";
-const OUTBOX_KEY: &str = "mailxOutboxId";
+const ACCOUNT_KEY: &str = "lettaiAccountId";
+const EMAIL_KEY: &str = "lettaiEmailId";
+const OUTBOX_KEY: &str = "lettaiOutboxId";
 
 /// The sound name each notification center plays as its default.
 #[cfg(target_os = "macos")]
@@ -130,7 +130,7 @@ pub(crate) struct Shown {
     pub body: String,
     /// Sound the notification center plays; `None` shows it silently.
     pub system_sound: Option<&'static str>,
-    /// Sound MailX plays itself (the notification is then silent).
+    /// Sound LettAi plays itself (the notification is then silent).
     pub own_sound: Option<NotificationSound>,
     pub account_id: String,
     /// Set when the notification is about exactly one message.
@@ -298,7 +298,7 @@ pub(crate) fn show(app: &AppHandle, shown: Shown) {
     }
 }
 
-/// Shows a notification without buttons; a click on it brings MailX forward
+/// Shows a notification without buttons; a click on it brings LettAi forward
 /// and, with a `target`, opens it. `false` when it could not be shown.
 ///
 /// macOS and Windows use their own native paths, since the plugin does not
@@ -469,9 +469,9 @@ pub(crate) fn send_result(
 pub(crate) fn test(app: &AppHandle, settings: &NotificationSettings, locale: SupportedLocale) {
     let (system_sound, own_sound) = sounds_for(settings.sound);
     let (title, body) = if settings.show_preview {
-        ("MailX".to_owned(), locale.test_notification())
+        ("LettAi".to_owned(), locale.test_notification())
     } else {
-        ("MailX".to_owned(), locale.new_mail(1))
+        ("LettAi".to_owned(), locale.new_mail(1))
     };
     if present(app, title, body, system_sound, None)
         && let Some(sound) = own_sound
@@ -480,7 +480,7 @@ pub(crate) fn test(app: &AppHandle, settings: &NotificationSettings, locale: Sup
     }
 }
 
-/// Plays one of MailX's own sounds, for choosing between them.
+/// Plays one of LettAi's own sounds, for choosing between them.
 pub(crate) fn preview(sound: NotificationSound) {
     sounds::play(sound);
 }
@@ -593,7 +593,7 @@ fn plan_send_result(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mailx_core::{MailAddress, NewMailMessage};
+    use lettai_core::{MailAddress, NewMailMessage};
 
     #[test]
     fn removed_accounts_reject_late_notifications_and_in_flight_settings_lookups() {
@@ -729,13 +729,13 @@ mod tests {
 
     #[test]
     fn snooze_due_respects_show_preview_and_privacy() {
-        let due = mailx_core::events::SnoozeDue {
+        let due = lettai_core::events::SnoozeDue {
             count: 1,
-            items: vec![mailx_core::events::SnoozeDueItem {
+            items: vec![lettai_core::events::SnoozeDueItem {
                 account_id: "a1".into(),
                 account_name: "工作邮箱".into(),
                 email_id: "e1".into(),
-                from: mailx_core::MailAddress {
+                from: lettai_core::MailAddress {
                     name: Some("Lin".into()),
                     address: "lin@example.com".into(),
                 },
@@ -885,7 +885,7 @@ mod tests {
         mixed.messages[1].in_main_list = true;
 
         let main_only = NotificationSettings {
-            scope: mailx_core::NotificationScope::MainList,
+            scope: lettai_core::NotificationScope::MainList,
             ..NotificationSettings::default()
         };
         let planned = plan(&mixed, &main_only, false).unwrap();

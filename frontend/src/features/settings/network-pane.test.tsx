@@ -25,7 +25,7 @@ function configuredSyncStatus(overrides: Partial<E2eeSyncStatus> = {}): E2eeSync
     backend: {
       kind: 'webdav',
       url: 'https://dav.example.com',
-      remotePath: 'mailx/mailx-sync.v1.json',
+      remotePath: 'lettai/lettai-sync.v1.json',
       username: 'alice',
       credentialConfigured: true,
       allowInsecureHttp: false,
@@ -164,7 +164,7 @@ describe('NetworkPane', () => {
       backend: {
         kind: 'webdav',
         url: 'https://dav.example.com',
-        remotePath: 'mailx/mailx-sync.v1.json',
+        remotePath: 'lettai/lettai-sync.v1.json',
         username: 'alice',
         password: { action: 'keep' },
         allowInsecureHttp: false,

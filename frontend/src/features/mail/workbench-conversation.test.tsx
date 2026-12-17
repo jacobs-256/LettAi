@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConversationPage, EmailDetail, EmailPage, EmailSummary, Folder } from '@/generated/accounts'
 import { exampleAccount, exampleEwsAccount, exampleFolderSyncState, exampleSyncState, testClient } from '@/features/accounts/test-fixtures'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { Toaster } from '@/components/ui/toast'
 import { withTitleBar } from '@/test/title-bar'
 import { createBodyDownloadQueue } from './body-download-queue'
@@ -311,7 +311,7 @@ describe('conversation reader', () => {
   it('keeps the normal reader when the thread cannot be read', async () => {
     const thread = threeMessages()
     const client = setup(thread, thread[2])
-    client.getConversation.mockRejectedValue(new MailxClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+    client.getConversation.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
     await open(client)
     expect(await screen.findByText('正文 m3')).toBeInTheDocument()
     expect(screen.queryByRole('tablist', { name: '阅读方式' })).not.toBeInTheDocument()
@@ -512,7 +512,7 @@ describe('conversation reader', () => {
     const originalUpdate = client.updateSettings.getMockImplementation()!
     client.updateSettings.mockImplementation(async (patch) => {
       if (patch.appearance) {
-        throw new MailxClientError({ code: 'storageUnavailable', message: '写入失败', field: null })
+        throw new LettaiClientError({ code: 'storageUnavailable', message: '写入失败', field: null })
       }
       return originalUpdate(patch)
     })
@@ -628,7 +628,7 @@ describe('conversation reader', () => {
     await waitFor(() => expect(client.getConversation.mock.calls.length).toBeGreaterThan(callsBefore))
     await waitFor(() => expect(rejectM3).not.toBeNull())
     // Now m3 detail fails with notFound.
-    rejectM3!(new MailxClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+    rejectM3!(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
 
     // Conversation migrates focus to surviving m2 instead of closing the reader.
     await waitFor(() => expect(screen.getByText('正文 m2').closest('article')).toHaveAttribute('data-active', 'true'))

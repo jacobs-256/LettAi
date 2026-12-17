@@ -34,7 +34,7 @@ import { useMailTags } from '@/features/mail/use-mail-tags'
 import type { MailTag } from '@/generated/accounts'
 import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
 import { t } from '@/i18n'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { SettingsGroup, SettingsLoadError, SettingsPage } from './settings-layout'
 
@@ -42,7 +42,7 @@ const controlledSorting: NonNullable<Parameters<typeof useSortable>[0]['plugins'
   (defaults) => defaults.filter((plugin) => plugin !== OptimisticSortingPlugin)
 
 /** Settings → Mail → Tags: manage local cross-account tags and their sidebar order. */
-export function TagsPane({ client }: { client: MailxClient }) {
+export function TagsPane({ client }: { client: LettaiClient }) {
   useTranslation(['settings', 'mail'])
   const mailTags = useMailTags(client)
   const [creating, setCreating] = useState(false)

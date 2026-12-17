@@ -4,7 +4,7 @@ import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import type { ArchiveInboxCategoryRequest, EmailSummary, Folder, SelectedEmail } from '@/generated/accounts'
 import { toast } from '@/components/ui/toast'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import type { BatchSettle } from './use-delete-email'
 import { SELECTION_LIMIT } from './use-list-selection'
@@ -15,7 +15,7 @@ export function canArchive(email: Pick<EmailSummary, 'folderId' | 'localOnly'>, 
 }
 
 /** The shared archive call: changes the emails, then refreshes lists, counts and opened copies. */
-function useArchiveChange(client: MailxClient) {
+function useArchiveChange(client: LettaiClient) {
   const queryClient = useQueryClient()
   const refresh = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: mailKeys.emailLists() })
@@ -61,7 +61,7 @@ function useArchiveChange(client: MailxClient) {
  * touched. The toast restores exactly this change through a host receipt.
  * `onHidden` runs once an email left the view, so the reader can let go of it.
  */
-export function useArchiveEmail(client: MailxClient, onHidden: (email: EmailSummary) => void) {
+export function useArchiveEmail(client: LettaiClient, onHidden: (email: EmailSummary) => void) {
   const { change, undo } = useArchiveChange(client)
   const latest = useRef(onHidden)
   useEffect(() => {
@@ -91,7 +91,7 @@ export function useArchiveEmail(client: MailxClient, onHidden: (email: EmailSumm
  * copies, gone meanwhile) are reported back as not done; one toast covers the
  * batch, and its undo restores everything the call changed.
  */
-export function useArchiveEmails(client: MailxClient, onHidden: (email: { id: string }) => void) {
+export function useArchiveEmails(client: LettaiClient, onHidden: (email: { id: string }) => void) {
   const { change, undo } = useArchiveChange(client)
   const latest = useRef(onHidden)
   useEffect(() => {
@@ -130,7 +130,7 @@ export function useArchiveEmails(client: MailxClient, onHidden: (email: { id: st
 }
 
 /** Archives every visible inbox message matching a category with a 5-second Undo toast. */
-export function useArchiveInboxCategory(client: MailxClient) {
+export function useArchiveInboxCategory(client: LettaiClient) {
   const queryClient = useQueryClient()
   const refresh = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: mailKeys.emailLists() })

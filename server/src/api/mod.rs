@@ -18,7 +18,7 @@ use axum::routing::{any, delete, get, post};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use http::{HeaderMap, Method, StatusCode, header};
-use mailx_core::{
+use lettai_core::{
     ActionItemExportInput, ActionItemKind, ActionItemStatus, AddAttachmentRequest, ApiResult,
     AppError, CreateAccountRequest, CreateDraftRequest, EmailListQuery, ErrorCode,
     MAX_IMPORT_FILES, MAX_SIGNATURE_IMAGE_BYTES, MAX_TEMPLATE_ATTACHMENT_BYTES, StartupStatus,
@@ -155,7 +155,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/v1/templates/images/{image_id}",
             get(templates_image_preview),
         )
-        // Complete typed RPC surface covering every `MailxClient` operation
+        // Complete typed RPC surface covering every `LettaiClient` operation
         .route("/api/v1/rpc/{command}", post(rpc_dispatch))
         .route("/oauth", any(not_found))
         .route("/oauth/{*rest}", any(not_found))
@@ -697,7 +697,7 @@ async fn auth_oidc_callback(
         }
     };
 
-    // Eagerly initialize the user's isolated runtime directory (`mailx.sqlite3`, etc.) on login.
+    // Eagerly initialize the user's isolated runtime directory (`lettai.sqlite3`, etc.) on login.
     if state.tenants.get_or_open(&created.user.id).await.is_err() {
         return attach_clear_oidc_tx_cookie(
             redirect_found("/?auth_error=server_busy"),
@@ -735,7 +735,7 @@ async fn auth_local_setup(
                 &req.email,
                 &req.display_name,
                 &req.password,
-                "MailX",
+                "LettAi",
             )
         })
         .await
@@ -991,7 +991,7 @@ async fn sse_events(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
                 Ok::<Event, Infallible>(
                     Event::default()
                         .id(payload.id.to_string())
-                        .event("mailx-state")
+                        .event("lettai-state")
                         .data(envelope.to_string()),
                 )
             }
@@ -1088,7 +1088,7 @@ async fn accounts_oauth_callback() -> impl IntoResponse {
     (
         StatusCode::OK,
         [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>MailX OAuth</title></head><body><p>Authorization complete. You may close this tab and return to MailX.</p><script>window.close();</script></body></html>",
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>LettAi OAuth</title></head><body><p>Authorization complete. You may close this tab and return to LettAi.</p><script>window.close();</script></body></html>",
     )
 }
 
@@ -1267,7 +1267,7 @@ async fn drafts_upload_inline_images(
         }
     } else {
         let file_name = headers
-            .get("x-mailx-file-name")
+            .get("x-lettai-file-name")
             .and_then(|v| v.to_str().ok())
             .and_then(|raw| percent_encoding::percent_decode_str(raw).decode_utf8().ok())
             .map(|s| s.into_owned())
@@ -1418,11 +1418,11 @@ async fn emails_prepare_body(
     };
     let policy = settings.security.remote_images;
     let allow = match policy {
-        mailx_core::RemoteImagePolicy::Automatic => true,
-        mailx_core::RemoteImagePolicy::Ask => args.load_remote_images,
-        mailx_core::RemoteImagePolicy::Never => false,
+        lettai_core::RemoteImagePolicy::Automatic => true,
+        lettai_core::RemoteImagePolicy::Ask => args.load_remote_images,
+        lettai_core::RemoteImagePolicy::Never => false,
     };
-    let explicit = policy == mailx_core::RemoteImagePolicy::Ask && args.load_remote_images;
+    let explicit = policy == lettai_core::RemoteImagePolicy::Ask && args.load_remote_images;
     let translation = args
         .translation
         .map(|target| (target, settings.translation.include_quotes));
@@ -1542,7 +1542,7 @@ async fn emails_download_decrypted_attachment(
 async fn openpgp_download_secret_key_backup(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-    Json(request): Json<mailx_core::openpgp::ExportOpenPgpSecretKeyRequest>,
+    Json(request): Json<lettai_core::openpgp::ExportOpenPgpSecretKeyRequest>,
 ) -> Response {
     let (_session, runtime) =
         match require_authenticated_runtime(&state, &Method::POST, &headers).await {
@@ -1611,7 +1611,7 @@ async fn action_items_download_ics(
             Ok(p) => p,
             Err(r) => return r,
         };
-    let ics = match mailx_core::MailxCore::generate_action_item_ics(&req.input) {
+    let ics = match lettai_core::LettaiCore::generate_action_item_ics(&req.input) {
         Ok(text) => text,
         Err(err) => return api_err(StatusCode::BAD_REQUEST, err),
     };
@@ -1690,7 +1690,7 @@ async fn signatures_upload_images(
     }
 
     let file_name = headers
-        .get("x-mailx-file-name")
+        .get("x-lettai-file-name")
         .and_then(|v| v.to_str().ok())
         .and_then(|raw| percent_encoding::percent_decode_str(raw).decode_utf8().ok())
         .map(|s| s.into_owned())

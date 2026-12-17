@@ -14,11 +14,11 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use mailx_core::secrets::{SecretStore, SecretStoreError, SecretValue};
+use lettai_core::secrets::{SecretStore, SecretStoreError, SecretValue};
 use serde::{Deserialize, Serialize};
 
 /// Key of the vault inside the backing store. Real secret keys start with
-/// `mailx/`, so the two can never collide.
+/// `lettai/`, so the two can never collide.
 const VAULT_KEY: &str = "vault";
 const VERSION: u32 = 1;
 
@@ -208,8 +208,8 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    const OLD_A: &str = "mailx/a/1";
-    const OLD_B: &str = "mailx/b/2";
+    const OLD_A: &str = "lettai/a/1";
+    const OLD_B: &str = "lettai/b/2";
 
     #[derive(Default)]
     struct Backend {
@@ -307,11 +307,11 @@ mod tests {
     fn secrets_round_trip_through_a_single_backend_item() {
         let backend = Backend::with_items(&[]);
         let vault = store(&backend);
-        vault.set("mailx/x/1", &value("one")).unwrap();
-        vault.set("mailx/y/2", &value("two")).unwrap();
-        assert_eq!(read(&vault, "mailx/x/1").as_deref(), Some("one"));
-        assert_eq!(read(&vault, "mailx/y/2").as_deref(), Some("two"));
-        assert_eq!(read(&vault, "mailx/none/3"), None);
+        vault.set("lettai/x/1", &value("one")).unwrap();
+        vault.set("lettai/y/2", &value("two")).unwrap();
+        assert_eq!(read(&vault, "lettai/x/1").as_deref(), Some("one"));
+        assert_eq!(read(&vault, "lettai/y/2").as_deref(), Some("two"));
+        assert_eq!(read(&vault, "lettai/none/3"), None);
         // Everything lives in one item, so a keychain only ever asks about one.
         let items = backend.items.lock().unwrap();
         assert_eq!(items.keys().collect::<Vec<_>>(), [VAULT_KEY]);
@@ -323,16 +323,16 @@ mod tests {
         let writer = store(&backend);
         for index in 0..5 {
             writer
-                .set(&format!("mailx/a/{index}"), &value("secret"))
+                .set(&format!("lettai/a/{index}"), &value("secret"))
                 .unwrap();
         }
         let before = backend.vault_reads.load(Ordering::SeqCst);
 
         let fresh = store(&backend);
         for index in 0..5 {
-            assert!(read(&fresh, &format!("mailx/a/{index}")).is_some());
+            assert!(read(&fresh, &format!("lettai/a/{index}")).is_some());
         }
-        assert_eq!(read(&fresh, "mailx/none/9"), None);
+        assert_eq!(read(&fresh, "lettai/none/9"), None);
         assert_eq!(backend.vault_reads.load(Ordering::SeqCst) - before, 1);
     }
 
@@ -340,18 +340,18 @@ mod tests {
     fn a_failed_write_changes_nothing() {
         let backend = Backend::with_items(&[]);
         let vault = store(&backend);
-        vault.set("mailx/x/1", &value("old")).unwrap();
+        vault.set("lettai/x/1", &value("old")).unwrap();
         backend.fail_writes.store(true, Ordering::SeqCst);
         assert_eq!(
-            vault.set("mailx/x/1", &value("new")),
+            vault.set("lettai/x/1", &value("new")),
             Err(SecretStoreError::Unavailable)
         );
         assert_eq!(
-            vault.set("mailx/y/2", &value("other")),
+            vault.set("lettai/y/2", &value("other")),
             Err(SecretStoreError::Unavailable)
         );
-        assert_eq!(read(&vault, "mailx/x/1").as_deref(), Some("old"));
-        assert_eq!(read(&vault, "mailx/y/2"), None);
+        assert_eq!(read(&vault, "lettai/x/1").as_deref(), Some("old"));
+        assert_eq!(read(&vault, "lettai/y/2"), None);
     }
 
     #[test]
@@ -363,7 +363,7 @@ mod tests {
                 let vault = vault.clone();
                 std::thread::spawn(move || {
                     vault
-                        .set(&format!("mailx/t/{index}"), &value(&format!("v{index}")))
+                        .set(&format!("lettai/t/{index}"), &value(&format!("v{index}")))
                         .unwrap();
                 })
             })
@@ -374,7 +374,7 @@ mod tests {
         let fresh = store(&backend);
         for index in 0..16 {
             assert_eq!(
-                read(&fresh, &format!("mailx/t/{index}")),
+                read(&fresh, &format!("lettai/t/{index}")),
                 Some(format!("v{index}"))
             );
         }
@@ -453,8 +453,8 @@ mod tests {
         let backend = Backend::with_items(&[(OLD_A, "pw-a"), (OLD_B, "pw-b")]);
         let vault = store(&backend);
         read(&vault, OLD_A);
-        vault.set("mailx/c/3", &value("pw-c")).unwrap();
-        for key in [OLD_A, OLD_B, "mailx/c/3", "mailx/none/9"] {
+        vault.set("lettai/c/3", &value("pw-c")).unwrap();
+        for key in [OLD_A, OLD_B, "lettai/c/3", "lettai/none/9"] {
             vault.delete(key).unwrap();
             vault.delete(key).unwrap();
             assert_eq!(read(&vault, key), None, "{key} came back");
@@ -483,12 +483,12 @@ mod tests {
             let backend = Backend::with_items(&[(VAULT_KEY, bad)]);
             let vault = store(&backend);
             assert_eq!(
-                get_error(&vault, "mailx/x/1"),
+                get_error(&vault, "lettai/x/1"),
                 SecretStoreError::Failed,
                 "{bad}"
             );
             assert_eq!(
-                vault.set("mailx/x/1", &value("new")),
+                vault.set("lettai/x/1", &value("new")),
                 Err(SecretStoreError::Failed)
             );
             assert_eq!(backend.raw_vault().as_deref(), Some(bad));
@@ -498,13 +498,13 @@ mod tests {
     #[test]
     fn a_locked_keychain_is_reported_and_retried() {
         let backend = Backend::with_items(&[]);
-        store(&backend).set("mailx/x/1", &value("pw")).unwrap();
+        store(&backend).set("lettai/x/1", &value("pw")).unwrap();
         let vault = store(&backend);
         *backend.read_error.lock().unwrap() = Some(SecretStoreError::Locked);
-        assert_eq!(get_error(&vault, "mailx/x/1"), SecretStoreError::Locked);
-        assert_eq!(get_error(&vault, "mailx/x/1"), SecretStoreError::Locked);
+        assert_eq!(get_error(&vault, "lettai/x/1"), SecretStoreError::Locked);
+        assert_eq!(get_error(&vault, "lettai/x/1"), SecretStoreError::Locked);
         *backend.read_error.lock().unwrap() = None;
-        assert_eq!(read(&vault, "mailx/x/1").as_deref(), Some("pw"));
+        assert_eq!(read(&vault, "lettai/x/1").as_deref(), Some("pw"));
     }
 
     /// A pre-vault install: three accounts, each with a password stored as its
@@ -515,7 +515,7 @@ mod tests {
         let backend = Backend::with_items(&[]);
         // Created through the plain per-item store, as earlier builds did.
         let mut service =
-            mailx_core::AccountService::open(directory.path(), backend.clone()).unwrap();
+            lettai_core::AccountService::open(directory.path(), backend.clone()).unwrap();
         for index in 0..accounts {
             service
                 .create(
@@ -546,7 +546,7 @@ mod tests {
             .lock()
             .unwrap()
             .keys()
-            .filter(|key| key.starts_with("mailx/"))
+            .filter(|key| key.starts_with("lettai/"))
             .cloned()
             .collect();
         keys.sort();
@@ -562,7 +562,7 @@ mod tests {
 
         // First start with the vault: listing the accounts reads every password.
         let first = Arc::new(store(&backend));
-        let service = mailx_core::AccountService::open(directory.path(), first.clone()).unwrap();
+        let service = lettai_core::AccountService::open(directory.path(), first.clone()).unwrap();
         let accounts = service.list().unwrap();
         assert_eq!(accounts.len(), 3);
         assert!(accounts.iter().all(|account| {
@@ -583,7 +583,7 @@ mod tests {
         // Second start: the vault is read once, the old items are cleaned up.
         let before = backend.vault_reads.load(Ordering::SeqCst);
         let second = Arc::new(store(&backend));
-        let service = mailx_core::AccountService::open(directory.path(), second).unwrap();
+        let service = lettai_core::AccountService::open(directory.path(), second).unwrap();
         assert!(
             service
                 .list()
@@ -603,7 +603,7 @@ mod tests {
         let directory = tempfile::TempDir::new().unwrap();
         let backend = Backend::with_items(&[]);
         let mut service =
-            mailx_core::AccountService::open(directory.path(), Arc::new(store(&backend))).unwrap();
+            lettai_core::AccountService::open(directory.path(), Arc::new(store(&backend))).unwrap();
         service
             .create(
                 serde_json::from_value(serde_json::json!({
@@ -629,9 +629,9 @@ mod tests {
         let backend = Backend::with_items(&[]);
         let vault = store(&backend);
         vault
-            .set("mailx/x/1", &value("synthetic-password"))
+            .set("lettai/x/1", &value("synthetic-password"))
             .unwrap();
-        let shown = format!("{:?}", vault.get("mailx/x/1").unwrap());
+        let shown = format!("{:?}", vault.get("lettai/x/1").unwrap());
         assert!(!shown.contains("synthetic-password"), "{shown}");
     }
 }

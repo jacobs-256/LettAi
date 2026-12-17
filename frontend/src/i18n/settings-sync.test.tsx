@@ -73,7 +73,7 @@ describe('language settings synchronization', () => {
     await waitFor(() => expect(i18n.language).toBe('en'))
     expect(client.updateSettings).toHaveBeenCalledWith({ general: { language: 'en', autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: 'inbox', downloadDirectory: null, askDownloadLocation: true } })
     expect(screen.getByRole('combobox', { name: 'Language' })).toHaveTextContent('English')
-    expect(JSON.parse(localStorage.getItem('mailx.language')!)).toEqual({ language: 'en', effectiveLocale: 'en' })
+    expect(JSON.parse(localStorage.getItem('lettai.language')!)).toEqual({ language: 'en', effectiveLocale: 'en' })
   })
 
   it('keeps the previous language if saving fails', async () => {

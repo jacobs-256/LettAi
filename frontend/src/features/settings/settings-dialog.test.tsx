@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { exampleAccount, testClient } from '@/features/accounts/test-fixtures'
 import { DEFAULT_APPEARANCE } from '@/lib/appearance'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { SettingsDialog, type SettingsTarget } from './settings-dialog'
 import { DEFAULT_BADGE, DEFAULT_NOTIFICATIONS } from '@/features/notifications/defaults'
 import { DEFAULT_NOW } from '@/features/now/modules/defaults'
@@ -14,7 +14,7 @@ import { UpdaterProvider } from '@/features/updater/updater-provider'
 function renderDialog(client = testClient(), target: SettingsTarget = { section: 'appearance' }) {
   const onClose = vi.fn()
   render(<SettingsDialog client={client} target={target} onClose={onClose} />)
-  return { client, onClose, dialog: screen.getByRole('dialog', { name: '设置' }) }
+  return { client, onClose, dialog: screen.getByRole('region', { name: '设置' }) }
 }
 
 afterEach(() => {
@@ -107,10 +107,10 @@ describe('settings dialog', () => {
   it('shows a visible title and keeps navigation on narrow windows', () => {
     const { dialog } = renderDialog()
     expect(within(dialog).getByRole('heading', { name: '设置' })).toBeVisible()
-    for (const name of ['外观', '收信', '发信', '增强', '翻译', '联系人', '标签', '本机存储', '隐私与安全', '关于']) expect(within(dialog).getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['外观', '收信', '发信', '增强', '翻译', '联系人', '标签', '规则', '本机存储', '隐私与安全', '关于']) expect(within(dialog).getByRole('button', { name })).toBeInTheDocument()
     const mailGroup = within(dialog).getByTestId('settings-nav-group-mail')
     const mailNavLabels = within(mailGroup).getAllByRole('button').map((button) => button.textContent)
-    expect(mailNavLabels).toEqual(['收信', '发信', '增强', '翻译', '联系人', '标签', '本机存储', '隐私与安全', '邮件加密'])
+    expect(mailNavLabels).toEqual(['收信', '发信', '增强', '翻译', '联系人', '标签', '规则', '本机存储', '隐私与安全', '邮件加密'])
     // Signatures live on the Compose page, and About is the entry at the foot of the navigation.
     expect(within(dialog).queryByRole('button', { name: '签名' })).not.toBeInTheDocument()
     expect(within(dialog).queryByRole('button', { name: '安全性' })).not.toBeInTheDocument()
@@ -118,12 +118,12 @@ describe('settings dialog', () => {
     expect(within(nav).queryByRole('button', { name: '关于' })).not.toBeInTheDocument()
   })
 
-  it('opens About from the MailX name and version at the foot of the navigation', async () => {
+  it('opens About from the LettAi name and version at the foot of the navigation', async () => {
     const client = testClient()
     render(<UpdaterProvider client={client}><SettingsDialog client={client} target={{ section: 'general' }} onClose={() => undefined} /></UpdaterProvider>)
-    const dialog = screen.getByRole('dialog', { name: '设置' })
+    const dialog = screen.getByRole('region', { name: '设置' })
     const about = within(dialog).getByRole('button', { name: '关于' })
-    expect(about).toHaveTextContent('MailX')
+    expect(about).toHaveTextContent('LettAi')
     expect(about).not.toHaveAttribute('aria-current')
     await userEvent.click(about)
     expect(within(dialog).getByRole('heading', { name: '关于' })).toBeInTheDocument()
@@ -190,7 +190,7 @@ describe('settings dialog', () => {
 
   it('rolls the undo choice back when the core refuses it', async () => {
     const client = testClient()
-    client.updateSettings.mockRejectedValue(new MailxClientError({ code: 'validation', field: 'compose.undoSendSeconds', message: '不支持的撤销时间。' }))
+    client.updateSettings.mockRejectedValue(new LettaiClientError({ code: 'validation', field: 'compose.undoSendSeconds', message: '不支持的撤销时间。' }))
     renderDialog(client, { section: 'compose' })
     const undo = await screen.findByRole('combobox', { name: '撤销发送' })
     await userEvent.click(undo)
@@ -413,7 +413,7 @@ describe('settings dialog', () => {
   it('keeps a rejected font list in the field with an error', async () => {
     const client = testClient()
     vi.mocked(client.updateSettings).mockRejectedValue(
-      new MailxClientError({ code: 'validation', message: '输入内容无效。', field: 'appearance.interfaceFont' }),
+      new LettaiClientError({ code: 'validation', message: '输入内容无效。', field: 'appearance.interfaceFont' }),
     )
     renderDialog(client, { section: 'appearance' })
     await userEvent.click(await screen.findByRole('button', { name: '界面字体' }))

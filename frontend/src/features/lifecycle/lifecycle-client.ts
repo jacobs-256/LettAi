@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import type { ApiResult } from '@/generated/accounts'
 import { onDesktopShell } from '@/lib/host'
-import { clientFailure, MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import type { WindowPlatform } from '@/features/window-chrome/window-host'
 import type { CommandId } from '@/features/app-menu/model'
 
@@ -40,8 +40,8 @@ export interface LifecycleClient {
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   let result: ApiResult<T>
-  try { result = await invoke<ApiResult<T>>(command, args) } catch { throw new MailxClientError(clientFailure(null)) }
-  if (!result.ok) throw new MailxClientError(result.error)
+  try { result = await invoke<ApiResult<T>>(command, args) } catch { throw new LettaiClientError(clientFailure(null)) }
+  if (!result.ok) throw new LettaiClientError(result.error)
   return result.data
 }
 
@@ -49,20 +49,20 @@ export function createDesktopLifecycleClient(): LifecycleClient | null {
   if (!onDesktopShell()) return null
   return {
     getSnapshot: () => call<LifecycleSnapshot>('app_get_lifecycle'),
-    onSnapshot: (listener) => getCurrentWebviewWindow().listen<LifecycleSnapshot>('mailx://lifecycle', ({ payload }) => listener(payload)),
+    onSnapshot: (listener) => getCurrentWebviewWindow().listen<LifecycleSnapshot>('lettai://lifecycle', ({ payload }) => listener(payload)),
     resolveClose: (choice) => call<void>('app_resolve_close', choice),
     quit: () => call<void>('app_quit'),
     cancelQuit: (generation) => call<void>('app_cancel_quit', { generation: generation ?? null }),
     confirmQuit: (generation) => call<void>('app_confirm_quit', { generation }),
     confirmBackgroundRelease: (generation) => call<void>('app_confirm_background_release', { generation }),
     cancelBackgroundRelease: (generation) => call<void>('app_cancel_background_release', { generation: generation ?? null }),
-    onDesktopAction: (listener) => getCurrentWebviewWindow().listen<DesktopAction>('mailx://desktop-action', ({ payload }) => listener(payload)),
+    onDesktopAction: (listener) => getCurrentWebviewWindow().listen<DesktopAction>('lettai://desktop-action', ({ payload }) => listener(payload)),
     setDesktopReady: (ready) => call<void>('app_desktop_ready', { ready }),
   }
 }
 
 /** Browser previews simulate a close without closing the browser tab. */
-export function createPreviewLifecycleClient(platform: WindowPlatform, settings: Pick<MailxClient, 'getSettings' | 'updateSettings'>, backgroundAvailable = true) {
+export function createPreviewLifecycleClient(platform: WindowPlatform, settings: Pick<LettaiClient, 'getSettings' | 'updateSettings'>, backgroundAvailable = true) {
   // Like the desktop host: every platform shows an unread badge; only the Windows tray flashes.
   let snapshot: LifecycleSnapshot = { revision: 0, platform, backgroundAvailable, badgeAvailable: true, trayFlashAvailable: platform === 'windows', closeRequestId: null, releaseRequestId: null, quitRequestId: null, quitting: false, quitTimedOut: false }
   let requestId = 0

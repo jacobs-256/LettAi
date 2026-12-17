@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 
 /**
  * Tracks a quiet, monotonic integer percentage (`1..99`) while an on-demand
@@ -8,7 +8,7 @@ import type { MailxClient } from '@/lib/mailx-client'
  * flash `0%` or `100%`.
  */
 export function useBodyDownloadPercent(
-  client: MailxClient,
+  client: LettaiClient,
   emailId: string,
   active: boolean,
 ): number | null {

@@ -20,12 +20,12 @@ import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import type { SaveTemplateFromDraftRequest, Template } from '@/generated/accounts'
 import { useTemplateMutation, useTemplates } from '@/features/settings/template-queries'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { DraftUnsavedError, type DraftEditor } from './use-draft-editor'
 
 type TemplateMenuProps = {
-  client: MailxClient
+  client: LettaiClient
   draftId: string
   editor: DraftEditor
   disabled: boolean
@@ -129,7 +129,7 @@ export function TemplateMenu({ client, draftId, editor, disabled, run, onManage 
 
 /** Names the template made from what the user wrote; the draft is saved first so nothing typed is left out. */
 function SaveTemplateDialog({ client, draftId, editor, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   draftId: string
   editor: DraftEditor
   onClose: () => void

@@ -42,7 +42,7 @@ import {
 } from '@/features/settings/settings-queries'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { reportFailureTo } from '@/lib/report-failure'
 import { cn } from '@/lib/utils'
 import { sanitizeDraftRecipient } from './mailto'
@@ -116,7 +116,7 @@ export function AddressBoundary({
   resetKey,
   children,
 }: {
-  client: MailxClient
+  client: LettaiClient
   address: MailAddress
   label?: string
   className?: string
@@ -154,7 +154,7 @@ export function AddressChip({
   onOpen,
   className,
 }: {
-  client: MailxClient
+  client: LettaiClient
   accountId: string
   address: MailAddress
   /** Optional display label override (e.g. `我` in thread card headers). */
@@ -258,7 +258,7 @@ function AddressPopoverBody({
   actions,
   onClose,
 }: {
-  client: MailxClient
+  client: LettaiClient
   accountId: string
   address: MailAddress
   actions?: AddressActions
@@ -658,7 +658,7 @@ export function AddressListRow({
 }: {
   label: string
   addresses: MailAddress[]
-  client: MailxClient
+  client: LettaiClient
   accountId: string
   actions?: AddressActions
   onOpen?: () => void

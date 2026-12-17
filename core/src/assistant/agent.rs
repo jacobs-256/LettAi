@@ -624,7 +624,7 @@ fn execute(
     let Some(grant) = grant_for(inner, &settings) else {
         return Step::Done(Executed::failed(
             "unavailable",
-            "MailX is temporarily unavailable.",
+            "LettAi is temporarily unavailable.",
         ));
     };
     if !approved {
@@ -650,7 +650,7 @@ fn execute(
                 }
                 Err(_) => Step::Done(Executed::failed(
                     "unavailable",
-                    "MailX is temporarily unavailable.",
+                    "LettAi is temporarily unavailable.",
                 )),
             };
         }

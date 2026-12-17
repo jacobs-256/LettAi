@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { testClient } from '@/features/accounts/test-fixtures'
-import type { BodyLinkRequest } from '@/lib/mailx-client'
+import type { BodyLinkRequest } from '@/lib/lettai-client'
 import { DEFAULT_APPEARANCE } from '@/lib/appearance'
 import { setActiveWebBodyOrigin } from '@/features/web-auth/auth-api'
 import { isTauri } from '@tauri-apps/api/core'
@@ -17,7 +17,7 @@ import { DEFAULT_BADGE, DEFAULT_NOTIFICATIONS } from '@/features/notifications/d
 import { DEFAULT_NOW } from '@/features/now/modules/defaults'
 import { DEFAULT_LAYOUT } from '@/features/shell/layout-defaults'
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn(() => true), convertFileSrc: () => 'mailx-body://localhost/' }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn(() => true), convertFileSrc: () => 'lettai-body://localhost/' }))
 const url = 'https://example.com/a/long/path?destination=complete&x=1#fragment'
 function setup() {
   const client = testClient()
@@ -80,7 +80,7 @@ describe('isolated body, inline links and image policy', () => {
     await frame()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(client.prepareBody).toHaveBeenCalledTimes(2)
-    expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=token-1')
+    expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=token-1')
   })
 
   it('cancels a scheduled prepareBody auto-retry when unmounted before the delay elapses', async () => {
@@ -127,7 +127,7 @@ describe('isolated body, inline links and image policy', () => {
     await frame()
     await waitFor(() => expect(client.prepareBody).toHaveBeenCalledTimes(2))
     expect(client.releaseBody).toHaveBeenCalledWith('one', 'token-1')
-    await waitFor(() => expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=token-2'))
+    await waitFor(() => expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=token-2'))
     await frame()
     expect(await screen.findByRole('alert')).toHaveTextContent('正文没有加载出来')
     expect(screen.queryByTitle('邮件 HTML 正文')).not.toBeInTheDocument()
@@ -173,11 +173,11 @@ describe('isolated body, inline links and image policy', () => {
     expect(screen.queryByText('部分邮件图片未能显示。')).not.toBeInTheDocument()
     client.imageStatus.mockResolvedValue([{ ...pixel, error: null }])
     await userEvent.click(screen.getByRole('button', { name: '重试图片' }))
-    await waitFor(() => expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=retry-document'))
+    await waitFor(() => expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=retry-document'))
     await frame()
     expect(client.prepareBody).toHaveBeenLastCalledWith('one', true)
     expect(client.retryImages).toHaveBeenCalledExactlyOnceWith('one', 'token-2')
-    expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=retry-document')
+    expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=retry-document')
     expect(client.updateSettings).not.toHaveBeenCalled()
     expect(screen.queryByLabelText('远程图片提示')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.queryByLabelText('图片加载状态')).not.toBeInTheDocument())
@@ -245,12 +245,12 @@ describe('isolated body, inline links and image policy', () => {
     expect(screen.getAllByRole('button', { name: '图片加载状态' })).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: '重试图片' }))
     expect(client.retryImages).toHaveBeenCalledExactlyOnceWith('one', 'translated')
-    await waitFor(() => expect(screen.getByTitle('邮件 HTML 正文（译文）')).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=retry-document'))
+    await waitFor(() => expect(screen.getByTitle('邮件 HTML 正文（译文）')).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=retry-document'))
     fireEvent.load(screen.getByTitle('邮件 HTML 正文（译文）'))
     await userEvent.click(await screen.findByRole('button', { name: '图片加载状态' }))
     expect(await screen.findByRole('dialog', { name: '图片加载状态' })).toHaveTextContent('1 张图片未能加载')
     expect(screen.queryByText('部分邮件图片未能显示。')).not.toBeInTheDocument()
-    expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=original')
+    expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=original')
   })
 
   it('releases a retry token that arrives after the reader closed', async () => {
@@ -274,7 +274,7 @@ describe('isolated body, inline links and image policy', () => {
     document.documentElement.classList.add('dark')
     try {
       render(<BodyDocument client={client} emailId="one" />)
-      expect(await frame()).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=token-1&scheme=dark')
+      expect(await frame()).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=token-1&scheme=dark')
       vi.mocked(client.getSettings).mockResolvedValue({
         settings: { profiles: { profiles: [], activeProfileId: null, shortcutSlots: [] }, general: { language: 'zh-CN', autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: false, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: { ...DEFAULT_APPEARANCE, mailTheme: 'light' }, security: { remoteImages: 'ask', senderAvatars: false }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: false, senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false } }, translation: { provider: null, microsoftRegion: '', route: { kind: 'direct' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } },
         effectiveLocale: 'zh-CN', revision: 0, stored: true, recovered: false,
@@ -288,7 +288,7 @@ describe('isolated body, inline links and image policy', () => {
     const { client, emit } = setup()
     render(<BodyDocument client={client} emailId="one" />)
     const iframe = await frame()
-    expect(iframe).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=token-1')
+    expect(iframe).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=token-1')
     expect(iframe).toHaveAttribute('sandbox', 'allow-scripts')
     expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer')
     expect(iframe).not.toHaveAttribute('srcdoc')
@@ -594,7 +594,7 @@ describe('isolated body, inline links and image policy', () => {
 describe('auto-height body document and feedback guard', () => {
   afterEach(() => {
     vi.useRealTimers()
-    window.localStorage.removeItem('mailx.disableBodyAutosize')
+    window.localStorage.removeItem('lettai.disableBodyAutosize')
   })
 
   it('guards against A<->B oscillation and constant-step drift while allowing organic image growth', () => {
@@ -646,7 +646,7 @@ describe('auto-height body document and feedback guard', () => {
     const postSpy = vi.spyOn(iframe.contentWindow!, 'postMessage')
     expect(iframe).toHaveAttribute('sandbox', 'allow-scripts')
     expect(iframe).toHaveAttribute('scrolling', 'no')
-    expect(iframe).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=token-1&autosize=1')
+    expect(iframe).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=token-1&autosize=1')
     expect(iframe.className).not.toContain('opacity-0')
     expect(iframe.className).not.toContain('transition-opacity')
     expect(screen.getByTestId('body-autosize-mask')).toBeInTheDocument()
@@ -656,29 +656,29 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'https://evil.example',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-height', height: 999 },
+        data: { type: 'lettai:body-height', height: 999 },
       }))
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: window,
-        data: { type: 'mailx:body-height', height: 888 },
+        data: { type: 'lettai:body-height', height: 888 },
       }))
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'https://evil.example',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-focus' },
+        data: { type: 'lettai:body-focus' },
       }))
     })
     expect(onHeightChange).not.toHaveBeenCalled()
     expect(onFocus).not.toHaveBeenCalled()
-    expect(postSpy).not.toHaveBeenCalledWith({ type: 'mailx:body-height-ack', overflow: 'hidden' }, '*')
+    expect(postSpy).not.toHaveBeenCalledWith({ type: 'lettai:body-height-ack', overflow: 'hidden' }, '*')
 
     // Valid focus message activates the card cleanly.
     act(() => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-focus' },
+        data: { type: 'lettai:body-focus' },
       }))
     })
     expect(onFocus).toHaveBeenCalledTimes(1)
@@ -688,7 +688,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-height', height: 342.4, clamped: false },
+        data: { type: 'lettai:body-height', height: 342.4, clamped: false },
       }))
     })
     expect(iframe.style.height).toBe('343px')
@@ -696,19 +696,19 @@ describe('auto-height body document and feedback guard', () => {
     expect(screen.queryByTestId('body-autosize-mask')).not.toBeInTheDocument()
     expect(iframe).toHaveAttribute('scrolling', 'no')
     expect(onHeightChange).toHaveBeenLastCalledWith(343)
-    expect(postSpy).toHaveBeenCalledWith({ type: 'mailx:body-height-ack', overflow: 'hidden' }, '*')
+    expect(postSpy).toHaveBeenCalledWith({ type: 'lettai:body-height-ack', overflow: 'hidden' }, '*')
 
     // Clamped height replies with overflow:'auto' and removes scrolling="no" so internal scrolling stays usable.
     act(() => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-height', height: 999_999, clamped: true },
+        data: { type: 'lettai:body-height', height: 999_999, clamped: true },
       }))
     })
     expect(iframe.style.height).toBe(`${MAX_AUTO_HEIGHT}px`)
     expect(iframe).not.toHaveAttribute('scrolling', 'no')
-    expect(postSpy).toHaveBeenCalledWith({ type: 'mailx:body-height-ack', overflow: 'auto' }, '*')
+    expect(postSpy).toHaveBeenCalledWith({ type: 'lettai:body-height-ack', overflow: 'auto' }, '*')
   })
 
   it('falls back to a visible scrollable height after timeout and still upgrades when a late height arrives', async () => {
@@ -728,23 +728,23 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-height', height: 260 },
+        data: { type: 'lettai:body-height', height: 260 },
       }))
     })
     expect(iframe.style.height).toBe('260px')
   })
 
   it('falls back to a fixed-height non-autosize frame when the autosize kill-switch is set', async () => {
-    window.localStorage.setItem('mailx.disableBodyAutosize', '1')
+    window.localStorage.setItem('lettai.disableBodyAutosize', '1')
     const { client } = setup()
     render(<BodyDocument client={client} emailId="one" autoHeight />)
     const iframe = await frame()
     expect(iframe).toHaveAttribute('sandbox', 'allow-scripts')
     expect(iframe).not.toHaveAttribute('scrolling', 'no')
-    expect(iframe).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=token-1')
+    expect(iframe).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=token-1')
   })
 
-  it('opens a trusted link menu to copy or open the real URL without exposing mailx-body addresses', async () => {
+  it('opens a trusted link menu to copy or open the real URL without exposing lettai-body addresses', async () => {
     const { client } = setup()
     render(<BodyDocument client={client} emailId="one" />)
     const iframe = await frame() as HTMLIFrameElement
@@ -754,17 +754,17 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'https://evil.example',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: 2, x: 40, y: 20, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: 2, x: 40, y: 20, selection: '' },
       }))
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: window,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: 2, x: 40, y: 20, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: 2, x: 40, y: 20, selection: '' },
       }))
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: -1, x: 40, y: 20, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: -1, x: 40, y: 20, selection: '' },
       }))
     })
     expect(screen.queryByRole('menu', { name: '链接菜单' })).not.toBeInTheDocument()
@@ -774,7 +774,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: 2, x: 40, y: 20, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: 2, x: 40, y: 20, selection: '' },
       }))
     })
     const copyItem = await screen.findByRole('menuitem', { name: '复制链接' })
@@ -794,7 +794,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: 1, x: 10, y: 10, selection: 'selected phrase' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: 1, x: 10, y: 10, selection: 'selected phrase' },
       }))
     })
     expect(await screen.findByRole('menuitem', { name: '复制' })).toBeInTheDocument()
@@ -811,7 +811,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'action', index: 0, x: 10, y: 10, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'action', index: 0, x: 10, y: 10, selection: '' },
       }))
     })
     expect(screen.queryByRole('menu', { name: '链接菜单' })).not.toBeInTheDocument()
@@ -821,7 +821,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'action', index: 0, x: 10, y: 10, selection: 'tomorrow at 3pm' },
+        data: { type: 'lettai:body-link-menu', kind: 'action', index: 0, x: 10, y: 10, selection: 'tomorrow at 3pm' },
       }))
     })
     expect(await screen.findByRole('menuitem', { name: '复制' })).toBeInTheDocument()
@@ -832,7 +832,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-dismiss-menu' },
+        data: { type: 'lettai:body-dismiss-menu' },
       }))
     })
     await waitFor(() => expect(screen.queryByRole('menu', { name: '链接菜单' })).not.toBeInTheDocument())
@@ -874,7 +874,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: 4, x: 24, y: 32, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: 4, x: 24, y: 32, selection: '' },
       }))
     })
 
@@ -893,7 +893,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: 4, x: 24, y: 32, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: 4, x: 24, y: 32, selection: '' },
       }))
     })
     fireEvent.click(await screen.findByRole('menuitem', { name: '撰写邮件' }))
@@ -918,7 +918,7 @@ describe('auto-height body document and feedback guard', () => {
         window.dispatchEvent(new MessageEvent('message', {
           origin: 'null',
           source: iframe.contentWindow,
-          data: { type: 'mailx:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: 'hello link' },
+          data: { type: 'lettai:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: 'hello link' },
         }))
       })
       fireEvent.click(await screen.findByRole('menuitem', { name: '复制' }))
@@ -929,7 +929,7 @@ describe('auto-height body document and feedback guard', () => {
         window.dispatchEvent(new MessageEvent('message', {
           origin: 'null',
           source: iframe.contentWindow,
-          data: { type: 'mailx:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: 'second' },
+          data: { type: 'lettai:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: 'second' },
         }))
       })
       fireEvent.click(await screen.findByRole('menuitem', { name: '复制' }))
@@ -941,7 +941,7 @@ describe('auto-height body document and feedback guard', () => {
         window.dispatchEvent(new MessageEvent('message', {
           origin: 'null',
           source: iframe.contentWindow,
-          data: { type: 'mailx:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: '' },
+          data: { type: 'lettai:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: '' },
         }))
       })
       fireEvent.click(await screen.findByRole('menuitem', { name: '复制链接' }))
@@ -953,7 +953,7 @@ describe('auto-height body document and feedback guard', () => {
         window.dispatchEvent(new MessageEvent('message', {
           origin: 'null',
           source: iframe.contentWindow,
-          data: { type: 'mailx:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: '' },
+          data: { type: 'lettai:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: '' },
         }))
       })
       fireEvent.click(await screen.findByRole('menuitem', { name: '打开链接' }))
@@ -964,7 +964,7 @@ describe('auto-height body document and feedback guard', () => {
         window.dispatchEvent(new MessageEvent('message', {
           origin: 'null',
           source: iframe.contentWindow,
-          data: { type: 'mailx:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: '' },
+          data: { type: 'lettai:body-link-menu', kind: 'link', index: 0, x: 20, y: 20, selection: '' },
         }))
       })
       await screen.findByRole('menuitem', { name: '复制链接' })
@@ -996,7 +996,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: frames[0].contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: 0, x: 10, y: 10, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: 0, x: 10, y: 10, selection: '' },
       }))
     })
     expect(await screen.findByRole('menuitem', { name: '复制链接' })).toBeInTheDocument()
@@ -1006,7 +1006,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: frames[1].contentWindow,
-        data: { type: 'mailx:body-dismiss-menu' },
+        data: { type: 'lettai:body-dismiss-menu' },
       }))
     })
     await waitFor(() => expect(screen.queryByRole('menu', { name: '链接菜单' })).not.toBeInTheDocument())
@@ -1016,7 +1016,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: frames[0].contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: 0, x: 10, y: 10, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: 0, x: 10, y: 10, selection: '' },
       }))
     })
     expect(await screen.findByRole('menuitem', { name: '复制链接' })).toBeInTheDocument()
@@ -1260,7 +1260,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe1.contentWindow,
-        data: { type: 'mailx:body-height', height: 612, clamped: false },
+        data: { type: 'lettai:body-height', height: 612, clamped: false },
       }))
     })
     await waitFor(() => expect(iframe1.style.height).toBe('612px'))
@@ -1319,7 +1319,7 @@ describe('auto-height body document and feedback guard', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-height', height: 520, clamped: false },
+        data: { type: 'lettai:body-height', height: 520, clamped: false },
       }))
     })
     expect(iframe.style.height).toBe('520px')

@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 
-import type { Account } from "@mailx/generated/accounts";
+import type { Account } from "@lettai/generated/accounts";
 
 import {
   GlassButton,
@@ -22,15 +22,15 @@ import {
 import { findMobileProvider } from "@/features/accounts/providers";
 import { formatMobileError } from "@/lib/errors";
 import { mobileClient } from "@/lib/mobile-client";
-import { useMailxApp } from "@/state/app-context";
-import { useMailxTheme } from "@/theme/theme-context";
+import { useLettaiApp } from "@/state/app-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 export default function AccountsScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { palette } = useMailxTheme();
+  const { palette } = useLettaiTheme();
   const queryClient = useQueryClient();
-  const { accounts, syncStates, showToast } = useMailxApp();
+  const { accounts, syncStates, showToast } = useLettaiApp();
 
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
 

@@ -15,7 +15,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import type { AiModelRef, AiState, DefaultNetworkRoute, TranslationComparisonLayout, TranslationComparisonStyle, TranslationKeyState, TranslationProviderId, TranslationSettings } from '@/generated/accounts'
 import { AI_PROVIDER, COMMON_LANGUAGES, KEYED_PROVIDERS, KEYLESS_PROVIDERS, languageName, nativeLanguageName, needsKey, TRANSLATION_PROVIDER_NAMES, TRANSLATION_TARGETS } from '@/features/mail/translation/languages'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { aiKeys, translationKeys } from '@/lib/query-client'
 import { ModelList } from './ai-model-picker'
@@ -34,7 +34,7 @@ const AUTO = 'auto'
 
 type Update = ReturnType<typeof useUpdateTranslation>
 
-export function TranslationPane({ client, onNavigate }: { client: MailxClient; onNavigate?: (section: SettingsSection) => void }) {
+export function TranslationPane({ client, onNavigate }: { client: LettaiClient; onNavigate?: (section: SettingsSection) => void }) {
   useTranslation()
   const settings = useSettings(client)
   const update = useUpdateTranslation(client)
@@ -52,7 +52,7 @@ export function TranslationPane({ client, onNavigate }: { client: MailxClient; o
   </SettingsPage>
 }
 
-function ServiceGroup({ client, translation, update, onNavigate }: { client: MailxClient; translation: TranslationSettings; update: Update; onNavigate?: (section: SettingsSection) => void }) {
+function ServiceGroup({ client, translation, update, onNavigate }: { client: LettaiClient; translation: TranslationSettings; update: Update; onNavigate?: (section: SettingsSection) => void }) {
   useTranslation()
   const ai = useAiState(client, translation.provider === AI_PROVIDER)
   const keys = useQuery({ queryKey: translationKeys.keys(), queryFn: () => client.translationKeys() })
@@ -100,7 +100,7 @@ function ServiceGroup({ client, translation, update, onNavigate }: { client: Mai
 }
 
 /** Which model translates: the AI settings' own choice for translation, or whatever the default model is. */
-function ModelRow({ client, ai, onNavigate }: { client: MailxClient; ai: AiState; onNavigate?: (section: SettingsSection) => void }) {
+function ModelRow({ client, ai, onNavigate }: { client: LettaiClient; ai: AiState; onNavigate?: (section: SettingsSection) => void }) {
   useTranslation()
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
@@ -142,7 +142,7 @@ function ModelRow({ client, ai, onNavigate }: { client: MailxClient; ai: AiState
 }
 
 /** The key is typed once and kept by the app; it is never read back, so a saved key shows only that it exists. */
-function KeyRow({ client, provider, configured }: { client: MailxClient; provider: TranslationProviderId; configured: boolean }) {
+function KeyRow({ client, provider, configured }: { client: LettaiClient; provider: TranslationProviderId; configured: boolean }) {
   useTranslation()
   const queryClient = useQueryClient()
   const publish = (states: TranslationKeyState[]) => queryClient.setQueryData(translationKeys.keys(), states)
@@ -167,7 +167,7 @@ function RegionRow({ region, update }: { region: string; update: Update }) {
 
 type TestState = { kind: 'idle' } | { kind: 'running' } | { kind: 'works'; sample: string } | { kind: 'failed'; reason: string }
 
-function TestRow({ client, configured, keyless }: { client: MailxClient; configured: boolean; keyless: boolean }) {
+function TestRow({ client, configured, keyless }: { client: LettaiClient; configured: boolean; keyless: boolean }) {
   useTranslation()
   const [state, setState] = useState<TestState>({ kind: 'idle' })
   const run = () => {
@@ -325,7 +325,7 @@ function LanguageList({ id, label, description, codes, taken, onChange }: {
   </SettingsRow>
 }
 
-function SavedGroup({ client }: { client: MailxClient }) {
+function SavedGroup({ client }: { client: LettaiClient }) {
   useTranslation()
   const queryClient = useQueryClient()
   const stats = useQuery({ queryKey: translationKeys.cache(), queryFn: () => client.translationCacheStats() })

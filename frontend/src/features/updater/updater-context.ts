@@ -7,7 +7,7 @@ export type UpdaterContextValue = {
   installedUpdate: InstalledUpdateInfo | null
   /** A check has finished in this run, so "up to date" is a fact, not a guess. */
   checked: boolean
-  /** Checks now, opening the update modal or confirming that MailX is up to date. */
+  /** Checks now, opening the update modal or confirming that LettAi is up to date. */
   check(): Promise<void>
   openDialog(): void
   openInstalledNotes(): void

@@ -679,13 +679,13 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let cache = Cache::new(directory.path().into());
         let github = update_with_url(
-            "https://github.com/GuqierMcl/MailX/releases/download/v2.0.0/MailX_2.0.0_windows-x64-setup.exe",
+            "https://github.com/jacobs-256/LettAi/releases/download/v2.0.0/LettAi_2.0.0_windows-x64-setup.exe",
         );
         let cnb = update_with_url(
-            "https://cnb.cool/NIEEX/MailX/-/releases/download/v2.0.0/MailX_2.0.0_windows-x64-setup.exe",
+            "https://cnb.cool/jacobs-256/LettAi/-/releases/download/v2.0.0/LettAi_2.0.0_windows-x64-setup.exe",
         );
         let different = update_with_url(
-            "https://cnb.cool/NIEEX/MailX/-/releases/download/v2.0.1/MailX_2.0.1_windows-x64-setup.exe",
+            "https://cnb.cool/jacobs-256/LettAi/-/releases/download/v2.0.1/LettAi_2.0.1_windows-x64-setup.exe",
         );
         cache.store(&github, b"test", true).unwrap();
         let loaded = cache.load(&cnb).unwrap().unwrap();

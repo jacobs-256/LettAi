@@ -1,6 +1,6 @@
 # 端到端加密同步与备份
 
-状态：**Implemented（桌面端与共享核心已实现）**。本文定义 MailX 跨设备端到端加密（E2EE）配置同步与离线加密备份（`.mailxbak`）的架构、密码学信封、冲突收敛、后端适配、静默调度与设置页交互。
+状态：**Implemented（桌面端与共享核心已实现）**。本文定义 LettAi 跨设备端到端加密（E2EE）配置同步与离线加密备份（`.lettaibak`）的架构、密码学信封、冲突收敛、后端适配、静默调度与设置页交互。
 
 本方案面向 **Layer 1（用户配置、写信资产、整理规则与可选凭据）**，采用零托管（BYOS，用户自选 WebDAV / S3 兼容存储 / GitHub Gist / Gitee）架构，服务端只保存端到端密文，无法读取任何明文配置或密码。
 
@@ -8,27 +8,27 @@
 
 ### 1.1 目标
 
-- 多台桌面设备间通过用户自选的普通对象/文件后端，端到端加密同步 MailX Layer 1 配置与资产，并提供离线加密备份文件（`.mailxbak`）的导出与恢复。
+- 多台桌面设备间通过用户自选的普通对象/文件后端，端到端加密同步 LettAi Layer 1 配置与资产，并提供离线加密备份文件（`.lettaibak`）的导出与恢复。
 - 严格隔离**本机凭据域**与**同步加密域**：操作系统凭据库（`SecretStore`）的本机保护材料永不出机；跨机凭据是否同步由用户显式开关控制。
 - 静默后台运行：应用启动、恢复前台、低频探测与本地变更防抖自动同步，不打扰日常阅读与写信；任何同步错误只影响同步状态本身，不阻塞收信、阅读、搜索与发信（遵循[阅读优先](reading-first.md)）。
-- 严格遵循 MailX 网络与安全红线：同步拥有本机专属的独立网络路由，代理失败绝不回退直连；自建同步后端的危险选项与账号的危险连接选项均遵守[网络与安全](network-security.md#用户自定义服务器的危险选项)。
+- 严格遵循 LettAi 网络与安全红线：同步拥有本机专属的独立网络路由，代理失败绝不回退直连；自建同步后端的危险选项与账号的危险连接选项均遵守[网络与安全](network-security.md#用户自定义服务器的危险选项)。
 
 ### 1.2 非目标（本期不做）
 
 - **不同步邮件正文、邮件头缓存、文件夹游标与全文索引**：邮件内容由各设备经 IMAP / POP3 / Exchange EWS 直接与邮箱服务商同步或本机重建。
 - **不同步 OAuth `refresh_token`**：多服务商启用 Refresh Token Rotation，多机共享会导致互相吊销；本期 OAuth 账号仅同步元数据与配置，新设备落地后由用户重新登录授权。
 - **不同步邮件级本机增值状态（Layer 2）**：本机归档（`message_archives`）、邮件标签绑定（`message_tags`）、稍后提醒（`message_snoozes`）、待办勾选（`message_action_states`）与写信草稿（`drafts`）留待后续阶段按跨设备邮件锚点单独扩展。
-- **不提供 MailX 官方托管云同步服务**：不引入账号体系或中心化同步服务器。
+- **不提供 LettAi 官方托管云同步服务**：不引入账号体系或中心化同步服务器。
 
 ### 1.3 参考 `dbx` 与 `motty` 的取舍
 
 以下设计吸收了本地优先工具 `t8y2/dbx` 与 `t8y2/motty` 在配置同步与备份上的成熟经验，并针对邮件客户端的安全边界做了裁剪：
 
-| 维度 | `dbx` / `motty` 的成熟做法 | MailX 的采用与调整 |
+| 维度 | `dbx` / `motty` 的成熟做法 | LettAi 的采用与调整 |
 | --- | --- | --- |
 | 密钥边界 | `dbx`：本机 `SecretStore` 密钥绝不出机；跨机用独立 Sync Passphrase + Argon2id + AEAD 信封（AAD 绑定上下文）；未开启凭据同步时强制脱敏 | **完整采用**，并升级为 `Passphrase → KEK → key_slots → DEK → Per-Record Key` 两级密钥，支持无痛改口令与未来扩展恢复密钥 |
 | 同步模型 | `motty`：共享目标文件 + **记录级 HLC（混合逻辑时钟）合并** + **90 天删除墓碑** + WebDAV `ETag`/`If-Match` 乐观锁（兼容弱 ETag 退回 WebDAV `If` 头、无 ETag 回退、跨主机 302 限制）；`dbx`：WebDAV 规范目录尾斜杠 `MKCOL`、支持 `.zip` 快照兼容严格 WebDAV | **完整采用记录级 HLC + 90 天墓碑 + 共享同步文档**（天然兼容 GitHub Gist / Gitee 且契合低频小体积 Layer 1）；仅将二进制资产（签名图、模板附件）在 WebDAV/S3 上拆分为内容寻址加密 Blob |
-| 恢复前兜底 | `motty`：导入或恢复前保留本地安全备份副本 | **采用**：导入 `.mailxbak` 或首次从远端全量合并前，在数据目录写入轻量本机配置快照 |
+| 恢复前兜底 | `motty`：导入或恢复前保留本地安全备份副本 | **采用**：导入 `.lettaibak` 或首次从远端全量合并前，在数据目录写入轻量本机配置快照 |
 | 同步范围与本地项 | `motty`：窗口布局、标签页、字体、快捷键、路径与云凭据留在本机；`dbx`：凭据同步可选 | **采用**：提供 5 组显式分类开关；将凭据与非敏感配置拆成独立记录，避免关闭凭据开关的设备误删远端凭据 |
 | 恢复密钥 | `motty` / `dbx` 均未强绑独立 Recovery Key，单靠 Sync Passphrase | **已实现**：把 `DEK` 编码为 24 个英文单词的恢复密钥，忘记口令时用它重设口令；不新增密钥槽位，因此不改变同步文档格式 |
 
@@ -38,7 +38,7 @@
 
 ### 2.1 绝对不同步（Local-Only 红线）
 
-下列数据**永远不进入**同步载荷与 `.mailxbak`：
+下列数据**永远不进入**同步载荷与 `.lettaibak`：
 
 1. **邮件协议缓存与派生数据**：`messages`、`message_bodies`、`message_parts`、`folders`、`folder_sync_cursors`、`ews_items`、`ews_folder_state`、`pop3_uidl_state`、`search_docs`、`search_index_state`、`contact_aggregations`、`message_translations`、`message_summaries`、`message_action_extractions`、`import_batches`、`blob_retirements`。
 2. **未完成副作用队列**：`outbox`（**严禁跨机同步，防止重复发信或破坏 `unknown` 状态**）、`flag_changes`、`message_deletions`、`message_moves`、`create_requests`、`account_removals`、`credential_journal`、`secret_gc`。
@@ -61,25 +61,25 @@ Layer 1 所有核心表均已使用稳定 `TEXT` UUID 或自然键（`address`�
 | **标签与发件人规则**（`organize`） | 开启 | `mail_tag`（`mail_tags` 定义）、`sender_rule`（`sender_rules` 优先/屏蔽规则） | 仅同步标签定义与发件人规则，本期不同步 `message_tags` 绑定 |
 | **应用偏好**（`preferences`） | 开启 | 拆分为独立偏好组记录：`pref_general`、`pref_appearance`、`pref_mail`、`pref_security`、`pref_compose`、`pref_profiles`、`pref_translation`、`pref_assistant`、`pref_now`、`pref_ai` | 仅同步跨设备有意义的字段，剔除本机布局、MCP、自启、代理本机特化与“首次发送数据同意”以外的机器绑定项 |
 
-`pref_profiles` 保存分组定义和固定快捷键 `shortcutSlots`。分组 ID 跨设备不变；邮箱成员和默认发件账号通过账号别名映射到本机账号。已删除或本机尚不存在的邮箱不会出现在本机分组中；默认发件账号不可用时回退到自动选择。云同步保留本机的 `activeProfileId`，仅在所选分组已删除时回到“全部账号”。离线 `.mailxbak` 则会保存选中的分组，恢复时选中仍然存在的分组，否则回到“全部账号”。
+`pref_profiles` 保存分组定义和固定快捷键 `shortcutSlots`。分组 ID 跨设备不变；邮箱成员和默认发件账号通过账号别名映射到本机账号。已删除或本机尚不存在的邮箱不会出现在本机分组中；默认发件账号不可用时回退到自动选择。云同步保留本机的 `activeProfileId`，仅在所选分组已删除时回到“全部账号”。离线 `.lettaibak` 则会保存选中的分组，恢复时选中仍然存在的分组，否则回到“全部账号”。
 
 > **关于 `secret_*` 与配置记录拆分的意义**：若设备 A 开启了“凭据与 API 密钥”，设备 B 关闭了该开关，当设备 B 修改了某账号显示名或 AI 模型列表并触发推送时，由于 `secret_*` 是独立记录，设备 B 只合并并透传远端已有的 `secret_*` 记录（不解密、不改写、不写墓碑），**绝不会把设备 A 同步的加密凭据清空**。仅当用户显式执行“清除远端已同步凭据”操作时，才为 `secret_*` 写入删除墓碑。
 
 ### 2.3 账号危险连接选项与 OAuth 落地规则
 
-当一台新设备从远端同步或从 `.mailxbak` 导入账号时：
+当一台新设备从远端同步或从 `.lettaibak` 导入账号时：
 
 1. **OAuth 账号**：同步载荷中 `auth_profiles.kind = oauth` 永不携带 `refresh_token` / `access_token`。导入到新设备后，该账号进入 `needs_reauth` 状态（后台同步任务暂停，账号列表与「设置 → 同步与备份」展示“需在本机重新登录”提示），待用户走完本机 OAuth 授权后恢复正常。
 2. **自定义服务器的危险选项**：
    - 若远端账号配置声明了 `connectionSecurity = none` 或存在 `trustedCertificate` 指纹，**远端只记录 `requiresLocalSecurityConfirmation` 意图，不直接将 `trustedCertificate` 写入本机生效态，也不自动启动明文连接**。
-   - 导入后该账号进入 `needs_security_confirmation` 状态并暂停收发连接；用户在当前设备的账号设置中显式走完 MailX 原有的危险选项确认弹窗后，才在当前设备生效并启动同步。
+   - 导入后该账号进入 `needs_security_confirmation` 状态并暂停收发连接；用户在当前设备的账号设置中显式走完 LettAi 原有的危险选项确认弹窗后，才在当前设备生效并启动同步。
 3. **本机环回代理提示**：若同步过来的账号 `network_routes` 指向 `127.0.0.1` / `localhost` / `::1`，允许同步结构保留，但若连接失败时在诊断文案中明确提示代理来自跨设备配置，遵循“代理失败绝不回退直连”。
 
 ---
 
 ## 3. 密码学与信封规范
 
-MailX workspace（[server/Cargo.toml](file:///C:/Users/Guqier/orca/workspaces/MailX/doliolid/server/Cargo.toml)）已包含 `argon2`、`chacha20poly1305`、`hkdf`、`sha2`、`getrandom`、`zeroize`、`subtle`，均无额外 C/CMake 工具链依赖，可提升至根 `Cargo.toml` workspace 依赖供 `core` 复用。
+LettAi workspace（[server/Cargo.toml](file:///C:/Users/Guqier/orca/workspaces/LettAi/doliolid/server/Cargo.toml)）已包含 `argon2`、`chacha20poly1305`、`hkdf`、`sha2`、`getrandom`、`zeroize`、`subtle`，均无额外 C/CMake 工具链依赖，可提升至根 `Cargo.toml` workspace 依赖供 `core` 复用。
 
 ### 3.1 双密钥域与两级密钥层次
 
@@ -95,34 +95,34 @@ Sync Passphrase (UTF-8, NFC 规范化前不做破坏性裁剪) + slot.salt (16B 
         ▼ XChaCha20-Poly1305 解包 slot.wrappedDek (AAD = vaultId || slotId || slotKind || formatVersion)
    Vault DEK (32B 随机密钥，初始化 Vault 时生成一次)
         │
-        ├─ HKDF-SHA256(salt = recordKey, info = "mailx-e2ee-sync-rec-v1")  ──▶ Record Key (32B)
+        ├─ HKDF-SHA256(salt = recordKey, info = "lettai-e2ee-sync-rec-v1")  ──▶ Record Key (32B)
         │       └── XChaCha20-Poly1305 (24B random nonce) ──▶ 单条记录 ciphertext
         │
-        └─ HKDF-SHA256(salt = blobId,    info = "mailx-e2ee-sync-blob-v1") ──▶ Blob Key (32B)
+        └─ HKDF-SHA256(salt = blobId,    info = "lettai-e2ee-sync-blob-v1") ──▶ Blob Key (32B)
                 └── XChaCha20-Poly1305 (24B random nonce) ──▶ 加密二进制资产 blob
 ```
 
 关键安全属性：
 
 1. **无痛更换同步口令**：`keySlots` 为数组（目前只放 1 个 `kind: "passphrase"` 槽位）。修改同步口令只需生成新 `salt`、派生新 `KEK` 重新包装现有 `DEK` 并更新 `keySlots`，**无需下载和重加密所有记录与 Blob**。恢复密钥走同一条重包装路径：它直接还原 `DEK`，不占用额外槽位，也不改变文档格式（见 §3.3）。
-2. **本机静默自动同步缓存**：用户输入一次 Sync Passphrase 解包出 `DEK` 后，仅将 **`DEK`（非明文口令）** 存入本机 `SecretStore`（键名 `mailx/e2ee-sync/vault-dek/<vault_id>`），重启后即可自动静默同步。用户可随时“锁定同步”（清除本机缓存的 DEK，需重新输入口令解锁）。
+2. **本机静默自动同步缓存**：用户输入一次 Sync Passphrase 解包出 `DEK` 后，仅将 **`DEK`（非明文口令）** 存入本机 `SecretStore`（键名 `lettai/e2ee-sync/vault-dek/<vault_id>`），重启后即可自动静默同步。用户可随时“锁定同步”（清除本机缓存的 DEK，需重新输入口令解锁）。
 3. **严格 AAD 绑定与文档级完整性校验**：
-   - 每条记录的 AAD 固定为规范字节串：`mailx-sync-rec-v1\0{vaultId}\0{kind}\0{id}\0{hlc}\0{deleted}\0{schemaVersion}`。
+   - 每条记录的 AAD 固定为规范字节串：`lettai-sync-rec-v1\0{vaultId}\0{kind}\0{id}\0{hlc}\0{deleted}\0{schemaVersion}`。
    - 即使攻击者控制了 WebDAV/S3/Gist 后端，也无法将一条记录的密文嫁接到另一条记录、伪造删除标记、篡改 HLC 时间戳或跨 Vault 重放。
    - 文档顶层附加 `documentMacB64 = HMAC-SHA256(metaKey, canonical(formatVersion, vaultId, tombstoneGcWatermarkHlc, appVersion, createdAtMs, sourceKind, sorted(recordKey, hlc, deleted, sha256(ciphertext))))`，防止恶意存储端做**文档级删减（静默删掉某条记录）**、篡改诊断头信息或**篡改 `tombstoneGcWatermarkHlc` 水位**。
    - **Fail-Closed**：文档级 MAC 或任意记录解密/认证失败时，拒绝应用并保持本地数据完整，绝不静默丢弃或用损坏结果覆盖本地数据。
 4. **元数据最小化**：
-   - 同步记录的逻辑 `id` 若本身是敏感信息（如 `sender_rule` 的主键是邮箱地址 `alice@example.com`），远端键名不放明文地址，而是使用 `HMAC-SHA256(metaKey, "sender_rule:" || address)` 截断/十六进制编码作为 `recordId`（`metaKey = HKDF(DEK, info="mailx-e2ee-sync-meta-v1")`），明文地址只在加密载荷内保存。
+   - 同步记录的逻辑 `id` 若本身是敏感信息（如 `sender_rule` 的主键是邮箱地址 `alice@example.com`），远端键名不放明文地址，而是使用 `HMAC-SHA256(metaKey, "sender_rule:" || address)` 截断/十六进制编码作为 `recordId`（`metaKey = HKDF(DEK, info="lettai-e2ee-sync-meta-v1")`），明文地址只在加密载荷内保存。
    - UUID 类主键（`accounts.id`、`signatures.id` 等）本身无语义，可直接作为 `recordId`。
 5. **凭据脱敏与内存安全**：所有密钥字节使用 `zeroize::Zeroizing` 包装并在作用域结束后清零；未开启“凭据与 API 密钥”同步时，打包流程根本不调用 `SecretStore::get` 读取邮箱/AI/翻译密钥。
 
-### 3.2 共享同步文档格式（`mailx-sync-v1`）
+### 3.2 共享同步文档格式（`lettai-sync-v1`）
 
-共享同步文档同时用于云端主文件（如 WebDAV/S3 的 `mailx-sync.v1.json` 或启用兼容模式时的 `mailx-sync.v1.zip`，Gist/Gitee 的 `mailx-sync.v1.json`）与离线备份包（`.mailxbak`）：
+共享同步文档同时用于云端主文件（如 WebDAV/S3 的 `lettai-sync.v1.json` 或启用兼容模式时的 `lettai-sync.v1.zip`，Gist/Gitee 的 `lettai-sync.v1.json`）与离线备份包（`.lettaibak`）：
 
 ```json
 {
-  "format": "mailx-sync",
+  "format": "lettai-sync",
   "formatVersion": 1,
   "vaultId": "0194f1c2-...",
   "appVersion": "0.8.0",
@@ -171,14 +171,14 @@ Sync Passphrase (UTF-8, NFC 规范化前不做破坏性裁剪) + slot.salt (16B 
 > 说明：
 > - **WebDAV / S3**：`inlineBlobs` 为空，二进制资产存于同目录下 `blobs/<blob_id>.enc`（二进制头 `MXB1` + 24B nonce + ciphertext，AAD 绑定 `vaultId || blobId || plainSha256`）。
 > - **GitHub Gist / Gitee**：小体积签名图可写入 `inlineBlobs`（或按需拆为独立 Gist 文件 `blob_<id>.b64`），并受严格体积预算限制（见第 5.3 节）。
-> - **离线 `.mailxbak`**：默认采用标准 ZIP 容器封装 `sync.json` + `blobs/<blob_id>.enc`，便于任意大小签名图与模板附件无损离线导出与恢复。
+> - **离线 `.lettaibak`**：默认采用标准 ZIP 容器封装 `sync.json` + `blobs/<blob_id>.enc`，便于任意大小签名图与模板附件无损离线导出与恢复。
 > - **诊断元数据与业务解耦**：`appVersion`（纯 SemVer，无 OS/主机名指纹）、`createdAtMs`、`sourceKind`（`cloudSync` / `manualBackup` / `safetySnapshot`）与 `updatedByDevice` 均纳入 `documentMacB64` 认证且**严格只作排障与界面展示**（包括测试连接头部探测、设置页状态对账、合并与恢复预览弹窗）；任何协议兼容拦截与数据迁移逻辑**只依据 `formatVersion` 与每条记录的 `schemaVersion`**，严禁按 `appVersion` 分支。
 
 ### 3.3 恢复密钥
 
 恢复密钥是 **`DEK` 本身的可读形式**，不是额外的密钥材料：用 BIP39 英文词表把 32 字节 `DEK` 编码为 24 个单词（256 位熵 + 8 位校验和）。它带来三个直接结果：
 
-- **不改变格式**：同步文档、`.mailxbak` 与 `key_slots` 都不新增字段，`formatVersion` 不变，老版本客户端仍能读写同一份文档。
+- **不改变格式**：同步文档、`.lettaibak` 与 `key_slots` 都不新增字段，`formatVersion` 不变，老版本客户端仍能读写同一份文档。
 - **按需派生、从不落盘**：用户点「查看恢复密钥」并再次输入同步口令后，核心从解锁的 `DEK` 现算这 24 个词；同一个库每次得到同样的词，数据库、`SecretStore` 与日志里都没有它的副本。
 - **重设口令 = 重包装密钥槽**：`decode_recovery_key` 还原 `DEK` 后，先以 `validate_remote_document` 校验文档 MAC，再走与「修改同步口令」相同的 `push_rewrapped_slot` 路径。记录一条都不用重加密。
 
@@ -220,9 +220,9 @@ RPC 层面新增 `e2ee_sync_recovery_key`（查看）与 `e2ee_sync_reset_passph
 2. **首次接入双已有设备去重**：
    - 当远端已有 Vault 且本机也已有本地数据时，首次连接前先下载并解密远端元数据做**预检（Dry-Run Preview）**，向用户展示摘要（远端账号数/签名数/规则数）并检测潜在重复账号（按规范化 `email_address + protocol + host` 匹配但 `account.id` 不同）。
    - 提供清晰选择：**智能合并（推荐，重复账号保留本机 UUID 或对齐远端 UUID 后统一绑定） / 以远端覆盖本机配置 / 以本机覆盖远端**。
-   - 执行首次合并或 `.mailxbak` 恢复前，自动在 `<data-dir>/sync-backups/before-merge-<timestamp>.mailxbak`（或等价本机加密配置快照）保留安全备份，最多滚动保留最近 3 份。
+   - 执行首次合并或 `.lettaibak` 恢复前，自动在 `<data-dir>/sync-backups/before-merge-<timestamp>.lettaibak`（或等价本机加密配置快照）保留安全备份，最多滚动保留最近 3 份。
 3. **跨版本前向兼容**：
-   - `formatVersion > SUPPORTED_FORMAT_VERSION`：立即 **fail-closed** 停止同步，提示“远端同步格式版本较新，请升级 MailX 后再试”，绝不覆盖远端文件。
+   - `formatVersion > SUPPORTED_FORMAT_VERSION`：立即 **fail-closed** 停止同步，提示“远端同步格式版本较新，请升级 LettAi 后再试”，绝不覆盖远端文件。
    - 单条记录出现当前版本不认识的 `kind` 或高于本机支持的 `schemaVersion`：本机跳过应用，但在 `sync_passthrough_records` 表中原样保留其原始密文信封；本机推送合并文档时**原样带回**，避免旧版客户端顺手抹掉新版客户端新增的数据类型。
 
 ---
@@ -284,22 +284,22 @@ pub trait SyncTransport: Send + Sync {
 - 使用个人访问令牌（PAT，写入 `SecretStore`，最小权限仅需 `gist` / `gists` scope）与私有 Gist/Snippet ID（支持粘贴完整 URL 自动提取 ID，留空则首次同步自动创建私密片段并回填 ID），并支持可选自定义 `apiUrl`（如 GitHub Enterprise Server）。
 - **Gitee API v5 兼容**：鉴权通过 `access_token` 查询参数传递（并在同域 `gitee.com` 截断大文件 `raw_url` 下载时附带，绝不向第三方域名泄露）；`PATCH` 更新固定携带 `description`；响应解析兼容单元素数组 `[{...}]` 与字符串化 `files` 字段。
 - **连接测试与版本校验**：留空 ID 时 `test_access` 请求 `GET /gists?per_page=1` 真实校验令牌与代理；已填写 ID 遇到 `404` 返回 `SyncResourceNotFound`（不误报连接成功）；`PATCH` 前校验最新修订标识（GitHub `history[0].version` / `updated_at`，Gitee 文件内容 SHA-256），降低并发覆盖窗口。
-- **桌面端 GitHub CLI（`gh`）免存令牌**：桌面宿主向 `CloudSyncManager` 注入 `GithubCliTokenResolver`；当 GitHub Gist 留空访问令牌时，按需静默执行 `gh auth token --hostname <host>`（Windows 附加 `CREATE_NO_WINDOW`、3 秒超时、关闭 stdin）仅在内存中获取令牌，不落盘；实际 Gist 请求仍经 MailX 独立 `NetRoute` 发起。
+- **桌面端 GitHub CLI（`gh`）免存令牌**：桌面宿主向 `CloudSyncManager` 注入 `GithubCliTokenResolver`；当 GitHub Gist 留空访问令牌时，按需静默执行 `gh auth token --hostname <host>`（Windows 附加 `CREATE_NO_WINDOW`、3 秒超时、关闭 stdin）仅在内存中获取令牌，不落盘；实际 Gist 请求仍经 LettAi 独立 `NetRoute` 发起。
 - **体积与资产约束**：
   - GitHub Gist API 对单文件超过 ~1 MiB 会截断内容（需走 `raw_url`），Gitee 限制更严格；
   - 因此在单文件后端（Gist / Gitee / Gitea / GitLab / CNB）下：小体积签名内嵌图（单图 ≤ 256 KiB、所有内联资产总计 ≤ 2 MiB）随 `inlineBlobs` 同步；超出上限的模板大附件或图片**不会导致整次同步失败**，而是跳过该二进制附件上传、同步其余全部文本与元数据，并在同步状态区给出清晰提示（建议改用 WebDAV 或 S3 同步大附件）。
 
 ### 5.4 Gitea / GitLab / CNB 私有仓库单文件提交适配器
 
-三者采用统一交互模型（访问令牌 + 可选服务器地址 + 已有私密仓库 `owner/repo` + 文件路径 `mailx/mailx-sync.v1.json`，支持直接粘贴仓库完整 URL 并自动清理 `/api/v1`、`/api/v4`、`api.cnb.*` 及网页路径后缀），每次同步形成一次 Git 提交，旧版本保留在仓库历史中：
+三者采用统一交互模型（访问令牌 + 可选服务器地址 + 已有私密仓库 `owner/repo` + 文件路径 `lettai/lettai-sync.v1.json`，支持直接粘贴仓库完整 URL 并自动清理 `/api/v1`、`/api/v4`、`api.cnb.*` 及网页路径后缀），每次同步形成一次 Git 提交，旧版本保留在仓库历史中：
 
 - **Gitea（兼 Forgejo / Gogs）**：默认 `https://gitea.com`，令牌仅需 `write:repository`，走 `/api/v1/repos/{owner}/{repo}/contents/{filepath}`（`Authorization: token <PAT>`）。先查询仓库元数据识别 0 提交空仓库（`empty: true`）与默认分支；当大文件内联 `content` 为空且 `size > 0` 时自动回退 `/raw/` 接口下载；利用文件 `sha` 实现原生乐观锁 CAS（`409`/`422` 触发自动重拉合并）。
 - **GitLab 项目**：默认 `https://gitlab.com`，令牌仅需 `write_repository`，优先使用 `Authorization: Bearer <token>` 调用 `/api/v4/projects/{encoded_repo}/repository/files/{encoded_path}`，写入前校验远端文件是否存在以准确选择 `POST`/`PUT` 并携带 `last_commit_id`；若仅具 `write_repository` 权限的令牌被 REST API 返回 `403`，自动无缝回退至内置 `GitSmartHttpTransport`（`oauth2:<token>`）。
-- **CNB 仓库**：默认 `https://cnb.cool`，令牌仅需 `repo-code:rw`。采用 `core` 内置的**纯 Rust 内存级 Git Smart HTTP v1 传输器**（`transport/git_http.rs`，基于 `flate2` + `sha1` 与 `SyncHttpRequest`，`upload-pack` 响应上限提升至 128 MiB），无需安装外部 `git` 客户端也不在磁盘建立临时克隆目录；兼容 `0001`/`0002`/`ERR ` pkt-line 与标准 `receive-pack` 能力行格式（`\0 report-status agent=MailX ...`，无尾换行）；`test_access` 直接验证 `git-receive-pack` 写权限；在 `refs_map` 中按准确分支名匹配并采用目标文件 **Git Blob OID** 做文件级 CAS（同一仓库其他文件产生无关提交时自动重试保留，静态权限/保护分支拒绝则直接报鉴权或不可用错误）。
+- **CNB 仓库**：默认 `https://cnb.cool`，令牌仅需 `repo-code:rw`。采用 `core` 内置的**纯 Rust 内存级 Git Smart HTTP v1 传输器**（`transport/git_http.rs`，基于 `flate2` + `sha1` 与 `SyncHttpRequest`，`upload-pack` 响应上限提升至 128 MiB），无需安装外部 `git` 客户端也不在磁盘建立临时克隆目录；兼容 `0001`/`0002`/`ERR ` pkt-line 与标准 `receive-pack` 能力行格式（`\0 report-status agent=LettAi ...`，无尾换行）；`test_access` 直接验证 `git-receive-pack` 写权限；在 `refs_map` 中按准确分支名匹配并采用目标文件 **Git Blob OID** 做文件级 CAS（同一仓库其他文件产生无关提交时自动重试保留，静态权限/保护分支拒绝则直接报鉴权或不可用错误）。
 
-### 5.5 离线加密备份（`.mailxbak`）
+### 5.5 离线加密备份（`.lettaibak`）
 
-- 与云同步复用同一套 `mailx-sync-v1` 序列化、加密信封、脱敏规则与拓扑应用引擎，确保**零重复逻辑**。
+- 与云同步复用同一套 `lettai-sync-v1` 序列化、加密信封、脱敏规则与拓扑应用引擎，确保**零重复逻辑**。
 - 导出时独立输入本次备份密码（不依赖是否启用了云同步），可选是否包含敏感凭据；写入目标由桌面宿主经系统“另存为”对话框选定，采用临时文件 + 原子替换。
 - 导入时先校验魔数、版本、解密并输出预检报告（包含新增/更新数量、需重登 OAuth 账号、需确认危险连接账号），用户确认后自动生成本地安全快照再事务性应用。
 
@@ -308,7 +308,7 @@ pub trait SyncTransport: Send + Sync {
 ## 6. 网络路由、危险选项与安全边界
 
 1. **独立同步路由（`ServiceRoute`）**：
-   - 复用 [settings.rs](file:///C:/Users/Guqier/orca/workspaces/MailX/doliolid/core/src/settings.rs#L825-L925) 中 AI 与翻译已使用的 `ServiceRoute`（`Direct` 或 `Custom { proxy_kind, host, port, username }`，代理密码存 `SecretStore` 键 `mailx/e2ee-sync/proxy-password`）。
+   - 复用 [settings.rs](file:///C:/Users/Guqier/orca/workspaces/LettAi/doliolid/core/src/settings.rs#L825-L925) 中 AI 与翻译已使用的 `ServiceRoute`（`Direct` 或 `Custom { proxy_kind, host, port, username }`，代理密码存 `SecretStore` 键 `lettai/e2ee-sync/proxy-password`）。
    - 所有云同步 HTTP/HTTPS 流量必须经 `core/src/net/` 建立连接；**代理失败绝不静默回退直连**，不借用任何邮箱账号代理。
    - 同步路由配置本身属于本机专属，不参与跨设备同步。
 2. **自建后端的危险选项**：
@@ -411,7 +411,7 @@ core/src/e2ee_sync/
   model.rs              # SyncDocument / SyncRecord / RecordKind / 分类开关 / 脱敏边界
   collector.rs          # 从 SQLite / settings.json / SecretStore 采集与拓扑应用 Layer 1 实体
   merge.rs              # 记录级 HLC 合并、90 天墓碑、首次去重预检与前向透传
-  backup.rs             # 离线 .mailxbak ZIP 导出 / 预检 / 恢复与本地安全快照
+  backup.rs             # 离线 .lettaibak ZIP 导出 / 预检 / 恢复与本地安全快照
   scheduler.rs          # CloudSyncScheduler（Debounce / Max-Wait / 轮询 / 退避 / 退出冲刷）
   transport/
     mod.rs              # SyncTransport trait 与统一错误分类
@@ -419,7 +419,7 @@ core/src/e2ee_sync/
     s3.rs               # 轻量 SigV4 S3 兼容客户端
     gist.rs             # GitHub Gist / Gitee Snippet 客户端
 host-rpc/               # 注册宿主无关的 e2ee_sync_* 领域 RPC 命令
-desktop/                # 仅承载系统文件保存/打开对话框（.mailxbak 路径选择）与窗口焦点/退出钩子
+desktop/                # 仅承载系统文件保存/打开对话框（.lettaibak 路径选择）与窗口焦点/退出钩子
 frontend/src/features/settings/
   sync-backup-pane.tsx  # 「设置 → 同步与备份」主面板
 ```
@@ -440,7 +440,7 @@ frontend/src/features/settings/
 | `e2ee_sync_lock` / `e2ee_sync_disconnect` | 锁定（清除本机缓存 DEK）或断开同步配置（可选是否保留本地数据，默认绝不删除本地业务数据） |
 | `e2ee_sync_run_now` | 立即触发一次同步（绕过防抖并重置退避） |
 | `e2ee_sync_clear_remote_secrets` | 显式为所有 `secret_*` 记录写入删除墓碑并推送，清空远端已同步凭据 |
-| `e2ee_backup_export` / `e2ee_backup_preview` / `e2ee_backup_import` | 离线 `.mailxbak` 加密导出、解密预检、应用恢复（桌面端文件路径由原生对话框产出） |
+| `e2ee_backup_export` / `e2ee_backup_preview` / `e2ee_backup_import` | 离线 `.lettaibak` 加密导出、解密预检、应用恢复（桌面端文件路径由原生对话框产出） |
 
 同步状态变化通过核心事件总线推送 `e2eeSyncChanged` 事件，前端实时刷新状态徽章，无需轮询。
 
@@ -460,9 +460,9 @@ frontend/src/features/settings/
 3. **同步范围与时机**
    - 5 个分类开关：**账号配置**、**凭据与 API 密钥**（默认关闭，下方标注“不含 OAuth 登录态，新设备需重新登录”并提供“清除远端已同步凭据”次要操作）、**签名与模板**、**标签与发件人规则**、**应用偏好**。
    - **自动静默同步**开关（说明修改后延迟合批静默同步，不打扰阅读）。
-4. **本地加密备份（`.mailxbak`）**
+4. **本地加密备份（`.lettaibak`）**
    - **导出加密备份**：弹窗输入备份密码 + 勾选是否含敏感凭据 → 原生保存对话框。
-   - **从备份恢复**：选择 `.mailxbak` → 输入密码 → 展示预检差异与合并方式 → 自动保存本地安全快照后恢复。
+   - **从备份恢复**：选择 `.lettaibak` → 输入密码 → 展示预检差异与合并方式 → 自动保存本地安全快照后恢复。
 
 ### 8.4 主界面右上角同步动态图标
 
@@ -479,10 +479,10 @@ frontend/src/features/settings/
 
 ### 9.1 分期路线
 
-- **Phase 1：密码学信封 + Layer 1 采集/应用 + 离线 `.mailxbak`**
+- **Phase 1：密码学信封 + Layer 1 采集/应用 + 离线 `.lettaibak`**
   - 将 `argon2`、`chacha20poly1305`、`hkdf`、`getrandom`、`subtle` 提升至 workspace 依赖；
   - 实现 `crypto.rs`、`model.rs`、`collector.rs`、`backup.rs`（含 OAuth 剥离、危险选项落地待确认、凭据脱敏、本地安全快照）；
-  - 跑通 `.mailxbak` 导出、预检、导入全套单测与「设置 → 同步与备份」的备份区块。
+  - 跑通 `.lettaibak` 导出、预检、导入全套单测与「设置 → 同步与备份」的备份区块。
 - **Phase 2：HLC 增量引擎 + 静默调度器 + WebDAV & S3 后端**
   - 新增 SQLite 同步元数据迁移与业务写路径标脏；
   - 实现 `hlc.rs`、`merge.rs`（含 90 天墓碑、首次去重预检、前向透传）、`scheduler.rs`；
@@ -496,6 +496,6 @@ frontend/src/features/settings/
 ### 9.2 关键自动测试与验证边界
 
 - **密码学与安全回归**：错误口令拒绝、密文/AAD 任意 1-bit 篡改 fail-closed、跨 Record/跨 Vault 重放拒绝、修改口令不重加密记录仍可解密、未开启凭据同步时密文解密后绝不含任何密码或 API Key、OAuth `refresh_token` 永不出现在同步载荷、账号危险连接选项同步后绝不静默生效、诊断日志脱敏校验。
-- **恢复密钥回归**：`DEK` → 24 词 → `DEK` 往返一致（大小写与空白不敏感）、词数不足 / 生僻词 / 校验和错误均返回 `SyncRecoveryKeyInvalid`、他库恢复密钥被文档 MAC 拒绝且不写坏密钥槽、用它重设口令后旧口令失效而新口令可解锁、重设后同步记录无需重加密即可解密、恢复密钥在重设后仍显示同一组词、`.mailxbak` 用恢复密钥预览与导入成功。模拟多设备离线编辑同一/不同实体并按 HLC 收敛、90 天墓碑删除传播与 GC 后过期设备拦截、WebDAV `412` 冲突重拉重试、弱 ETag 退回 `If` 头、`MKCOL` 尾斜杠与 `.zip` 兼容、未知 `RecordKind` 前向透传不丢失、代理失败绝不回退直连。
+- **恢复密钥回归**：`DEK` → 24 词 → `DEK` 往返一致（大小写与空白不敏感）、词数不足 / 生僻词 / 校验和错误均返回 `SyncRecoveryKeyInvalid`、他库恢复密钥被文档 MAC 拒绝且不写坏密钥槽、用它重设口令后旧口令失效而新口令可解锁、重设后同步记录无需重加密即可解密、恢复密钥在重设后仍显示同一组词、`.lettaibak` 用恢复密钥预览与导入成功。模拟多设备离线编辑同一/不同实体并按 HLC 收敛、90 天墓碑删除传播与 GC 后过期设备拦截、WebDAV `412` 冲突重拉重试、弱 ETag 退回 `If` 头、`MKCOL` 尾斜杠与 `.zip` 兼容、未知 `RecordKind` 前向透传不丢失、代理失败绝不回退直连。
 - **调度器测试（`tokio::time::pause`）**：连续变更在 10s Debounce 内合并为 1 次同步、持续变更在 30s Max-Wait 触发不饥饿、Running 期间新变更触发补推、退出 3s 超时不阻塞、同步失败不阻塞邮件阅读与发信。
-- **真实环境验收（不以自动测试替代）**：需在真实 WebDAV（如 Nextcloud / 坚果云 / OpenList / 群晖）、S3 兼容服务（如 R2 / MinIO）、GitHub Gist / Gitee 与 Windows / macOS / Linux 双机间实测首次合并、静默同步、改口令与 `.mailxbak` 跨平台导入导出，结果记入对应 PR 与 Release 说明。
+- **真实环境验收（不以自动测试替代）**：需在真实 WebDAV（如 Nextcloud / 坚果云 / OpenList / 群晖）、S3 兼容服务（如 R2 / MinIO）、GitHub Gist / Gitee 与 Windows / macOS / Linux 双机间实测首次合并、静默同步、改口令与 `.lettaibak` 跨平台导入导出，结果记入对应 PR 与 Release 说明。

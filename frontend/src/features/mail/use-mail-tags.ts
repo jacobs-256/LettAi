@@ -9,11 +9,11 @@ import type {
   SetEmailTagsRequest,
   UpdateMailTagRequest,
 } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys, tagKeys } from '@/lib/query-client'
 
 /** Local user mail tags catalog and mutations shared by sidebar, list, reader and settings. */
-export function useMailTags(client: MailxClient, enabled = true, accountIds: string[] | null = null) {
+export function useMailTags(client: LettaiClient, enabled = true, accountIds: string[] | null = null) {
   const queryClient = useQueryClient()
 
   const query = useQuery({

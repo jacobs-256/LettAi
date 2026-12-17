@@ -99,7 +99,7 @@ export function McpOAuthConsentPage({
       <div className="flex w-full max-w-md flex-col gap-5 rounded-xl border border-border bg-card p-6 shadow-sm">
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            MailX Cloud
+            LettAi Cloud
           </span>
           <h1 className="text-lg font-semibold tracking-tight">{t('webMcpOAuthTitle')}</h1>
           {ctx && (

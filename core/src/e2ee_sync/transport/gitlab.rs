@@ -410,7 +410,7 @@ impl SyncTransport for GitLabTransport {
             payload.insert("content".to_owned(), Value::String(content_b64));
             payload.insert(
                 "commit_message".to_owned(),
-                Value::String("MailX E2EE sync".to_owned()),
+                Value::String("LettAi E2EE sync".to_owned()),
             );
             if let Some(cid) = last_commit_id {
                 payload.insert("last_commit_id".to_owned(), Value::String(cid));
@@ -513,14 +513,14 @@ mod tests {
                     let body = &buf[body_start..n];
 
                     let (status, extra_hdr, resp_body) = match (method, path) {
-                        ("GET", "/api/v4/projects/alice%2Fmailx-backup") => (
+                        ("GET", "/api/v4/projects/alice%2Flettai-backup") => (
                             "200 OK",
                             String::new(),
                             r#"{"id":1,"default_branch":"main"}"#.to_owned(),
                         ),
                         (
                             "HEAD",
-                            "/api/v4/projects/alice%2Fmailx-backup/repository/files/mailx%2Fmailx-sync.v1.json?ref=main",
+                            "/api/v4/projects/alice%2Flettai-backup/repository/files/lettai%2Flettai-sync.v1.json?ref=main",
                         ) => {
                             let guard = state.lock().unwrap();
                             match guard.as_ref() {
@@ -534,7 +534,7 @@ mod tests {
                         }
                         (
                             "GET",
-                            "/api/v4/projects/alice%2Fmailx-backup/repository/files/mailx%2Fmailx-sync.v1.json?ref=main",
+                            "/api/v4/projects/alice%2Flettai-backup/repository/files/lettai%2Flettai-sync.v1.json?ref=main",
                         ) => {
                             let guard = state.lock().unwrap();
                             match guard.as_ref() {
@@ -552,7 +552,7 @@ mod tests {
                         }
                         (
                             "POST",
-                            "/api/v4/projects/alice%2Fmailx-backup/repository/files/mailx%2Fmailx-sync.v1.json",
+                            "/api/v4/projects/alice%2Flettai-backup/repository/files/lettai%2Flettai-sync.v1.json",
                         ) => {
                             let val: Value = serde_json::from_slice(body).unwrap();
                             let b64 = val["content"].as_str().unwrap().to_owned();
@@ -569,14 +569,14 @@ mod tests {
                                 (
                                     "201 Created",
                                     String::new(),
-                                    r#"{"file_path":"mailx/mailx-sync.v1.json","branch":"main"}"#
+                                    r#"{"file_path":"lettai/lettai-sync.v1.json","branch":"main"}"#
                                         .to_owned(),
                                 )
                             }
                         }
                         (
                             "PUT",
-                            "/api/v4/projects/alice%2Fmailx-backup/repository/files/mailx%2Fmailx-sync.v1.json",
+                            "/api/v4/projects/alice%2Flettai-backup/repository/files/lettai%2Flettai-sync.v1.json",
                         ) => {
                             let val: Value = serde_json::from_slice(body).unwrap();
                             let last = val["last_commit_id"].as_str().unwrap_or("");
@@ -595,7 +595,7 @@ mod tests {
                                 (
                                     "200 OK",
                                     String::new(),
-                                    r#"{"file_path":"mailx/mailx-sync.v1.json","branch":"main"}"#
+                                    r#"{"file_path":"lettai/lettai-sync.v1.json","branch":"main"}"#
                                         .to_owned(),
                                 )
                             }
@@ -614,7 +614,7 @@ mod tests {
 
         let transport = GitLabTransport::new(
             &format!("http://{addr}"),
-            "alice/mailx-backup",
+            "alice/lettai-backup",
             "",
             SecretValue::new("glpat_test".into()),
             NetRoute::default(),
@@ -699,7 +699,8 @@ mod tests {
                             "403 Forbidden",
                             br#"{"error":"insufficient_scope"}"#.to_vec(),
                         )
-                    } else if path == "/alice/mailx-backup.git/info/refs?service=git-receive-pack" {
+                    } else if path == "/alice/lettai-backup.git/info/refs?service=git-receive-pack"
+                    {
                         let mut out = b"001f# service=git-receive-pack\n00000000".to_vec();
                         out.truncate(out.len());
                         ("200 OK", out)
@@ -718,7 +719,7 @@ mod tests {
 
         let transport = GitLabTransport::new(
             &format!("http://{addr}/api/v4"),
-            "alice/mailx-backup",
+            "alice/lettai-backup",
             "",
             SecretValue::new("glpat_write_only".into()),
             NetRoute::default(),

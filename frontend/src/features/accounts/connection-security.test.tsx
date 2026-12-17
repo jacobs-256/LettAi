@@ -2,14 +2,14 @@ import { render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { fireEvent } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import type { CertificateDetails, ConnectionInput } from '@/generated/accounts'
 import { AddAccountDialog } from './add-account-dialog'
 import { changeDraftServer, initialDraft } from './account-draft'
 import { GENERIC_PROVIDER } from './providers'
 import { testClient } from './test-fixtures'
 
-type Report = Awaited<ReturnType<MailxClient['verifyDraftConnection']>>
+type Report = Awaited<ReturnType<LettaiClient['verifyDraftConnection']>>
 const verificationId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const verified = { status: 'verified', stage: 'complete', code: null } as const
 const sha256 = 'ab'.repeat(32)
@@ -24,7 +24,7 @@ const certificate: CertificateDetails = {
   sha256,
 }
 
-async function openGenericForm(client: MailxClient) {
+async function openGenericForm(client: LettaiClient) {
   render(<AddAccountDialog client={client} accounts={[]} onClose={vi.fn()} onCreated={vi.fn()} open />)
   await userEvent.click(screen.getByRole('radio', { name: GENERIC_PROVIDER.name }))
   await userEvent.click(screen.getByRole('button', { name: '下一步' }))
@@ -34,7 +34,7 @@ async function openGenericForm(client: MailxClient) {
   fireEvent.change(screen.getByLabelText('收发密码'), { target: { value: 'synthetic-password' } })
 }
 
-function imapOf(client: MailxClient, call: number) {
+function imapOf(client: LettaiClient, call: number) {
   const connection = vi.mocked(client.verifyDraftConnection).mock.calls[call][0] as ConnectionInput
   if (!('imap' in connection)) throw new Error('expected IMAP/SMTP')
   return connection.imap

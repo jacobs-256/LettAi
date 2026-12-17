@@ -27,7 +27,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
-import type { Account, Folder, FolderRole } from "@mailx/generated/accounts";
+import type { Account, Folder, FolderRole } from "@lettai/generated/accounts";
 
 import {
   GlassButton,
@@ -35,8 +35,8 @@ import {
 } from "@/components/glass/GlassPrimitives";
 import { findMobileProvider } from "@/features/accounts/providers";
 import { mobileClient } from "@/lib/mobile-client";
-import { useMailxApp, type MailboxScope } from "@/state/app-context";
-import { useMailxTheme } from "@/theme/theme-context";
+import { useLettaiApp, type MailboxScope } from "@/state/app-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 const DRAWER_WIDTH = Math.min(Math.round(Dimensions.get("window").width * 0.82), 330);
 const OPEN_DURATION = 260;
@@ -97,9 +97,9 @@ export function FolderDrawer({
   onOpenAccounts: () => void;
 }) {
   const { t } = useTranslation();
-  const { palette } = useMailxTheme();
+  const { palette } = useLettaiTheme();
   const insets = useSafeAreaInsets();
-  const { accounts, syncStates, scope, setScope } = useMailxApp();
+  const { accounts, syncStates, scope, setScope } = useLettaiApp();
 
   const [mounted, setMounted] = useState(visible);
   const translateX = useSharedValue(-DRAWER_WIDTH);
@@ -323,7 +323,7 @@ export function FolderDrawer({
             ]}
           >
             <View style={styles.drawerHeader}>
-              <Text style={[styles.brand, { color: palette.text }]}>MailX</Text>
+              <Text style={[styles.brand, { color: palette.text }]}>LettAi</Text>
               <GlassButton
                 compact
                 onPress={onClose}

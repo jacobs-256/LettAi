@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{ErrorCode, translate::languages};
 
-/// Every MailX target is a Translator code as is; `pt` means Brazilian
+/// Every LettAi target is a Translator code as is; `pt` means Brazilian
 /// Portuguese there and `nb` is Norwegian Bokmal.
 pub(super) fn target_code(code: &str) -> Option<&'static str> {
     languages::TARGETS

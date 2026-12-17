@@ -58,6 +58,7 @@ mod oauth;
 mod openpgp;
 mod organize;
 mod overview;
+mod rules;
 mod snooze;
 mod translation;
 pub use oauth::{
@@ -67,6 +68,51 @@ pub use oauth::{
 };
 mod verification;
 mod verification_codes;
+fn server_folder_plan_error(error: crate::accounts::sync_plan::PlanError) -> AppError {
+    match error {
+        crate::accounts::sync_plan::PlanError::Account(error) => error,
+        crate::accounts::sync_plan::PlanError::CredentialMissing
+        | crate::accounts::sync_plan::PlanError::CredentialUntrusted => {
+            AppError::validation("folder.credential")
+        }
+    }
+}
+
+fn folder_delete_imap_error(error: crate::imap::ImapError) -> AppError {
+    if matches!(error, crate::imap::ImapError::Unsupported(ref reason) if reason == "MOVE") {
+        return AppError::validation("folder.move");
+    }
+    let mapped = server_folder_imap_error(error);
+    if mapped.field.as_deref() == Some("folder.rejected") {
+        return AppError::validation("folder.delete");
+    }
+    mapped
+}
+
+fn server_folder_imap_error(error: crate::imap::ImapError) -> AppError {
+    use crate::imap::ImapError;
+    use crate::net::NetError;
+    match error {
+        ImapError::Timeout | ImapError::Net(NetError::Timeout) => {
+            AppError::new(ErrorCode::OAuthTimeout)
+        }
+        ImapError::Net(NetError::Proxy(_)) => AppError::new(ErrorCode::OAuthProxy),
+        ImapError::Net(NetError::Tls(_) | NetError::Certificate(_)) => {
+            AppError::new(ErrorCode::OAuthTls)
+        }
+        ImapError::Net(NetError::Connect(_)) => AppError::new(ErrorCode::OAuthNetwork),
+        ImapError::Authentication(_) | ImapError::SignInRequired | ImapError::OAuthRejected => {
+            AppError::new(ErrorCode::OAuthReauthorizationRequired)
+        }
+        ImapError::Rejected
+        | ImapError::Mailbox(_)
+        | ImapError::Protocol(_)
+        | ImapError::Unsupported(_)
+        | ImapError::ProviderPolicy
+        | ImapError::TooLarge => AppError::validation("folder.rejected"),
+    }
+}
+
 pub use crate::sync::cadence::Activity;
 pub use ai::{
     AiConnectionState, AiHeaderInput, AiService, AiState, RemoveAiModel, SaveAiConnection,
@@ -122,11 +168,11 @@ pub const DELETE_UNDO_WINDOW: chrono::Duration = chrono::Duration::seconds(5);
 /// block on the store for a short transaction and must not be called from
 /// inside an async task without `spawn_blocking`.
 #[derive(Clone)]
-pub struct MailxCore {
+pub struct LettaiCore {
     // Declared first so it runs before the other fields are dropped.
     _closing: Arc<Closing>,
     // Dropped before `service` so all pooled read-only SQLite handles close
-    // while the primary writer still holds `mailx.lock`.
+    // while the primary writer still holds `lettai.lock`.
     readers: Arc<crate::accounts::ReadServicePool>,
     service: Arc<Mutex<AccountService>>,
     sync: Arc<SyncManager>,
@@ -152,7 +198,7 @@ pub struct MailxCore {
     unread_counts_main_list_only: Arc<std::sync::atomic::AtomicBool>,
 }
 
-/// Shared by every clone of a `MailxCore`. When the last clone goes, it stops
+/// Shared by every clone of a `LettaiCore`. When the last clone goes, it stops
 /// the background tasks, waits for them to end, then waits for blocking work
 /// they handed off to let go of the store, so the data directory lock is free
 /// once the core is dropped rather than whenever a straggling task finishes.
@@ -209,7 +255,7 @@ impl Drop for Closing {
         {
             pause();
         }
-        // The last `MailxCore` still holds one reference of its own to each handle.
+        // The last `LettaiCore` still holds one reference of its own to each handle.
         while (self.service.strong_count() > 1 || self.readers.strong_count() > 1)
             && std::time::Instant::now() < deadline
         {
@@ -218,7 +264,7 @@ impl Drop for Closing {
     }
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Opens the store in `path` and starts syncing every account on `runtime`.
     /// `events` hears everything the core reports on its own: sync state
     /// changes, write-back results and new mail.
@@ -1256,6 +1302,73 @@ impl MailxCore {
             .mail_folders_with_options(account_id, self.unread_counts_main_list_only())
     }
 
+    /// Creates a folder on the account's IMAP server, then stores the fresh
+    /// folder list. `parent_id` nests it under a remote folder of that account.
+    /// POP3, the local container, Exchange and Graph are refused.
+    pub async fn create_server_folder(
+        &self,
+        account_id: &str,
+        name: &str,
+        parent_id: Option<&str>,
+    ) -> Result<Folder, AppError> {
+        let (plan, remote_name) = {
+            let service = self.accounts()?;
+            let prepared = service.prepare_server_folder(account_id, name, parent_id)?;
+            let plan = service
+                .sync_plan(account_id)
+                .map_err(server_folder_plan_error)?;
+            if plan.mailbox_source_id != prepared.mailbox_source_id {
+                return Err(AppError::new(ErrorCode::Conflict));
+            }
+            (plan, prepared.remote_name)
+        };
+        let mut session = crate::imap::open_session(&plan.route, &plan.login)
+            .await
+            .map_err(server_folder_imap_error)?;
+        if let Err(error) = session.create_mailbox(&remote_name).await {
+            let _ = session.logout().await;
+            return Err(server_folder_imap_error(error));
+        }
+        if let Err(error) = session.subscribe_mailbox(&remote_name).await {
+            if !matches!(error, crate::imap::ImapError::Rejected) {
+                let _ = session.logout().await;
+                self.sync.restart(account_id);
+                return Err(server_folder_imap_error(error));
+            }
+        }
+        let listed = session.mail_folders().await;
+        let _ = session.logout().await;
+        let remote = match listed {
+            Ok(remote) => remote,
+            Err(error) => {
+                self.sync.restart(account_id);
+                return Err(server_folder_imap_error(error));
+            }
+        };
+        let records = crate::sync::folders::interpret(&remote);
+        let main_list_only = self.unread_counts_main_list_only();
+        let created = {
+            let mut service = self.accounts()?;
+            if !service.store_folders(account_id, &plan.mailbox_source_id, &records)? {
+                None
+            } else {
+                Some(service.folder_created_on_server(
+                    account_id,
+                    &plan.mailbox_source_id,
+                    &remote_name,
+                    main_list_only,
+                ))
+            }
+        };
+        // CREATE already happened. A later sync should see the folder even when
+        // this LIST could not be stored or did not contain the new name yet.
+        self.sync.restart(account_id);
+        match created {
+            None => Err(AppError::new(ErrorCode::Conflict)),
+            Some(result) => result,
+        }
+    }
+
     /// Creates a folder in the local container, which is created on demand.
     pub fn create_local_folder(
         &self,
@@ -1282,6 +1395,80 @@ impl MailxCore {
         folder_id: &str,
     ) -> Result<crate::mail::LocalFolderDeletion, AppError> {
         self.accounts()?.delete_local_folder(folder_id)
+    }
+
+    /// Deletes a user-created folder on the account's IMAP server.
+    ///
+    /// `Empty` refuses when the folder still has mail. `Delete` expunges that
+    /// mail (or lets `DELETE` remove it) and then removes the mailbox. `Move`
+    /// moves the mail into another folder of the same account first. System
+    /// folders, folders with children, and non-IMAP accounts are refused. This
+    /// cannot be undone.
+    pub async fn delete_server_folder(
+        &self,
+        folder_id: &str,
+        action: crate::mail::ServerFolderMessages,
+    ) -> Result<crate::mail::ServerFolderRemoval, AppError> {
+        use crate::imap::folder_remove::{self, RemoveKind};
+        let (plan, sync_plan) = {
+            let service = self.accounts()?;
+            let plan = service.plan_server_folder_delete(folder_id, &action)?;
+            let sync_plan = service
+                .sync_plan(&plan.account_id)
+                .map_err(server_folder_plan_error)?;
+            if sync_plan.mailbox_source_id != plan.mailbox_source_id {
+                return Err(AppError::new(ErrorCode::Conflict));
+            }
+            (plan, sync_plan)
+        };
+        let target_name = plan.target_remote_name.clone();
+        let kind = match &action {
+            crate::mail::ServerFolderMessages::Empty => RemoveKind::Empty,
+            crate::mail::ServerFolderMessages::Delete => RemoveKind::DeleteMessages,
+            crate::mail::ServerFolderMessages::Move { .. } => RemoveKind::Move {
+                target: target_name.as_deref().unwrap_or(""),
+            },
+        };
+        let mut session = crate::imap::open_session(&sync_plan.route, &sync_plan.login)
+            .await
+            .map_err(server_folder_imap_error)?;
+        let removal = match folder_remove::remove_mailbox(&mut session, &plan.remote_name, kind)
+            .await
+        {
+            Ok(removal) => removal,
+            Err(failure) => {
+                if !failure.moved.is_empty() {
+                    let _ = self.accounts().and_then(|mut service| {
+                        service.finish_server_folder_delete(&plan, &failure.moved, 0, None, false)
+                    });
+                }
+                let _ = session.logout().await;
+                self.sync.restart(&plan.account_id);
+                return Err(folder_delete_imap_error(failure.error));
+            }
+        };
+        if removal.not_empty {
+            let _ = session.logout().await;
+            return Err(AppError::validation("folder.messages"));
+        }
+        let listed = session.mail_folders().await;
+        let _ = session.logout().await;
+        let records = match listed {
+            Ok(remote) => Some(crate::sync::folders::interpret(&remote)),
+            Err(_) => None,
+        };
+        let removed = {
+            let mut service = self.accounts()?;
+            service.finish_server_folder_delete(
+                &plan,
+                &removal.moved,
+                removal.deleted_count,
+                records.as_deref(),
+                true,
+            )
+        };
+        self.sync.restart(&plan.account_id);
+        removed
     }
 
     pub fn list_emails(&self, query: &EmailListQuery) -> Result<EmailPage, AppError> {
@@ -1613,6 +1800,50 @@ impl MailxCore {
         })
     }
 
+    /// Hides every visible message in a Junk or Trash folder and deletes them
+    /// the same way as [`Self::delete_emails`]. Trash is permanent and needs
+    /// `confirmed_permanent`. Junk moves into Trash when that account has one.
+    /// Any other folder is `validation`. An already empty folder changes nothing.
+    pub fn empty_folder(
+        &self,
+        folder_id: &str,
+        confirmed_permanent: bool,
+    ) -> Result<crate::mail::FolderEmpty, AppError> {
+        let mark_read_on_trash = self.mark_read_on_archive_or_delete();
+        let scheduled = self.accounts()?.schedule_folder_empty(
+            folder_id,
+            confirmed_permanent,
+            mark_read_on_trash,
+            chrono::Utc::now(),
+            DELETE_UNDO_WINDOW,
+        )?;
+        let Some(deletion) = scheduled.deletion else {
+            return Ok(crate::mail::FolderEmpty {
+                count: 0,
+                batch_id: None,
+                undo_until: None,
+                permanent: false,
+            });
+        };
+        for account_id in &deletion.account_ids {
+            if self.is_pop3(account_id) {
+                self.pop3.start(account_id);
+            } else {
+                self.sync.changes_waiting(account_id);
+            }
+        }
+        Ok(crate::mail::FolderEmpty {
+            count: scheduled.count,
+            batch_id: Some(deletion.batch_id),
+            undo_until: Some(
+                deletion
+                    .due_at
+                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            ),
+            permanent: deletion.permanent,
+        })
+    }
+
     /// Moves emails to another folder of the same account. They show in the
     /// target at once. A server folder moves on the server once the undo
     /// window passes; a local folder (the account's own Trash, or a folder of
@@ -1661,7 +1892,7 @@ impl MailxCore {
         })
     }
 
-    /// Takes back a move from [`MailxCore::move_emails`]; its emails show in
+    /// Takes back a move from [`LettaiCore::move_emails`]; its emails show in
     /// their source folder again. Refused with `alreadyMoving` once the server
     /// work began.
     pub fn undo_move(&self, batch_id: &str) -> Result<(), AppError> {
@@ -1717,13 +1948,13 @@ impl MailxCore {
     }
 
     /// Takes emails back into the inbox; the same rules as
-    /// [`MailxCore::mail_archive`].
+    /// [`LettaiCore::mail_archive`].
     pub fn unarchive_emails(&self, email_ids: &[String]) -> Result<(), AppError> {
         self.change_email_archive(email_ids, false, crate::MailChangeSource::User)
             .map(|_| ())
     }
 
-    /// Takes back a deletion from [`MailxCore::delete_emails`] and shows its
+    /// Takes back a deletion from [`LettaiCore::delete_emails`] and shows its
     /// emails again. Refused with `alreadyDeleting` once the server work began.
     pub fn undo_delete(&self, batch_id: &str) -> Result<(), AppError> {
         let account_ids = self.accounts()?.cancel_deletion(batch_id)?;
@@ -2644,7 +2875,7 @@ mod tests {
     fn open(
         directory: &TempDir,
         runtime: &tokio::runtime::Runtime,
-    ) -> (MailxCore, mpsc::Receiver<AccountSyncState>) {
+    ) -> (LettaiCore, mpsc::Receiver<AccountSyncState>) {
         let (sender, receiver) = mpsc::channel();
         let sender = Mutex::new(sender);
         let events: Events = Arc::new(move |event: &crate::events::CoreEvent| {
@@ -2652,7 +2883,7 @@ mod tests {
                 let _ = sender.lock().unwrap().send(state.clone());
             }
         });
-        let core = MailxCore::open(
+        let core = LettaiCore::open(
             directory.path(),
             Arc::new(MemorySecrets::default()),
             runtime.handle().clone(),
@@ -2681,7 +2912,7 @@ mod tests {
             .unwrap()
     }
 
-    fn create(core: &MailxCore, port: u16) -> Account {
+    fn create(core: &LettaiCore, port: u16) -> Account {
         core.create_account(create_request(port)).unwrap()
     }
 
@@ -2705,7 +2936,7 @@ mod tests {
         let directory = TempDir::new().unwrap();
         let captured = Arc::new(Mutex::new(Vec::new()));
         let sink = captured.clone();
-        let core = MailxCore::open(
+        let core = LettaiCore::open(
             directory.path(),
             Arc::new(MemorySecrets::default()),
             runtime.handle().clone(),
@@ -2884,7 +3115,7 @@ mod tests {
         let directory = TempDir::new().unwrap();
         let profile = directory.path().join("new-profile");
         assert!(!profile.exists());
-        let core = MailxCore::open(
+        let core = LettaiCore::open(
             &profile,
             Arc::new(MemorySecrets::default()),
             runtime.handle().clone(),
@@ -2893,7 +3124,7 @@ mod tests {
         .unwrap();
         assert!(core.accounts_list().unwrap().is_empty());
         assert!(profile.join("image-cache").is_dir());
-        assert!(profile.join("mailx.sqlite3").is_file());
+        assert!(profile.join("lettai.sqlite3").is_file());
     }
 
     #[test]
@@ -3045,7 +3276,7 @@ mod tests {
             let mut service = AccountService::open(directory.path(), secrets.clone()).unwrap();
             service.create(pop3_request(port, None)).unwrap()
         };
-        let core = MailxCore::open(
+        let core = LettaiCore::open(
             directory.path(),
             secrets,
             runtime.handle().clone(),

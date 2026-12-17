@@ -8,16 +8,16 @@
       "@/*": [
         "./src/*"
       ],
-      "@mailx/generated/*": [
+      "@lettai/generated/*": [
         "../frontend/src/generated/*"
       ],
-      "@mailx/locales/*": [
+      "@lettai/locales/*": [
         "../locales/*"
       ],
-      "@mailx/provider-assets/*": [
+      "@lettai/provider-assets/*": [
         "../frontend/src/assets/providers/*"
       ],
-      "@mailx/frontend-lib/*": [
+      "@lettai/frontend-lib/*": [
         "../frontend/src/lib/*"
       ]
     }

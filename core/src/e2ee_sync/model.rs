@@ -14,8 +14,8 @@ use crate::settings::ServiceRoute;
 
 use super::crypto::KeySlot;
 
-pub const SYNC_DOCUMENT_FILENAME: &str = "mailx-sync.v1.json";
-pub const DEFAULT_REPO_SYNC_FILE_PATH: &str = "mailx/mailx-sync.v1.json";
+pub const SYNC_DOCUMENT_FILENAME: &str = "lettai-sync.v1.json";
+pub const DEFAULT_REPO_SYNC_FILE_PATH: &str = "lettai/lettai-sync.v1.json";
 pub const DEFAULT_GITHUB_API_URL: &str = "https://api.github.com";
 pub const DEFAULT_GITEE_API_URL: &str = "https://gitee.com/api/v5";
 pub const DEFAULT_GITEA_SERVER_URL: &str = "https://gitea.com";
@@ -906,7 +906,7 @@ pub struct SyncDocument {
     pub format: String,
     pub format_version: u16,
     pub vault_id: String,
-    /// Diagnostic-only SemVer of the MailX build that last wrote this envelope.
+    /// Diagnostic-only SemVer of the LettAi build that last wrote this envelope.
     /// NEVER inspected for compatibility or migration logic (`format_version`
     /// and per-record `schema_version` are authoritative).
     #[serde(default, skip_serializing_if = "Option::is_none")]

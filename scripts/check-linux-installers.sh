@@ -112,8 +112,8 @@ if ! (cd "$scratch" && APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --appimage-extract
   fail "Could not extract $appimage."
 fi
 for root in "$scratch/deb" "$scratch/rpm" "$scratch/squashfs-root"; do
-  check_elf "$root/usr/bin/mailx-desktop"
-  check_elf "$root/usr/bin/mailx-mcp"
+  check_elf "$root/usr/bin/lettai-desktop"
+  check_elf "$root/usr/bin/lettai-mcp"
 done
 
 python3 "$script_dir/lib/check-linux-elf.py" "$scratch/deb" "$elf_machine" > "$scratch/deb-elf.json"

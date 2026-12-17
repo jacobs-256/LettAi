@@ -2,7 +2,7 @@ import { render, screen, within } from '@/test/render'
 import { describe, expect, it, vi } from 'vitest'
 import type { EmailSummary } from '@/generated/accounts'
 import { errorText } from '@/i18n/errors'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { EmailList } from './email-list'
 
 function email(id: string, overrides: Partial<EmailSummary> = {}): EmailSummary {
@@ -67,7 +67,7 @@ describe('search coverage hint', () => {
 
 describe('search validation error', () => {
   it('names the limits instead of a generic error', () => {
-    const error = new MailxClientError({ code: 'validation', message: 'x', field: 'text' })
+    const error = new LettaiClientError({ code: 'validation', message: 'x', field: 'text' })
     expect(errorText(error)).toBe('搜索内容过长或词太多：最多 16 个词、256 个字符。')
   })
 })

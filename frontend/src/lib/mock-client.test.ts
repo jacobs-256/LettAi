@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emailQuery } from '@/features/mail/format'
-import { MailxClientError } from './mailx-client'
+import { LettaiClientError } from './lettai-client'
 import { createMockClient } from './mock-client'
 import type { AssistantEvent, ConnectionInput } from '@/generated/accounts'
 
@@ -38,7 +38,7 @@ describe('mock account display preferences', () => {
 
   it('loads a pre-order preview cache with the saved widths and an empty order', async () => {
     const snapshot = await createMockClient().getSettings()
-    localStorage.setItem('mailx.mock.settings', JSON.stringify({ ...snapshot, settings: { ...snapshot.settings,
+    localStorage.setItem('lettai.mock.settings', JSON.stringify({ ...snapshot, settings: { ...snapshot.settings,
       layout: { navWidth: 330, listWidth: 560, readerCollapsed: true } } }))
     expect((await createMockClient().getSettings()).settings.layout).toEqual({ navWidth: 330, navCollapsed: false, listWidth: 560, readerCollapsed: true, readingMode: 'split', assistantWidth: 380, accountOrder: [] })
   })
@@ -511,7 +511,7 @@ describe('showcase seed', () => {
     expect(newest.turns.map((item) => item.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
     expect(turn(1).reasoning).not.toHaveLength(0)
     expect(turn(1).tools.map((tool) => tool.name)).toEqual(['mail_search', 'mail_read'])
-    const links = [...turn(1).text.matchAll(/mailx:\/\/email\/([^)\s]+)/g)].map((match) => match[1])
+    const links = [...turn(1).text.matchAll(/lettai:\/\/email\/([^)\s]+)/g)].map((match) => match[1])
     expect(links).toHaveLength(4)
     for (const id of links) expect((await client.getEmail(id)).summary.id).toBe(id)
     expect(turn(3).tools.map((tool) => tool.name)).toEqual(['draft_reply'])
@@ -660,7 +660,7 @@ describe('mock browser sign-in', () => {
   })
 
   it('asks for the address when the sign-in name is an alias, and accepts any typed address without another browser trip', async () => {
-    localStorage.setItem('mailx.mock.oauthAddress', 'alias.name@outlook.com')
+    localStorage.setItem('lettai.mock.oauthAddress', 'alias.name@outlook.com')
     const client = createMockClient()
     const { sessionId, result } = await signIn(client)
     expect(result).toEqual({ kind: 'needsMailbox', suggestion: 'alias.name@outlook.com' })
@@ -675,7 +675,7 @@ describe('mock browser sign-in', () => {
   })
 
   it('keeps refusing addresses that start with refused and ends the session after five tries', async () => {
-    localStorage.setItem('mailx.mock.oauthAddress', 'refused@outlook.com')
+    localStorage.setItem('lettai.mock.oauthAddress', 'refused@outlook.com')
     const client = createMockClient()
     const { sessionId, result } = await signIn(client)
     expect(result.kind).toBe('needsMailbox')
@@ -686,7 +686,7 @@ describe('mock browser sign-in', () => {
   })
 
   it('fails like the host when the user did not allow access', async () => {
-    localStorage.setItem('mailx.mock.oauthAddress', 'denied@outlook.com')
+    localStorage.setItem('lettai.mock.oauthAddress', 'denied@outlook.com')
     const client = createMockClient()
     const { sessionId } = await client.beginOAuthAccount({ providerId: 'microsoft-personal', route })
     const finished = client.finishOAuthAccount(sessionId)
@@ -1076,7 +1076,7 @@ describe('mock assistant', () => {
     const started = await client.assistantStart(chat('show me some markdown'))
     const done = await finished(client, started.runId)
     expect(done.state).toBe('completed')
-    for (const part of ['## ', '|:--|:-:|--:|', '```sieve', '~~', '- [x] ', '\n---\n', '   - ', 'mailx://email/']) expect(done.text).toContain(part)
+    for (const part of ['## ', '|:--|:-:|--:|', '```sieve', '~~', '- [x] ', '\n---\n', '   - ', 'lettai://email/']) expect(done.text).toContain(part)
   })
 
   it('archives on request with a running then done tool activity that carries the undo token', async () => {
@@ -1157,7 +1157,7 @@ describe('mock signature blocks', () => {
     const oldId = '3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b'
     const draft = await client.createDraft({
       accountId: account.id, to: [{ address: 'test@example.org', name: null }], cc: [], bcc: [], subject: 'Nested',
-      bodyHtml: `<p>Hi</p><div data-mailx-signature="${oldId}" data-mailx-signature-mode="source"><div>Inner</div><p>Old</p></div><p>After</p>`,
+      bodyHtml: `<p>Hi</p><div data-lettai-signature="${oldId}" data-lettai-signature-mode="source"><div>Inner</div><p>Old</p></div><p>After</p>`,
       clientMutationId: 'nested-signature-block',
       signature: { mode: 'none' },
     })
@@ -1169,8 +1169,8 @@ describe('mock signature blocks', () => {
 
     const template = document.createElement('template')
     template.innerHTML = applied.bodyHtml
-    expect(template.content.querySelectorAll('div[data-mailx-signature]')).toHaveLength(1)
-    expect(template.content.querySelector(`div[data-mailx-signature="${signature.id}"]`)?.getAttribute('data-mailx-signature-mode')).toBe('visual')
+    expect(template.content.querySelectorAll('div[data-lettai-signature]')).toHaveLength(1)
+    expect(template.content.querySelector(`div[data-lettai-signature="${signature.id}"]`)?.getAttribute('data-lettai-signature-mode')).toBe('visual')
     expect(template.content.textContent).toContain('After')
     expect(template.content.textContent).not.toContain('Inner')
     expect(template.content.textContent).not.toContain('Old')
@@ -1238,7 +1238,7 @@ describe('mock client proxy fallback', () => {
     await expect(Promise.resolve(client)).resolves.toBe(client)
     expect(dynamic.then).toBeUndefined()
     expect(dynamic.toJSON).toBeUndefined()
-    expect(dynamic[Symbol.for('mailx.unmocked') as unknown as string]).toBeUndefined()
+    expect(dynamic[Symbol.for('lettai.unmocked') as unknown as string]).toBeUndefined()
     expect(client.toString()).toBe('[object Object]')
 
     const onFutureEvent = dynamic.onFutureHostEvent as (listener: () => void) => () => void
@@ -1250,8 +1250,8 @@ describe('mock client proxy fallback', () => {
     const futureRpc = dynamic.futureUnmockedRpc as () => Promise<unknown>
     expect(futureRpc).toBeTypeOf('function')
     const error = await futureRpc().catch((cause: unknown) => cause)
-    expect(error).toBeInstanceOf(MailxClientError)
-    expect((error as MailxClientError).failure).toEqual({
+    expect(error).toBeInstanceOf(LettaiClientError)
+    expect((error as LettaiClientError).failure).toEqual({
       code: 'unsupported',
       message: 'Mock client does not implement futureUnmockedRpc',
       field: null,

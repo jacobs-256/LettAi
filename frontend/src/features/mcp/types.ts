@@ -1,7 +1,7 @@
 /**
  * Local MCP server status, mirroring `McpStatus` in `mcp-server/src/status.rs`
  * (serialized by the desktop host). Hand-written: the type lives outside
- * `mailx-core`, so ts-rs does not generate it.
+ * `lettai-core`, so ts-rs does not generate it.
  */
 export type McpFailureCode =
   | 'endpointInUse'

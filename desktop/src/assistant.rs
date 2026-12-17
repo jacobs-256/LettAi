@@ -1,7 +1,7 @@
 //! Built-in assistant commands. Main window only: the composer windows and
 //! mail content never reach them (`window_access`, capabilities). The run
-//! itself lives in `mailx_core::Assistant`; this module delegates through
-//! `mailx_host_rpc`.
+//! itself lives in `lettai_core::Assistant`; this module delegates through
+//! `lettai_host_rpc`.
 
 use crate::rpc_bridge::desktop_rpc_commands;
 

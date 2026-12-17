@@ -26,7 +26,7 @@ import type {
 } from '@/generated/accounts'
 import { errorText } from '@/i18n/errors'
 import { supports } from '@/lib/host/capabilities'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { e2eeSyncKeys, invalidateSyncedCaches } from '@/lib/query-client'
 import { recoveryKeyText } from '@/lib/recovery-key'
 import { cn } from '@/lib/utils'
@@ -42,8 +42,8 @@ import {
   SettingsSegmentedControl,
 } from './settings-layout'
 
-const DEFAULT_GIST_FILENAME = 'mailx-sync.v1.json'
-const DEFAULT_REPO_FILE_PATH = 'mailx/mailx-sync.v1.json'
+const DEFAULT_GIST_FILENAME = 'lettai-sync.v1.json'
+const DEFAULT_REPO_FILE_PATH = 'lettai/lettai-sync.v1.json'
 
 function isOfficialManagedUrl(kind: E2eeBackendKind, rawUrl: string): boolean {
   if (kind === 'webdav' || kind === 's3') return false
@@ -119,7 +119,7 @@ function emptyBackendForm(summary: E2eeBackendSummary | null, fallbackKind: E2ee
     s3Endpoint: '',
     s3Region: '',
     s3Bucket: '',
-    s3Prefix: 'mailx',
+    s3Prefix: 'lettai',
     s3AccessKeyId: '',
     s3SecretAccessKey: '',
     s3SecretDirty: false,
@@ -385,7 +385,7 @@ const PROVIDER_BUTTONS: {
   { kind: 'cnb', key: 'providerCnbShort' },
 ]
 
-export function SyncBackupPane({ client }: { client: MailxClient }) {
+export function SyncBackupPane({ client }: { client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const settings = useSettings(client)
   const queryClient = useQueryClient()
@@ -454,14 +454,14 @@ export function SyncBackupPane({ client }: { client: MailxClient }) {
   const [resetNextPassConfirm, setResetNextPassConfirm] = useState('')
   const [resetPassError, setResetPassError] = useState<unknown>(null)
 
-  // Local `.mailxbak` backup dialogs
+  // Local `.lettaibak` backup dialogs
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
   const [exportPass, setExportPass] = useState('')
   const [exportPassConfirm, setExportPassConfirm] = useState('')
   const [exportIncludeSecrets, setExportIncludeSecrets] = useState(false)
   const [exportError, setExportError] = useState<unknown>(null)
   const [pickedBackup, setPickedBackup] = useState<E2eePickedBackup | null>(null)
-  // `.mailxbak` archives open with either their passphrase or their recovery key.
+  // `.lettaibak` archives open with either their passphrase or their recovery key.
   const [importUnlockMode, setImportUnlockMode] = useState<'passphrase' | 'recoveryKey'>('passphrase')
   const [importPass, setImportPass] = useState('')
   const [importRecoveryKey, setImportRecoveryKey] = useState('')
@@ -1072,7 +1072,7 @@ export function SyncBackupPane({ client }: { client: MailxClient }) {
         </div>
       )}
 
-      {/* Card 1: Local Encrypted `.mailxbak` Backup File (Desktop Native Dialogs) */}
+      {/* Card 1: Local Encrypted `.lettaibak` Backup File (Desktop Native Dialogs) */}
       {supports('nativeSaveDialog') && (
         <SettingsGroup title={t('syncBackup.backupFileSection')}>
           <SettingsRow
@@ -1511,7 +1511,7 @@ export function SyncBackupPane({ client }: { client: MailxClient }) {
                   <Input
                     id="e2ee-webdav-path"
                     value={modalForm.webdavRemotePath}
-                    placeholder="mailx/mailx-sync.v1.json"
+                    placeholder="lettai/lettai-sync.v1.json"
                     autoComplete="off"
                     spellCheck={false}
                     onChange={(e) => {
@@ -1626,7 +1626,7 @@ export function SyncBackupPane({ client }: { client: MailxClient }) {
                   <Input
                     id="e2ee-s3-prefix"
                     value={modalForm.s3Prefix}
-                    placeholder="mailx"
+                    placeholder="lettai"
                     autoComplete="off"
                     spellCheck={false}
                     onChange={(e) => {

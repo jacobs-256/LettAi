@@ -1,4 +1,4 @@
-//! Runtime configuration and fail-closed validation for `mailx-server`.
+//! Runtime configuration and fail-closed validation for `lettai-server`.
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -263,7 +263,7 @@ impl ServerConfig {
 
     pub fn optional_master_key_from_env() -> Option<Zeroizing<[u8; 32]>> {
         let map = collect_process_env().ok()?;
-        let raw = map.get("MAILX_MASTER_KEY")?;
+        let raw = map.get("LETTAI_MASTER_KEY")?;
         parse_key_32(raw).ok()
     }
 
@@ -277,53 +277,53 @@ impl ServerConfig {
                 .filter(|v| !v.is_empty())
         };
 
-        let bind_addr = parse_bind_addr(&get_trimmed, "MAILX_BIND", 8080)?;
-        let body_bind_addr = parse_bind_addr(&get_trimmed, "MAILX_BODY_BIND", 8081)?;
+        let bind_addr = parse_bind_addr(&get_trimmed, "LETTAI_BIND", 8080)?;
+        let body_bind_addr = parse_bind_addr(&get_trimmed, "LETTAI_BODY_BIND", 8081)?;
 
         let lo = std::net::Ipv4Addr::LOCALHOST;
         let public_origin = normalize_origin(
-            &get_trimmed("MAILX_PUBLIC_ORIGIN")
+            &get_trimmed("LETTAI_PUBLIC_ORIGIN")
                 .unwrap_or_else(|| format!("http://{lo}:{}", bind_addr.port())),
-            "MAILX_PUBLIC_ORIGIN",
+            "LETTAI_PUBLIC_ORIGIN",
         )?;
 
         let body_origin = normalize_origin(
-            &get_trimmed("MAILX_BODY_ORIGIN")
+            &get_trimmed("LETTAI_BODY_ORIGIN")
                 .unwrap_or_else(|| format!("http://{lo}:{}", body_bind_addr.port())),
-            "MAILX_BODY_ORIGIN",
+            "LETTAI_BODY_ORIGIN",
         )?;
 
         if public_origin == body_origin {
-            return Err("MAILX_BODY_ORIGIN must differ from MAILX_PUBLIC_ORIGIN".to_owned());
+            return Err("LETTAI_BODY_ORIGIN must differ from LETTAI_PUBLIC_ORIGIN".to_owned());
         }
 
         let cookie_secure = public_origin.starts_with("https://");
-        let data_dir: PathBuf = get_trimmed("MAILX_DATA_DIR")
+        let data_dir: PathBuf = get_trimmed("LETTAI_DATA_DIR")
             .unwrap_or_else(|| "data".to_owned())
             .into();
-        let static_dir: Option<PathBuf> = get_trimmed("MAILX_STATIC_DIR").map(Into::into);
+        let static_dir: Option<PathBuf> = get_trimmed("LETTAI_STATIC_DIR").map(Into::into);
 
-        let raw_master = get_trimmed("MAILX_MASTER_KEY")
+        let raw_master = get_trimmed("LETTAI_MASTER_KEY")
             .ok_or_else(|| "missing 32-byte vault key".to_owned())?;
         let master_key = parse_key_32(&raw_master)?;
 
-        let max_active_users = match get_trimmed("MAILX_MAX_ACTIVE_USERS") {
+        let max_active_users = match get_trimmed("LETTAI_MAX_ACTIVE_USERS") {
             Some(raw) => {
                 let parsed: usize = raw
                     .parse()
-                    .map_err(|e| format!("invalid MAILX_MAX_ACTIVE_USERS: {e}"))?;
+                    .map_err(|e| format!("invalid LETTAI_MAX_ACTIVE_USERS: {e}"))?;
                 if parsed == 0 {
-                    return Err("MAILX_MAX_ACTIVE_USERS must be >= 1".to_owned());
+                    return Err("LETTAI_MAX_ACTIVE_USERS must be >= 1".to_owned());
                 }
                 parsed
             }
             None => 64,
         };
 
-        let idle_evict_secs = match get_trimmed("MAILX_IDLE_EVICT_SECS") {
+        let idle_evict_secs = match get_trimmed("LETTAI_IDLE_EVICT_SECS") {
             Some(raw) => raw
                 .parse()
-                .map_err(|e| format!("invalid MAILX_IDLE_EVICT_SECS: {e}"))?,
+                .map_err(|e| format!("invalid LETTAI_IDLE_EVICT_SECS: {e}"))?,
             None => 1800,
         };
 
@@ -331,8 +331,8 @@ impl ServerConfig {
             Some(raw) => parse_bool(&raw, key),
             None => Ok(false),
         };
-        let remote_mcp_enabled = enabled("MAILX_REMOTE_MCP_ENABLED")?;
-        let mcp_oauth_mode = match get_trimmed("MAILX_MCP_OAUTH_MODE")
+        let remote_mcp_enabled = enabled("LETTAI_REMOTE_MCP_ENABLED")?;
+        let mcp_oauth_mode = match get_trimmed("LETTAI_MCP_OAUTH_MODE")
             .as_deref()
             .map(str::to_ascii_lowercase)
             .as_deref()
@@ -342,42 +342,42 @@ impl ServerConfig {
             Some("external_oidc") => McpOAuthMode::ExternalOidc,
             Some(other) => {
                 return Err(format!(
-                    "invalid MAILX_MCP_OAUTH_MODE '{other}' (expected disabled|builtin|external_oidc)"
+                    "invalid LETTAI_MCP_OAUTH_MODE '{other}' (expected disabled|builtin|external_oidc)"
                 ));
             }
         };
         if remote_mcp_enabled && mcp_oauth_mode == McpOAuthMode::Disabled {
             return Err(
-                "MAILX_REMOTE_MCP_ENABLED requires MAILX_MCP_OAUTH_MODE=builtin or external_oidc"
+                "LETTAI_REMOTE_MCP_ENABLED requires LETTAI_MCP_OAUTH_MODE=builtin or external_oidc"
                     .to_owned(),
             );
         }
 
-        let mcp_oauth_dcr_enabled = enabled("MAILX_MCP_OAUTH_DCR_ENABLED")?;
-        let dcr_hosts_key = "MAILX_MCP_OAUTH_DCR_ALLOWED_HOSTS";
+        let mcp_oauth_dcr_enabled = enabled("LETTAI_MCP_OAUTH_DCR_ENABLED")?;
+        let dcr_hosts_key = "LETTAI_MCP_OAUTH_DCR_ALLOWED_HOSTS";
         let mcp_oauth_dcr_allowed_hosts =
             parse_host_list(get_trimmed(dcr_hosts_key).as_deref(), dcr_hosts_key)?;
         if mcp_oauth_dcr_enabled {
             if !remote_mcp_enabled || mcp_oauth_mode != McpOAuthMode::Builtin {
                 return Err(
-                    "MAILX_MCP_OAUTH_DCR_ENABLED requires remote MCP and builtin OAuth".to_owned(),
+                    "LETTAI_MCP_OAUTH_DCR_ENABLED requires remote MCP and builtin OAuth".to_owned(),
                 );
             }
             if mcp_oauth_dcr_allowed_hosts.is_empty() {
                 return Err(format!(
-                    "MAILX_MCP_OAUTH_DCR_ENABLED requires a nonempty {dcr_hosts_key}"
+                    "LETTAI_MCP_OAUTH_DCR_ENABLED requires a nonempty {dcr_hosts_key}"
                 ));
             }
         }
 
-        let allow_private_outbound = enabled("MAILX_ALLOW_PRIVATE_OUTBOUND")?;
-        let allowed_hosts_key = "MAILX_ALLOWED_PRIVATE_HOSTS";
+        let allow_private_outbound = enabled("LETTAI_ALLOW_PRIVATE_OUTBOUND")?;
+        let allowed_hosts_key = "LETTAI_ALLOWED_PRIVATE_HOSTS";
         let allowed_private_hosts =
             parse_host_list(get_trimmed(allowed_hosts_key).as_deref(), allowed_hosts_key)?;
-        let allow_custom_proxies = enabled("MAILX_ALLOW_CUSTOM_PROXIES")?;
+        let allow_custom_proxies = enabled("LETTAI_ALLOW_CUSTOM_PROXIES")?;
 
         let trusted_proxies =
-            parse_trusted_proxies(get_trimmed("MAILX_TRUSTED_PROXIES").as_deref())?;
+            parse_trusted_proxies(get_trimmed("LETTAI_TRUSTED_PROXIES").as_deref())?;
 
         let oidc = parse_oidc_section(&get_trimmed, &public_origin)?;
         let auth_mode = parse_auth_mode(&get_trimmed, oidc.is_some())?;
@@ -469,14 +469,14 @@ fn parse_auth_mode<F>(get_trimmed: &F, has_oidc: bool) -> Result<AuthMode, Strin
 where
     F: Fn(&str) -> Option<String>,
 {
-    let mode = match get_trimmed("MAILX_AUTH_MODE") {
+    let mode = match get_trimmed("LETTAI_AUTH_MODE") {
         Some(raw) => match raw.to_ascii_lowercase().as_str() {
             "oidc" => AuthMode::Oidc,
             "local" => AuthMode::Local,
             "both" => AuthMode::Both,
             other => {
                 return Err(format!(
-                    "invalid MAILX_AUTH_MODE '{other}' (expected oidc|local|both)"
+                    "invalid LETTAI_AUTH_MODE '{other}' (expected oidc|local|both)"
                 ));
             }
         },
@@ -490,7 +490,8 @@ where
     };
     if mode == AuthMode::Oidc && !has_oidc {
         return Err(
-            "MAILX_AUTH_MODE=oidc requires MAILX_OIDC_ISSUER and MAILX_OIDC_CLIENT_ID".to_owned(),
+            "LETTAI_AUTH_MODE=oidc requires LETTAI_OIDC_ISSUER and LETTAI_OIDC_CLIENT_ID"
+                .to_owned(),
         );
     }
     Ok(mode)
@@ -500,23 +501,23 @@ fn parse_oidc_section<F>(get_trimmed: &F, public_origin: &str) -> Result<Option<
 where
     F: Fn(&str) -> Option<String>,
 {
-    let Some(issuer_raw) = get_trimmed("MAILX_OIDC_ISSUER") else {
+    let Some(issuer_raw) = get_trimmed("LETTAI_OIDC_ISSUER") else {
         return Ok(None);
     };
-    let issuer = normalize_origin_or_issuer(&issuer_raw, "MAILX_OIDC_ISSUER")?;
-    let client_id = get_trimmed("MAILX_OIDC_CLIENT_ID")
-        .ok_or_else(|| "MAILX_OIDC_CLIENT_ID is required when OIDC is enabled".to_owned())?;
-    let secret_key = format!("MAILX_OIDC_CLIENT_{}", "SECRET");
+    let issuer = normalize_origin_or_issuer(&issuer_raw, "LETTAI_OIDC_ISSUER")?;
+    let client_id = get_trimmed("LETTAI_OIDC_CLIENT_ID")
+        .ok_or_else(|| "LETTAI_OIDC_CLIENT_ID is required when OIDC is enabled".to_owned())?;
+    let secret_key = format!("LETTAI_OIDC_CLIENT_{}", "SECRET");
     let client_secret = get_trimmed(&secret_key).map(Zeroizing::new);
-    let redirect_uri = get_trimmed("MAILX_OIDC_REDIRECT_URI")
+    let redirect_uri = get_trimmed("LETTAI_OIDC_REDIRECT_URI")
         .unwrap_or_else(|| format!("{public_origin}/api/v1/auth/oidc/callback"));
     let scopes =
-        get_trimmed("MAILX_OIDC_SCOPES").unwrap_or_else(|| "openid profile email".to_owned());
-    let mcp_oauth_scopes = get_trimmed("MAILX_MCP_OAUTH_SCOPES").unwrap_or_else(|| scopes.clone());
+        get_trimmed("LETTAI_OIDC_SCOPES").unwrap_or_else(|| "openid profile email".to_owned());
+    let mcp_oauth_scopes = get_trimmed("LETTAI_MCP_OAUTH_SCOPES").unwrap_or_else(|| scopes.clone());
     let provider_name =
-        get_trimmed("MAILX_OIDC_PROVIDER_NAME").unwrap_or_else(|| "OIDC".to_owned());
-    let role_claim = get_trimmed("MAILX_OIDC_ROLE_CLAIM");
-    let allowed_subs = get_trimmed("MAILX_OIDC_ALLOWED_SUBS")
+        get_trimmed("LETTAI_OIDC_PROVIDER_NAME").unwrap_or_else(|| "OIDC".to_owned());
+    let role_claim = get_trimmed("LETTAI_OIDC_ROLE_CLAIM");
+    let allowed_subs = get_trimmed("LETTAI_OIDC_ALLOWED_SUBS")
         .map(|s| {
             s.split(',')
                 .map(str::trim)
@@ -527,7 +528,7 @@ where
         .unwrap_or_default();
     let allow_loopback = is_loopback_http(&issuer);
     if !issuer.starts_with("https://") && !allow_loopback {
-        return Err("MAILX_OIDC_ISSUER must use https:// in production".to_owned());
+        return Err("LETTAI_OIDC_ISSUER must use https:// in production".to_owned());
     }
     Ok(Some(OidcConfig {
         issuer,
@@ -550,8 +551,9 @@ mod tests {
     #[test]
     fn key_supports_hex_and_base64url_and_fails_closed_otherwise() {
         let hex_val = "ab".repeat(32);
-        let cfg = ServerConfig::from_lookup(|k| (k == "MAILX_MASTER_KEY").then(|| hex_val.clone()))
-            .unwrap();
+        let cfg =
+            ServerConfig::from_lookup(|k| (k == "LETTAI_MASTER_KEY").then(|| hex_val.clone()))
+                .unwrap();
         assert_eq!(cfg.master_key[0], 0xab);
         assert_eq!(cfg.auth_mode, AuthMode::Local);
         assert!(!cfg.allow_private_outbound);
@@ -560,12 +562,12 @@ mod tests {
 
         let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([9_u8; 32]);
         let cfg2 =
-            ServerConfig::from_lookup(|k| (k == "MAILX_MASTER_KEY").then(|| b64.clone())).unwrap();
+            ServerConfig::from_lookup(|k| (k == "LETTAI_MASTER_KEY").then(|| b64.clone())).unwrap();
         assert_eq!(*cfg2.master_key, [9_u8; 32]);
 
         assert!(ServerConfig::from_lookup(|_| None).is_err());
         assert!(
-            ServerConfig::from_lookup(|k| (k == "MAILX_MASTER_KEY").then(|| "short".to_owned()))
+            ServerConfig::from_lookup(|k| (k == "LETTAI_MASTER_KEY").then(|| "short".to_owned()))
                 .is_err()
         );
     }
@@ -573,8 +575,8 @@ mod tests {
     #[test]
     fn trusted_proxies_parse_cidrs_and_ipv4_mapped_ipv6() {
         let cfg = ServerConfig::from_lookup(|k| match k {
-            "MAILX_MASTER_KEY" => Some("ab".repeat(32)),
-            "MAILX_TRUSTED_PROXIES" => Some("172.18.0.0/16, 10.1.2.3, ::1/128".to_owned()),
+            "LETTAI_MASTER_KEY" => Some("ab".repeat(32)),
+            "LETTAI_TRUSTED_PROXIES" => Some("172.18.0.0/16, 10.1.2.3, ::1/128".to_owned()),
             _ => None,
         })
         .unwrap();
@@ -589,10 +591,10 @@ mod tests {
         let issuer = "http://127.0.0.1:9090";
         let base_cfg = |extra: &'static str| {
             ServerConfig::from_lookup(move |key| match key {
-                "MAILX_MASTER_KEY" => Some("ab".repeat(32)),
-                "MAILX_OIDC_ISSUER" => Some(issuer.to_owned()),
-                "MAILX_OIDC_CLIENT_ID" => Some("mailx-web".to_owned()),
-                "MAILX_MCP_OAUTH_SCOPES" => (!extra.is_empty()).then(|| extra.to_owned()),
+                "LETTAI_MASTER_KEY" => Some("ab".repeat(32)),
+                "LETTAI_OIDC_ISSUER" => Some(issuer.to_owned()),
+                "LETTAI_OIDC_CLIENT_ID" => Some("lettai-web".to_owned()),
+                "LETTAI_MCP_OAUTH_SCOPES" => (!extra.is_empty()).then(|| extra.to_owned()),
                 _ => None,
             })
             .unwrap()
@@ -606,19 +608,19 @@ mod tests {
             vec!["openid", "profile", "email"]
         );
 
-        let overridden = base_cfg("mailx.read  mailx.write");
+        let overridden = base_cfg("lettai.read  lettai.write");
         let oidc = overridden.oidc.as_ref().unwrap();
-        assert_eq!(oidc.mcp_oauth_scopes, "mailx.read  mailx.write");
+        assert_eq!(oidc.mcp_oauth_scopes, "lettai.read  lettai.write");
         assert_eq!(
             oidc.mcp_oauth_scopes_list(),
-            vec!["mailx.read", "mailx.write"]
+            vec!["lettai.read", "lettai.write"]
         );
     }
 
     #[test]
     fn hosted_capabilities_default_to_disabled() {
         let defaults =
-            ServerConfig::from_lookup(|k| (k == "MAILX_MASTER_KEY").then(|| "ab".repeat(32)))
+            ServerConfig::from_lookup(|k| (k == "LETTAI_MASTER_KEY").then(|| "ab".repeat(32)))
                 .unwrap();
         assert!(!defaults.remote_mcp_enabled);
         assert_eq!(defaults.mcp_oauth_mode, McpOAuthMode::Disabled);
@@ -629,12 +631,12 @@ mod tests {
         assert!(defaults.mcp_oauth_dcr_allowed_hosts.is_empty());
 
         let custom = ServerConfig::from_lookup(|k| match k {
-            "MAILX_MASTER_KEY" => Some("ab".repeat(32)),
-            "MAILX_MCP_OAUTH_MODE" => Some("external_oidc".to_owned()),
-            "MAILX_MCP_OAUTH_DCR_ENABLED" => Some("false".to_owned()),
-            "MAILX_ALLOWED_PRIVATE_HOSTS" => Some(" IMAP.local. , [::1] ".to_owned()),
-            "MAILX_ALLOW_CUSTOM_PROXIES" => Some("true".to_owned()),
-            "MAILX_MCP_OAUTH_DCR_ALLOWED_HOSTS" => Some(
+            "LETTAI_MASTER_KEY" => Some("ab".repeat(32)),
+            "LETTAI_MCP_OAUTH_MODE" => Some("external_oidc".to_owned()),
+            "LETTAI_MCP_OAUTH_DCR_ENABLED" => Some("false".to_owned()),
+            "LETTAI_ALLOWED_PRIVATE_HOSTS" => Some(" IMAP.local. , [::1] ".to_owned()),
+            "LETTAI_ALLOW_CUSTOM_PROXIES" => Some("true".to_owned()),
+            "LETTAI_MCP_OAUTH_DCR_ALLOWED_HOSTS" => Some(
                 " Example.COM , oauth-redirect.googleusercontent.com , example.com ".to_owned(),
             ),
             _ => None,
@@ -654,8 +656,8 @@ mod tests {
 
         assert!(
             ServerConfig::from_lookup(|k| match k {
-                "MAILX_MASTER_KEY" => Some("ab".repeat(32)),
-                "MAILX_MCP_OAUTH_MODE" => Some("unknown".to_owned()),
+                "LETTAI_MASTER_KEY" => Some("ab".repeat(32)),
+                "LETTAI_MCP_OAUTH_MODE" => Some("unknown".to_owned()),
                 _ => None,
             })
             .is_err()
@@ -665,9 +667,9 @@ mod tests {
     #[test]
     fn remote_mcp_and_dcr_require_explicit_safe_configuration() {
         for (mode, remote, dcr, hosts, expected) in [
-            (None, true, false, None, "MAILX_MCP_OAUTH_MODE"),
-            (Some("disabled"), true, false, None, "MAILX_MCP_OAUTH_MODE"),
-            (Some("none"), true, false, None, "MAILX_MCP_OAUTH_MODE"),
+            (None, true, false, None, "LETTAI_MCP_OAUTH_MODE"),
+            (Some("disabled"), true, false, None, "LETTAI_MCP_OAUTH_MODE"),
+            (Some("none"), true, false, None, "LETTAI_MCP_OAUTH_MODE"),
             (
                 Some("builtin"),
                 false,
@@ -687,14 +689,14 @@ mod tests {
                 true,
                 true,
                 None,
-                "MAILX_MCP_OAUTH_DCR_ALLOWED_HOSTS",
+                "LETTAI_MCP_OAUTH_DCR_ALLOWED_HOSTS",
             ),
             (
                 Some("builtin"),
                 true,
                 true,
                 Some(" , , "),
-                "MAILX_MCP_OAUTH_DCR_ALLOWED_HOSTS",
+                "LETTAI_MCP_OAUTH_DCR_ALLOWED_HOSTS",
             ),
             (
                 Some("builtin"),
@@ -705,11 +707,11 @@ mod tests {
             ),
         ] {
             let error = ServerConfig::from_lookup(|key| match key {
-                "MAILX_MASTER_KEY" => Some("ab".repeat(32)),
-                "MAILX_REMOTE_MCP_ENABLED" => Some(remote.to_string()),
-                "MAILX_MCP_OAUTH_MODE" => mode.map(str::to_owned),
-                "MAILX_MCP_OAUTH_DCR_ENABLED" => Some(dcr.to_string()),
-                "MAILX_MCP_OAUTH_DCR_ALLOWED_HOSTS" => hosts.map(str::to_owned),
+                "LETTAI_MASTER_KEY" => Some("ab".repeat(32)),
+                "LETTAI_REMOTE_MCP_ENABLED" => Some(remote.to_string()),
+                "LETTAI_MCP_OAUTH_MODE" => mode.map(str::to_owned),
+                "LETTAI_MCP_OAUTH_DCR_ENABLED" => Some(dcr.to_string()),
+                "LETTAI_MCP_OAUTH_DCR_ALLOWED_HOSTS" => hosts.map(str::to_owned),
                 _ => None,
             })
             .unwrap_err();

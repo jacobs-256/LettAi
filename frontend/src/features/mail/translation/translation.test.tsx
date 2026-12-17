@@ -6,12 +6,12 @@ import { testClient } from '@/features/accounts/test-fixtures'
 import { DEFAULT_TRANSLATION } from '@/features/settings/settings-queries'
 import type { AiConsent, EmailDetail, TranslationInfo, TranslationProviderId, TranslationStatus } from '@/generated/accounts'
 import { i18n } from '@/i18n'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { EmailView } from '../email-view'
 import { TranslationConsentDialog } from './translation-consent-dialog'
 import { useEmailTranslation } from './use-email-translation'
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'mailx-body://localhost/' }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'lettai-body://localhost/' }))
 afterEach(() => { vi.restoreAllMocks(); served.clear() })
 
 function mail(id = 'mail-1', changes: { localOnly?: boolean; hasHtml?: boolean; subject?: string } = {}): EmailDetail {
@@ -31,7 +31,7 @@ const statusOf = (changes: Partial<TranslationStatus> = {}): TranslationStatus =
   emailId: 'mail-1', targetLanguage: 'zh-Hans', detectedLanguage: 'ja', detectionReliable: true, suggested: true, autoTranslate: false, translation: null, ...changes,
 })
 const translatedInfo = (changes: Partial<TranslationInfo> = {}): TranslationInfo => ({ provider: 'deepl', sourceLanguage: 'ja', subject: 'Translated subject', partial: false, ...changes })
-const failure = (code: 'translationCancelled' | 'translationNetwork' | 'translationNotConfigured' | 'translationUnavailable' | 'translationRateLimited' | 'translationKeyRejected' | 'aiModelNotFound' | 'aiRequestRejected' | 'notFound') => new MailxClientError({ code, message: 'x', field: null })
+const failure = (code: 'translationCancelled' | 'translationNetwork' | 'translationNotConfigured' | 'translationUnavailable' | 'translationRateLimited' | 'translationKeyRejected' | 'aiModelNotFound' | 'aiRequestRejected' | 'notFound') => new LettaiClientError({ code, message: 'x', field: null })
 
 function deferred<T>() {
   let resolve!: (value: T) => void

@@ -1,9 +1,9 @@
-//! Per-user `MailxCore` runtime lifecycle manager (`TenantManager`).
+//! Per-user `LettaiCore` runtime lifecycle manager (`TenantManager`).
 //!
 //! Enforces strict physical multi-tenant isolation under `/data/users/<user_id>/` (UUID v4 only,
 //! canonicalized within `/data/users/`), per-user AEAD `EncryptedVaultStore`, isolated SSE
 //! `broadcast::Sender` so User A's events never cross into User B's stream, per-user async
-//! initialization locks, `MAILX_MAX_ACTIVE_USERS` + `MAILX_IDLE_EVICT_SECS` eviction, and
+//! initialization locks, `LETTAI_MAX_ACTIVE_USERS` + `LETTAI_IDLE_EVICT_SECS` eviction, and
 //! ordered graceful shutdown on `SIGTERM`/`SIGINT`.
 
 use std::collections::{HashMap, VecDeque};
@@ -16,10 +16,10 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
-use mailx_core::secrets::SecretStore;
-use mailx_core::tools::{ToolAudit, ToolCallRecord, Tools};
-use mailx_core::{
-    AiService, AppError, Assistant, CoreEvent, ErrorCode, Events, MailxCore, SettingsSnapshot,
+use lettai_core::secrets::SecretStore;
+use lettai_core::tools::{ToolAudit, ToolCallRecord, Tools};
+use lettai_core::{
+    AiService, AppError, Assistant, CoreEvent, ErrorCode, Events, LettaiCore, SettingsSnapshot,
     SettingsStore, SupportedLocale,
 };
 use serde::Serialize;
@@ -85,7 +85,7 @@ struct ServerToolAudit {
 impl ToolAudit for ServerToolAudit {
     fn record(&self, call: &ToolCallRecord) {
         eprintln!(
-            "[mailx-server:mcp] user={} tool={} ok={}",
+            "[lettai-server:mcp] user={} tool={} ok={}",
             self.user_id,
             call.tool_id,
             call.error.is_none()
@@ -94,7 +94,7 @@ impl ToolAudit for ServerToolAudit {
 }
 
 fn build_user_tools(
-    core: MailxCore,
+    core: LettaiCore,
     settings: Arc<SettingsStore>,
     inline_draft: Arc<Mutex<Option<Uuid>>>,
     user_id: &str,
@@ -144,7 +144,7 @@ pub struct UserRuntime {
     pub user_id: String,
     #[cfg_attr(not(test), allow(dead_code))]
     pub user_dir: PathBuf,
-    pub core: MailxCore,
+    pub core: LettaiCore,
     pub settings: Arc<SettingsStore>,
     pub ai: Arc<AiService>,
     pub tools: Arc<Tools>,
@@ -243,7 +243,7 @@ impl UserRuntime {
     pub async fn run_blocking<T, F>(self: &Arc<Self>, op: F) -> Result<T, AppError>
     where
         T: Send + 'static,
-        F: FnOnce(&MailxCore) -> Result<T, AppError> + Send + 'static,
+        F: FnOnce(&LettaiCore) -> Result<T, AppError> + Send + 'static,
     {
         self.touch();
         let core = self.core.clone();
@@ -419,7 +419,7 @@ impl TenantManager {
         }
 
         // Serialize capacity check + tenant admission so concurrent logins cannot exceed
-        // MAILX_MAX_ACTIVE_USERS or reopen an evicted tenant before graceful_stop completes.
+        // LETTAI_MAX_ACTIVE_USERS or reopen an evicted tenant before graceful_stop completes.
         let _cap_guard = self.capacity_lock.lock().await;
         self.evict_one_if_at_capacity(&canonical_uid).await?;
 
@@ -464,7 +464,7 @@ impl TenantManager {
                 }
             });
 
-            let core = MailxCore::open(&user_dir, secrets, tokio_handle, events.clone())?;
+            let core = LettaiCore::open(&user_dir, secrets, tokio_handle, events.clone())?;
             core.attach_settings_store(settings.clone());
             if let Ok(snap) = settings.get() {
                 core.set_mark_read_on_archive_or_delete(
@@ -709,8 +709,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cfg = Arc::new(
             ServerConfig::from_lookup(|k| match k {
-                "MAILX_DATA_DIR" => Some(dir.path().to_string_lossy().into_owned()),
-                "MAILX_MASTER_KEY" => Some("ab".repeat(32)),
+                "LETTAI_DATA_DIR" => Some(dir.path().to_string_lossy().into_owned()),
+                "LETTAI_MASTER_KEY" => Some("ab".repeat(32)),
                 _ => None,
             })
             .unwrap(),
@@ -725,12 +725,15 @@ mod tests {
         assert!(mgr.get_if_open(&uid_a).is_some());
 
         assert_ne!(rt_a.user_dir, rt_b.user_dir);
-        assert!(rt_a.user_dir.join("mailx.sqlite3").is_file());
-        assert!(rt_b.user_dir.join("mailx.sqlite3").is_file());
+        assert!(rt_a.user_dir.join("lettai.sqlite3").is_file());
+        assert!(rt_b.user_dir.join("lettai.sqlite3").is_file());
 
         let (mut rx_a, _guard_a) = rt_a.subscribe_sse();
         let (mut rx_b, _guard_b) = rt_b.subscribe_sse();
-        rt_a.emit_sse("mailx://drafts", serde_json::json!({"draftId": "secret-a"}));
+        rt_a.emit_sse(
+            "lettai://drafts",
+            serde_json::json!({"draftId": "secret-a"}),
+        );
         rt_a.events.emit(&CoreEvent::Backfill(Vec::new()));
         let first_ev = rx_a.try_recv().unwrap();
         let second_ev = rx_a.try_recv().unwrap();

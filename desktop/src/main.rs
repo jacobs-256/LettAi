@@ -51,23 +51,23 @@ use std::sync::Arc;
 use tauri::{Emitter, EventTarget, Manager};
 
 struct DesktopEvents {
-    ui: mailx_core::Events,
-    diagnostics: mailx_core::diagnostics::DiagnosticSink,
+    ui: lettai_core::Events,
+    diagnostics: lettai_core::diagnostics::DiagnosticSink,
 }
 
-impl mailx_core::EventSink for DesktopEvents {
-    fn emit(&self, event: &mailx_core::CoreEvent) {
+impl lettai_core::EventSink for DesktopEvents {
+    fn emit(&self, event: &lettai_core::CoreEvent) {
         self.ui.emit(event);
     }
 
-    fn diagnostics(&self) -> Option<mailx_core::diagnostics::DiagnosticSink> {
+    fn diagnostics(&self) -> Option<lettai_core::diagnostics::DiagnosticSink> {
         Some(self.diagnostics.clone())
     }
 }
 
 fn main() {
     // A copy or undo action reaching a fresh process has nothing to act on;
-    // an open action starts MailX normally.
+    // an open action starts LettAi normally.
     #[cfg(windows)]
     let notification_launch = {
         let args = std::env::args().collect::<Vec<_>>();
@@ -134,7 +134,7 @@ fn main() {
             let storage = app
                 .path()
                 .app_data_dir()
-                .map_err(|_| mailx_core::AppError::new(mailx_core::ErrorCode::StorageUnavailable))
+                .map_err(|_| lettai_core::AppError::new(lettai_core::ErrorCode::StorageUnavailable))
                 .and_then(|dir| {
                     storage_location::storage(
                         &dir,
@@ -156,9 +156,9 @@ fn main() {
             let settings_handle = app.handle().clone();
             let notification_accounts = Arc::new(notifications::AccountNotifications::default());
             notifications::setup(app.handle(), notification_accounts.clone());
-            let events: mailx_core::Events =
-                Arc::new(move |event: &mailx_core::CoreEvent| match event {
-                    mailx_core::CoreEvent::Sync(sync_state) => {
+            let events: lettai_core::Events =
+                Arc::new(move |event: &lettai_core::CoreEvent| match event {
+                    lettai_core::CoreEvent::Sync(sync_state) => {
                         inbox_prefetch::after_sync(&handle, sync_state);
                         badge::refresh(&handle);
                         let _ = handle.emit_to(
@@ -167,7 +167,7 @@ fn main() {
                             sync_state,
                         );
                     }
-                    mailx_core::CoreEvent::FlagWriteBack(written) => {
+                    lettai_core::CoreEvent::FlagWriteBack(written) => {
                         badge::refresh(&handle);
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
@@ -175,7 +175,7 @@ fn main() {
                             written,
                         );
                     }
-                    mailx_core::CoreEvent::MailStateChanged(change) => {
+                    lettai_core::CoreEvent::MailStateChanged(change) => {
                         badge::refresh(&handle);
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
@@ -183,7 +183,7 @@ fn main() {
                             change,
                         );
                     }
-                    mailx_core::CoreEvent::Deletions(deleted) => {
+                    lettai_core::CoreEvent::Deletions(deleted) => {
                         badge::refresh(&handle);
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
@@ -191,7 +191,7 @@ fn main() {
                             deleted,
                         );
                     }
-                    mailx_core::CoreEvent::Moves(moved) => {
+                    lettai_core::CoreEvent::Moves(moved) => {
                         badge::refresh(&handle);
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
@@ -199,28 +199,28 @@ fn main() {
                             moved,
                         );
                     }
-                    mailx_core::CoreEvent::Previews(previews) => {
+                    lettai_core::CoreEvent::Previews(previews) => {
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
                             event.wire_name(),
                             previews,
                         );
                     }
-                    mailx_core::CoreEvent::BodyDownloadProgress(progress) => {
+                    lettai_core::CoreEvent::BodyDownloadProgress(progress) => {
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
                             event.wire_name(),
                             progress,
                         );
                     }
-                    mailx_core::CoreEvent::SentCopies(changed) => {
+                    lettai_core::CoreEvent::SentCopies(changed) => {
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
                             event.wire_name(),
                             changed,
                         );
                     }
-                    mailx_core::CoreEvent::Outbox(change) => {
+                    lettai_core::CoreEvent::Outbox(change) => {
                         compose::emit_outbox(&handle, event.wire_name(), change);
                         let app = settings_handle.clone();
                         let outbox_id = change.outbox_id.clone();
@@ -242,7 +242,7 @@ fn main() {
                             },
                         );
                     }
-                    mailx_core::CoreEvent::AccountRemoved(removed) => {
+                    lettai_core::CoreEvent::AccountRemoved(removed) => {
                         badge::refresh(&handle);
                         notification_accounts.retire(&removed.account_id);
                         notifications::retire_codes(&handle, &removed.account_id);
@@ -255,10 +255,10 @@ fn main() {
                         }
                         compose::emit_account_removed(&handle, event.wire_name(), removed);
                     }
-                    mailx_core::CoreEvent::DraftChanged(change) => {
+                    lettai_core::CoreEvent::DraftChanged(change) => {
                         compose::emit_draft(&handle, event.wire_name(), change);
                     }
-                    mailx_core::CoreEvent::NewMail(mail) => {
+                    lettai_core::CoreEvent::NewMail(mail) => {
                         badge::refresh(&handle);
                         auto_copy::new_mail(&handle, mail);
                         tray::new_mail(&handle, mail);
@@ -268,7 +268,7 @@ fn main() {
                             notification_accounts.clone(),
                         );
                     }
-                    mailx_core::CoreEvent::SnoozeDue(due) => {
+                    lettai_core::CoreEvent::SnoozeDue(due) => {
                         badge::refresh(&handle);
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
@@ -286,7 +286,7 @@ fn main() {
                     // compose run's events go only to the window that has its
                     // draft: its composer window, else the main window's
                     // inline composer.
-                    mailx_core::CoreEvent::Assistant(assistant_event) => {
+                    lettai_core::CoreEvent::Assistant(assistant_event) => {
                         let target = assistant_event
                             .draft_id
                             .as_deref()
@@ -301,21 +301,21 @@ fn main() {
                         );
                     }
                     // Saved conversations changed; the history list refetches.
-                    mailx_core::CoreEvent::AssistantConversationsChanged(changed) => {
+                    lettai_core::CoreEvent::AssistantConversationsChanged(changed) => {
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
                             event.wire_name(),
                             changed,
                         );
                     }
-                    mailx_core::CoreEvent::Backfill(tasks) => {
+                    lettai_core::CoreEvent::Backfill(tasks) => {
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
                             event.wire_name(),
                             tasks,
                         );
                     }
-                    mailx_core::CoreEvent::E2eeSync(changed) => {
+                    lettai_core::CoreEvent::E2eeSync(changed) => {
                         let _ = handle.emit_to(
                             EventTarget::webview_window(window_chrome::MAIN_WINDOW),
                             event.wire_name(),
@@ -323,16 +323,16 @@ fn main() {
                         );
                         if let Some(revision) = changed.settings_revision {
                             let _ = handle.emit(
-                                "mailx://settings-changed",
-                                mailx_core::SettingsChanged { revision },
+                                "lettai://settings-changed",
+                                lettai_core::SettingsChanged { revision },
                             );
                         }
                     }
                 });
-            let events: mailx_core::Events = if let Ok(path) = &data_dir {
+            let events: lettai_core::Events = if let Ok(path) = &data_dir {
                 let diagnostics = diagnostics::Diagnostics::start(path);
                 let sink = diagnostics.sink();
-                sink(mailx_core::diagnostics::DiagnosticEvent::Startup);
+                sink(lettai_core::diagnostics::DiagnosticEvent::Startup);
                 diagnostics::record_panics(sink.clone());
                 app.manage(diagnostics);
                 Arc::new(DesktopEvents {
@@ -417,8 +417,10 @@ fn main() {
             commands::accounts_cancel_draft_verification,
             commands::accounts_open_provider_help,
             commands::folders_list,
+            commands::folders_create,
             commands::folders_create_local,
             commands::folders_rename_local,
+            commands::folders_delete,
             commands::folders_delete_local,
             commands::local_import,
             commands::local_import_undo,
@@ -453,6 +455,7 @@ fn main() {
             commands::sync_control_backfill,
             commands::emails_set_flag,
             commands::emails_delete,
+            commands::emails_empty_folder,
             commands::emails_undo_delete,
             commands::emails_move,
             commands::emails_undo_move,
@@ -468,6 +471,12 @@ fn main() {
             commands::tags_update,
             commands::tags_delete,
             commands::tags_reorder,
+            commands::mail_rules_list,
+            commands::mail_rules_save,
+            commands::mail_rules_delete,
+            commands::mail_rules_set_enabled,
+            commands::mail_rules_reorder,
+            commands::mail_rules_apply,
             commands::contacts_list_aggregations,
             commands::contacts_set_aggregation,
             commands::contacts_rename_aggregation,
@@ -663,7 +672,7 @@ fn main() {
             commands::e2ee_backup_import,
         ])
         .build(tauri::generate_context!())
-        .expect("failed to build the MailX desktop host");
+        .expect("failed to build the LettAi desktop host");
     #[cfg(target_os = "macos")]
     let app = {
         let mut app = app;

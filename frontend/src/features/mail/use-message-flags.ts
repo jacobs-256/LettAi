@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
 import type { ConversationPage, EmailDetail, EmailPage, EmailSummary, SelectedEmail } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import type { BatchSettle } from './use-delete-email'
 import { SELECTION_LIMIT } from './use-list-selection'
@@ -110,7 +110,7 @@ function patchEverywhere(
  * One notice per starred change that stays local, because it would otherwise be
  * silently different from what the other devices show.
  */
-export function useMessageFlags(client: MailxClient) {
+export function useMessageFlags(client: LettaiClient) {
   const queryClient = useQueryClient()
 
   const setFlag = useCallback(async (email: EmailSummary, flag: Flag, wanted: boolean) => {

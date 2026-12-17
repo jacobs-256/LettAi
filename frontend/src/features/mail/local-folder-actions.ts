@@ -2,14 +2,14 @@ import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import { toast } from '@/components/ui/toast'
 import type { Folder } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 
 /**
  * Imports files into a local folder through the host picker and reports what
  * happened. The undo action removes every message this batch added.
  */
 export async function importIntoLocalFolder(
-  client: MailxClient,
+  client: LettaiClient,
   folder: Folder,
   refresh: () => void | Promise<unknown>,
 ) {
@@ -40,6 +40,6 @@ export async function importIntoLocalFolder(
 }
 
 /** Exports a local folder as mboxrd through the host save dialog. */
-export async function exportLocalFolder(client: MailxClient, folder: Folder) {
+export async function exportLocalFolder(client: LettaiClient, folder: Folder) {
   if (await client.exportLocalFolder(folder.id) === 'saved') toast.success(t('mail:exported'))
 }

@@ -18,20 +18,20 @@
 | Nextcloud Server | `210c6b573e477a27fd7d2cee2e154f4bc7777d60` | 平台 HTTP 客户端、DNS 固定与代理配置 |
 | Roundcube | `42ac0e3ef5dfc4b8b32bb15512af2a4390e64bf1` | 核心 HTML 清理与远程资源授权；不含第三方插件 |
 
-| 项目 | 实际做法与证据 | 对 MailX 的启发 |
+| 项目 | 实际做法与证据 | 对 LettAi 的启发 |
 | --- | --- | --- |
 | Thunderbird / Gecko | 默认阻止远程内容，可按消息、发件人或图片来源允许；网络层处理系统代理、PAC、HTTP/SOCKS 和远端 DNS；图像层通常先识别实际字节，再回退到响应类型。[内容许可][tb-policy]、[代理设置][tb-proxy]、[图片识别][gecko-sniff] | 授权、网络、解码是不同职责。兼容错误 MIME 不必弱化 TLS 或允许任意目标。 |
 | FairEmail | 重排正文路径通过 `HttpURLConnection` 下载，然后由 Android 解码器读取；不要求栅格 Content-Type 与实际格式一一匹配；未授权、加载中和网络失败有不同占位。[下载与解码][fair-image]、[状态反馈][fair-state] | 基于真实图片解码做兼容，同时让用户知道阻止或失败原因。 |
-| Thunderbird Android / K-9 | 默认阻止 WebView 网络，点击显示后解除；该请求拦截器仅接管 CID，其余资源交由 WebView。[网络开关][k9-webview]、[请求拦截][k9-intercept] | 平台网络栈承担大量兼容工作；MailX 借鉴这种分工，但不能直接依赖 WebView 绕开账号路由。 |
-| Nextcloud Mail | 资源改写到服务器代理，校验邮件访问权和 URL HMAC；控制器取回字节后以通用 MIME 返回，未在此处解码图片。[授权绑定][nc-proxy] | MailX 已有的文档 token、资源索引与身份重检值得保留；不应开放任意 URL 下载接口。 |
+| Thunderbird Android / K-9 | 默认阻止 WebView 网络，点击显示后解除；该请求拦截器仅接管 CID，其余资源交由 WebView。[网络开关][k9-webview]、[请求拦截][k9-intercept] | 平台网络栈承担大量兼容工作；LettAi 借鉴这种分工，但不能直接依赖 WebView 绕开账号路由。 |
+| Nextcloud Mail | 资源改写到服务器代理，校验邮件访问权和 URL HMAC；控制器取回字节后以通用 MIME 返回，未在此处解码图片。[授权绑定][nc-proxy] | LettAi 已有的文档 token、资源索引与身份重检值得保留；不应开放任意 URL 下载接口。 |
 | Nextcloud Server | HTTP 层解析目标，任一地址为本地地址即拒绝整组，通过后固定地址；支持实例级代理。[DNS 中间件][nc-dns]、[客户端][nc-client] | 严格地址策略在成熟项目中确实存在。“筛掉不允许地址、连接剩余地址”是本项目的改进建议，并非业界已经一致采用。 |
 | Roundcube | 核心路径在允许远程资源后保留原 URL，由浏览器获取；默认询问，可配置联系人/可信发件人等许可。[URL 清理][rc-url]、[默认配置][rc-config] | “别的邮件客户端能显示”可能源于不同的请求主体，不能直接证明 Rust 下载器可以删除地址限制。 |
 
-这些项目也有不适合移植的选择：FairEmail 的图片 HTTP helper 存在关闭主机名校验的配置分支，MailX 不采用；其 FAQ 表示应用内代理已移除，转而推荐 Android VPN-Service，这是该项目的平台取舍。[TLS helper][fair-tls]、[代理 FAQ][fair-proxy]。Mailspring 官方同样没有承诺操作系统网络层之上的代理配置支持，不能将其当成通用代理兼容的成功例证。[Mailspring 官方说明][mailspring-proxy]
+这些项目也有不适合移植的选择：FairEmail 的图片 HTTP helper 存在关闭主机名校验的配置分支，LettAi 不采用；其 FAQ 表示应用内代理已移除，转而推荐 Android VPN-Service，这是该项目的平台取舍。[TLS helper][fair-tls]、[代理 FAQ][fair-proxy]。Mailspring 官方同样没有承诺操作系统网络层之上的代理配置支持，不能将其当成通用代理兼容的成功例证。[Mailspring 官方说明][mailspring-proxy]
 
 本文不宣称上述项目全部拒绝内网、全部不携带 Cookie/认证信息，或已兼容任意 Fake-IP。Thunderbird 的可信域名配置还明确考虑企业内网内容；这种内容许可不等于对代理最终地址的证明。[企业域名说明][tb-intranet]
 
-## 2. 调研时的 MailX 问题
+## 2. 调研时的 LettAi 问题
 
 当前阅读链路为：净化邮件 → 生成当前文档的图片资源索引 → Rust 按账号路由取图 → 有界解码 → 本地资源协议 → sandbox iframe。正文不能取得任意下载或 Tauri IPC 能力。这一结构适合保留。
 
@@ -93,7 +93,7 @@ flowchart LR
 
 Mihomo 支持配置 IPv4/IPv6 Fake-IP 段，官方示例含 ULA IPv6；sing-box 也允许分别设置两个地址段。[Mihomo DNS][mihomo-dns]、[sing-box FakeIP][singbox-fakeip]。所以仅维护 `198.18.0.0/15` 和 `2001:2::/48` 无法覆盖任意用户配置。
 
-推荐让提供 SOCKS5/HTTP 入口的代理通过 3.2 的标准域名隧道工作，从而避免 MailX 依赖其 Fake-IP 范围。只有 TUN、使用未知私网 Fake-IP 且没有可用代理入口时，首版仍可能受限；提示用户调整网络配置，而不是静默放开全部私网。
+推荐让提供 SOCKS5/HTTP 入口的代理通过 3.2 的标准域名隧道工作，从而避免 LettAi 依赖其 Fake-IP 范围。只有 TUN、使用未知私网 Fake-IP 且没有可用代理入口时，首版仍可能受限；提示用户调整网络配置，而不是静默放开全部私网。
 
 后续若确有仅 TUN 的需求，再设计受账号/网络配置约束的自定义映射范围；不能仅因检测到 VPN 网卡、代理进程或 TLS 成功就自动认可任意私网。企业内网图片另行设计精确域名/端口范围与管理入口，不与“信任发件人”合并。系统代理、PAC 自动发现也不在首版范围，避免不透明地改变账号出口。
 
@@ -153,7 +153,7 @@ A/B 和图片类型扩展已共同实现。新的代理信任语义已写入[账
 
 推荐的是有明确范围的兼容提升：既有架构继续控制账号出口和邮件隔离，成熟连接组件负责地址回退，受限解码负责容忍错误 MIME，标准代理接口减少对 Fake-IP 网段的依赖。远端 DNS 需要显式的受信代理策略；任意仅 TUN 的自定义私网映射仍不能自动安全识别。
 
-当前不建议将正文改为 WebView 直接访问外链、引入 MailX 云端图片代理、关闭 TLS 校验，或提供全局“允许所有私网”选项。这些方案分别改变账号路由、图片 URL 的外发对象或目的地址边界，超出本次兼容问题所需的改动。
+当前不建议将正文改为 WebView 直接访问外链、引入 LettAi 云端图片代理、关闭 TLS 校验，或提供全局“允许所有私网”选项。这些方案分别改变账号路由、图片 URL 的外发对象或目的地址边界，超出本次兼容问题所需的改动。
 
 [tb-policy]: https://github.com/mozilla/releases-comm-central/blob/da0dd1d2b1e23859609d23043fb6a9852bb0ca9a/mailnews/base/src/nsMsgContentPolicy.cpp#L582
 [tb-proxy]: https://github.com/mozilla/releases-comm-central/blob/da0dd1d2b1e23859609d23043fb6a9852bb0ca9a/mail/components/preferences/connection.xhtml#L74

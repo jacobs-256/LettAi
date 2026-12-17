@@ -1,4 +1,4 @@
-//! Command dispatcher bridging mobile JSON-RPC invocations onto `mailx-host-rpc`
+//! Command dispatcher bridging mobile JSON-RPC invocations onto `lettai-host-rpc`
 //! and mobile-specific host services (`MobileBodyProtocol`, host status, activity,
 //! and clipboard-returning verification-code copy).
 
@@ -9,11 +9,11 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use mailx_core::{
-    Activity, AiService, AppError, Assistant, ErrorCode, MailxCore, SettingsStore,
+use lettai_core::{
+    Activity, AiService, AppError, Assistant, ErrorCode, LettaiCore, SettingsStore,
     VerificationCodeCopyOutcome,
 };
-use mailx_host_rpc::{BatchIdArgs, EmptyArgs, HostRpcContext, RpcScope, parse_args, to_json};
+use lettai_host_rpc::{BatchIdArgs, EmptyArgs, HostRpcContext, RpcScope, parse_args, to_json};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -25,14 +25,14 @@ struct MobileRpcContext {
 }
 
 impl HostRpcContext for MobileRpcContext {
-    fn core(&self) -> Result<MailxCore, AppError> {
+    fn core(&self) -> Result<LettaiCore, AppError> {
         Ok(self.host.core.clone())
     }
 
     fn run_core<T, F>(&self, op: F) -> impl Future<Output = Result<T, AppError>> + Send
     where
         T: Send + 'static,
-        F: FnOnce(&MailxCore) -> Result<T, AppError> + Send + 'static,
+        F: FnOnce(&LettaiCore) -> Result<T, AppError> + Send + 'static,
     {
         let core = self.host.core.clone();
         async move {
@@ -208,10 +208,10 @@ pub(crate) fn dispatch(
     command: &str,
     payload: Value,
 ) -> Result<Value, AppError> {
-    if mailx_host_rpc::is_shared_command(command) {
+    if lettai_host_rpc::is_shared_command(command) {
         let runtime = host.runtime.clone();
         let ctx = MobileRpcContext { host };
-        return runtime.block_on(mailx_host_rpc::dispatch(
+        return runtime.block_on(lettai_host_rpc::dispatch(
             &ctx,
             RpcScope::Main,
             command,

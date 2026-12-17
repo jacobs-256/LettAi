@@ -2,9 +2,9 @@ import { act, render, screen } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { AccountConnectionVerification } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import type { Account } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { ConnectionVerificationActions, ProtocolOutcome, VerificationHelp, VerificationNotice, VerificationSummary } from './connection-verification'
 import { useConnectionVerification, verificationReport } from './use-connection-verification'
 import { exampleAccount, testClient } from './test-fixtures'
@@ -19,7 +19,7 @@ function report(accountId: string, revision: number): AccountConnectionVerificat
 }
 
 /** What the account page spreads over its footer, method row and details, in one place. */
-function Harness({ account, client }: { account: Account; client: MailxClient }) {
+function Harness({ account, client }: { account: Account; client: LettaiClient }) {
   const verification = useConnectionVerification(account, client)
   return <>
     <ConnectionVerificationActions verification={verification} client={client} />
@@ -211,7 +211,7 @@ describe('account connection verification', () => {
   it('does not render raw failure messages returned by the transport', async () => {
     const account = exampleAccount()
     const client = testClient([account])
-    client.verifyAccountConnection.mockRejectedValue(new MailxClientError({ code: 'internal', field: null, message: 'PRIVATE_SYNTHETIC_SERVER_RESPONSE' }))
+    client.verifyAccountConnection.mockRejectedValue(new LettaiClientError({ code: 'internal', field: null, message: 'PRIVATE_SYNTHETIC_SERVER_RESPONSE' }))
     render(<Harness account={account} client={client} />)
     await userEvent.click(screen.getByRole('button', { name: '验证收发连接' }))
     expect(await screen.findByRole('status')).not.toHaveTextContent('PRIVATE_SYNTHETIC_SERVER_RESPONSE')

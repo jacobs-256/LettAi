@@ -4,7 +4,7 @@ import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import type { EmailSummary, Folder, SelectedEmail } from '@/generated/accounts'
 import { toast } from '@/components/ui/toast'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { SELECTION_LIMIT } from './use-list-selection'
 
@@ -43,9 +43,10 @@ function undoTimeout(undoUntil: string) {
  * of the returned deletion passes, and the toast stays up until then.
  * `onHidden` runs once an email is hidden, so the reader can let go of it.
  */
-export function useDeleteEmail(client: MailxClient, folders: Folder[], onHidden: (email: { id: string }) => void) {
+export function useDeleteEmail(client: LettaiClient, folders: Folder[], onHidden: (email: { id: string }) => void) {
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState<Confirming | null>(null)
+  const [emptying, setEmptying] = useState<{ folderId: string; emailId: string | null; permanent: boolean } | null>(null)
   const latest = useRef({ folders, onHidden })
   useEffect(() => {
     latest.current = { folders, onHidden }
@@ -83,7 +84,7 @@ export function useDeleteEmail(client: MailxClient, folders: Folder[], onHidden:
       })
     } catch (error) {
       // The folder list was out of date; ask now rather than fail.
-      if (error instanceof MailxClientError && error.failure.code === 'confirmationRequired' && !confirmed) {
+      if (error instanceof LettaiClientError && error.failure.code === 'confirmationRequired' && !confirmed) {
         setConfirming({ kind: 'one', email })
         return
       }
@@ -131,7 +132,7 @@ export function useDeleteEmail(client: MailxClient, folders: Folder[], onHidden:
       })
       settle({ done, failed })
     } catch (error) {
-      if (error instanceof MailxClientError && error.failure.code === 'confirmationRequired' && !confirmed) {
+      if (error instanceof LettaiClientError && error.failure.code === 'confirmationRequired' && !confirmed) {
         setConfirming({ kind: 'batch', items, permanent: 0, settle })
         return
       }
@@ -139,6 +140,41 @@ export function useDeleteEmail(client: MailxClient, folders: Folder[], onHidden:
       settle({ done: [], failed: items.map((item) => item.id) })
     }
   }, [client, refresh, undo])
+
+  const runEmpty = useCallback(async (folderId: string, emailId: string | null, confirmed: boolean) => {
+    try {
+      const result = await client.emptyFolder(folderId, confirmed)
+      if (result.count === 0 || !result.batchId || !result.undoUntil) {
+        toast.info(t('mail:emptyFolderAlready'))
+        return
+      }
+      if (emailId) latest.current.onHidden({ id: emailId })
+      refresh()
+      toast.info(result.permanent ? t('mail:emptyFolderDonePermanent', { count: result.count }) : t('mail:emptyFolderDone', { count: result.count }), {
+        timeout: undoTimeout(result.undoUntil),
+        action: { label: t('mail:undo'), onClick: () => void undo(result.batchId!) },
+      })
+    } catch (error) {
+      if (error instanceof LettaiClientError && error.failure.code === 'confirmationRequired' && !confirmed) {
+        setEmptying({ folderId, emailId, permanent: true })
+        return
+      }
+      toast.error(t('mail:emptyFolderFailed'), { description: errorText(error) })
+    }
+  }, [client, refresh, undo])
+
+  /** Asks before emptying one Junk or Trash folder. `emailId` lets the reader let go of that message. */
+  const requestEmptyFolder = useCallback((folder: Pick<Folder, 'id' | 'accountId' | 'role'>, emailId: string | null = null) => {
+    if (folder.role !== 'junk' && folder.role !== 'trash') return
+    const hasTrash = folder.role !== 'trash' && latest.current.folders.some((item) => item.accountId === folder.accountId && item.role === 'trash' && item.selectable)
+    setEmptying({ folderId: folder.id, emailId, permanent: folder.role === 'trash' || !hasTrash })
+  }, [])
+
+  /** Asks before emptying the Junk or Trash folder the message is in. */
+  const requestEmpty = useCallback((email: EmailSummary) => {
+    const folder = latest.current.folders.find((item) => item.id === email.folderId)
+    if (folder) requestEmptyFolder(folder, email.id)
+  }, [requestEmptyFolder])
 
   /** Deletes the selected messages, asking once first if any of them would be deleted for good. */
   const requestBatch = useCallback((items: SelectedEmail[], settle: BatchSettle) => {
@@ -164,7 +200,17 @@ export function useDeleteEmail(client: MailxClient, folders: Folder[], onHidden:
       else if (pending) void runBatch(pending.items, true, pending.settle)
     },
   }
-  return { request, requestBatch, confirmation }
+  const emptyConfirmation = {
+    open: emptying !== null,
+    permanent: emptying?.permanent ?? false,
+    onCancel: () => setEmptying(null),
+    onConfirm: () => {
+      const pending = emptying
+      setEmptying(null)
+      if (pending) void runEmpty(pending.folderId, pending.emailId, pending.permanent)
+    },
+  }
+  return { request, requestBatch, requestEmpty, requestEmptyFolder, confirmation, emptyConfirmation }
 }
 
 /** What a batch action finished, and what stays selected for another try. */

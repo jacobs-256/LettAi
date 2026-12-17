@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatContext, PendingConfirmation } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { joinTurns, savedMessages, type ChatMessage, type ChatTurn } from './chat-model'
 import { useAssistantRun, type AssistantRun } from './use-assistant-run'
 
@@ -65,7 +65,7 @@ const turnOf = (run: AssistantRun, answers: Record<string, boolean>): ChatTurn =
  * unmounts is cancelled (the run hook does), so keep the owner mounted for as long as the
  * conversation should live.
  */
-export function useAssistantChat(client: MailxClient): AssistantChat {
+export function useAssistantChat(client: LettaiClient): AssistantChat {
   const run = useAssistantRun(client)
   const [history, setHistory] = useState<ChatMessage[]>([])
   const [open, setOpen] = useState(false)

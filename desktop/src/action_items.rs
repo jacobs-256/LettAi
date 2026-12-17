@@ -8,8 +8,8 @@ use std::{
     sync::Arc,
 };
 
-use mailx_core::{
-    ActionItemExportInput, ActionItemStatus, ApiResult, AppError, ErrorCode, MailxCore,
+use lettai_core::{
+    ActionItemExportInput, ActionItemStatus, ApiResult, AppError, ErrorCode, LettaiCore,
 };
 use serde::Deserialize;
 use tauri::{Manager, State, WebviewWindow};
@@ -26,7 +26,7 @@ use crate::{
     state::DesktopState,
 };
 
-const TEMP_ICS_DIR: &str = "mailx-ics-temp";
+const TEMP_ICS_DIR: &str = "lettai-ics-temp";
 
 fn authorize(window: &WebviewWindow, command: &str) -> Result<(), AppError> {
     authorize_window(window, command).map(|_| ())
@@ -55,7 +55,7 @@ struct ExportInputArgs {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PrivacySettingsArgs {
-    kind: mailx_core::ActionItemKind,
+    kind: lettai_core::ActionItemKind,
 }
 
 #[derive(Deserialize)]
@@ -157,7 +157,7 @@ pub(crate) async fn mail_open_action_item_calendar(
     Ok(respond(
         async {
             let args = args?;
-            let ics = MailxCore::generate_action_item_ics(&args.input)?;
+            let ics = LettaiCore::generate_action_item_ics(&args.input)?;
             let path = write_temp_ics(&app, &ics)?;
             let opened = app
                 .opener()
@@ -192,7 +192,7 @@ pub(crate) async fn mail_save_action_item_ics(
     Ok(respond(
         async {
             let args = args?;
-            let ics = MailxCore::generate_action_item_ics(&args.input)?;
+            let ics = LettaiCore::generate_action_item_ics(&args.input)?;
             save_ics_with_dialog(&app, &window, &state, &args.input, &ics).await
         }
         .await,
@@ -207,8 +207,8 @@ async fn save_ics_with_dialog(
     ics: &str,
 ) -> Result<SaveOutcome, AppError> {
     let default_name = match input.kind {
-        mailx_core::ActionItemKind::Event => "event.ics",
-        mailx_core::ActionItemKind::Task => "task.ics",
+        lettai_core::ActionItemKind::Event => "event.ics",
+        lettai_core::ActionItemKind::Task => "task.ics",
     };
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -252,7 +252,7 @@ pub(crate) async fn mail_copy_action_item_text(
     Ok(respond(
         async {
             let args = args?;
-            let text = MailxCore::format_action_item_task_text(&args.input)?;
+            let text = LettaiCore::format_action_item_task_text(&args.input)?;
             tokio::task::spawn_blocking(move || -> Result<(), AppError> {
                 let mut clipboard =
                     arboard::Clipboard::new().map_err(|_| AppError::new(ErrorCode::Internal))?;

@@ -6,7 +6,7 @@
 
 当前 `desktop/` 加载 Vite 构建产物，直接依赖 `core/`，装配账号服务、系统凭据库与受限账号 IPC。前端是由 shadcn 组件构成的账号导航、列表和配置详情，保存配置不连接邮箱。实际命令见[应用 API](../contracts/app-api.md)，启动方式见[开发指南](../development/README.md)。
 
-桌面以产品名命名的 `MailX` 目录作为 user-data-dir（Tauri `app_data_dir()` 的同级，不含 identifier），向核心注入该目录和 SecretStore。宿主启动时在阻塞线程打开核心，取得 `mailx.lock`，打开并校验 `mailx.sqlite3`，恢复凭证更新后才发布 `Ready` 和配置读写。同步 AccountService 由宿主在阻塞线程调用，以互斥访问保证串行执行，避免数据库或系统凭据操作阻塞 UI 线程。所有调用经 `accounts::lock_service` 取锁：某次调用持锁时 panic 会让锁中毒，取锁时回滚仍未结束的事务、清除中毒标记后继续使用，不让后续所有调用失败到重启；服务的状态在数据库里，中断的事务会回滚，panic 位置由诊断日志记录。打开失败不会缓存半初始化服务；用户解锁凭据库后可以重试。
+桌面以产品名命名的 `LettAi` 目录作为 user-data-dir（Tauri `app_data_dir()` 的同级，不含 identifier），向核心注入该目录和 SecretStore。宿主启动时在阻塞线程打开核心，取得 `lettai.lock`，打开并校验 `lettai.sqlite3`，恢复凭证更新后才发布 `Ready` 和配置读写。同步 AccountService 由宿主在阻塞线程调用，以互斥访问保证串行执行，避免数据库或系统凭据操作阻塞 UI 线程。所有调用经 `accounts::lock_service` 取锁：某次调用持锁时 panic 会让锁中毒，取锁时回滚仍未结束的事务、清除中毒标记后继续使用，不让后续所有调用失败到重启；服务的状态在数据库里，中断的事务会回滚，panic 位置由诊断日志记录。打开失败不会缓存半初始化服务；用户解锁凭据库后可以重试。
 
 启动状态以 `Initializing / Ready / Failed` 同时控制界面和业务 IPC。Ready 前账号命令返回 `coreNotReady`，前端不会挂载账号页面。
 
@@ -15,11 +15,11 @@
 
 ### 多窗口生命周期
 
-窗口分 `main` 与每份草稿一个的 `composer-<uuid>`，加载同一前端包，写信窗口用 `?composer=<draftId>` 区分角色。窗口白名单见[应用 API](../contracts/app-api.md#写信窗口与发送命令发信步骤-4a)。写信窗口的系统关闭请求被拦截，交给页面写出草稿后调用 `composer_close`，3 秒无回应则宿主直接销毁；主窗口关闭（或 Cmd+Q）时先对每个写信窗口发 `mailx://app-closing`，等它们关闭（最多 3 秒）再退出，没有写信窗口时立即退出。窗口状态插件只记住 main。草稿与发送队列事件只送 main 与对应写信窗口；设置变更事件送所有通过来源与角色校验的 main 和 composer 窗口。
+窗口分 `main` 与每份草稿一个的 `composer-<uuid>`，加载同一前端包，写信窗口用 `?composer=<draftId>` 区分角色。窗口白名单见[应用 API](../contracts/app-api.md#写信窗口与发送命令发信步骤-4a)。写信窗口的系统关闭请求被拦截，交给页面写出草稿后调用 `composer_close`，3 秒无回应则宿主直接销毁；主窗口关闭（或 Cmd+Q）时先对每个写信窗口发 `lettai://app-closing`，等它们关闭（最多 3 秒）再退出，没有写信窗口时立即退出。窗口状态插件只记住 main。草稿与发送队列事件只送 main 与对应写信窗口；设置变更事件送所有通过来源与角色校验的 main 和 composer 窗口。
 
 ## 2. UI 数据流
 
-当前业务组件仅依赖 `MailxClient`，桌面实现使用 Tauri IPC，Web 实现使用同源 HTTP 与 SSE，类型由 Rust DTO 生成。所有业务界面使用 shadcn 组件组合；无桌面宿主的浏览器显示能力不可用，不用 localStorage 模拟成功。领域 DTO 与错误保持一致，传输特有能力由 adapter 处理。
+当前业务组件仅依赖 `LettaiClient`，桌面实现使用 Tauri IPC，Web 实现使用同源 HTTP 与 SSE，类型由 Rust DTO 生成。所有业务界面使用 shadcn 组件组合；无桌面宿主的浏览器显示能力不可用，不用 localStorage 模拟成功。领域 DTO 与错误保持一致，传输特有能力由 adapter 处理。
 
 宿主、传输与平台是三个独立的问题，统一由 `frontend/src/lib/host/` 回答，业务组件不再各自判断：
 
@@ -45,19 +45,19 @@
 
 偏好与账号数据分开：主题、字体这类与邮件数据无关的设置放 `settings.json`；需要引用账号或随账号删除的设置以后放 SQLite。
 
-前端在 React 渲染前用 localStorage 的 `mailx.appearance` 副本应用上次外观以避免闪烁，随后以核心返回值为准并刷新副本；该副本不是事实来源。首次读取到 `stored=false` 时导入旧版 `mailx.theme` 主题偏好并删除该键。外观通过 `<html>` 上的 CSSOM 自定义属性生效，符合 `style-src 'self'` 的 CSP。
+前端在 React 渲染前用 localStorage 的 `lettai.appearance` 副本应用上次外观以避免闪烁，随后以核心返回值为准并刷新副本；该副本不是事实来源。首次读取到 `stored=false` 时导入旧版 `lettai.theme` 主题偏好并删除该键。外观通过 `<html>` 上的 CSSOM 自定义属性生效，符合 `style-src 'self'` 的 CSP。
 
 `general.language` 支持 `system | zh-CN | en`。没有设置文件时默认为 `system`；已有合法文件缺少语言字段时补 `zh-CN`，保留升级前语言；可解析文件中的非法语言回到 `system`，不丢弃其他有效设置。宿主启动时读取并缓存系统语言，中文标签含简繁体与地区变体均映射为 `zh-CN`，其他语言或读取失败使用 `en`；显式选择覆盖系统值，系统语言变化在重启后重新解析。核心只接收受支持语言，不依赖平台 API。此变更扩展现有设置文件，不迁移邮件数据库。
 
-主窗口与写信窗口在 React 首次渲染前使用 `mailx.language` 中缓存的有效语言；缓存缺失或无效时，以浏览器语言映射作临时选择。两种资源已同步打包，无需网络请求。位于业务启动闸门外的 `SettingsSync` 随后读取宿主快照，用派生的 `effectiveLocale` 更新界面、缓存和 `<html lang>`；核心初始化失败时仍可读取设置。语言保存成功后才切换，保存失败保留原语言。
+主窗口与写信窗口在 React 首次渲染前使用 `lettai.language` 中缓存的有效语言；缓存缺失或无效时，以浏览器语言映射作临时选择。两种资源已同步打包，无需网络请求。位于业务启动闸门外的 `SettingsSync` 随后读取宿主快照，用派生的 `effectiveLocale` 更新界面、缓存和 `<html lang>`；核心初始化失败时仍可读取设置。语言保存成功后才切换，保存失败保留原语言。
 
-设置快照增加 `effectiveLocale` 和当前进程内单调递增的 `revision`，两者不写入文件。主窗口和合法写信窗口先等待 `mailx://settings-changed` 监听注册，再读取快照；只有 main 可修改设置。保存成功后宿主广播 `{ revision }` 失效通知，各窗口重读完整快照；重新聚焦时补读，并重试失败的监听注册。统一设置缓存拒绝旧 revision 的读取 / 保存响应，已提交值与待保存更改分开维护，同一节保存串行，失败只撤销对应更改。邮件正文 iframe 不获得设置 IPC 或事件访问权限。
+设置快照增加 `effectiveLocale` 和当前进程内单调递增的 `revision`，两者不写入文件。主窗口和合法写信窗口先等待 `lettai://settings-changed` 监听注册，再读取快照；只有 main 可修改设置。保存成功后宿主广播 `{ revision }` 失效通知，各窗口重读完整快照；重新聚焦时补读，并重试失败的监听注册。统一设置缓存拒绝旧 revision 的读取 / 保存响应，已提交值与待保存更改分开维护，同一节保存串行，失败只撤销对应更改。邮件正文 iframe 不获得设置 IPC 或事件访问权限。
 
 切换语言只更新文案和受控错误，不重新挂载编辑器、清空查询缓存、下载正文或改写已有草稿；回复 / 转发引用头按创建时语言固化。日期 / 时间、数字、文件大小、列表连接和文件夹排序沿用现状，区域格式化仍为 Planned。原生窗口与系统菜单等平台体验，以及打包后的三平台多窗口同步和通知仍需分别手验，详见[中英文文本适配](internationalization.md)和[验证指引](../development/validation.md#2026-10-25-中英文文本适配)。
 
 ## 3. Web 宿主
 
-`mailx-server` 用 Axum 托管工作台，并通过同源 HTTP API 和 SSE 连接租户核心。正文由独立 HTTP 源提供。服务端持有邮箱和模型凭证，浏览器通过登录会话访问租户数据。桌面 IPC 和 Web RPC 共用前端传输接口。
+`lettai-server` 用 Axum 托管工作台，并通过同源 HTTP API 和 SSE 连接租户核心。正文由独立 HTTP 源提供。服务端持有邮箱和模型凭证，浏览器通过登录会话访问租户数据。桌面 IPC 和 Web RPC 共用前端传输接口。
 
 服务器部署、监听器、租户生命周期与备份见[Web 服务器宿主](web-server.md)与[自托管指南](../guides/zh-CN/self-hosting.md)。
 

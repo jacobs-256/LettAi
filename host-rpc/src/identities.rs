@@ -1,6 +1,6 @@
 //! Sender identity (alias) management and SMTP verification commands.
 
-use mailx_core::{
+use lettai_core::{
     AppError, IdentitySmtpTarget, SaveIdentityRequest, SaveIdentitySmtpRequest,
     SavePrimaryIdentityRequest, SetDefaultIdentityRequest, VerifyIdentitySmtp,
 };

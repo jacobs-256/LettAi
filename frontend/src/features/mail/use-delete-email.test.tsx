@@ -6,9 +6,9 @@ import { Toaster } from '@/components/ui/toast'
 import { testClient } from '@/features/accounts/test-fixtures'
 import type { EmailSummary, Folder, MessagesDeleted } from '@/generated/accounts'
 import { t } from '@/i18n'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { createQueryClient } from '@/lib/query-client'
-import { DeleteForGoodDialog } from './delete-for-good-dialog'
+import { DeleteForGoodDialog, EmptyFolderDialog } from './delete-for-good-dialog'
 import { deletesForGood, useDeleteEmail } from './use-delete-email'
 
 function email(overrides: Partial<EmailSummary> = {}): EmailSummary {
@@ -36,7 +36,9 @@ function Harness({ client, folders, target, onHidden }: {
   return (
     <>
       <button type="button" onClick={() => remove.request(target)}>delete</button>
+      <button type="button" onClick={() => remove.requestEmpty(target)}>empty</button>
       <DeleteForGoodDialog {...remove.confirmation} />
+      <EmptyFolderDialog {...remove.emptyConfirmation} />
     </>
   )
 }
@@ -98,7 +100,7 @@ describe('deleting an email', () => {
   it('asks after all when the core says the delete would be for good', async () => {
     const user = userEvent.setup()
     const { client, onHidden } = setup()
-    client.deleteEmails.mockRejectedValueOnce(new MailxClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null }))
+    client.deleteEmails.mockRejectedValueOnce(new LettaiClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null }))
     await user.click(screen.getByRole('button', { name: 'delete' }))
     expect(await screen.findByText(t('mail:deleteForGoodTitle'))).toBeInTheDocument()
     expect(onHidden).not.toHaveBeenCalled()
@@ -107,10 +109,26 @@ describe('deleting an email', () => {
   it('says so when undo came too late', async () => {
     const user = userEvent.setup()
     const { client } = setup()
-    client.undoDelete.mockRejectedValueOnce(new MailxClientError({ code: 'alreadyDeleting', message: '已开始删除，无法撤销。', field: null }))
+    client.undoDelete.mockRejectedValueOnce(new LettaiClientError({ code: 'alreadyDeleting', message: '已开始删除，无法撤销。', field: null }))
     await user.click(screen.getByRole('button', { name: 'delete' }))
     await user.click(await screen.findByRole('button', { name: t('mail:undo') }))
     expect((await screen.findAllByText(t('mail:undoDeleteFailed')))[0]).toBeInTheDocument()
+  })
+
+  it('asks before emptying junk into trash, and trash for good', async () => {
+    const user = userEvent.setup()
+    const junk = setup({ folders: [...WITH_TRASH, folder('junk', 'junk')], target: email({ folderId: 'junk' }) })
+    await user.click(screen.getByRole('button', { name: 'empty' }))
+    expect(await screen.findByText(t('mail:emptyFolderJunkDescription'))).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: t('mail:emptyFolderConfirm') }))
+    expect(junk.client.emptyFolder).toHaveBeenCalledWith('junk', false)
+    await waitFor(() => expect(junk.onHidden).toHaveBeenCalledWith(expect.objectContaining({ id: 'mail-1' })))
+
+    const trash = setup({ target: email({ folderId: 'trash' }) })
+    await user.click(screen.getAllByRole('button', { name: 'empty' })[1])
+    expect(await screen.findByText(t('mail:emptyFolderTrashDescription'))).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: t('mail:emptyFolderConfirm') }))
+    expect(trash.client.emptyFolder).toHaveBeenCalledWith('trash', true)
   })
 
   it('tells the user when the server could not delete and the emails came back', async () => {

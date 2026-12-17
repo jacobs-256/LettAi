@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { ToolUndo } from '@/generated/accounts'
 import { SenderAvatar } from '@/features/mail/sender-avatar'
 import { displayName, formatFullTime } from '@/features/mail/format'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import { useAssistantEmail } from './use-assistant-email'
 import { cn } from '@/lib/utils'
 import { toolEmailIds } from './chat-model'
@@ -19,7 +19,7 @@ import { CHIP_LIMIT, UNDO_WINDOW_MS, toolLabel } from './tool-labels'
 import { useChatEnv } from './chat-env'
 import type { RunTool } from './use-assistant-run'
 
-async function runUndo(client: MailxClient, undo: ToolUndo) {
+async function runUndo(client: LettaiClient, undo: ToolUndo) {
   if (undo.type === 'archive') return client.undoArchive(undo.token)
   if (undo.type === 'tags') {
     const groups = new Map<string, { addTagIds: string[]; removeTagIds: string[]; emailIds: string[] }>()
@@ -74,7 +74,7 @@ function UndoButton({ tool, undo }: { tool: RunTool; undo: ToolUndo }) {
     runUndo(client, undo).then(() => markUndone(tool.callId), (error: unknown) => {
       setBusy(false)
       // The host no longer has it (the time ran out there, or something else touched those emails).
-      if (error instanceof MailxClientError && error.failure.code === 'notFound') setGone(true)
+      if (error instanceof LettaiClientError && error.failure.code === 'notFound') setGone(true)
       else toast.error(`${t('ai:chat.undoFailed')} ${errorText(error)}`)
     })
   }

@@ -3,8 +3,8 @@ use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::Mutex;
 
-use mailx_core::{
-    ApiResult, AppError, ErrorCode, MAX_SIGNATURE_IMAGE_BYTES, MailxCore, SignaturesState,
+use lettai_core::{
+    ApiResult, AppError, ErrorCode, LettaiCore, MAX_SIGNATURE_IMAGE_BYTES, SignaturesState,
     StagedSignatureImage,
 };
 use serde::Deserialize;
@@ -17,8 +17,8 @@ use crate::rpc_bridge::desktop_rpc_commands;
 use crate::state::DesktopState;
 use crate::window_access::{WindowKind, url_allowed};
 
-pub(crate) const SIGNATURES_EVENT: &str = "mailx://signatures-changed";
-const FILE_NAME_HEADER: &str = "x-mailx-file-name";
+pub(crate) const SIGNATURES_EVENT: &str = "lettai://signatures-changed";
+const FILE_NAME_HEADER: &str = "x-lettai-file-name";
 const MAX_STAGED_PREVIEWS: usize = 64;
 const MAX_PICKED_IMAGES: usize = 10;
 
@@ -110,7 +110,7 @@ pub(crate) fn read_bounded(path: &Path, max_bytes: u64) -> Result<(String, Vec<u
 }
 
 fn stage_from_paths(
-    core: &MailxCore,
+    core: &LettaiCore,
     paths: &[std::path::PathBuf],
 ) -> Result<Vec<(StagedSignatureImage, Vec<u8>)>, AppError> {
     let mut staged = Vec::with_capacity(paths.len());

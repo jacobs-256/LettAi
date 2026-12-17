@@ -19,8 +19,8 @@ use http::Request;
 use http::StatusCode;
 use http::header;
 use http_body_util::BodyExt;
-use mailx_server::config::ServerConfig;
-use mailx_server::state::AppState;
+use lettai_server::config::ServerConfig;
+use lettai_server::state::AppState;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -42,17 +42,17 @@ impl Harness {
         let data_dir = data.path().to_string_lossy().into_owned();
         let config = ServerConfig::from_lookup(|key| {
             let value = match key {
-                "MAILX_DATA_DIR" => data_dir.clone(),
-                "MAILX_MASTER_KEY" => "ab".repeat(32),
-                "MAILX_PUBLIC_ORIGIN" => PUBLIC_ORIGIN.to_owned(),
-                "MAILX_BODY_ORIGIN" => BODY_ORIGIN.to_owned(),
+                "LETTAI_DATA_DIR" => data_dir.clone(),
+                "LETTAI_MASTER_KEY" => "ab".repeat(32),
+                "LETTAI_PUBLIC_ORIGIN" => PUBLIC_ORIGIN.to_owned(),
+                "LETTAI_BODY_ORIGIN" => BODY_ORIGIN.to_owned(),
                 _ => return None,
             };
             Some(value)
         })
         .expect("test configuration is valid");
         let state = AppState::new(config).expect("app state opens");
-        let app = mailx_server::api::router(Arc::clone(&state));
+        let app = lettai_server::api::router(Arc::clone(&state));
         Self {
             state,
             app,
@@ -85,7 +85,7 @@ struct Session {
 
 impl Session {
     fn cookie_header(&self) -> String {
-        format!("mailx_web_session={}", self.cookie)
+        format!("lettai_web_session={}", self.cookie)
     }
 }
 
@@ -109,7 +109,7 @@ fn cookie_from(response: &Response) -> String {
         .expect("cookie is ascii");
     let (pair, _) = raw.split_once(';').unwrap_or((raw, ""));
     let (name, value) = pair.split_once('=').expect("cookie has a name and value");
-    assert_eq!(name, "mailx_web_session");
+    assert_eq!(name, "lettai_web_session");
     value.to_owned()
 }
 
@@ -355,8 +355,8 @@ async fn settings_and_runtimes_are_isolated_between_tenants() {
         .unwrap();
     let other_rt = harness.state.tenants.get_or_open(&other_id).await.unwrap();
     assert_ne!(admin_rt.user_dir, other_rt.user_dir);
-    assert!(admin_rt.user_dir.join("mailx.sqlite3").is_file());
-    assert!(other_rt.user_dir.join("mailx.sqlite3").is_file());
+    assert!(admin_rt.user_dir.join("lettai.sqlite3").is_file());
+    assert!(other_rt.user_dir.join("lettai.sqlite3").is_file());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -404,7 +404,7 @@ async fn remote_mcp_stays_unmounted_while_disabled() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn body_origin_keeps_its_isolation_headers_for_unknown_tokens() {
     let harness = Harness::new();
-    let body_app = mailx_server::body_server::router(Arc::clone(&harness.state.tenants));
+    let body_app = lettai_server::body_server::router(Arc::clone(&harness.state.tenants));
 
     let health = body_app
         .clone()
@@ -548,19 +548,19 @@ async fn oidc_callback_only_clears_tx_cookie_when_bound_state_is_consumed() {
     let data_dir = data.path().to_string_lossy().into_owned();
     let config = ServerConfig::from_lookup(|key| {
         let value = match key {
-            "MAILX_DATA_DIR" => data_dir.clone(),
-            "MAILX_MASTER_KEY" => "ab".repeat(32),
-            "MAILX_PUBLIC_ORIGIN" => PUBLIC_ORIGIN.to_owned(),
-            "MAILX_BODY_ORIGIN" => BODY_ORIGIN.to_owned(),
-            "MAILX_OIDC_ISSUER" => "http://127.0.0.1:1".to_owned(),
-            "MAILX_OIDC_CLIENT_ID" => "mailx-web".to_owned(),
+            "LETTAI_DATA_DIR" => data_dir.clone(),
+            "LETTAI_MASTER_KEY" => "ab".repeat(32),
+            "LETTAI_PUBLIC_ORIGIN" => PUBLIC_ORIGIN.to_owned(),
+            "LETTAI_BODY_ORIGIN" => BODY_ORIGIN.to_owned(),
+            "LETTAI_OIDC_ISSUER" => "http://127.0.0.1:1".to_owned(),
+            "LETTAI_OIDC_CLIENT_ID" => "lettai-web".to_owned(),
             _ => return None,
         };
         Some(value)
     })
     .expect("oidc test config is valid");
     let state = AppState::new(config).expect("app state opens");
-    let app = mailx_server::api::router(Arc::clone(&state));
+    let app = lettai_server::api::router(Arc::clone(&state));
 
     let send_callback = |uri: &str, cookie: Option<&str>| {
         let app = app.clone();
@@ -583,7 +583,7 @@ async fn oidc_callback_only_clears_tx_cookie_when_bound_state_is_consumed() {
             .iter()
             .any(|v| {
                 v.to_str().is_ok_and(|raw| {
-                    raw.starts_with(&format!("{}=", mailx_server::auth::OIDC_TX_COOKIE_NAME))
+                    raw.starts_with(&format!("{}=", lettai_server::auth::OIDC_TX_COOKIE_NAME))
                         && raw.contains("Max-Age=0")
                 })
             })
@@ -614,7 +614,7 @@ async fn oidc_callback_only_clears_tx_cookie_when_bound_state_is_consumed() {
     // 2. Same-browser empty-code callback carrying the live tx cookie must not wipe the cookie.
     let live_cookie = format!(
         "{}=browser-tok-live",
-        mailx_server::auth::OIDC_TX_COOKIE_NAME
+        lettai_server::auth::OIDC_TX_COOKIE_NAME
     );
     let empty_code = send_callback(
         "/api/v1/auth/oidc/callback?code=&state=st-live",
@@ -641,7 +641,7 @@ async fn oidc_callback_only_clears_tx_cookie_when_bound_state_is_consumed() {
     assert_eq!(forged_err.status(), StatusCode::FOUND);
     assert!(!clears_oidc_tx_cookie(&forged_err));
 
-    let wrong_cookie = format!("{}=wrong", mailx_server::auth::OIDC_TX_COOKIE_NAME);
+    let wrong_cookie = format!("{}=wrong", lettai_server::auth::OIDC_TX_COOKIE_NAME);
     let wrong_cookie_err = send_callback(
         "/api/v1/auth/oidc/callback?error=access_denied&state=st-live",
         Some(&wrong_cookie),
@@ -651,7 +651,7 @@ async fn oidc_callback_only_clears_tx_cookie_when_bound_state_is_consumed() {
     assert!(!clears_oidc_tx_cookie(&wrong_cookie_err));
 
     // 4. Legitimate initiating browser with matching cookie and non-empty code consumes `st-live`
-    // and clears `mailx_oidc_tx`, even when downstream discovery against 127.0.0.1:1 fails.
+    // and clears `lettai_oidc_tx`, even when downstream discovery against 127.0.0.1:1 fails.
     let consumed_resp = send_callback(
         "/api/v1/auth/oidc/callback?code=real-code&state=st-live",
         Some(&live_cookie),
@@ -666,7 +666,7 @@ async fn oidc_callback_only_clears_tx_cookie_when_bound_state_is_consumed() {
     assert!(replay.is_none(), "bound state must have been consumed once");
 
     // 5. Upstream IdP error callback carrying the matching cookie consumes the bound state and
-    // clears `mailx_oidc_tx`.
+    // clears `lettai_oidc_tx`.
     state
         .run_auth(|auth| {
             auth.save_oidc_tx_bound(
@@ -681,7 +681,7 @@ async fn oidc_callback_only_clears_tx_cookie_when_bound_state_is_consumed() {
         .expect("second oidc state saves");
     let err_cookie = format!(
         "{}=browser-tok-err",
-        mailx_server::auth::OIDC_TX_COOKIE_NAME
+        lettai_server::auth::OIDC_TX_COOKIE_NAME
     );
     let matching_err = send_callback(
         "/api/v1/auth/oidc/callback?error=access_denied&state=st-err",

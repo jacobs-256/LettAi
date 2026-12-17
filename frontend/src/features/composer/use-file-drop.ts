@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { FileDragEvent, MailxClient } from '@/lib/mailx-client'
+import type { FileDragEvent, LettaiClient } from '@/lib/lettai-client'
 import type { MailBodyDropTarget, MailBodyEditorHandle } from './mail-body-editor'
 
 /** What a drag over the composer would do if released now. */
@@ -21,7 +21,7 @@ type Target = { kind: 'attachment' } | { kind: 'inline'; target: MailBodyDropTar
  * only folders), nothing is highlighted and a drop is passed on with nothing to add, so the caller can say why.
  */
 export function useFileDrop({ client, enabled, anywhere, regionRef, bodyRef, onDrop }: {
-  client: MailxClient
+  client: LettaiClient
   enabled: boolean
   anywhere: boolean
   regionRef: RefObject<HTMLElement | null>

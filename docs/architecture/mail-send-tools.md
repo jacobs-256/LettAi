@@ -13,7 +13,7 @@
 | `draft_attachments` | `action: add`：`draftId, expectedRevision, (filePath | contentBase64 + fileName), inline?` | 从本机绝对路径或内联 base64 添加附件，返回新 revision 与附件元信息；`inline: true` 把图片存为内嵌图片并返回 `contentId`，非图片报 `unsupportedImage` |
 | `draft_attachments` | `action: remove`：`draftId, expectedRevision, attachmentId` | 移除草稿附件（含内嵌图片行），返回新 revision 与 `removed` |
 
-对外名称带 `mailx_`。发送与重试共用一个工具，严格拒绝 action 不匹配的字段。发件箱结果只含 id、账号 / 草稿引用、`senderEmailAddress`、主题、显式 To/Cc/Bcc 中的最多三个收件人与显式收件人数、状态、尝试次数、时间（含定时发送的 `scheduledAt`）、人工处理结果及稳定错误类别 / SMTP 代码；不返回服务器原文、路径、MIME 或凭证。
+对外名称带 `lettai_`。发送与重试共用一个工具，严格拒绝 action 不匹配的字段。发件箱结果只含 id、账号 / 草稿引用、`senderEmailAddress`、主题、显式 To/Cc/Bcc 中的最多三个收件人与显式收件人数、状态、尝试次数、时间（含定时发送的 `scheduledAt`）、人工处理结果及稳定错误类别 / SMTP 代码；不返回服务器原文、路径、MIME 或凭证。
 
 账号列表返回邮箱地址及 `isDefault`，标记当前授权范围内新草稿的实际默认账号；`senderAddresses` 列出该账号能发信的全部地址（主地址在前，含别名），`defaultSenderAddress` 为新草稿默认使用的地址。通配别名原样列为 `*@domain`。创建、回复与修改草稿可带 `senderAddress` 选用具体地址，包括该域名下的合法地址，必须属于授权范围内的账号，否则按 `invalidInput`（字段 `senderAddress`）拒绝；不带时新草稿用默认地址，回复与转发用原邮件发到的地址（见[邮箱别名](identities.md)）。推断账号时先查授权范围内的主地址和具体别名，再查通配别名；同层有多个账号须指定账号。工具不能修改主地址设置或管理别名，也不读取或忽略建议。`draft_read` 返回草稿当前发件地址（主地址或别名）的自动密送个数 `autoBcc`，具体自动密送地址不对工具公开。创建、回复、列出和读取草稿直接返回当前 `senderEmailAddress`（别名草稿为别名地址）；发送及发件箱结果从冻结的 SMTP 信封取地址，账号地址后续改变也不会改写历史。指定发件人时先按账号列表选择，向用户回报时使用返回的邮箱地址。
 
@@ -34,7 +34,7 @@
 
 ## 附件
 
-附件有两种输入方式，二选一互斥。`filePath` 读取 MailX 所在电脑上的普通文件，需要 `files:read`；`contentBase64` 直接带内联字节，必须同时给出 `fileName`，只需 `draft:write`，供拿不到宿主机路径的远程 MCP 客户端使用。两种方式都把内容复制进现有 blob 存储，同样经过草稿编辑状态与账号附件限额校验，沿用单封合计 20 MiB / 20 个附件限制。`filePath` 拒绝 URL、UNC、设备路径、目录与特殊文件；`fileName` 只影响展示名，由核心清理。结果与错误不回传本机路径。`contentBase64` 受单条传输消息大小约束（本地 stdio 上限 32 MiB）；客户端与 MailX 同机时大文件应改用 `filePath`。
+附件有两种输入方式，二选一互斥。`filePath` 读取 LettAi 所在电脑上的普通文件，需要 `files:read`；`contentBase64` 直接带内联字节，必须同时给出 `fileName`，只需 `draft:write`，供拿不到宿主机路径的远程 MCP 客户端使用。两种方式都把内容复制进现有 blob 存储，同样经过草稿编辑状态与账号附件限额校验，沿用单封合计 20 MiB / 20 个附件限制。`filePath` 拒绝 URL、UNC、设备路径、目录与特殊文件；`fileName` 只影响展示名，由核心清理。结果与错误不回传本机路径。`contentBase64` 受单条传输消息大小约束（本地 stdio 上限 32 MiB）；客户端与 LettAi 同机时大文件应改用 `filePath`。
 
 来源由宿主主体决定为 mcp / ai，不可由输入伪造；桌面文件和转发附件仍为 user / forwarded。`draft_read.attachments` 补充稳定 id 和 origin，供后续移除。修改增加 revision，已锁定或用户正打开的草稿拒绝修改；本批只管理普通附件，内嵌图片沿用现有写信窗口流程。
 

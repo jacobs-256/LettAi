@@ -26,13 +26,13 @@ import {
   MAIL_FONT_SIZE_MIN,
   defaultInterfaceFonts,
 } from '@/lib/appearance'
-import { clientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { AccountBar, AccountTag } from '@/features/accounts/account-mark'
 import { SettingsGroup, SettingsLoadError, SettingsPage, SettingsRow, SettingsSaveError, SettingsSegmentedControl } from './settings-layout'
 import { useSettings, useUpdateAppearance, useUpdateLayout } from './settings-queries'
 import { FontPicker } from './font-picker'
 
-export function AppearancePane({ client }: { client: MailxClient }) {
+export function AppearancePane({ client }: { client: LettaiClient }) {
   useTranslation()
   // Keep the value a rejected write tried to apply, so it can be corrected in
   // the text field instead of being lost with the rolled-back setting.
@@ -273,7 +273,7 @@ function ThemeChoice({ value, onChange }: { value: ThemeMode; onChange: (theme: 
   )
 }
 
-/** Miniature MailX canvas + floating island thumbnail for each theme option. */
+/** Miniature LettAi canvas + floating island thumbnail for each theme option. */
 function ThemeThumbnail({ mode }: { mode: ThemeMode }) {
   if (mode === 'system') {
     return (

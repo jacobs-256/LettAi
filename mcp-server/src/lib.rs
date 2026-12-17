@@ -1,9 +1,9 @@
-//! Local MCP server for MailX.
+//! Local MCP server for LettAi.
 //!
-//! Exposes the shared tool layer (`mailx_core::tools`) to MCP clients over a
+//! Exposes the shared tool layer (`lettai_core::tools`) to MCP clients over a
 //! per-user local endpoint (Unix domain socket or Windows named pipe). The
 //! endpoint is protected by OS permissions plus a per-start token that the
-//! `mailx-mcp` stdio bridge reads from the discovery file. See
+//! `lettai-mcp` stdio bridge reads from the discovery file. See
 //! `docs/contracts/mcp.md`.
 //!
 //! This crate has no dependency on Tauri or any UI; the desktop host owns the

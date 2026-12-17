@@ -7,12 +7,12 @@ use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 use std::sync::{Mutex, OnceLock};
 
-use mailx_core::secrets::{SecretStore, SecretStoreError, SecretValue};
+use lettai_core::secrets::{SecretStore, SecretStoreError, SecretValue};
 
-pub type MailxSecretGetCallback = extern "C" fn(*const c_char, *mut *mut c_char) -> i32;
-pub type MailxSecretSetCallback = extern "C" fn(*const c_char, *const c_char) -> i32;
-pub type MailxSecretDeleteCallback = extern "C" fn(*const c_char) -> i32;
-pub type MailxHostStringFreeCallback = extern "C" fn(*mut c_char);
+pub type LettaiSecretGetCallback = extern "C" fn(*const c_char, *mut *mut c_char) -> i32;
+pub type LettaiSecretSetCallback = extern "C" fn(*const c_char, *const c_char) -> i32;
+pub type LettaiSecretDeleteCallback = extern "C" fn(*const c_char) -> i32;
+pub type LettaiHostStringFreeCallback = extern "C" fn(*mut c_char);
 
 pub const SECRET_STATUS_OK: i32 = 0;
 pub const SECRET_STATUS_LOCKED: i32 = 1;
@@ -20,10 +20,10 @@ pub const SECRET_STATUS_UNAVAILABLE: i32 = 2;
 
 #[derive(Clone, Copy)]
 pub(crate) struct SecretCallbacks {
-    pub get: MailxSecretGetCallback,
-    pub set: MailxSecretSetCallback,
-    pub delete: MailxSecretDeleteCallback,
-    pub free_str: MailxHostStringFreeCallback,
+    pub get: LettaiSecretGetCallback,
+    pub set: LettaiSecretSetCallback,
+    pub delete: LettaiSecretDeleteCallback,
+    pub free_str: LettaiHostStringFreeCallback,
 }
 
 fn secret_callbacks_slot() -> &'static Mutex<Option<SecretCallbacks>> {

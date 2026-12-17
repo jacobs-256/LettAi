@@ -1,11 +1,11 @@
-//! Collects process environment variables and expands `MAILX_*_FILE` secret files.
+//! Collects process environment variables and expands `LETTAI_*_FILE` secret files.
 
 use std::collections::HashMap;
 use std::path::Path;
 
 use crate::secret_store::read_trimmed_first_line;
 
-const ENV_PREFIX: &str = "MAILX_";
+const ENV_PREFIX: &str = "LETTAI_";
 const FILE_SUFFIX: &str = "_FILE";
 
 pub fn collect_process_env() -> Result<HashMap<String, String>, String> {

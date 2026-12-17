@@ -1,5 +1,5 @@
 {
-  "stageLabel": "欢迎使用 MailX",
+  "stageLabel": "欢迎使用 LettAi",
   "progressLabel": "引导进度",
   "steps": {
     "welcome": "欢迎",
@@ -9,7 +9,7 @@
   "language": "切换语言",
   "exitReplay": "返回邮件",
   "welcome": {
-    "title": "欢迎使用 MailX",
+    "title": "欢迎使用 LettAi",
     "subtitle": "本地优先的 AI 原生邮件工作台。所有邮件与凭证留在你的电脑，按你的节奏安静收发、深度思考。",
     "start": "开始使用",
     "networkSettings": "需要先配置代理或外观？打开设置",
@@ -31,7 +31,7 @@
   "account": {
     "title": "连接你的第一个邮箱",
     "titleMore": "再添加一个邮箱",
-    "subtitle": "选择常用邮箱服务商或手动填写 IMAP / SMTP 与 Exchange 参数，无需注册 MailX 账号。",
+    "subtitle": "选择常用邮箱服务商或手动填写 IMAP / SMTP 与 Exchange 参数，无需注册 LettAi 账号。",
     "backToWelcome": "返回欢迎页",
     "backToAi": "返回 AI 配置",
     "connectedTitle_other": "已连接 {{count}} 个邮箱",
@@ -42,7 +42,7 @@
       "method": {
         "eyebrow": "统一收件箱",
         "title": "多邮箱汇聚，离线也能秒开",
-        "description": "MailX 直接与你的邮箱服务器同步最近邮件，在本地建立全文索引并自动识别验证码。",
+        "description": "LettAi 直接与你的邮箱服务器同步最近邮件，在本地建立全文索引并自动识别验证码。",
         "sampleSender1": "产品设计组",
         "sampleSubject1": "Q4 版本体验评审纪要与排期",
         "sampleTag1": "工作邮箱",
@@ -55,7 +55,7 @@
         "eyebrow": "连接指引",
         "verified": "连接验证已通过",
         "waiting": "连接信息仅用于直连你的邮箱服务器",
-        "oauthTip": "将在系统浏览器中完成微软官方登录，MailX 不会接触或保存你的账号密码。",
+        "oauthTip": "将在系统浏览器中完成微软官方登录，LettAi 不会接触或保存你的账号密码。",
         "secretTip": "请使用邮箱网页版生成的客户端授权码或应用专用密码，而不是网页登录密码。",
         "ewsTip": "支持自动发现或手动填写公司自建 Exchange 服务器地址，可单独配置网络代理。",
         "manualTip": "可分别配置收信（IMAP）与发信（SMTP）服务器，并为该账号单独设置代理路由。"
@@ -81,11 +81,11 @@
     "addAnother": "再加一个"
   },
   "ai": {
-    "title": "点亮 MailX 的 AI 能力",
+    "title": "点亮 LettAi 的 AI 能力",
     "subtitle": "接入你自己的 AI API 或本机模型，立刻解锁「此刻」简报、全局对话、长信摘要、日程提取与 AI 写信。",
     "skip": "稍后配置，先看邮件",
-    "finishReady": "进入 MailX",
-    "enableAndEnter": "启用 AI 并进入 MailX",
+    "finishReady": "进入 LettAi",
+    "enableAndEnter": "启用 AI 并进入 LettAi",
     "alreadyConfiguredTitle": "AI 助手已准备就绪",
     "alreadyConfiguredDescription": "当前默认模型为 {{model}}。你可以直接进入工作台，或继续添加其他服务商。",
     "addAnotherProvider": "再添加一个服务商",
@@ -128,6 +128,6 @@
     "aiReady": "{{service}} 助手已就绪",
     "subtitleWithAi": "你的 AI 邮件工作台已准备就绪，邮件将在后台安静收发。",
     "subtitleMailOnly": "你的邮件工作台已准备就绪，随时可在「此刻」或设置中连接 AI。",
-    "enterPrompt": "轻点任意处，进入 MailX"
+    "enterPrompt": "轻点任意处，进入 LettAi"
   }
 }

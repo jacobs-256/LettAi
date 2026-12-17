@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Mirrors a published GitHub Release and its assets to CNB Releases
-// (https://cnb.cool/NIEEX/MailX) as a mainland China download & updater mirror.
+// (https://cnb.cool/jacobs-256/LettAi) as a mainland China download & updater mirror.
 //
 // Four modes are supported:
 //   1. Trigger CNB native build (used by GitHub Actions so large binaries are
@@ -13,7 +13,7 @@
 //   2. Remote pull + mirror (used inside `.cnb.yml` with CNB's built-in
 //      `$CNB_TOKEN`; only downloads assets missing on CNB plus checksums and
 //      `latest.json`):
-//        bun scripts/sync-cnb-release.mjs --github-repo GuqierMcl/MailX --tag v0.7.1 \
+//        bun scripts/sync-cnb-release.mjs --github-repo jacobs-256/LettAi --tag v0.7.1 \
 //          [--make-latest] [--promote-latest-tag v0.7.0] [--overwrite-existing]
 //
 //   3. Local directory mirror (offline/repair fallback):
@@ -48,8 +48,8 @@ import { gunzipSync, gzipSync } from "node:zlib";
 export const DEFAULT_API_BASE = "https://api.cnb.cool";
 export const DEFAULT_WEB_BASE = "https://cnb.cool";
 export const DEFAULT_GITHUB_API_BASE = "https://api.github.com";
-export const DEFAULT_GITHUB_REPOSITORY = "GuqierMcl/MailX";
-export const DEFAULT_REPOSITORY = "NIEEX/MailX";
+export const DEFAULT_GITHUB_REPOSITORY = "jacobs-256/LettAi";
+export const DEFAULT_REPOSITORY = "jacobs-256/LettAi";
 export const DEFAULT_TRIGGER_EVENT = "api_trigger_mirror_release";
 export const DEFAULT_TRIGGER_BRANCH = "main";
 export const DEFAULT_CONCURRENCY = 6;
@@ -124,13 +124,13 @@ export function parseArgs(argv, env = process.env) {
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (args.fromEnv) {
-    args.githubRepo = args.githubRepo || env.MAILX_GITHUB_REPO || DEFAULT_GITHUB_REPOSITORY;
-    args.tag = args.tag || env.MAILX_TAG || "";
-    args.releasePayloadB64 = env.MAILX_RELEASE_B64 || "";
-    args.makeLatest = args.makeLatest || env.MAILX_MAKE_LATEST === "true";
-    args.promoteLatestTag = args.promoteLatestTag || env.MAILX_PROMOTE_LATEST_TAG || "";
-    args.overwrite = args.overwrite || env.MAILX_OVERWRITE === "true";
-    args.withdraw = args.withdraw || env.MAILX_WITHDRAW === "true";
+    args.githubRepo = args.githubRepo || env.LETTAI_GITHUB_REPO || DEFAULT_GITHUB_REPOSITORY;
+    args.tag = args.tag || env.LETTAI_TAG || "";
+    args.releasePayloadB64 = env.LETTAI_RELEASE_B64 || "";
+    args.makeLatest = args.makeLatest || env.LETTAI_MAKE_LATEST === "true";
+    args.promoteLatestTag = args.promoteLatestTag || env.LETTAI_PROMOTE_LATEST_TAG || "";
+    args.overwrite = args.overwrite || env.LETTAI_OVERWRITE === "true";
+    args.withdraw = args.withdraw || env.LETTAI_WITHDRAW === "true";
   }
   if (!args.token) throw new Error("CNB_TOKEN is required");
   if (!args.repository || !/^[^/\s]+\/[^/\s]+$/.test(args.repository)) {
@@ -519,7 +519,7 @@ async function fetchGithubRelease(githubApiBase, githubRepo, tag, githubToken, f
   const base = githubApiBase.replace(/\/+$/, "");
   const headers = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "MailX-CNB-Mirror",
+    "User-Agent": "LettAi-CNB-Mirror",
     ...(githubToken ? { Authorization: `Bearer ${githubToken}` } : {}),
   };
   const response = await fetchImpl(`${base}/repos/${githubRepo}/releases/tags/${encodeURIComponent(tag)}`, { headers });
@@ -544,7 +544,7 @@ async function fetchGithubRelease(githubApiBase, githubRepo, tag, githubToken, f
 
 async function downloadAsset(asset, destPath, fetchImpl = fetch, timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS) {
   const response = await fetchImpl(asset.url, {
-    headers: { "User-Agent": "MailX-CNB-Mirror" },
+    headers: { "User-Agent": "LettAi-CNB-Mirror" },
     redirect: "follow",
     signal: AbortSignal.timeout(timeoutMs),
   });
@@ -600,17 +600,17 @@ export async function triggerCnbMirrorBuild(args, options = {}) {
   }
 
   const env = {
-    MAILX_TAG: args.tag,
-    MAILX_MAKE_LATEST: args.withdraw ? "false" : args.makeLatest ? "true" : "false",
-    MAILX_PROMOTE_LATEST_TAG: args.promoteLatestTag || "",
-    MAILX_OVERWRITE: args.withdraw ? "false" : args.overwrite ? "true" : "false",
+    LETTAI_TAG: args.tag,
+    LETTAI_MAKE_LATEST: args.withdraw ? "false" : args.makeLatest ? "true" : "false",
+    LETTAI_PROMOTE_LATEST_TAG: args.promoteLatestTag || "",
+    LETTAI_OVERWRITE: args.withdraw ? "false" : args.overwrite ? "true" : "false",
   };
   if (args.withdraw) {
-    env.MAILX_WITHDRAW = "true";
+    env.LETTAI_WITHDRAW = "true";
   }
   if (args.githubRelease && !args.withdraw) {
     const releaseData = JSON.parse(readFileSync(resolve(args.githubRelease), "utf8"));
-    env.MAILX_RELEASE_B64 = encodeReleasePayload(releaseData);
+    env.LETTAI_RELEASE_B64 = encodeReleasePayload(releaseData);
   }
   const buildAttempts = options.buildAttempts ?? DEFAULT_BUILD_ATTEMPTS;
   const retryDelayMs = options.retryDelayMs ?? DEFAULT_BUILD_RETRY_DELAY_MS;
@@ -717,7 +717,7 @@ export async function syncReleaseToCnb(args, options = {}) {
     mirrored = new Set((release.assets || []).map((asset) => asset.name));
 
     if (remotePull) {
-      tempDir = mkdtempSync(join(tmpdir(), "mailx-cnb-mirror-"));
+      tempDir = mkdtempSync(join(tmpdir(), "lettai-cnb-mirror-"));
       assetsDir = tempDir;
 
       // Only download binaries not yet mirrored on CNB (plus always latest.json and SHA256SUMS.txt).

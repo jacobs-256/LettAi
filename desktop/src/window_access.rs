@@ -6,7 +6,7 @@
 //! composer may only touch its own draft, and the caller identity handed to
 //! the core is derived from the window kind here, never from the request.
 
-use mailx_core::{AppError, Caller};
+use lettai_core::{AppError, Caller};
 use uuid::Uuid;
 
 use crate::window_chrome::MAIN_WINDOW;
@@ -53,7 +53,7 @@ pub(crate) fn parse_draft_id(id: &str) -> Option<Uuid> {
 /// The outbox item behind a local Sent copy id: exactly `local-sent:` and a
 /// canonical lowercase hyphenated uuid.
 pub(crate) fn local_copy_outbox_id(email_id: &str) -> Option<&str> {
-    let outbox = email_id.strip_prefix(mailx_core::LOCAL_SENT_PREFIX)?;
+    let outbox = email_id.strip_prefix(lettai_core::LOCAL_SENT_PREFIX)?;
     parse_draft_id(outbox).map(|_| outbox)
 }
 
@@ -130,8 +130,10 @@ const MAIN_ONLY: &[&str] = &[
     "accounts_cancel_draft_verification",
     "accounts_open_provider_help",
     "folders_list",
+    "folders_create",
     "folders_create_local",
     "folders_rename_local",
+    "folders_delete",
     "folders_delete_local",
     "local_import",
     "local_import_undo",
@@ -165,6 +167,7 @@ const MAIN_ONLY: &[&str] = &[
     "sync_control_backfill",
     "emails_set_flag",
     "emails_delete",
+    "emails_empty_folder",
     "emails_undo_delete",
     "emails_move",
     "emails_undo_move",
@@ -185,6 +188,12 @@ const MAIN_ONLY: &[&str] = &[
     "tags_update",
     "tags_delete",
     "tags_reorder",
+    "mail_rules_list",
+    "mail_rules_save",
+    "mail_rules_delete",
+    "mail_rules_set_enabled",
+    "mail_rules_reorder",
+    "mail_rules_apply",
     "contacts_list_aggregations",
     "contacts_set_aggregation",
     "contacts_rename_aggregation",
@@ -600,8 +609,8 @@ mod tests {
                 "https://localhost:5173",
                 "http://tauri.localhost:9000",
                 "http://user:pw@tauri.localhost",
-                "mailx-body://localhost/document/example",
-                "http://mailx-body.localhost/document/example",
+                "lettai-body://localhost/document/example",
+                "http://lettai-body.localhost/document/example",
             ] {
                 assert!(
                     check(label, &url(bad), "settings_get", None).is_err(),
@@ -684,8 +693,10 @@ mod tests {
             ("accounts_cancel_draft_verification", true, false),
             ("accounts_open_provider_help", true, false),
             ("folders_list", true, false),
+            ("folders_create", true, false),
             ("folders_create_local", true, false),
             ("folders_rename_local", true, false),
+            ("folders_delete", true, false),
             ("folders_delete_local", true, false),
             ("local_import", true, false),
             ("local_import_undo", true, false),
@@ -766,6 +777,7 @@ mod tests {
             ("mail_open_calendar_privacy_settings", true, false),
             ("emails_set_flag", true, false),
             ("emails_delete", true, false),
+            ("emails_empty_folder", true, false),
             ("emails_verification_code_status", true, false),
             ("emails_copy_verification_code", true, false),
             ("emails_undo_verification_code_delete", true, false),
@@ -789,6 +801,12 @@ mod tests {
             ("tags_update", true, false),
             ("tags_delete", true, false),
             ("tags_reorder", true, false),
+            ("mail_rules_list", true, false),
+            ("mail_rules_save", true, false),
+            ("mail_rules_delete", true, false),
+            ("mail_rules_set_enabled", true, false),
+            ("mail_rules_reorder", true, false),
+            ("mail_rules_apply", true, false),
             ("contacts_list_aggregations", true, false),
             ("contacts_set_aggregation", true, false),
             ("contacts_rename_aggregation", true, false),

@@ -9,7 +9,7 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use mailx_core::{ComposeOpenMode, CreateDraftRequest, parse_mailto_url};
+use lettai_core::{ComposeOpenMode, CreateDraftRequest, parse_mailto_url};
 use tauri::{AppHandle, Manager};
 
 use crate::state::DesktopState;
@@ -25,7 +25,7 @@ struct Buffer {
     pending: VecDeque<String>,
 }
 
-/// Buffers `mailto:` URLs that arrive before `MailxCore` finishes opening.
+/// Buffers `mailto:` URLs that arrive before `LettaiCore` finishes opening.
 #[derive(Default)]
 pub(crate) struct MailtoQueue(Mutex<Buffer>);
 
@@ -127,7 +127,7 @@ pub(crate) fn handle_single_instance<S: AsRef<str>>(app: &AppHandle, args: &[S])
     true
 }
 
-/// Buffers `mailto:` URLs until `MailxCore` is ready, or spawns async routing
+/// Buffers `mailto:` URLs until `LettaiCore` is ready, or spawns async routing
 /// immediately once ready. Never blocks the caller thread.
 pub(crate) fn enqueue_or_dispatch(app: &AppHandle, urls: Vec<String>) {
     let accepted: Vec<String> = urls
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn caps_extracted_mailto_args_to_max_limit() {
-        let mut args = vec!["mailx-desktop".to_owned()];
+        let mut args = vec!["lettai-desktop".to_owned()];
         for i in 0..16 {
             args.push(format!("mailto:user{i}@example.com"));
         }
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn cold_start_queue_buffers_up_to_cap() {
-        let mut args = vec!["mailx-desktop".to_owned()];
+        let mut args = vec!["lettai-desktop".to_owned()];
         for i in 0..12 {
             args.push(format!("mailto:u{i}@example.com"));
         }

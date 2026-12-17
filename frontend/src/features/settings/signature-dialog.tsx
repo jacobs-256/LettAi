@@ -9,12 +9,12 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { Signature, SignatureEditorMode, StagedSignatureImage } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { RichFragmentEditor, type FragmentEditorHandle } from './rich-fragment-editor'
 import { useSaveSignature } from './signature-queries'
 
 type SignatureDialogProps = {
-  client: MailxClient
+  client: LettaiClient
   editing: Signature | null
   onClose: () => void
 }

@@ -70,7 +70,7 @@ pub(crate) struct Script {
 impl Script {
     pub(crate) fn new(username: &str, password: &str) -> Self {
         Self {
-            greeting: "+OK MailX test ready",
+            greeting: "+OK LettAi test ready",
             capabilities: vec!["UIDL", "TOP"],
             username: username.into(),
             password: password.into(),

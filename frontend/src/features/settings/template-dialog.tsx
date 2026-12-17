@@ -14,12 +14,12 @@ import type { SaveTemplateRequest, StagedTemplateAttachment, Template, TemplateA
 import { formatSize } from '@/features/mail/format'
 import { SUBJECT_VARIABLES, subjectForDisplay, subjectForStorage, variableLabel } from '@/features/composer/template-variables'
 import { VariableMenu } from '@/features/composer/variable-ui'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { RichFragmentEditor, type FragmentEditorHandle } from './rich-fragment-editor'
 import { useTemplateMutation } from './template-queries'
 
 type TemplateDialogProps = {
-  client: MailxClient
+  client: LettaiClient
   editing: Template | null
   onClose: () => void
 }

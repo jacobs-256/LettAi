@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import { exampleAccount, testClient } from '@/features/accounts/test-fixtures'
 import type { OpenPgpImportPreview, OpenPgpKeyInfo, OpenPgpState } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { EncryptionPane } from './encryption-pane'
 import { formatFingerprint, readKeyFile } from './openpgp-queries'
 
@@ -108,7 +108,7 @@ describe('OpenPGP key manager', () => {
   it('keeps the dialog open and explains a wrong password', async () => {
     const { client } = setup()
     client.previewOpenPgpImport.mockResolvedValue(lockedPreview)
-    client.importOpenPgpKeys.mockRejectedValue(new MailxClientError({ code: 'openPgpWrongPassphrase', message: '密码不正确，无法解锁私钥。', field: null }))
+    client.importOpenPgpKeys.mockRejectedValue(new LettaiClientError({ code: 'openPgpWrongPassphrase', message: '密码不正确，无法解锁私钥。', field: null }))
 
     await userEvent.click(await screen.findByRole('button', { name: '导入密钥…' }))
     const dialog = await screen.findByRole('dialog', { name: '导入 OpenPGP 密钥' })
@@ -125,7 +125,7 @@ describe('OpenPGP key manager', () => {
 
   it('shows why pasted text holds no keys', async () => {
     const { client } = setup()
-    client.previewOpenPgpImport.mockRejectedValue(new MailxClientError({ code: 'openPgpNoKeys', message: '没有找到可用的 OpenPGP 密钥。', field: null }))
+    client.previewOpenPgpImport.mockRejectedValue(new LettaiClientError({ code: 'openPgpNoKeys', message: '没有找到可用的 OpenPGP 密钥。', field: null }))
     await userEvent.click(await screen.findByRole('button', { name: '导入密钥…' }))
     const dialog = await screen.findByRole('dialog', { name: '导入 OpenPGP 密钥' })
     await userEvent.type(within(dialog).getByRole('textbox', { name: '密钥文本' }), 'hello')
@@ -252,7 +252,7 @@ describe('creating a key', () => {
 
   it('keeps the dialog open with the reason when it fails', async () => {
     const { client } = setup()
-    client.generateOpenPgpKey.mockRejectedValue(new MailxClientError({ code: 'validation', message: 'x', field: 'name' }))
+    client.generateOpenPgpKey.mockRejectedValue(new LettaiClientError({ code: 'validation', message: 'x', field: 'name' }))
     await userEvent.click(await screen.findByRole('button', { name: '创建密钥…' }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: '创建密钥' }))

@@ -67,7 +67,7 @@ impl Storage {
             .optional()?)
     }
 
-    /// The stored, MailX-protected secret key of `fingerprint`.
+    /// The stored, LettAi-protected secret key of `fingerprint`.
     #[cfg(test)]
     pub(crate) fn openpgp_secret_key(
         &self,

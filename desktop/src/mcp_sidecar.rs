@@ -1,4 +1,4 @@
-//! Where the `mailx-mcp` bridge lives and what a client must run to use it.
+//! Where the `lettai-mcp` bridge lives and what a client must run to use it.
 //!
 //! Tauri places `bundle.externalBin` files next to the main executable (macOS
 //! `Contents/MacOS/`, the Windows install directory, `/usr/bin` for deb / rpm),
@@ -9,14 +9,14 @@
 
 use std::path::{Path, PathBuf};
 
-use mailx_core::{AppError, ErrorCode};
-use mailx_mcp_server::discovery_path;
+use lettai_core::{AppError, ErrorCode};
+use lettai_mcp_server::discovery_path;
 use serde::Serialize;
 
 #[cfg(windows)]
-const BRIDGE_FILE: &str = "mailx-mcp.exe";
+const BRIDGE_FILE: &str = "lettai-mcp.exe";
 #[cfg(not(windows))]
-const BRIDGE_FILE: &str = "mailx-mcp";
+const BRIDGE_FILE: &str = "lettai-mcp";
 
 /// Directory below the data directory that holds the AppImage copy of the bridge.
 const APPIMAGE_DIR: [&str; 2] = ["mcp", "bin"];
@@ -96,7 +96,7 @@ pub(crate) fn locate_bridge(
     }
 }
 
-/// Copies `bundled` to `<data_dir>/mcp/bin/mailx-mcp` unless an identical copy is there.
+/// Copies `bundled` to `<data_dir>/mcp/bin/lettai-mcp` unless an identical copy is there.
 fn stable_copy(bundled: &Path, data_dir: &Path) -> Result<PathBuf, AppError> {
     let internal = |_| AppError::new(ErrorCode::Internal);
     let directory = APPIMAGE_DIR
@@ -148,7 +148,7 @@ fn set_executable(_path: &Path) -> std::io::Result<()> {
 }
 
 /// Command and arguments for a client. `--discovery` is always present: the data
-/// directory can be moved (`MAILX_DATA_DIR`, storage location setting) and the
+/// directory can be moved (`LETTAI_DATA_DIR`, storage location setting) and the
 /// bridge's built-in default would then point at the wrong place.
 pub(crate) fn client_config(
     exe: &Path,
@@ -195,7 +195,7 @@ mod tests {
 
     fn app_dir_with_bridge(contents: &[u8]) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join("mailx-desktop");
+        let exe = dir.path().join("lettai-desktop");
         std::fs::write(&exe, b"app").unwrap();
         std::fs::write(dir.path().join(BRIDGE_FILE), contents).unwrap();
         (dir, exe)
@@ -213,7 +213,7 @@ mod tests {
     #[test]
     fn missing_bridge_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join("mailx-desktop");
+        let exe = dir.path().join("lettai-desktop");
         std::fs::write(&exe, b"app").unwrap();
         assert!(locate_bridge(&exe, dir.path(), false).is_err());
     }
@@ -285,8 +285,8 @@ mod tests {
     fn shorten_home_replaces_the_home_prefix() {
         let home = "/Users/a";
         assert_eq!(
-            shorten_home("/Users/a/Library/MailX/mailx-mcp", home),
-            "~/Library/MailX/mailx-mcp"
+            shorten_home("/Users/a/Library/LettAi/lettai-mcp", home),
+            "~/Library/LettAi/lettai-mcp"
         );
         assert_eq!(shorten_home("/Users/a", home), "~");
         assert_eq!(shorten_home("/Users/a/", "/Users/a/"), "~/");
@@ -297,8 +297,8 @@ mod tests {
     fn shorten_home_leaves_other_paths_alone() {
         let home = "/Users/a";
         for path in [
-            "/Applications/MailX.app/Contents/MacOS/mailx-mcp",
-            "/usr/bin/mailx-mcp",
+            "/Applications/LettAi.app/Contents/MacOS/lettai-mcp",
+            "/usr/bin/lettai-mcp",
             "/Users/ab/x",
             "/users/a/x",
             "/Users",
@@ -313,8 +313,8 @@ mod tests {
     fn shorten_home_matches_windows_paths_case_insensitively() {
         let home = r"C:\Users\Guqier";
         assert_eq!(
-            shorten_home(r"C:\Users\Guqier\AppData\Local\MailX\mailx-mcp.exe", home),
-            r"~\AppData\Local\MailX\mailx-mcp.exe"
+            shorten_home(r"C:\Users\Guqier\AppData\Local\LettAi\lettai-mcp.exe", home),
+            r"~\AppData\Local\LettAi\lettai-mcp.exe"
         );
         assert_eq!(
             shorten_home(r"c:\users\GUQIER\AppData\x", home),
@@ -327,14 +327,14 @@ mod tests {
             r"C:\Users\Guqier2\x"
         );
         assert_eq!(
-            shorten_home(r"C:\Program Files\MailX\mailx-mcp.exe", home),
-            r"C:\Program Files\MailX\mailx-mcp.exe"
+            shorten_home(r"C:\Program Files\LettAi\lettai-mcp.exe", home),
+            r"C:\Program Files\LettAi\lettai-mcp.exe"
         );
     }
 
     #[test]
     fn normal_paths_are_unchanged_by_simplification() {
-        let path = Path::new("/opt/MailX/mailx-mcp");
+        let path = Path::new("/opt/LettAi/lettai-mcp");
         assert_eq!(dunce::simplified(path), path);
     }
 

@@ -56,9 +56,9 @@ describe('mail rail', () => {
     const rail = await renderRail()
     openMenu(rail.getByRole('button', { name: /^工作邮箱/ }))
     const menu = await screen.findByRole('menu')
-    for (const name of [/^收件箱/, /^已归档/, /^已发送/, /^MailX/, /^华东区/]) expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument()
-    await userEvent.click(within(menu).getByRole('menuitem', { name: /^MailX/ }))
-    expect(await screen.findByRole('heading', { name: 'MailX' })).toBeInTheDocument()
+    for (const name of [/^收件箱/, /^已归档/, /^已发送/, /^LettAi/, /^华东区/]) expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument()
+    await userEvent.click(within(menu).getByRole('menuitem', { name: /^LettAi/ }))
+    expect(await screen.findByRole('heading', { name: 'LettAi' })).toBeInTheDocument()
     expect(rail.getByRole('button', { name: /^工作邮箱/ })).toHaveAttribute('data-active')
   })
 
@@ -92,7 +92,7 @@ describe('mail rail', () => {
     client.listFolders = async (...args) => (await baseListFolders(...args)).map((folder) => {
       if (folder.role === 'inbox') return { ...folder, unreadCount: 2, countsKnown: true }
       if (folder.role === 'archive') return { ...folder, unreadCount: 3, countsKnown: true }
-      if (folder.role === 'other') return { ...folder, unreadCount: folder.name === 'MailX' ? 1 : 0, countsKnown: true }
+      if (folder.role === 'other') return { ...folder, unreadCount: folder.name === 'LettAi' ? 1 : 0, countsKnown: true }
       if (folder.role === 'junk') return { ...folder, unreadCount: 6, countsKnown: true }
       if (folder.role === 'trash' || folder.role === 'drafts' || folder.role === 'sent') return { ...folder, unreadCount: 5, countsKnown: true }
       return folder
@@ -106,7 +106,7 @@ describe('mail rail', () => {
     const menu = await screen.findByRole('menu')
     expect(within(within(menu).getByRole('menuitem', { name: /^收件箱/ })).getByText('2')).toBeInTheDocument()
     expect(within(within(menu).getByRole('menuitem', { name: /^归档/ })).getByText('3')).toBeInTheDocument()
-    expect(within(within(menu).getByRole('menuitem', { name: /^MailX/ })).getByText('1')).toBeInTheDocument()
+    expect(within(within(menu).getByRole('menuitem', { name: /^LettAi/ })).getByText('1')).toBeInTheDocument()
 
     const junkItem = within(menu).getByRole('menuitem', { name: /^垃圾邮件/ })
     expect(within(junkItem).queryByText(/^\d+$/)).not.toBeInTheDocument()

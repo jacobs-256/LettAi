@@ -1,12 +1,12 @@
 # 邮箱服务商图标
 
-这里保存随前端打包的第三方服务商标识，用于识别用户选择的邮箱服务商；不属于 MailX 自有品牌，也不由 `branding/logo.svg` 派生。应用运行时不从服务商站点加载这些图标。
+这里保存随前端打包的第三方服务商标识，用于识别用户选择的邮箱服务商；不属于 LettAi 自有品牌，也不由 `branding/logo.svg` 派生。应用运行时不从服务商站点加载这些图标。
 
 2026-10-30 起采用官方发布的原始素材：优先按实际格式保存本地原文件。保留完整图形、字形、配色、背景与长宽比例，不再提取部分数字、删去标识文字或使用 VTracer 描摹为 SVG。CSS 只做等比显示，不对图像重新着色。
 
 ## 选材和处理规范
 
-本节是新增或替换服务商标识的维护规范，适用于应用界面和仓库文档中的服务商图标。MailX 自有品牌沿用 [branding/README.md](../../../../branding/README.md) 的源稿与生成流程。
+本节是新增或替换服务商标识的维护规范，适用于应用界面和仓库文档中的服务商图标。LettAi 自有品牌沿用 [branding/README.md](../../../../branding/README.md) 的源稿与生成流程。
 
 ### 官方来源与产品对应
 
@@ -29,7 +29,7 @@
 ### 落盘与验证
 
 1. 在本目录保存素材并更新本说明：记录对应产品、官方页面、直接资源 URL 或 CSS 选择器、核验日期、原始格式、像素尺寸、本地 SHA-256，以及所有必要提取或格式转换步骤。
-2. 使用本地导入随应用打包，不在运行时热链官网图片。替换后更新服务商登记和中英文 README 等引用，移除已不再使用的旧素材；不要将服务商图标交给 MailX 自有品牌的 `icons:generate` 生成。
+2. 使用本地导入随应用打包，不在运行时热链官网图片。替换后更新服务商登记和中英文 README 等引用，移除已不再使用的旧素材；不要将服务商图标交给 LettAi 自有品牌的 `icons:generate` 生成。
 3. 检查实际使用的小尺寸（当前包含 14 / 18 / 20 / 24 / 32 / 40 px）以及浅深背景，确认图像完整、比例正确、没有用背景处理掩盖裁切；细小文字可能不可读，旁边的服务商名称仍须清楚。
 4. 验证来源文件字节或解码像素、哈希、文档链接和生产资源打包；运行受影响的服务商 / 头像现有测试、前端 lint 与构建。仅图片和文档变更无需重跑真实邮箱收发测试。验证结果与限制写入 [验证指引](../../../../docs/development/validation.md)。
 
@@ -77,7 +77,7 @@
 - 文件：`outlook.svg`，48 × 48 静态 SVG，8,832 字节，直接保存 Microsoft 官方原文件；统一用于浅深主题，透明背景，没有修改路径、渐变或尺寸。用于“Outlook”入口（`microsoft-personal`，Outlook.com、Hotmail、Live 个人邮箱）。
 - 来源页面：Microsoft 365 产品图标，由 Microsoft 的 Fluent UI 文档说明：[`M365ProductIconsImplementation.md`](https://github.com/microsoft/fluentui/blob/master/apps/public-docsite/src/pages/Styles/M365ProductIconsPage/docs/web/M365ProductIconsImplementation.md)（`github.com/microsoft/fluentui`，路径 `apps/public-docsite/src/pages/Styles/M365ProductIconsPage/docs/web/`），其中把网页图标指向 `https://res-1.cdn.office.net/files/fabric-cdn-prod_20251008.001/assets/brand-icons/product/svg/{product}_48x1.svg`。核验日期：2026-11-10。
 - 原图：[`outlook_48x1.svg`](https://res-1.cdn.office.net/files/fabric-cdn-prod_20251008.001/assets/brand-icons/product/svg/outlook_48x1.svg)，`content-type: image/svg+xml`，`last-modified: Thu, 09 Oct 2025 07:37:12 GMT`。本地文件与下载原件字节一致；只含路径与内部渐变，没有脚本、外部资源或字体依赖。
-- 使用条件：依 [Microsoft Fabric Assets License](https://aka.ms/fluentui-assets-license)（`microsoft_fabric_assets_license_agreement_nov_2019.pdf`）第 1(b) 条，可以用这些素材“说明应用与一项或多项 Microsoft 产品和服务集成”；附件 1 允许在不可点击的并列清单中使用图标，旁边须有完整产品名称，图标保持原样、全彩正色版本。MailX 在服务商列表和账号标识里，图标旁边都显示“Outlook”名称，不作改色、反色、裁切或变形，也不让它充当可点击的 Microsoft 标识。许可证条款以原文为准，发布前如需更严格的判断应由权利人确认。
+- 使用条件：依 [Microsoft Fabric Assets License](https://aka.ms/fluentui-assets-license)（`microsoft_fabric_assets_license_agreement_nov_2019.pdf`）第 1(b) 条，可以用这些素材“说明应用与一项或多项 Microsoft 产品和服务集成”；附件 1 允许在不可点击的并列清单中使用图标，旁边须有完整产品名称，图标保持原样、全彩正色版本。LettAi 在服务商列表和账号标识里，图标旁边都显示“Outlook”名称，不作改色、反色、裁切或变形，也不让它充当可点击的 Microsoft 标识。许可证条款以原文为准，发布前如需更严格的判断应由权利人确认。
 
 ## Microsoft 365（Microsoft 标识）
 
@@ -91,7 +91,7 @@
 - 文件：`exchange.png`，192 × 192 RGBA PNG，9,730 字节，直接保存 Microsoft 官方原文件。统一用于浅深主题，保留完整蓝色图形、白色 E 字标和透明背景，没有裁切、缩放文件、改色或格式转换。
 - 官方来源：[MicrosoftDocs / microsoft-365-docs 中的产品图标](https://github.com/MicrosoftDocs/microsoft-365-docs/blob/f732381b56f7c3aa64fb28abe56213b30ccdb7e3/microsoft-365/media/logos/exchange.png)。[Adding M365 product logos](https://github.com/MicrosoftDocs/microsoft-365-docs/commit/f732381b56f7c3aa64fb28abe56213b30ccdb7e3) 提交明确加入该 Exchange 产品素材，不属于架构图标包；核验日期：2026-11-16。
 - [原始 PNG（固定提交）](https://raw.githubusercontent.com/MicrosoftDocs/microsoft-365-docs/f732381b56f7c3aa64fb28abe56213b30ccdb7e3/microsoft-365/media/logos/exchange.png)。本地文件与官方原件字节一致，SHA-256 为 `c5b2dbc1cc27483d5513ed183a5dedac5d59ad101a57593909b24e1048281ebd`。
-- 素材署名：Microsoft。来源仓库的文档许可为 [CC BY 4.0](https://github.com/MicrosoftDocs/microsoft-365-docs/blob/f732381b56f7c3aa64fb28abe56213b30ccdb7e3/LICENSE)（[许可说明](https://creativecommons.org/licenses/by/4.0/)）；原图未修改。该许可不授予商标权，Exchange 名称与标识仍属于 Microsoft。此图仅用于标识 MailX 支持的产品，不表示 Microsoft 背书。
+- 素材署名：Microsoft。来源仓库的文档许可为 [CC BY 4.0](https://github.com/MicrosoftDocs/microsoft-365-docs/blob/f732381b56f7c3aa64fb28abe56213b30ccdb7e3/LICENSE)（[许可说明](https://creativecommons.org/licenses/by/4.0/)）；原图未修改。该许可不授予商标权，Exchange 名称与标识仍属于 Microsoft。此图仅用于标识 LettAi 支持的产品，不表示 Microsoft 背书。
 - 使用方式：`exchange-self-hosted` 的 `logo` 本地导入；选择入口、账号标签和启用服务商图标的头像沿用现有 `object-contain` 等比显示，关闭服务商图标偏好时仍显示账号首字。
 
 ## 新浪免费邮箱
@@ -105,7 +105,7 @@
 ## Fastmail
 
 - 专用预设暂缓，没有 Fastmail 添加入口；以下仅保留素材调研，不随应用打包标识。核验日期：2026-11-19。
-- 原件：[Fastmail 媒体中心](https://www.fastmail.com/media-kit/) → **Download logos** → [官方 ZIP](https://www.fastmail.com/assets/brand/Fastmail_Logos.zip)。其中 `Fastmail_Logos_RGB/FM-Icon-RGB.png` 是独立彩色图标，3073 × 3073，118,934 字节，SHA-256 `bd08edf72f994cd6c9c99710030d3617bc32ed5806839fa2bb614b4e61b02fce`。图标确实存在；未确认的是 MailX 的分发许可。
+- 原件：[Fastmail 媒体中心](https://www.fastmail.com/media-kit/) → **Download logos** → [官方 ZIP](https://www.fastmail.com/assets/brand/Fastmail_Logos.zip)。其中 `Fastmail_Logos_RGB/FM-Icon-RGB.png` 是独立彩色图标，3073 × 3073，118,934 字节，SHA-256 `bd08edf72f994cd6c9c99710030d3617bc32ed5806839fa2bb614b4e61b02fce`。图标确实存在；未确认的是 LettAi 的分发许可。
 - [Fastmail 品牌指南](https://www.fastmail.com/policies/brand-guidelines/) General terms §2 的有限许可仅限 Fastmail 批准的用途，例举符合 API 条款和开发者政策的开发者开发所定义的 `Client Application`；Logo use guidelines §1.5.2.6 列明不得分发或以其他方式提供标识。仅采用标准 IMAP/SMTP 的预设不应视作获批应用，也不据媒体包可下载就认定有分发许可。另核对了 [Fastmail 现行服务条款](https://www.fastmail.com/policies/terms-of-service/)（2026-07-02 生效）。
 
 ## 飞书邮箱（中国版）
@@ -145,4 +145,4 @@ QQ 邮箱与网易邮箱的核验日期：2026-10-30；中国移动 139 邮箱�
 | `lark.png` | `a99925e6db13b5a72c64dde7ec4d9b63b8af6d84ec2e5fd2e7c975d00a519c3c` |
 | `alimail.png` | `2df360be5294b3609c8a1f1f423faadbeae24e6537e76ddf93ffa09fa164e576` |
 
-服务商名称及图形属于各自权利人，与 MailX 自有品牌资源分开维护。
+服务商名称及图形属于各自权利人，与 LettAi 自有品牌资源分开维护。

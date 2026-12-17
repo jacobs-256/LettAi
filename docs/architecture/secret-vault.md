@@ -4,11 +4,11 @@
 
 ## 1. 问题
 
-当前每个密码是系统凭据库里的独立条目（service `MailX`，account 为 `mailx/<账号 ID>/<随机 ID>`），启动后同步、列表、发信会分别读取。macOS 钥匙串对每个条目有独立的访问控制列表（ACL）：应用不在条目的可信列表里，就对该条目弹一次授权窗。
+当前每个密码是系统凭据库里的独立条目（service `LettAi`，account 为 `lettai/<账号 ID>/<随机 ID>`），启动后同步、列表、发信会分别读取。macOS 钥匙串对每个条目有独立的访问控制列表（ACL）：应用不在条目的可信列表里，就对该条目弹一次授权窗。
 
 实测（2026-10-25，本机）：
 
-- 安装版 `/Applications/MailX.app` 是 ad-hoc 签名，`TeamIdentifier` 为空，指定要求是 `cdhash H"…"`；每次构建、每次升级都变成另一个应用，必须重新授权。
+- 安装版 `/Applications/LettAi.app` 是 ad-hoc 签名，`TeamIdentifier` 为空，指定要求是 `cdhash H"…"`；每次构建、每次升级都变成另一个应用，必须重新授权。
 - 旧服务名下 3 个条目的可信应用记录分别有 91、81、6 条，几乎全是各次构建的 `target/debug`、`target/release` 路径。
 - 用 `security` 命令迁移出来的新条目，可信应用只有 `security` 和一个 debug 二进制，不含安装版，所以安装版首次读取必弹窗。应用自己创建的条目，创建者默认可信，不属于这种情况。
 
@@ -16,13 +16,13 @@
 
 ## 2. 方案
 
-整个应用只在系统凭据库里放**一个**条目：service `MailX`，account `vault`，内容是 JSON 的保险库：
+整个应用只在系统凭据库里放**一个**条目：service `LettAi`，account `vault`，内容是 JSON 的保险库：
 
 ```json
 { "version": 1, "secrets": { "<key>": "<value>", "…": "…" } }
 ```
 
-`key` 就是核心今天使用的 `secret_ref`（`mailx/<账号 ID>/<随机 ID>`），不改格式，所以数据库、journal 和核心逻辑一律不动。
+`key` 就是核心今天使用的 `secret_ref`（`lettai/<账号 ID>/<随机 ID>`），不改格式，所以数据库、journal 和核心逻辑一律不动。
 
 `SystemSecretStore` 变成对这个条目的读改写代理：
 
@@ -36,7 +36,7 @@
 
 ## 3. 需要处理的问题
 
-**并发与丢失更新。** 读改写必须在同一把互斥锁内完成，写回失败时缓存不变。单进程内由锁保证；跨进程已有 `mailx.lock` 保证同一数据目录只有一个实例，开发版与安装版共用同一个保险库时同样受它约束。
+**并发与丢失更新。** 读改写必须在同一把互斥锁内完成，写回失败时缓存不变。单进程内由锁保证；跨进程已有 `lettai.lock` 保证同一数据目录只有一个实例，开发版与安装版共用同一个保险库时同样受它约束。
 
 **缓存与新鲜度。** 缓存只在本进程生命周期内有效，外部修改（用户在钥匙串里手动删除）要到重启才生效。读不到整个保险库时（锁定、未授权）不缓存失败结果，下一次访问重试，保持“可重试”的启动语义。
 
@@ -104,12 +104,12 @@ macOS 单条保险库不受此限，但整体仍随账号数增长。Linux 的 S
 
 ## 8. macOS 开发构建的稳定代码身份
 
-单条目保险库与进程内缓存不能保留 ad-hoc 签名构建之间的访问身份。开发签名流程接入 MailX 的 Bun / Tauri 入口，复用固定本机身份，并对外部命令设置超时、原子发布配置、保留钥匙串搜索顺序。
+单条目保险库与进程内缓存不能保留 ad-hoc 签名构建之间的访问身份。开发签名流程接入 LettAi 的 Bun / Tauri 入口，复用固定本机身份，并对外部命令设置超时、原子发布配置、保留钥匙串搜索顺序。
 
-`scripts/macos-dev-signing.mjs` 在用户级持久目录 `~/Library/Application Support/MailX/development-signing` 中生成并复用本机自签名代码签名证书、签名钥匙串及其配置。显式 designated requirement 同时绑定开发代码标识与证书指纹：
+`scripts/macos-dev-signing.mjs` 在用户级持久目录 `~/Library/Application Support/LettAi/development-signing` 中生成并复用本机自签名代码签名证书、签名钥匙串及其配置。显式 designated requirement 同时绑定开发代码标识与证书指纹：
 
 ```text
-identifier "com.mailxapp.desktop.dev" and certificate leaf = H"<固定证书指纹>"
+identifier "app.lettai.desktop.dev" and certificate leaf = H"<固定证书指纹>"
 ```
 
 二进制重新编译时 CDHash 可以改变，但该身份要求保持一致。`scripts/tauri.mjs` 向 macOS 的 Cargo 目标注入 runner，每次 debug 二进制运行前先签名并严格验证，覆盖首次启动和 Tauri watch 的自动重编译。`scripts/macos-dev-runner.sh` 先调用签名入口，成功后通过 shell `exec` 启动应用，保留 runner 的 PID，使 Tauri 重编译和退出时能终止实际应用，避免中间启动器遗留旧进程。直接绕过入口运行 Cargo 不属于这一保证范围。

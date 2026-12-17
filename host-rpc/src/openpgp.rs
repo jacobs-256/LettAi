@@ -2,8 +2,8 @@
 //! hosts (docs/architecture/openpgp.md). No command returns secret key
 //! material: a secret key backup and the isolated decrypted body need host
 //! file dialogs or body tokens and stay in each host.
-use mailx_core::AppError;
-use mailx_core::openpgp::{
+use lettai_core::AppError;
+use lettai_core::openpgp::{
     DeleteOpenPgpKeyRequest, GenerateOpenPgpKeyRequest, ImportOpenPgpKeysRequest,
     LookupOpenPgpKeyRequest, OpenPgpComposeStatusRequest, OpenPgpKeySource,
     RevokeOpenPgpKeyRequest, SetOpenPgpExpiryRequest, SetOpenPgpSenderDefaultsRequest,

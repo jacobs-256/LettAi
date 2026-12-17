@@ -1,4 +1,4 @@
-//! Offline `.mailxbak` encrypted archive export, preview, import, and pre-merge
+//! Offline `.lettaibak` encrypted archive export, preview, import, and pre-merge
 //! local safety snapshots (retaining the latest 3).
 
 use std::collections::BTreeMap;
@@ -34,7 +34,7 @@ pub const MAX_BACKUP_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_LOCAL_SAFETY_BACKUPS: usize = 3;
 
 /// Exports all Layer 1 data (and optionally non-OAuth secrets) into an encrypted
-/// `.mailxbak` ZIP archive containing `sync.json` and `blobs/<hash>.enc`.
+/// `.lettaibak` ZIP archive containing `sync.json` and `blobs/<hash>.enc`.
 pub fn export_backup_bytes(
     service: &AccountService,
     settings: &SettingsStore,
@@ -544,7 +544,7 @@ pub fn import_backup_bytes(
 }
 
 /// Writes an automatic pre-merge/pre-restore safety snapshot to
-/// `<data_dir>/sync-backups/before-merge-<timestamp>.mailxbak` and prunes older
+/// `<data_dir>/sync-backups/before-merge-<timestamp>.lettaibak` and prunes older
 /// files beyond `MAX_LOCAL_SAFETY_BACKUPS` (3).
 pub fn write_local_safety_snapshot(
     service: &AccountService,
@@ -596,7 +596,7 @@ fn write_safety_snapshot_file(data_dir: &Path, bytes: &[u8]) -> Result<(), AppEr
     fs::create_dir_all(&dir).map_err(|_| AppError::new(ErrorCode::StorageUnavailable))?;
     let ts = Utc::now().format("%Y%m%dT%H%M%S%.3fZ");
     let suffix = &Uuid::new_v4().simple().to_string()[..8];
-    let final_path = dir.join(format!("before-merge-{ts}-{suffix}.mailxbak"));
+    let final_path = dir.join(format!("before-merge-{ts}-{suffix}.lettaibak"));
     let tmp_path = dir.join(format!(".before-merge-{ts}-{suffix}.tmp"));
     fs::write(&tmp_path, bytes).map_err(|_| AppError::new(ErrorCode::StorageUnavailable))?;
     if fs::rename(&tmp_path, &final_path).is_err() {
@@ -610,7 +610,7 @@ fn write_safety_snapshot_file(data_dir: &Path, bytes: &[u8]) -> Result<(), AppEr
         .filter(|e| {
             e.file_name()
                 .to_str()
-                .is_some_and(|n| n.starts_with("before-merge-") && n.ends_with(".mailxbak"))
+                .is_some_and(|n| n.starts_with("before-merge-") && n.ends_with(".lettaibak"))
         })
         .collect();
     entries.sort_by_key(|e| e.file_name());

@@ -1,5 +1,5 @@
-// Build the MCP bridge (`mailx-mcp`) and place it where Tauri's
-// `bundle.externalBin` expects it: desktop/binaries/mailx-mcp-<target triple>[.exe].
+// Build the MCP bridge (`lettai-mcp`) and place it where Tauri's
+// `bundle.externalBin` expects it: desktop/binaries/lettai-mcp-<target triple>[.exe].
 // Tauri needs that file at build time, including `tauri dev` and the build script
 // of the desktop crate, so the file must exist before any of them runs.
 //
@@ -16,15 +16,15 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
-const PACKAGE = "mailx-mcp-bridge";
-// The shipped sidecar keeps the user-facing name `mailx-mcp`; the cargo binary is named
+const PACKAGE = "lettai-mcp-bridge";
+// The shipped sidecar keeps the user-facing name `lettai-mcp`; the cargo binary is named
 // differently because `tauri-build` copies the sidecar into target/<profile>/ under the
-// stripped name `mailx-mcp`, which would overwrite a cargo binary of the same name.
-const BINARY = "mailx-mcp";
-const CARGO_BINARY = "mailx-mcp-bridge";
+// stripped name `lettai-mcp`, which would overwrite a cargo binary of the same name.
+const BINARY = "lettai-mcp";
+const CARGO_BINARY = "lettai-mcp-bridge";
 const UNIVERSAL = "universal-apple-darwin";
 
-/** `desktop/binaries/mailx-mcp-<triple>[.exe]`, the name Tauri looks for. */
+/** `desktop/binaries/lettai-mcp-<triple>[.exe]`, the name Tauri looks for. */
 export function sidecarPath(triple, directory = join(root, "desktop", "binaries")) {
   return join(directory, `${BINARY}-${triple}${triple.includes("windows") ? ".exe" : ""}`);
 }

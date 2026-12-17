@@ -21,7 +21,7 @@ permissions:
 jobs:
   notify:
     name: Notify Discord
-    if: github.repository == 'GuqierMcl/MailX'
+    if: github.repository == 'jacobs-256/LettAi'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -56,7 +56,7 @@ jobs:
               webhook_url = webhook_url[:-7]
 
           event = os.environ["EVENT_NAME"]
-          repo = os.environ.get("REPO_NAME", "GuqierMcl/MailX")
+          repo = os.environ.get("REPO_NAME", "jacobs-256/LettAi")
           input_tag = os.environ.get("INPUT_TAG", "").strip()
 
           def load_release_from_gh(tag: str) -> dict:
@@ -76,7 +76,7 @@ jobs:
               return json.loads(out)
 
           def compact_bilingual_notes(text: str) -> str:
-              """For MailX's `- English / 中文 ([PR](url))` lines, keep Chinese + trailing PR links."""
+              """For LettAi's `- English / 中文 ([PR](url))` lines, keep Chinese + trailing PR links."""
               pattern = re.compile(
                   r"^(\s*-\s+).+?\s+/\s+(.+?)(\s*\(\[[^\]]+\]\([^)]+\)(?:,\s*\[[^\]]+\]\([^)]+\))*\))?\s*$"
               )
@@ -130,12 +130,12 @@ jobs:
                           "name": "下载与链接 / Downloads",
                           "value": (
                               f"[GitHub Release]({url}) · "
-                              "[CNB 国内镜像](https://cnb.cool/NIEEX/MailX/-/releases)"
+                              "[CNB 国内镜像](https://cnb.cool/jacobs-256/LettAi/-/releases)"
                           ),
                           "inline": False,
                       }
                   ],
-                  "footer": {"text": "MailX Release Bot"},
+                  "footer": {"text": "LettAi Release Bot"},
               }
 
           if event == "release":
@@ -162,7 +162,7 @@ jobs:
                   "url": repo_url,
                   "description": "以后每次正式发布新 Release，这里都会自动推送完整的版本更新日志！",
                   "color": 5763719,
-                  "footer": {"text": "MailX Release Bot"},
+                  "footer": {"text": "LettAi Release Bot"},
               }
 
           payload = {"embeds": [embed]}
@@ -171,7 +171,7 @@ jobs:
               data=json.dumps(payload).encode("utf-8"),
               headers={
                   "Content-Type": "application/json",
-                  "User-Agent": "MailX-Release-Bot",
+                  "User-Agent": "LettAi-Release-Bot",
               },
               method="POST",
           )

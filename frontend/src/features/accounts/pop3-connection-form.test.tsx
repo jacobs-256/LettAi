@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConnectionInput } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { Pop3ConnectionForm } from './pop3-connection-form'
 import { POP3_PROVIDER } from './providers'
 import { examplePop3Account, testClient } from './test-fixtures'
@@ -189,7 +189,7 @@ describe('POP3 connection form', () => {
     const client = testClient([account])
     // The core refuses the first attempt and names how many local-only messages are at stake.
     const onSubmit = vi.fn()
-      .mockRejectedValueOnce(new MailxClientError({
+      .mockRejectedValueOnce(new LettaiClientError({
         code: 'authoritativeDestroyConfirmationRequired', message: '', field: null, affectedCount: 12,
       }))
       .mockResolvedValueOnce(undefined)
@@ -212,7 +212,7 @@ describe('POP3 connection form', () => {
 
   it('keeps the account when the source change is not confirmed', async () => {
     const account = examplePop3Account()
-    const onSubmit = vi.fn().mockRejectedValue(new MailxClientError({
+    const onSubmit = vi.fn().mockRejectedValue(new LettaiClientError({
       code: 'authoritativeDestroyConfirmationRequired', message: '', field: null, affectedCount: 3,
     }))
     render(<Pop3ConnectionForm client={testClient([account])} account={account} {...props()} onSubmit={onSubmit} />)

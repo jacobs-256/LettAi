@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '@/components/error-notice'
 import { Button } from '@/components/ui/button'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { SettingsGroup, SettingsRow } from './settings-layout'
 
 const key = ['desktop', 'default-mail-client'] as const
 
-export function DefaultMailSettings({ client }: { client: MailxClient }) {
+export function DefaultMailSettings({ client }: { client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const cache = useQueryClient()
   const [openedSystemSettings, setOpenedSystemSettings] = useState(false)

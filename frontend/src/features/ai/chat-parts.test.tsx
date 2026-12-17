@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from '@/test/render'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { exampleAccount, testClient } from '@/features/accounts/test-fixtures'
 import type { Draft, EmailDetail, EmailSummary, ToolActivity } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { i18n } from '@/i18n'
 import { ChatEnvContext, type ChatEnv } from './chat-env'
 import { ChatMessages } from './chat-messages'
@@ -119,7 +119,7 @@ describe('ToolRow', () => {
     expect(screen.getByText('已撤销')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '撤销' })).not.toBeInTheDocument()
     const fresh = setup()
-    fresh.client.undoArchive.mockRejectedValue(new MailxClientError({ code: 'notFound', message: '', field: null }))
+    fresh.client.undoArchive.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '', field: null }))
     rerender(fresh.view(<ToolRow tool={tool({ callId: 'k2', summary: { type: 'changed', count: 1, emailIds: [], undo: { type: 'archive', token: 't' } } })} />))
     await userEvent.click(screen.getByRole('button', { name: '撤销' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: '撤销' })).not.toBeInTheDocument())

@@ -397,7 +397,7 @@ jobs:
         if: runner.os == 'macOS' && needs.changes.outputs.mobile_ios == 'true'
         run: |
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-          cargo check -p mailx-mobile-ffi --locked --target aarch64-apple-ios --target aarch64-apple-ios-sim
+          cargo check -p lettai-mobile-ffi --locked --target aarch64-apple-ios --target aarch64-apple-ios-sim
       # nextest runs every test in its own process across all test binaries and
       # prints the slowest ones; the workspace has no doctests to run separately.
       - run: bun run rust:test:ci
@@ -418,7 +418,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build server Docker image
-        run: docker build -t mailx-server:ci-check .
+        run: docker build -t lettai-server:ci-check .
 
   # The one check the branch ruleset should require. A matrix job that is skipped
   # reports a single unexpanded name ("Rust (${{ matrix.os }})"), never the three

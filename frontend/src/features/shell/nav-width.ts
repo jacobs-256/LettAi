@@ -6,6 +6,9 @@ export const NAV_DEFAULT = 256
 /** Width of the folded sidebar: one column of icons. */
 export const NAV_RAIL = 48
 
+/** Canvas left showing between the navigation and the island. The resize handle is wider and overlaps the sidebar. */
+export const NAV_GUTTER = 4
+
 /**
  * A drag that leaves the sidebar narrower than this folds it to the rail, and
  * one that takes the rail wider opens it again: halfway between the two.

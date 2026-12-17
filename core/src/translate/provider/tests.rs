@@ -690,7 +690,7 @@ fn assert_no_credentials(request: &Captured) {
     }
     assert_eq!(request.secret_occurrences(KEY), 0);
     assert_eq!(request.secret_occurrences("westeurope"), 0);
-    assert_eq!(request.header("user-agent"), Some("MailX"));
+    assert_eq!(request.header("user-agent"), Some("LettAi"));
 }
 
 #[tokio::test]

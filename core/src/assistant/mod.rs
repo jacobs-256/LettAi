@@ -42,7 +42,7 @@ use std::{
 };
 
 use crate::{
-    AppError, CoreEvent, ErrorCode, MailOverviewQuery, MailxCore, SupportedLocale,
+    AppError, CoreEvent, ErrorCode, LettaiCore, MailOverviewQuery, SupportedLocale,
     accounts::AccountService,
     ai::AiModelTarget,
     app::AiService,
@@ -73,7 +73,7 @@ pub struct Assistant {
 }
 
 pub(crate) struct Inner {
-    core: MailxCore,
+    core: LettaiCore,
     ai: Arc<AiService>,
     settings: Arc<SettingsStore>,
     tools: Arc<Tools>,
@@ -156,7 +156,7 @@ impl Assistant {
     /// `tools` is the same registry local MCP uses; the assistant sees the
     /// tools visible to `Audience::BuiltinAgent`.
     pub fn new(
-        core: MailxCore,
+        core: LettaiCore,
         ai: Arc<AiService>,
         settings: Arc<SettingsStore>,
         tools: Tools,
@@ -181,7 +181,7 @@ impl Assistant {
         }
     }
 
-    /// Disables `files:read` tool grants for hosted multi-tenant `mailx-server` runtimes.
+    /// Disables `files:read` tool grants for hosted multi-tenant `lettai-server` runtimes.
     pub fn without_local_files(self) -> Self {
         self.inner.allow_local_files.store(false, Ordering::Release);
         self

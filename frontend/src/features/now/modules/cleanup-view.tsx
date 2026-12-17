@@ -1,7 +1,7 @@
 import { t } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import type { OverviewSender } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { SenderAvatar } from '@/features/mail/sender-avatar'
 import { useMarkSenderRead } from '../use-mark-sender-read'
 import { senderLabel } from './sender-label'
@@ -10,7 +10,7 @@ import type { NowRenderEnv } from './types'
 
 /** Rows of senders with piled-up unread mail, each with "mark all as read" and "view". */
 export function CleanupView({ client, accountIds, senders, contactAccountId, onOpenContact }: {
-  client: MailxClient
+  client: LettaiClient
   accountIds?: string[] | null
   senders: OverviewSender[]
   contactAccountId: string

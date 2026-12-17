@@ -28,7 +28,7 @@ const editIds: ReadonlySet<string> = new Set(editCommands)
 const groupIds = Object.keys(definitions) as GroupId[]
 const commandIds: ReadonlySet<string> = new Set([...Object.values(definitions).flat(), ...themes])
 const macItems = ['services', 'hide', 'hideOthers', 'showAll', 'bringAllToFront'] as const
-const previewAction = 'mailx-preview-app-menu-action'
+const previewAction = 'lettai-preview-app-menu-action'
 const inMailList = (target: Element | null) => Boolean(target?.closest('[data-slot="workbench-list"]'))
 const allowedWhileBlocked: ReadonlySet<string> = new Set(['quit', 'minimize', 'maximize', 'toggleFullscreen', 'mainWindow'])
 
@@ -99,7 +99,7 @@ export function AppMenu({ host, chrome }: { host: WindowHost | null; chrome: Win
     }
     refreshWindows()
     window.addEventListener('focus', refreshWindows)
-    const stop = listenToMenuEvent('mailx://app-menu-windows-changed', refreshWindows)
+    const stop = listenToMenuEvent('lettai://app-menu-windows-changed', refreshWindows)
     return () => {
       active = false
       window.removeEventListener('focus', refreshWindows)
@@ -173,7 +173,7 @@ export function AppMenu({ host, chrome }: { host: WindowHost | null; chrome: Win
     }),
   }))
   if (mac) {
-    const appGroup = groups.find(({ id }) => id === 'mailx')
+    const appGroup = groups.find(({ id }) => id === 'lettai')
     appGroup?.items.splice(-1, 0, ...macItems.slice(0, 4).map((id) => ({ id, label: t(id), enabled: true })))
     groups.find(({ id }) => id === 'window')?.items.push({ id: 'bringAllToFront', label: t('bringAllToFront'), enabled: true })
   }
@@ -244,7 +244,7 @@ export function AppMenu({ host, chrome }: { host: WindowHost | null; chrome: Win
   useLayoutEffect(() => { executeRef.current = execute })
   useEffect(() => {
     if (!desktop || !mac) return
-    return listenToMenuEvent<string>('mailx://app-menu-action', (id) => executeRef.current(id), () => setSubscribed(true))
+    return listenToMenuEvent<string>('lettai://app-menu-action', (id) => executeRef.current(id), () => setSubscribed(true))
   }, [desktop, mac])
   useLayoutEffect(() => {
     if (desktop || composer) return

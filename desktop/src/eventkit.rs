@@ -1,7 +1,7 @@
 //! Phase 2 macOS EventKit direct-write integration for Apple Calendar
 //! (write-only access on macOS 14+) and Apple Reminders. Non-macOS targets
 //! return `Unsupported` so the UI cleanly stays on Phase 1 `.ics` / copy flows.
-use mailx_core::{ActionItemExportInput, ActionItemKind, AppError};
+use lettai_core::{ActionItemExportInput, ActionItemKind, AppError};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -41,7 +41,7 @@ pub(crate) fn capabilities() -> NativeCalendarCapabilities {
 
 pub(crate) fn add_native(input: &ActionItemExportInput) -> Result<NativeAddOutcome, AppError> {
     // Re-validate through core's strict validator before touching EventKit.
-    let _ = mailx_core::MailxCore::generate_action_item_ics(input)?;
+    let _ = lettai_core::LettaiCore::generate_action_item_ics(input)?;
 
     #[cfg(target_os = "macos")]
     {
@@ -85,7 +85,7 @@ mod macos {
 
     use block2::RcBlock;
     use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone, Timelike};
-    use mailx_core::{
+    use lettai_core::{
         ActionItemExportInput, AppError,
         mail::action_items::{
             MAX_LOCATION_CHARS, MAX_NOTES_CHARS, MAX_TITLE_CHARS, clean_text, sanitize_http_url,

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use crate::{
-    AppError, AppearanceSettings, BodyBinding, DraftBodyBinding, ErrorCode, MailxCore,
+    AppError, AppearanceSettings, BodyBinding, DraftBodyBinding, ErrorCode, LettaiCore,
     OpenPgpBodyBinding, mail::render::InlineImage, settings::mail_body_css,
 };
 
@@ -135,7 +135,7 @@ impl BodySource {
         }
     }
 
-    pub async fn document(&self, core: &MailxCore) -> Result<String, AppError> {
+    pub async fn document(&self, core: &LettaiCore) -> Result<String, AppError> {
         match self {
             Self::Email(binding) => Ok(core.body_document_bound(binding.clone()).await?.html),
             Self::Draft(binding) => core.draft_body_document(binding.clone()).await,
@@ -143,7 +143,7 @@ impl BodySource {
         }
     }
 
-    pub async fn links(&self, core: &MailxCore) -> Result<Vec<String>, AppError> {
+    pub async fn links(&self, core: &LettaiCore) -> Result<Vec<String>, AppError> {
         match self {
             Self::Email(binding) => Ok(core
                 .body_links(binding.email_id().to_owned(), Some(binding.clone()))
@@ -154,7 +154,7 @@ impl BodySource {
         }
     }
 
-    pub async fn link(&self, core: &MailxCore, index: usize) -> Result<String, AppError> {
+    pub async fn link(&self, core: &LettaiCore, index: usize) -> Result<String, AppError> {
         match self {
             Self::Email(binding) => {
                 core.body_link(binding.email_id().to_owned(), index, Some(binding.clone()))
@@ -169,7 +169,7 @@ impl BodySource {
         }
     }
 
-    pub async fn part(&self, core: &MailxCore, cid: String) -> Result<InlineImage, AppError> {
+    pub async fn part(&self, core: &LettaiCore, cid: String) -> Result<InlineImage, AppError> {
         match self {
             Self::Email(binding) => core.body_part(binding.clone(), cid).await,
             Self::Draft(binding) => core.draft_body_part(binding.clone(), cid).await,
@@ -179,7 +179,7 @@ impl BodySource {
 
     pub async fn part_index(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         index: usize,
     ) -> Result<InlineImage, AppError> {
         match self {
@@ -267,7 +267,7 @@ mod tests {
              Content-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--rel--\r\n"
         );
         let dir = tempfile::tempdir().unwrap();
-        let (core, ids) = MailxCore::body_test_fixture(
+        let (core, ids) = LettaiCore::body_test_fixture(
             dir.path(),
             tokio::runtime::Handle::current(),
             &[raw.as_bytes()],

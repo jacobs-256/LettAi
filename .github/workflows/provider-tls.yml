@@ -71,4 +71,4 @@ jobs:
             Write-Output "== curl (SChannel) $h"
             curl.exe -sS -v --max-time 15 "imaps://${h}/" 2>&1 | Select-String -Pattern 'schannel|SSL|TLS|OK|error' | Select-Object -First 12
           }
-      - run: cargo test -p mailx-core live_provider_tls -- --ignored --nocapture
+      - run: cargo test -p lettai-core live_provider_tls -- --ignored --nocapture

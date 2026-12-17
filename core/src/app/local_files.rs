@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use super::MailxCore;
+use super::LettaiCore;
 use crate::accounts::AccountService;
 use crate::error::{AppError, ErrorCode};
 use crate::mail::LocalImportReport;
@@ -87,7 +87,7 @@ fn mbox_date(received_at: &str) -> String {
 /// Prepared local folder export metadata and ordered message rows.
 ///
 /// Validation (including existence and `local` origin checks) runs upfront in
-/// `MailxCore::prepare_local_folder_export`, while callers can stream each
+/// `LettaiCore::prepare_local_folder_export`, while callers can stream each
 /// formatted mboxrd entry without buffering the entire archive in memory.
 #[derive(Debug)]
 pub struct LocalFolderExportPlan {
@@ -117,11 +117,11 @@ fn append_mboxrd_row(out: &mut Vec<u8>, row: &LocalExportRow, raw: &[u8]) {
     write_mboxrd(out, &envelope, raw);
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Imports `.eml` files and mboxrd archives into a local folder. Each file
     /// may hold one message or many; messages that cannot be parsed, or exceed
     /// the size limit, count as failed without stopping the batch. The whole
-    /// batch can be undone with [`MailxCore::undo_local_import`].
+    /// batch can be undone with [`LettaiCore::undo_local_import`].
     pub fn import_local_messages(
         &self,
         folder_id: &str,

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useSettings } from '@/features/settings/settings-queries'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 
 function subscribeVisibility(listener: () => void) {
   document.addEventListener('visibilitychange', listener)
@@ -13,7 +13,7 @@ function subscribeAppTheme(listener: () => void) {
   return () => observer.disconnect()
 }
 
-export function useBodyEnvironment(client: MailxClient) {
+export function useBodyEnvironment(client: LettaiClient) {
   const visible = useSyncExternalStore(subscribeVisibility, () => document.visibilityState !== 'hidden')
   const settings = useSettings(client)
   const appDark = useSyncExternalStore(subscribeAppTheme, () => document.documentElement.classList.contains('dark'))

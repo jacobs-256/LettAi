@@ -1,6 +1,6 @@
 use std::fs;
 
-use mailx_core::diagnostics::{DiagnosticBackend, DiagnosticContext};
+use lettai_core::diagnostics::{DiagnosticBackend, DiagnosticContext};
 use serde_json::{Value, json};
 
 use super::*;

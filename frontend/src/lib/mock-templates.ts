@@ -1,7 +1,7 @@
 import type { DraftKind, MailAddress, TemplateVariable } from '@/generated/accounts'
 import { localDate } from '@/features/composer/template-variables'
 
-const isSignature = (node: Node | undefined) => node instanceof HTMLElement && node.matches('div[data-mailx-signature]')
+const isSignature = (node: Node | undefined) => node instanceof HTMLElement && node.matches('div[data-lettai-signature]')
 const html = (nodes: Node[]) => nodes.map((node) => (node instanceof Element ? node.outerHTML : node.textContent ?? '')).join('')
 
 /** Top-level nodes and where what the user writes ends: the first signature block, else the quote. */
@@ -78,19 +78,19 @@ const REFRESH: ReadonlySet<string> = new Set(['recipientName', 'recipientEmail',
 
 function variableSpan(key: string, fallback: string | null, value: string | null): HTMLSpanElement {
   const span = document.createElement('span')
-  span.setAttribute('data-mailx-var', key)
-  if (value !== null) span.setAttribute('data-mailx-value', value)
+  span.setAttribute('data-lettai-var', key)
+  if (value !== null) span.setAttribute('data-lettai-value', value)
   if (fallback) span.setAttribute('data-fallback', fallback)
   return span
 }
 
 export function mockFillVariables(html: string, values: MockVariableValues): string {
-  if (!html.includes('data-mailx-var')) return html
+  if (!html.includes('data-lettai-var')) return html
   const template = document.createElement('template')
   template.innerHTML = html
-  template.content.querySelectorAll('span[data-mailx-var]').forEach((node) => {
-    const key = node.getAttribute('data-mailx-var') ?? ''
-    const recorded = node.getAttribute('data-mailx-value')
+  template.content.querySelectorAll('span[data-lettai-var]').forEach((node) => {
+    const key = node.getAttribute('data-lettai-var') ?? ''
+    const recorded = node.getAttribute('data-lettai-value')
     // A value that follows nothing keeps what it was given.
     if (recorded !== null && !REFRESH.has(key)) return
     const fallback = node.getAttribute('data-fallback')
@@ -110,11 +110,11 @@ export function mockFillVariables(html: string, values: MockVariableValues): str
 
 /** Turns a draft's filled values back into variables, for "save as template". */
 export function mockToTemplate(html: string): string {
-  if (!html.includes('data-mailx-value')) return html
+  if (!html.includes('data-lettai-value')) return html
   const template = document.createElement('template')
   template.innerHTML = html
-  template.content.querySelectorAll('span[data-mailx-var][data-mailx-value]').forEach((node) => {
-    node.removeAttribute('data-mailx-value')
+  template.content.querySelectorAll('span[data-lettai-var][data-lettai-value]').forEach((node) => {
+    node.removeAttribute('data-lettai-value')
     node.textContent = ''
   })
   return template.innerHTML
@@ -131,8 +131,8 @@ export function mockTemplateVariables(subject: string, html: string): TemplateVa
   }
   const template = document.createElement('template')
   template.innerHTML = html
-  template.content.querySelectorAll('span[data-mailx-var]').forEach((node) => {
-    const key = node.getAttribute('data-mailx-var') as TemplateVariable
+  template.content.querySelectorAll('span[data-lettai-var]').forEach((node) => {
+    const key = node.getAttribute('data-lettai-var') as TemplateVariable
     if (!found.includes(key)) found.push(key)
   })
   return found

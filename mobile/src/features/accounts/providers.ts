@@ -1,15 +1,15 @@
-import type { TlsMode } from "@mailx/generated/accounts";
+import type { TlsMode } from "@lettai/generated/accounts";
 
-import alimailLogo from "@mailx/provider-assets/alimail.png";
-import feishuLogo from "@mailx/provider-assets/feishu.png";
-import icloudMailLogo from "@mailx/provider-assets/icloud-mail.png";
-import larkLogo from "@mailx/provider-assets/lark.png";
-import mail139Logo from "@mailx/provider-assets/mail-139.png";
-import netease126Logo from "@mailx/provider-assets/netease-126.png";
-import netease163Logo from "@mailx/provider-assets/netease-163.png";
-import neteaseYeahLogo from "@mailx/provider-assets/netease-yeah.png";
-import qqmailLogo from "@mailx/provider-assets/qqmail.png";
-import sinaMailLogo from "@mailx/provider-assets/sina-mail.png";
+import alimailLogo from "@lettai/provider-assets/alimail.png";
+import feishuLogo from "@lettai/provider-assets/feishu.png";
+import icloudMailLogo from "@lettai/provider-assets/icloud-mail.png";
+import larkLogo from "@lettai/provider-assets/lark.png";
+import mail139Logo from "@lettai/provider-assets/mail-139.png";
+import netease126Logo from "@lettai/provider-assets/netease-126.png";
+import netease163Logo from "@lettai/provider-assets/netease-163.png";
+import neteaseYeahLogo from "@lettai/provider-assets/netease-yeah.png";
+import qqmailLogo from "@lettai/provider-assets/qqmail.png";
+import sinaMailLogo from "@lettai/provider-assets/sina-mail.png";
 
 export interface MobileProviderServers {
   imap: { host: string; port: number; tls: TlsMode };

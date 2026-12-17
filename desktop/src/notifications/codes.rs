@@ -3,8 +3,8 @@
 
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
-use mailx_core::mail::verification_code::{Candidate, is_candidate_subject};
-use mailx_core::{NewMail, NotificationSettings, SettingsSnapshot, SupportedLocale};
+use lettai_core::mail::verification_code::{Candidate, is_candidate_subject};
+use lettai_core::{NewMail, NotificationSettings, SettingsSnapshot, SupportedLocale};
 use tauri::{AppHandle, Manager};
 
 use super::{AccountNotifications, Shown, plan_localized, show, window_in_front};
@@ -33,8 +33,8 @@ pub(crate) fn write_verification_code(
     email_id: &str,
     recognition_id: &str,
     native_token: Option<&str>,
-    write: impl FnOnce() -> Result<(), mailx_core::AppError>,
-) -> Result<bool, mailx_core::AppError> {
+    write: impl FnOnce() -> Result<(), lettai_core::AppError>,
+) -> Result<bool, lettai_core::AppError> {
     let state = app.state::<CodeState>();
     let mut policy = state
         .policy
@@ -66,7 +66,7 @@ pub(crate) fn write_verification_code(
                         entry.is_priority,
                     )
             })
-            .ok_or_else(|| mailx_core::AppError::new(mailx_core::ErrorCode::Forbidden))?;
+            .ok_or_else(|| lettai_core::AppError::new(lettai_core::ErrorCode::Forbidden))?;
         let _ = entry;
         write()?;
         actions.remove(token);
@@ -76,7 +76,9 @@ pub(crate) fn write_verification_code(
     {
         let _ = (email_id, recognition_id);
         if native_token.is_some() {
-            return Err(mailx_core::AppError::new(mailx_core::ErrorCode::Forbidden));
+            return Err(lettai_core::AppError::new(
+                lettai_core::ErrorCode::Forbidden,
+            ));
         }
     }
     write()?;
@@ -548,15 +550,15 @@ fn copy_allowed(
         && settings.show_preview
         && !settings.muted_accounts.iter().any(|id| id == account_id)
         && !settings.is_sender_muted(sender_address)
-        && (settings.effective_scope() != mailx_core::NotificationScope::PriorityOnly
+        && (settings.effective_scope() != lettai_core::NotificationScope::PriorityOnly
             || is_priority)
 }
 
-fn scope_allows(settings: &NotificationSettings, message: &mailx_core::NewMailMessage) -> bool {
+fn scope_allows(settings: &NotificationSettings, message: &lettai_core::NewMailMessage) -> bool {
     match settings.effective_scope() {
-        mailx_core::NotificationScope::All => true,
-        mailx_core::NotificationScope::MainList => message.in_main_list,
-        mailx_core::NotificationScope::PriorityOnly => message.is_priority,
+        lettai_core::NotificationScope::All => true,
+        lettai_core::NotificationScope::MainList => message.in_main_list,
+        lettai_core::NotificationScope::PriorityOnly => message.is_priority,
     }
 }
 

@@ -4,7 +4,10 @@ use chrono::{DateTime, Duration, Utc};
 
 use super::AccountService;
 use crate::error::AppError;
-use crate::storage::deletions::{LocalDeletionReport, PendingDeletion, ScheduledDeletion};
+use crate::storage::deletions::{
+    FolderEmptySchedule, LocalDeletionReport, MAX_DELETION_BATCH, PendingDeletion,
+    ScheduledDeletion,
+};
 
 impl AccountService {
     #[cfg(test)]
@@ -44,6 +47,24 @@ impl AccountService {
             message_ids,
             confirmed_permanent,
             partial,
+            mark_read_on_trash,
+            now,
+            delay,
+            MAX_DELETION_BATCH,
+        )
+    }
+
+    pub(crate) fn schedule_folder_empty(
+        &mut self,
+        folder_id: &str,
+        confirmed_permanent: bool,
+        mark_read_on_trash: bool,
+        now: DateTime<Utc>,
+        delay: Duration,
+    ) -> Result<FolderEmptySchedule, AppError> {
+        self.storage.schedule_folder_empty(
+            folder_id,
+            confirmed_permanent,
             mark_read_on_trash,
             now,
             delay,

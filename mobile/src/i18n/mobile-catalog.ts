@@ -18,7 +18,7 @@ export const mobileCatalogZh = {
     open: "打开",
     share: "分享",
     clear: "清除",
-    startupFailed: "无法启动 MailX",
+    startupFailed: "无法启动 LettAi",
   },
   mail: {
     unifiedInbox: "所有收件箱",
@@ -89,7 +89,7 @@ export const mobileCatalogZh = {
     addAccount: "添加邮箱账号",
     editAccount: "编辑邮箱账号",
     chooseProvider: "选择你的邮箱服务商",
-    emptyTitle: "欢迎使用 MailX",
+    emptyTitle: "欢迎使用 LettAi",
     emptyDescription: "添加一个邮箱账号，开始同步你的本地优先收件箱。",
     displayName: "账号名称",
     emailAddress: "邮箱地址",
@@ -132,7 +132,7 @@ export const mobileCatalogEn = {
     open: "Open",
     share: "Share",
     clear: "Clear",
-    startupFailed: "Unable to start MailX",
+    startupFailed: "Unable to start LettAi",
   },
   mail: {
     unifiedInbox: "All Inboxes",
@@ -204,7 +204,7 @@ export const mobileCatalogEn = {
     addAccount: "Add account",
     editAccount: "Edit account",
     chooseProvider: "Choose your mail provider",
-    emptyTitle: "Welcome to MailX",
+    emptyTitle: "Welcome to LettAi",
     emptyDescription:
       "Add a mail account to start syncing your local-first inbox.",
     displayName: "Account name",

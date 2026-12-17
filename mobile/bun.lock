@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "mailx-mobile",
+      "name": "lettai-mobile",
       "dependencies": {
         "@expo/vector-icons": "^15.0.2",
         "@shopify/flash-list": "~2.3.2",

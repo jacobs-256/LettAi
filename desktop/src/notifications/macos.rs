@@ -1,5 +1,5 @@
 //! Actionable macOS notifications through the existing native plugin, and
-//! ordinary notifications whose click opens MailX.
+//! ordinary notifications whose click opens LettAi.
 //!
 //! A single action remains a button instead of the old backend's multi-action
 //! Options menu. Its native delegate keeps observing a delivered notification
@@ -16,25 +16,25 @@ use super::{CodeAction, CodeActionHandler, CodeNotification, CodeNotificationKin
 // macOS presents a notification sent by the frontmost app only when its
 // notification center delegate says so. The delegate comes from
 // `mac-notification-sys`; this native callback installs
-// `userNotificationCenter:shouldPresentNotification:` on it. MailX already
+// `userNotificationCenter:shouldPresentNotification:` on it. LettAi already
 // decides whether to send while the window is in front, so the answer is
 // always yes. See `foreground.m`.
 #[allow(unsafe_code)]
 unsafe extern "C" {
-    safe fn mailx_notifications_show_when_foreground() -> bool;
+    safe fn lettai_notifications_show_when_foreground() -> bool;
 }
 
 /// Idempotent. A `false` return means the delegate class could not be found,
-/// which leaves macOS's ordinary behavior (no banner while MailX is in front).
+/// which leaves macOS's ordinary behavior (no banner while LettAi is in front).
 fn enable_foreground_presentation() -> bool {
-    mailx_notifications_show_when_foreground()
+    lettai_notifications_show_when_foreground()
 }
 
 /// The ordinary notification tap handler must ignore notifications with this
 /// key: the dedicated handler below owns both their copy and open actions.
-pub(super) const TOKEN_KEY: &str = "mailxVerificationToken";
-const COPY_ACTION: &str = "mailx-copy-verification-code";
-const UNDO_ACTION: &str = "mailx-undo-verification-code-deletion";
+pub(super) const TOKEN_KEY: &str = "lettaiVerificationToken";
+const COPY_ACTION: &str = "lettai-copy-verification-code";
+const UNDO_ACTION: &str = "lettai-undo-verification-code-deletion";
 
 struct Registered;
 
@@ -44,7 +44,7 @@ struct Registered;
 pub(super) fn setup(app: &AppHandle, handler: CodeActionHandler) -> Result<(), ()> {
     // The delegate class exists before the first notification; install the
     // foreground callback once so every later notification, including the
-    // ones the plugin sends, can present while MailX is in front.
+    // ones the plugin sends, can present while LettAi is in front.
     let _ = enable_foreground_presentation();
     if app.try_state::<Registered>().is_some() {
         return Err(());
@@ -109,7 +109,7 @@ const MAX_WAITING: usize = 32;
 /// clicks it.
 ///
 /// The plugin's backend only waits for a click when a notification has a
-/// button, so the clicks on ordinary notifications never reached MailX. This
+/// button, so the clicks on ordinary notifications never reached LettAi. This
 /// sends them through the same native library with click waiting on. Each
 /// waiting notification holds a thread until it is clicked or leaves
 /// Notification Center.
@@ -135,7 +135,7 @@ pub(super) fn show_plain(
         })
         .is_ok();
     let spawned = std::thread::Builder::new()
-        .name("mailx-notification".into())
+        .name("lettai-notification".into())
         .spawn(move || {
             let mut notification = mac_notification_sys::Notification::new();
             notification.title(&title).message(&body).maybe_sound(sound);

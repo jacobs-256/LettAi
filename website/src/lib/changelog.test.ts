@@ -20,7 +20,7 @@ describe('splitEntry', () => {
   })
 
   test('ignores CJK inside code spans of the English half', () => {
-    expect(splitEntry('Names look like `MailX_<版本>_macos.dmg`. / 名称形如 `MailX_<版本>_macos.dmg`。').en).toBe('Names look like `MailX_<版本>_macos.dmg`.')
+    expect(splitEntry('Names look like `LettAi_<版本>_macos.dmg`. / 名称形如 `LettAi_<版本>_macos.dmg`。').en).toBe('Names look like `LettAi_<版本>_macos.dmg`.')
   })
 
   test('leaves an entry without a Chinese half whole', () => {
@@ -29,21 +29,21 @@ describe('splitEntry', () => {
 })
 
 test('parseEntry keeps single and multiple trailing pull request links apart', () => {
-  expect(parseEntry('- Fix it. / 修复。 ([#25](https://github.com/GuqierMcl/MailX/pull/25))')).toEqual({
+  expect(parseEntry('- Fix it. / 修复。 ([#25](https://github.com/jacobs-256/LettAi/pull/25))')).toEqual({
     en: 'Fix it.',
     'zh-CN': '修复。',
-    links: [{ label: '#25', url: 'https://github.com/GuqierMcl/MailX/pull/25' }],
+    links: [{ label: '#25', url: 'https://github.com/jacobs-256/LettAi/pull/25' }],
   })
   expect(
     parseEntry(
-      '- Add a switch. / 新增开关。 ([#366](https://github.com/GuqierMcl/MailX/pull/366), [#373](https://github.com/GuqierMcl/MailX/pull/373))',
+      '- Add a switch. / 新增开关。 ([#366](https://github.com/jacobs-256/LettAi/pull/366), [#373](https://github.com/jacobs-256/LettAi/pull/373))',
     ),
   ).toEqual({
     en: 'Add a switch.',
     'zh-CN': '新增开关。',
     links: [
-      { label: '#366', url: 'https://github.com/GuqierMcl/MailX/pull/366' },
-      { label: '#373', url: 'https://github.com/GuqierMcl/MailX/pull/373' },
+      { label: '#366', url: 'https://github.com/jacobs-256/LettAi/pull/366' },
+      { label: '#373', url: 'https://github.com/jacobs-256/LettAi/pull/373' },
     ],
   })
 })

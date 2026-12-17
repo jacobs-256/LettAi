@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 use ts_rs::TS;
 
-use super::MailxCore;
+use super::LettaiCore;
 use crate::accounts::draft_connection;
 use crate::accounts::types::ConnectionInput;
 use crate::accounts::{sync_plan::PlanError, validate_uuid};
@@ -310,7 +310,7 @@ enum SavedPlans {
     Graph(Result<Option<crate::accounts::sync_plan::GraphPlan>, PlanError>),
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Tests only the supplied new-account configuration. It never acquires the
     /// account service, writes durable state, or resolves stored credentials.
     pub async fn verify_draft_connection(

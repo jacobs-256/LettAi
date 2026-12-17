@@ -1,10 +1,10 @@
 # Mirrors this repository's branches and tags to AtomGit
-# (https://atomgit.com/GuqierMcl/MailX), code only (no release binaries).
+# (https://atomgit.com/jacobs-256/LettAi), code only (no release binaries).
 # GitHub stays the source of record, so every ref is force-pushed and the
 # mirror is never ahead.
 #
 # Needs ATOMGIT_TOKEN in the `atomgit-mirror` environment (scoped to `main`
-# and `v*` tags) with write access to GuqierMcl/MailX. The destination is
+# and `v*` tags) with write access to jacobs-256/LettAi. The destination is
 # fixed to the upstream repository so forks never publish there.
 name: Sync AtomGit
 
@@ -29,7 +29,7 @@ permissions:
 jobs:
   mirror:
     name: Push refs to AtomGit
-    if: github.repository == 'GuqierMcl/MailX'
+    if: github.repository == 'jacobs-256/LettAi'
     runs-on: ubuntu-24.04
     environment: atomgit-mirror
     timeout-minutes: 15
@@ -49,7 +49,7 @@ jobs:
             exit 0
           fi
 
-          git remote add atomgit "https://GuqierMcl:${ATOMGIT_TOKEN}@atomgit.com/GuqierMcl/MailX.git"
+          git remote add atomgit "https://jacobs-256:${ATOMGIT_TOKEN}@atomgit.com/jacobs-256/LettAi.git"
 
           # A push never removes a ref, so a deleted branch or tag has to be
           # deleted on the mirror explicitly. Ignore failures when the deleted

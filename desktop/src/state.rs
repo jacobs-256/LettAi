@@ -6,9 +6,9 @@ use std::{
     },
 };
 
-pub(crate) use mailx_core::StartupStatus;
-use mailx_core::{
-    Activity, AiService, AppError, Assistant, ErrorCode, Events, MailxCore, SettingsStore,
+pub(crate) use lettai_core::StartupStatus;
+use lettai_core::{
+    Activity, AiService, AppError, Assistant, ErrorCode, Events, LettaiCore, SettingsStore,
     secrets::SecretStore,
 };
 
@@ -16,7 +16,7 @@ struct Inner {
     data_dir: Result<PathBuf, AppError>,
     secrets: Arc<dyn SecretStore>,
     events: Events,
-    core: Mutex<Option<MailxCore>>,
+    core: Mutex<Option<LettaiCore>>,
     /// The latest word on how the window is being used. Window events can come
     /// before the core has opened, so it is kept here and handed over when it does.
     activity: Mutex<Activity>,
@@ -245,7 +245,7 @@ impl DesktopState {
     pub(crate) async fn run<T, F>(&self, operation: F) -> Result<T, AppError>
     where
         T: Send + 'static,
-        F: FnOnce(&MailxCore) -> Result<T, AppError> + Send + 'static,
+        F: FnOnce(&LettaiCore) -> Result<T, AppError> + Send + 'static,
     {
         let core = self.core()?;
         // The core serializes store access itself; this only keeps the
@@ -274,8 +274,8 @@ impl DesktopState {
     pub(crate) fn notification_settings(
         &self,
     ) -> Option<(
-        mailx_core::NotificationSettings,
-        mailx_core::SupportedLocale,
+        lettai_core::NotificationSettings,
+        lettai_core::SupportedLocale,
     )> {
         let snapshot = self.notification_snapshot()?;
         Some((snapshot.settings.notifications, snapshot.effective_locale))
@@ -284,17 +284,17 @@ impl DesktopState {
     /// The app icon badge preferences, for code already off the async
     /// runtime. `None` when settings cannot be read.
     #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
-    pub(crate) fn badge_settings(&self) -> Option<mailx_core::BadgeSettings> {
+    pub(crate) fn badge_settings(&self) -> Option<lettai_core::BadgeSettings> {
         Some(self.settings_store().ok()?.get().ok()?.settings.badge)
     }
 
     /// The compose preferences (`openMode`, `defaultAccountId`), for code
     /// already off the async runtime. `None` when settings cannot be read.
-    pub(crate) fn compose_settings(&self) -> Option<mailx_core::ComposeSettings> {
+    pub(crate) fn compose_settings(&self) -> Option<lettai_core::ComposeSettings> {
         Some(self.settings_store().ok()?.get().ok()?.settings.compose)
     }
 
-    pub(crate) fn notification_snapshot(&self) -> Option<mailx_core::SettingsSnapshot> {
+    pub(crate) fn notification_snapshot(&self) -> Option<lettai_core::SettingsSnapshot> {
         self.settings_store().ok()?.get().ok()
     }
 
@@ -360,7 +360,7 @@ impl DesktopState {
 
     /// Clone a ready core for its asynchronous body operations. No database or
     /// credential access takes place on the WebView event thread here.
-    pub(crate) fn core(&self) -> Result<MailxCore, AppError> {
+    pub(crate) fn core(&self) -> Result<LettaiCore, AppError> {
         if !self.is_ready() {
             return Err(AppError::new(ErrorCode::CoreNotReady));
         }
@@ -379,13 +379,13 @@ impl DesktopState {
         )
     }
 
-    fn open_service(&self) -> Result<MailxCore, AppError> {
+    fn open_service(&self) -> Result<LettaiCore, AppError> {
         let path = self.0.data_dir.as_ref().map_err(Clone::clone)?;
         let tauri::async_runtime::RuntimeHandle::Tokio(runtime) = tauri::async_runtime::handle();
-        MailxCore::open(path, self.0.secrets.clone(), runtime, self.0.events.clone())
+        LettaiCore::open(path, self.0.secrets.clone(), runtime, self.0.events.clone())
     }
 
-    fn finish_initialization(&self, result: Result<MailxCore, AppError>) {
+    fn finish_initialization(&self, result: Result<LettaiCore, AppError>) {
         let status = match result {
             Ok(core) => match self.0.core.lock() {
                 Ok(mut current) => {
@@ -438,7 +438,7 @@ impl DesktopState {
             .store(false, Ordering::Release);
         let ready = matches!(status, StartupStatus::Ready { .. });
         if let Some(sink) = self.0.events.diagnostics() {
-            use mailx_core::diagnostics::DiagnosticEvent;
+            use lettai_core::diagnostics::DiagnosticEvent;
             match &status {
                 StartupStatus::Ready { .. } => sink(DiagnosticEvent::StartupReady),
                 StartupStatus::Failed { error, .. } => {
@@ -504,7 +504,7 @@ fn can_retry(error: &AppError) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mailx_core::secrets::{SecretStoreError, SecretValue};
+    use lettai_core::secrets::{SecretStoreError, SecretValue};
     use std::collections::HashMap;
 
     #[derive(Default)]
@@ -538,7 +538,7 @@ mod tests {
         let state = DesktopState::new(
             Err(AppError::new(ErrorCode::StorageUnavailable)),
             Arc::new(MemorySecrets::default()),
-            Arc::new(|_: &mailx_core::CoreEvent| {}),
+            Arc::new(|_: &lettai_core::CoreEvent| {}),
         );
         assert!(matches!(
             state.startup_status(),
@@ -561,7 +561,7 @@ mod tests {
             Ok(directory.path().to_owned()),
             Arc::new(MemorySecrets::default()),
             Arc::new(crate::DesktopEvents {
-                ui: Arc::new(|_: &mailx_core::CoreEvent| {}),
+                ui: Arc::new(|_: &lettai_core::CoreEvent| {}),
                 diagnostics: logs.sink(),
             }),
         );
@@ -613,7 +613,7 @@ mod tests {
         let early = DesktopState::new(
             Ok(early_directory.path().to_owned()),
             Arc::new(MemorySecrets::default()),
-            Arc::new(|_: &mailx_core::CoreEvent| {}),
+            Arc::new(|_: &lettai_core::CoreEvent| {}),
         );
         early.set_activity(Activity::Background);
         open_and_wait_until_ready(&early);
@@ -624,7 +624,7 @@ mod tests {
         let late = DesktopState::new(
             Ok(late_directory.path().to_owned()),
             Arc::new(MemorySecrets::default()),
-            Arc::new(|_: &mailx_core::CoreEvent| {}),
+            Arc::new(|_: &lettai_core::CoreEvent| {}),
         );
         open_and_wait_until_ready(&late);
         assert_eq!(late.core().unwrap().activity(), Activity::Active);
@@ -641,7 +641,7 @@ mod tests {
         let state = DesktopState::new(
             Err(AppError::new(ErrorCode::StorageUnavailable)),
             Arc::new(MemorySecrets::default()),
-            Arc::new(|_: &mailx_core::CoreEvent| {}),
+            Arc::new(|_: &lettai_core::CoreEvent| {}),
         );
         // Async connection diagnostics use this path directly, before any probe.
         assert_eq!(state.core().err().unwrap().code, ErrorCode::CoreNotReady);
@@ -656,9 +656,9 @@ mod tests {
         let state = DesktopState::new(
             Ok(directory.path().to_owned()),
             Arc::new(MemorySecrets::default()),
-            Arc::new(|_: &mailx_core::CoreEvent| {}),
+            Arc::new(|_: &lettai_core::CoreEvent| {}),
         );
-        let mut settings = mailx_core::AppSettings::default();
+        let mut settings = lettai_core::AppSettings::default();
         settings.appearance.interface_font = "Inter, PingFang SC".into();
         let saved =
             tauri::async_runtime::block_on(state.settings(move |store| store.update(settings)))
@@ -674,7 +674,7 @@ mod tests {
         let state = DesktopState::new(
             Err(AppError::new(ErrorCode::StorageUnavailable)),
             Arc::new(MemorySecrets::default()),
-            Arc::new(|_: &mailx_core::CoreEvent| {}),
+            Arc::new(|_: &lettai_core::CoreEvent| {}),
         );
         let error =
             tauri::async_runtime::block_on(state.settings(|store| store.get())).unwrap_err();
@@ -686,7 +686,7 @@ mod tests {
         let state = DesktopState::new(
             Err(AppError::new(ErrorCode::StorageIncompatible)),
             Arc::new(MemorySecrets::default()),
-            Arc::new(|_: &mailx_core::CoreEvent| {}),
+            Arc::new(|_: &lettai_core::CoreEvent| {}),
         );
         *state.0.startup.lock().unwrap() = StartupStatus::Failed {
             revision: 4,

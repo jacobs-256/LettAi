@@ -33,7 +33,7 @@ pub(crate) struct Listener {
 
 impl Listener {
     pub(crate) async fn bind(_data_dir: &Path, instance_id: &str) -> Result<Self, McpFailureCode> {
-        let name = format!(r"\\.\pipe\mailx-mcp-{instance_id}");
+        let name = format!(r"\\.\pipe\lettai-mcp-{instance_id}");
         let descriptor =
             SecurityDescriptor::current_user_only().map_err(|error| failure_code(&error))?;
         let first =

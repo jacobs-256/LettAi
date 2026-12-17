@@ -1,4 +1,4 @@
-//! Shared host-agnostic domain RPC dispatcher for MailX hosts.
+//! Shared host-agnostic domain RPC dispatcher for LettAi hosts.
 //!
 //! Desktop's command names and JSON parameter shapes are the canonical wire
 //! contract shared across Desktop (Tauri), Server (HTTP), and Mobile (C-ABI).
@@ -17,6 +17,7 @@ pub mod e2ee_sync;
 pub mod emails;
 pub mod folders;
 pub mod identities;
+pub mod mail_rules;
 pub mod openpgp;
 pub mod outbox;
 pub mod settings;
@@ -29,8 +30,8 @@ pub mod translation;
 use std::future::Future;
 use std::sync::Arc;
 
-use mailx_core::{
-    AiService, AppError, Assistant, Caller, Draft, ErrorCode, MailxCore, SenderIdentity,
+use lettai_core::{
+    AiService, AppError, Assistant, Caller, Draft, ErrorCode, LettaiCore, SenderIdentity,
     SettingsSnapshot, SettingsStore, SignaturesState, TemplatesState,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -70,7 +71,7 @@ pub fn parse_draft_id(id: &str) -> Option<Uuid> {
 /// The outbox item behind a local Sent copy id: exactly `local-sent:` and a
 /// canonical lowercase hyphenated uuid.
 pub fn local_copy_outbox_id(email_id: &str) -> Option<&str> {
-    let outbox = email_id.strip_prefix(mailx_core::LOCAL_SENT_PREFIX)?;
+    let outbox = email_id.strip_prefix(lettai_core::LOCAL_SENT_PREFIX)?;
     parse_draft_id(outbox).map(|_| outbox)
 }
 
@@ -155,19 +156,19 @@ pub fn to_json<T: Serialize>(value: T) -> Result<Value, AppError> {
     serde_json::to_value(value).map_err(|_| AppError::new(ErrorCode::Internal))
 }
 
-/// Host bridge supplied to `mailx_host_rpc::dispatch`.
+/// Host bridge supplied to `lettai_host_rpc::dispatch`.
 pub trait HostRpcContext: Send + Sync {
-    /// Returns a ready `MailxCore` clone for direct/async operations.
-    fn core(&self) -> Result<MailxCore, AppError>;
+    /// Returns a ready `LettaiCore` clone for direct/async operations.
+    fn core(&self) -> Result<LettaiCore, AppError>;
 
-    /// Executes a synchronous `MailxCore` operation off the async runtime.
+    /// Executes a synchronous `LettaiCore` operation off the async runtime.
     fn run_core<T, F>(&self, op: F) -> impl Future<Output = Result<T, AppError>> + Send
     where
         T: Send + 'static,
-        F: FnOnce(&MailxCore) -> Result<T, AppError> + Send + 'static;
+        F: FnOnce(&LettaiCore) -> Result<T, AppError> + Send + 'static;
 
     /// Executes a synchronous `SettingsStore` operation off the async runtime.
-    /// Must remain usable before `MailxCore` finishes startup when supported by the host.
+    /// Must remain usable before `LettaiCore` finishes startup when supported by the host.
     fn run_settings<T, F>(&self, op: F) -> impl Future<Output = Result<T, AppError>> + Send
     where
         T: Send + 'static,
@@ -197,8 +198,8 @@ pub trait HostRpcContext: Send + Sync {
     /// Called after `drafts_update` succeeds.
     fn on_draft_updated(&self, _draft: &Draft) {}
 
-    /// Called after `emails_delete`, `emails_undo_delete`, `emails_move`, or
-    /// `emails_undo_move` succeeds.
+    /// Called after `emails_delete`, `emails_empty_folder`, `emails_undo_delete`,
+    /// `emails_move`, or `emails_undo_move` succeeds.
     fn on_badge_changed(&self) {}
 
     /// Called after `contacts_set_sender_rule` blocks `address`.
@@ -229,13 +230,15 @@ pub const SHARED_RPC_COMMANDS: &[&str] = &[
     "accounts_verify_draft_connection",
     "accounts_cancel_draft_verification",
     "accounts_discover_ews_settings",
-    // folders (5)
+    // folders (7)
     "folders_list",
+    "folders_create",
     "folders_create_local",
     "folders_rename_local",
+    "folders_delete",
     "folders_delete_local",
     "local_import_undo",
-    // emails (26)
+    // emails (28)
     "emails_list",
     "emails_save_to_local",
     "emails_overview",
@@ -246,6 +249,7 @@ pub const SHARED_RPC_COMMANDS: &[&str] = &[
     "emails_request_previews",
     "emails_set_flag",
     "emails_delete",
+    "emails_empty_folder",
     "emails_undo_delete",
     "emails_move",
     "emails_undo_move",
@@ -269,6 +273,13 @@ pub const SHARED_RPC_COMMANDS: &[&str] = &[
     "tags_update",
     "tags_delete",
     "tags_reorder",
+    // mail rules (6)
+    "mail_rules_list",
+    "mail_rules_save",
+    "mail_rules_delete",
+    "mail_rules_set_enabled",
+    "mail_rules_reorder",
+    "mail_rules_apply",
     // sync (5)
     "sync_states",
     "sync_refresh",
@@ -457,8 +468,10 @@ fn domain_for_command(command: &str) -> Option<RpcDomain> {
         | "accounts_discover_ews_settings" => Some(RpcDomain::Accounts),
 
         "folders_list"
+        | "folders_create"
         | "folders_create_local"
         | "folders_rename_local"
+        | "folders_delete"
         | "folders_delete_local"
         | "local_import_undo" => Some(RpcDomain::Folders),
 
@@ -472,6 +485,7 @@ fn domain_for_command(command: &str) -> Option<RpcDomain> {
         | "emails_request_previews"
         | "emails_set_flag"
         | "emails_delete"
+        | "emails_empty_folder"
         | "emails_undo_delete"
         | "emails_move"
         | "emails_undo_move"
@@ -490,9 +504,17 @@ fn domain_for_command(command: &str) -> Option<RpcDomain> {
         | "avatars_get"
         | "image_cache_clear" => Some(RpcDomain::Emails),
 
-        "tags_list" | "tags_create" | "tags_update" | "tags_delete" | "tags_reorder" => {
-            Some(RpcDomain::Tags)
-        }
+        "tags_list"
+        | "tags_create"
+        | "tags_update"
+        | "tags_delete"
+        | "tags_reorder"
+        | "mail_rules_list"
+        | "mail_rules_save"
+        | "mail_rules_delete"
+        | "mail_rules_set_enabled"
+        | "mail_rules_reorder"
+        | "mail_rules_apply" => Some(RpcDomain::Tags),
 
         "sync_states"
         | "sync_refresh"
@@ -658,7 +680,13 @@ pub async fn dispatch<C: HostRpcContext>(
         RpcDomain::Accounts => accounts::dispatch(ctx, command, payload).await,
         RpcDomain::Folders => folders::dispatch(ctx, command, payload).await,
         RpcDomain::Emails => emails::dispatch(ctx, command, payload).await,
-        RpcDomain::Tags => tags::dispatch(ctx, command, payload).await,
+        RpcDomain::Tags => {
+            if command.starts_with("mail_rules_") {
+                mail_rules::dispatch(ctx, command, payload).await
+            } else {
+                tags::dispatch(ctx, command, payload).await
+            }
+        }
         RpcDomain::Sync => sync::dispatch(ctx, command, payload).await,
         RpcDomain::Contacts => contacts::dispatch(ctx, command, payload).await,
         RpcDomain::Translation => translation::dispatch(ctx, command, payload).await,
@@ -689,14 +717,14 @@ mod tests {
     struct NotReadyContext;
 
     impl HostRpcContext for NotReadyContext {
-        fn core(&self) -> Result<MailxCore, AppError> {
+        fn core(&self) -> Result<LettaiCore, AppError> {
             Err(AppError::new(ErrorCode::CoreNotReady))
         }
 
         async fn run_core<T, F>(&self, _op: F) -> Result<T, AppError>
         where
             T: Send + 'static,
-            F: FnOnce(&MailxCore) -> Result<T, AppError> + Send + 'static,
+            F: FnOnce(&LettaiCore) -> Result<T, AppError> + Send + 'static,
         {
             Err(AppError::new(ErrorCode::CoreNotReady))
         }

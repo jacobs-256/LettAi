@@ -1,6 +1,6 @@
 name: Website
 
-# Builds mailxapp.com (website/) and deploys it to Cloudflare Workers, only from
+# Builds github.com/jacobs-256/LettAi (website/) and deploys it to Cloudflare Workers, only from
 # a main commit whose CI result passed:
 #   - CI finished on a push to main: deploys that commit if CI passed and it is
 #     still the head of main. A newer push gets its own run, which deploys a

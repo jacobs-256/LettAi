@@ -6,7 +6,7 @@ import { t } from '@/i18n'
 import type { EmailDetail, EmailSummary, UiArea } from '@/generated/accounts'
 import { ClearedAddon } from '@/components/addon-value'
 import { useAddonValue, usePublishAddon, type AddonSlot } from '@/lib/addon-slot'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import type { ReaderAddonSlots } from './reader-addon-slots'
 import { useEmailSummary, type EmailSummaryState } from './summary/use-email-summary'
 import { useEmailTranslation, type EmailTranslation } from './translation/use-email-translation'
@@ -27,7 +27,7 @@ function useReaderSwipe(request: SwipeRequest, ready: boolean, run: () => void) 
 }
 
 function TranslationSource({ slot, client, email, openSettings, request }: {
-  slot: AddonSlot<EmailTranslation>; client: MailxClient; email: EmailDetail | null; openSettings: () => void; request: SwipeRequest
+  slot: AddonSlot<EmailTranslation>; client: LettaiClient; email: EmailDetail | null; openSettings: () => void; request: SwipeRequest
 }) {
   const translation = useEmailTranslation(client, email, openSettings)
   usePublishAddon(slot, translation, true)
@@ -41,7 +41,7 @@ function TranslationSource({ slot, client, email, openSettings, request }: {
 }
 
 function SummarySource({ slot, client, email, request }: {
-  slot: AddonSlot<EmailSummaryState>; client: MailxClient; email: EmailDetail | null; request: SwipeRequest
+  slot: AddonSlot<EmailSummaryState>; client: LettaiClient; email: EmailDetail | null; request: SwipeRequest
 }) {
   const summary = useEmailSummary(client, email)
   usePublishAddon(slot, summary, true)
@@ -52,7 +52,7 @@ function SummarySource({ slot, client, email, request }: {
 }
 
 function VerificationSource({ slot, client, reader, sourceIdentity, onHidden }: {
-  slot: AddonSlot<VerificationCodes>; client: MailxClient; reader: EmailSummary | null; sourceIdentity: string
+  slot: AddonSlot<VerificationCodes>; client: LettaiClient; reader: EmailSummary | null; sourceIdentity: string
   onHidden: (email: { id: string }) => void
 }) {
   // `useVerificationCodes` keeps its result stable; its functions read state.
@@ -67,7 +67,7 @@ function VerificationSource({ slot, client, reader, sourceIdentity, onHidden }: 
  * gives it a fresh try.
  */
 export function ReaderAddonSources({ slots, client, email, swipeRequest, codesReader, sourceIdentity, onCodeHidden, openTranslationSettings, onFailure }: {
-  slots: ReaderAddonSlots; client: MailxClient
+  slots: ReaderAddonSlots; client: LettaiClient
   /** The opened email, or `null`. */
   email: EmailDetail | null
   swipeRequest?: SwipeRequest

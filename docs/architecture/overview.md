@@ -1,23 +1,23 @@
-# MailX 架构总览
+# LettAi 架构总览
 
 状态：**桌面邮件核心、「此刻」助手与本地 MCP 为已发布主力产品；`host-rpc` 共享领域 RPC 层、自托管 Web 宿主（`server/`）与移动端 C-ABI 桥接（`mobile-ffi/`）已入仓（后两者当前处于测试 / 未发布阶段）**。core、`host-rpc`、Tauri 宿主和 React 工作台提供账号与凭据管理、按账号路由的 IMAP / SMTP / POP3 / Exchange EWS、本地缓存和搜索、隔离阅读、邮件整理、富文本草稿与发送队列，以及内置 AI 和本地 MCP 工具入口。验证方式见[验证指引](../development/validation.md)。
 
 ## 1. 总体结构
 
-采用模块化单体、统一领域 RPC 层与轻量宿主。每个数据目录只有一个 Rust 核心实例拥有数据库、同步任务和发件队列。桌面端、自托管 [Web 宿主](web-server.md)与[移动端宿主](mobile.md)（`mobile-ffi/`，iOS / Android）均通过共享的 `host-rpc/`（`mailx-host-rpc`）分发宿主无关的领域命令，并复用 `core/src/mail/body_source.rs` 中的共享阅读正文源 `BodySource` 与 `mail_body_css`；Web 每个租户独立装配核心，各宿主使用各自的数据目录。
+采用模块化单体、统一领域 RPC 层与轻量宿主。每个数据目录只有一个 Rust 核心实例拥有数据库、同步任务和发件队列。桌面端、自托管 [Web 宿主](web-server.md)与[移动端宿主](mobile.md)（`mobile-ffi/`，iOS / Android）均通过共享的 `host-rpc/`（`lettai-host-rpc`）分发宿主无关的领域命令，并复用 `core/src/mail/body_source.rs` 中的共享阅读正文源 `BodySource` 与 `mail_body_css`；Web 每个租户独立装配核心，各宿主使用各自的数据目录。
 
 桌面、浏览器、移动端桥接、内置助手和 MCP 通过各自入口使用共享核心。
 
 ```text
 前端工作台（React + TypeScript + Vite + shadcn；账号设置、收信阅读、富文本写信与语言设置）
-    └── MailxClient 接口（共享领域调用收敛于 CoreRpcClient；桌面专属能力经 host/capabilities.ts 门控）
+    └── LettaiClient 接口（共享领域调用收敛于 CoreRpcClient；桌面专属能力经 host/capabilities.ts 门控）
          ├── Tauri IPC adapter ── desktop（桌面宿主）
          └── HTTP + SSE adapter ─ server（自托管 Web 宿主，测试 / 未发布）
                                        │
 移动端原生层（规划中） ── C-ABI ── mobile-ffi（测试 / 未发布）
                                        │
                                        ▼
-                        host-rpc（mailx-host-rpc：统一领域命令契约与分发）
+                        host-rpc（lettai-host-rpc：统一领域命令契约与分发）
                                        │
 外部 Agent ─ stdio ─ MCP bridge ─ 本地受控 IPC ─┐
 远程 Agent ─ HTTPS Streamable HTTP（服务端） ────┤→ MCP 适配层
@@ -46,16 +46,16 @@ MCP bridge 完成 token 握手后只转发 MCP 消息，本地 MCP 服务与工�
 | --- | --- | --- |
 | UI | React + TypeScript + Vite，已初始化 | 三栏工作台与设置弹窗；桌面 Tauri 适配与 Web HTTP 适配共同复用 `CoreRpcClient`（`frontend/src/lib/core-rpc-client.ts`）发起领域命令，桌面专属能力经 `frontend/src/lib/host/capabilities.ts` 门控，普通浏览器预览使用 mock |
 | UI 基础 | shadcn `base-mira` preset，已初始化 | 账号业务界面使用 shadcn 组件组合，缺少组件时按现有 preset 安装 |
-| 共享 RPC | `host-rpc`（`mailx-host-rpc`） | 桌面、Web 与移动端共享的宿主无关领域命令分发与 JSON 参数契约；与 `CoreRpcClient` 保持对齐，由 `bun run guardrails:check` 强制检查 |
+| 共享 RPC | `host-rpc`（`lettai-host-rpc`） | 桌面、Web 与移动端共享的宿主无关领域命令分发与 JSON 参数契约；与 `CoreRpcClient` 保持对齐，由 `bun run guardrails:check` 强制检查 |
 | 文本语言 | `i18next + react-i18next`；Rust 使用有类型的共享资源子集，已实现 | 根 `locales/{zh-CN,en}/` 随包提供，语言由设置快照统一派生；宿主注入系统语言，core 不读取平台 API。首版只适配文本，日期等区域格式化另行规划 |
 | 桌面 | Tauri v2，已初始化 | 使用 `frontend/dist` / Vite `devUrl`；账号 IPC、user-data-dir 与系统凭据库装配已接通；正文经自定义协议与 opaque sandbox iframe（仅静态 `sha256` 宿主脚本）隔离；`tauri-plugin-single-instance` 使第二次启动只唤起已运行的窗口，`tauri-plugin-window-state` 记住主窗口的大小、位置与最大化 / 全屏（刻意不恢复窗口装饰与可见性，主窗口先隐藏创建、恢复后再显示）；打包版本去掉浏览器默认行为（右键菜单、刷新 / 打印 / 查找 / 检查器快捷键等），主界面靠前端拦截，Windows 另用 WebView2 设置关闭浏览器快捷键与表单记忆；邮件正文沙箱 iframe 内普通文本保留原生右键菜单，绑定链接由静态宿主脚本交主窗口弹出可信菜单 |
-| 核心 | Rust，`MailxCore` 应用服务门面 | 账号存储采用单写入连接加锁短事务配合有界只读 WAL 快照池，宿主经阻塞线程调用；每个账号一个 tokio 后台同步任务，运行时由宿主注入；持锁期间不做网络 I/O |
+| 核心 | Rust，`LettaiCore` 应用服务门面 | 账号存储采用单写入连接加锁短事务配合有界只读 WAL 快照池，宿主经阻塞线程调用；每个账号一个 tokio 后台同步任务，运行时由宿主注入；持锁期间不做网络 I/O |
 | 接收 / 发送 | `async-imap` 用于同步与标记写回；`lettre` 构建发送 MIME，SMTP 会话在 core 实现 | IMAP 与 SMTP 连接统一经过账号路由；已有受控服务器测试，通用 OAuth / XOAUTH2 已实现但生产注册为空，完整真实服务商组合仍待验证，详见[写信与发送](sending.md) |
 | MIME / HTML | `mail-parser` + `full_encoding` 与 `ammonia` 已采用 | 多字符集头部与 MIME 正文解码、HTML / CSS 净化、内嵌图片验证及 iframe + CSP 隔离已有实现 |
 | 存储 | SQLite + `rusqlite`，已采用 | 单写入连接 + 有界只读 WAL 快照池、默认 `NORMAL` 同步（外部副作用屏障临时提升至 `FULL`）、外键、迁移校验与目录锁；FTS5 trigram 索引头部、预览、已缓存正文、附件名和本机已发送副本，短词退回 LIKE；覆盖边界见[存储与搜索](storage-search.md) |
 | AI | Rust 流式适配器，支持 OpenAI 与 Anthropic 兼容接口 | Ollama 使用 OpenAI 兼容接口。模型和专用代理由用户配置，见[模型服务商配置](ai-providers.md) |
 | MCP | [官方 Rust SDK `rmcp`](https://github.com/modelcontextprotocol/rust-sdk)（仅 `server` 功能，独立 MCP 适配 crate） | 本地 IPC、stdio bridge、桌面开关与邮件工具已有实现；能力与授权边界见 [MCP 契约](../contracts/mcp.md) |
-| Web | Axum + 静态 SPA + HTTP / SSE（测试 / 未发布） | 多租户、本地密码加 TOTP、OIDC、经 `mailx-host-rpc` 复用共享领域命令、经 `BodySource` 提供独立正文源和可选远程 MCP |
+| Web | Axum + 静态 SPA + HTTP / SSE（测试 / 未发布） | 多租户、本地密码加 TOTP、OIDC、经 `lettai-host-rpc` 复用共享领域命令、经 `BodySource` 提供独立正文源和可选远程 MCP |
 | 工具链 | Rust / Cargo、Bun | 工具链版本以根 `rust-toolchain.toml` 和 `package.json` 为准；`bun.lock`、`Cargo.lock` 锁定依赖 |
 
 依赖版本以各包清单和锁文件为准。选型理由见 [ADR 0001](../adr/0001-shared-core-and-hosts.md)、[ADR 0002](../adr/0002-stack-and-storage.md)。协议库的官方接口文档用于 M0 接入验证：[async-imap](https://docs.rs/async-imap/latest/async_imap/)、[lettre](https://docs.rs/lettre/latest/lettre/transport/smtp/struct.AsyncSmtpTransport.html)。
@@ -68,8 +68,8 @@ MCP bridge 完成 token 握手后只转发 MCP 消息，本地 MCP 服务与工�
 Cargo.toml                  # workspace：core + host-rpc + desktop + mcp-server + mcp-bridge + mobile-ffi + server
 Cargo.lock                  # Rust 依赖解析结果
 rust-toolchain.toml          # 固定 Rust 工具链、rustfmt、Clippy
-core/                       # mailx-core，共享核心；业务与通用实现均在这里
-  src/app.rs                # MailxCore：宿主共用的应用服务门面
+core/                       # lettai-core，共享核心；业务与通用实现均在这里
+  src/app.rs                # LettaiCore：宿主共用的应用服务门面
   src/accounts/             # 账号服务、写入型认证输入与脱敏 DTO、同步凭证解析
   src/net/                  # 按账号路由建立直连 / SOCKS5 / HTTP CONNECT 与 TLS
   src/imap/                 # IMAP 会话与修改版 UTF-7
@@ -83,24 +83,24 @@ core/                       # mailx-core，共享核心；业务与通用实现�
   src/settings.rs           # 应用偏好、语言兼容、mail_body_css 与设置快照版本
   src/localization.rs       # 通知与引用模板的纯文本生成
   src/tools/                # 共享工具层（MCP 与内置助手共用）
-host-rpc/                   # mailx-host-rpc，多宿主共用的宿主无关领域 RPC 分发与参数契约
-mcp-server/                 # mailx-mcp-server（候选名），本地 MCP 服务端库：rmcp 适配、socket / 命名管道、握手、发现文件
-mcp-bridge/                 # mailx-mcp-bridge，cargo 二进制 mailx-mcp-bridge，随包 sidecar 名 mailx-mcp（候选名）：stdio 到本地 IPC 的转发，不链接 core
-desktop/                    # mailx-desktop，Tauri 桌面宿主（已发布主力产品）
+host-rpc/                   # lettai-host-rpc，多宿主共用的宿主无关领域 RPC 分发与参数契约
+mcp-server/                 # lettai-mcp-server（候选名），本地 MCP 服务端库：rmcp 适配、socket / 命名管道、握手、发现文件
+mcp-bridge/                 # lettai-mcp-bridge，cargo 二进制 lettai-mcp-bridge，随包 sidecar 名 lettai-mcp（候选名）：stdio 到本地 IPC 的转发，不链接 core
+desktop/                    # lettai-desktop，Tauri 桌面宿主（已发布主力产品）
   src/                      # 程序入口、桌面专属 OS 命令与 IPC 适配
   src/locale.rs             # 系统语言读取并注入共享核心
   src/mcp.rs                # 本地 MCP 服务的启停、状态事件与命令
   capabilities/             # 主窗口权限
   icons/                    # 正式桌面应用图标与托盘图标资源
-server/                     # mailx-server，多用户自托管 Web 宿主与远程 MCP（测试 / 未发布）
-mobile-ffi/                 # mailx-mobile-ffi，移动端 C-ABI 桥接（测试 / 未发布）
+server/                     # lettai-server，多用户自托管 Web 宿主与远程 MCP（测试 / 未发布）
+mobile-ffi/                 # lettai-mobile-ffi，移动端 C-ABI 桥接（测试 / 未发布）
 frontend/                   # React + TypeScript + Vite + shadcn 前端
   src/features/accounts/    # 账号管理、修改连接与添加账号弹窗，资料与连接表单
   src/features/mail/        # 三栏邮件工作台
   src/features/settings/    # 设置弹窗（通用语言、外观、通知、发信、安全性、关于）
   src/i18n/                 # 资源初始化、结构化错误及跨窗口语言同步
-  src/lib/core-rpc-client.ts # 与 mailx-host-rpc 对齐的共享领域 RPC 客户端
-  src/lib/mailx-client.ts   # 桌面 Tauri 传输适配与桌面专属命令
+  src/lib/core-rpc-client.ts # 与 lettai-host-rpc 对齐的共享领域 RPC 客户端
+  src/lib/lettai-client.ts   # 桌面 Tauri 传输适配与桌面专属命令
   src/lib/http-client.ts    # Web HTTP + SSE 传输适配
   src/lib/host/capabilities.ts # 宿主能力判定与桌面专属功能门控
   src/generated/            # Rust DTO 生成的 TypeScript
@@ -120,19 +120,19 @@ branding/                   # 主 Logo 源稿、品牌变体、分享素材与�
 
 服务商差异通过 core 内的中立兼容接口接入，具体识别与偏差处理放在 `core/src/providers/`，不在主干同步、发送、存储流程中散布品牌分支。模块边界、已发送副本对账和扩展约束以[邮箱服务商兼容层](provider-compatibility.md)为准。
 
-账号以 Rust DTO 为跨边界类型来源，通过 `ts-rs` 生成 TypeScript；输入秘密与读取结果分开。前端仅经 `MailxClient` 调用宿主，生成产物可检查漂移。接口仍处于开发期，未冻结对外兼容承诺。
+账号以 Rust DTO 为跨边界类型来源，通过 `ts-rs` 生成 TypeScript；输入秘密与读取结果分开。前端仅经 `LettaiClient` 调用宿主，生成产物可检查漂移。接口仍处于开发期，未冻结对外兼容承诺。
 
 首版中英文文本的语言来源、持久化兼容、快照修订号及窗口同步规则见[中英文文本适配](internationalization.md)，设置与事件契约见[应用 API](../contracts/app-api.md#应用偏好设置)。系统语言由 desktop 读取，core 只接收受支持语言并生成通知 / 引用文本；没有新增邮件数据库迁移或正文 iframe 权限。日期 / 时间、数字、文件大小、列表连接与排序保留现有行为；三平台打包体验与原生通知仍待分别验收。
 
 ## 4. 核心职责
 
-当前 `MailxCore` / `AccountService` 已提供账号、邮件查询与整理、草稿和发送服务，`SyncManager` 管理每账号同步、IDLE 与写回任务；表中服务名描述职责，尚未单独建立的服务按实际功能拆分，不要求先创建空目录或接口。
+当前 `LettaiCore` / `AccountService` 已提供账号、邮件查询与整理、草稿和发送服务，`SyncManager` 管理每账号同步、IDLE 与写回任务；表中服务名描述职责，尚未单独建立的服务按实际功能拆分，不要求先创建空目录或接口。
 
 | 模块 | 拥有的状态 / 责任 | 不承担 |
 | --- | --- | --- |
 | AccountService | 账号、端点、认证配置、路由、凭证引用与恢复；连接诊断由核心连接器完成 | 返回密钥明文 |
 | SyncManager | 每账号任务、目录、邮件头游标、增量对账、IDLE 与标记 / 删除写回 | UI 排序和模型判断 |
-| 邮件读取与搜索（当前在 MailxCore / AccountService / Storage） | 缓存读取、FTS5 / 短词 LIKE、稳定分页、按需正文缓存与本地归档 | 让前端执行 SQL |
+| 邮件读取与搜索（当前在 LettaiCore / AccountService / Storage） | 缓存读取、FTS5 / 短词 LIKE、稳定分页、按需正文缓存与本地归档 | 让前端执行 SQL |
 | DraftService / OutboxService | 草稿版本、发送快照、幂等与结果状态 | 绕过宿主授权；自动重发 unknown 结果 |
 | AiService（规划） | 选定上下文、运行、流式结果、取消 | 直接持有邮件协议连接 |
 | 工具层与 RequestContext | 宿主授予的账号范围、动作权限、按入口可见性、结果整形与审计 | 依赖前端按钮隐藏来授权 |
@@ -142,7 +142,7 @@ branding/                   # 主 Logo 源稿、品牌变体、分享素材与�
 
 ## 5. 关键数据流
 
-当前账号配置链路为：shadcn 表单 → MailxClient → 受限 Tauri IPC → AccountService → SecretStore 与 SQLite 更新恢复。保存配置的短事务不连接邮箱，成功后宿主启动或重启该账号的后台同步任务；完整模型与操作边界见[账号配置](account-configuration.md)。
+当前账号配置链路为：shadcn 表单 → LettaiClient → 受限 Tauri IPC → AccountService → SecretStore 与 SQLite 更新恢复。保存配置的短事务不连接邮箱，成功后宿主启动或重启该账号的后台同步任务；完整模型与操作边界见[账号配置](account-configuration.md)。
 
 1. **同步（当前）**：账号配置 → 路由与认证 → `STATUS` / `EXAMINE` / `UID SEARCH` → 每批最多 200 封头部 → 短事务写入与游标推进 → 逐目录数据版本事件 → UI 重新查询。账号之间并发且暂不设全局上限，账号内顺序对账所有可选文件夹；前台轮询每 20 秒一轮，IDLE 在线时改为 3 分钟，后台为 3–10 分钟，目录每 10 分钟到期刷新。独立 IDLE 连接监视收件箱并唤醒同步；头部同步不下载正文。
 2. **阅读（当前）**：缓存查询 → 缺失时按账号路由经独立连接 BODY.PEEK 下载 → 有界 MIME 解码与 HTML 净化 → 本地缓存 → opaque sandbox 隔离渲染。远程图片按安全性设置询问 / 自动加载 / 永不加载，经 Rust 识别实际格式并验证，在本次阅读内存与按账号、来源及连接版本隔离的磁盘缓存中复用；失败有固定原因和手动重试。自定义代理可显式启用 HTTPS 图片域名解析，具体限制见[网络与安全](network-security.md)。点击或右键正文外链由 Rust 校验活跃绑定后交给系统打开或写入剪贴板；附件可经系统另存为对话框保存。

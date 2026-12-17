@@ -2,12 +2,12 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Draft } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mockDraftBody } from '@/lib/mock-draft-body'
 import editorCss from '@/features/composer/mail-body-editor.css?raw'
 import { BodySkeleton } from '@/features/mail/body-document'
 
-export default function DevelopmentDraftBody({ client, draft, dark }: { client: MailxClient; draft: Draft; dark: boolean }) {
+export default function DevelopmentDraftBody({ client, draft, dark }: { client: LettaiClient; draft: Draft; dark: boolean }) {
   const { t } = useTranslation('mail')
   const [html, setHtml] = useState<string | null>(null)
   useEffect(() => {

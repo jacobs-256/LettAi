@@ -15,7 +15,7 @@ When you open an email in another language, click the **Translate** button in th
 
 ## Language hints and automatic translation
 
-When an email looks like it is in another language, MailX detects it on your computer and shows a bar above the message (for example, "This message is in French") with a one-click translate button.
+When an email looks like it is in another language, LettAi detects it on your computer and shows a bar above the message (for example, "This message is in French") with a one-click translate button.
 
 - From the bar's menu, choose **Always translate** for that language (future emails in that language translate as soon as you open them) or **Don't suggest translating** for it.
 - Manage these language lists or turn off the hint anytime under **Settings → Translation**.
@@ -31,7 +31,7 @@ Pick your preferred service and default target language under **Settings → Tra
 
 ## Privacy and notes
 
-- Before the first use of any translation service, MailX asks for your permission.
+- Before the first use of any translation service, LettAi asks for your permission.
 - Only the subject and message text are sent — **never attachments, images, link addresses or mailbox passwords**. Folded quoted replies at the end of a message are skipped by default.
 - Translations are cached on your computer so reopening a message doesn't send it again. View or clear cached translations under **Settings → Translation → Saved translations**.
 - Very long emails translate up to the first 50,000 characters and keep the rest in the original language.

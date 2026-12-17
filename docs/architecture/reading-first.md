@@ -12,11 +12,11 @@
 
 ## 后端约束
 
-- **在兜底里运行。** 对正文做处理的附加功能（纯函数，例如 `fold_quotes`、`annotate_html`、`extract_ics_from_eml`、`translate::apply`）把实现放进 `mailx_core::diagnostics::addon(run, fallback)`。panic 时返回 `fallback`，通常是原样的输入或空结果。新的附加功能在公开函数入口做同样的包装，不依赖调用方记得包一层。
+- **在兜底里运行。** 对正文做处理的附加功能（纯函数，例如 `fold_quotes`、`annotate_html`、`extract_ics_from_eml`、`translate::apply`）把实现放进 `lettai_core::diagnostics::addon(run, fallback)`。panic 时返回 `fallback`，通常是原样的输入或空结果。新的附加功能在公开函数入口做同样的包装，不依赖调用方记得包一层。
 - **错误不向基础流程传播。** 在正文文档、邮件详情、正文下载与入库等基础流程里，附加功能返回的 `Err` 要退回不处理，不能用 `?` 让整个请求失败。只有用户明确请求的结果本身（例如译文视图）才可以失败，并且失败只影响它自己，原文视图不受影响。
 - **字符串截取必须落在字符边界上。** 邮件内容大量是中文、emoji 和组合字符。按字节下标截取时用 `str::get(..n)` 等不会 panic 的写法，或者确保下标来自同一字符串的 `find`、`char_indices`；不要把 `to_lowercase()` 之后的下标用回原字符串。兜底只是最后一道防线，不是不检查边界的理由。
 - **服务锁。** 账号服务一律经 `accounts::lock_service` 取锁，不直接调用 `lock()`。它在锁中毒时回滚未结束的事务并继续使用，见[桌面与 Web](desktop-web.md)。耗时或复杂的解析尽量在锁外进行：在锁内读出数据、释放锁之后再解析。
-- **正文协议一定有回应。** `mailx-body` 的处理在独立任务里运行，panic 时回 404，前端走已有的重试和失败提示。新增协议路由不得绕开这层。
+- **正文协议一定有回应。** `lettai-body` 的处理在独立任务里运行，panic 时回 404，前端走已有的重试和失败提示。新增协议路由不得绕开这层。
 
 ## 前端约束
 

@@ -1,4 +1,4 @@
-// Generated from Rust by `cargo run -p mailx-core --example export_types`. Do not edit.
+// Generated from Rust by `cargo run -p lettai-core --example export_types`. Do not edit.
 
 export type ErrorCode = "validation" | "notFound" | "conflict" | "idempotencyConflict" | "draftLocked" | "senderUnavailable" | "forbidden" | "alreadySending" | "confirmationRequired" | "authoritativeDestroyConfirmationRequired" | "alreadyDeleting" | "alreadyMoving" | "bodyNotCached" | "bodyFetchFailed" | "attachmentTooLarge" | "tooManyAttachments" | "unsupportedImage" | "unsupported" | "oauthNetwork" | "oauthProxy" | "oauthTls" | "oauthRateLimited" | "oauthServerUnavailable" | "oauthTimeout" | "oauthAuthorizationDenied" | "oauthSessionExpired" | "oauthInvalidResponse" | "oauthReauthorizationRequired" | "oauthMailboxRefused" | "oauthUsePersonalEntry" | "oauthUseOrganizationEntry" | "translationNotConfigured" | "translationConsentRequired" | "translationKeyRejected" | "translationQuotaExceeded" | "translationRateLimited" | "translationNetwork" | "translationProxy" | "translationTimeout" | "translationUnavailable" | "translationInvalidResponse" | "translationLanguageUnsupported" | "translationTooLarge" | "translationCancelled" | "aiNotConfigured" | "aiKeyRejected" | "aiQuotaExceeded" | "aiModelNotFound" | "aiRateLimited" | "aiRequestRejected" | "aiUnavailable" | "aiNetwork" | "aiProxy" | "aiTimeout" | "aiInvalidResponse" | "assistantDisabled" | "assistantBusy" | "assistantContextFull" | "syncNotConfigured" | "syncLocked" | "syncPassphraseInvalid" | "syncRecoveryKeyInvalid" | "syncRecoveryKeyVaultMismatch" | "syncVaultIncompatible" | "syncCorruptData" | "syncRemoteConflict" | "syncAuthFailed" | "syncResourceNotFound" | "syncDirectoryMissing" | "syncNetwork" | "syncProxy" | "syncTls" | "syncCertificate" | "syncTimeout" | "syncUnavailable" | "openPgpNoKeys" | "openPgpKeyTooLarge" | "openPgpPassphraseRequired" | "openPgpWrongPassphrase" | "openPgpNoSecretKey" | "openPgpDecryptFailed" | "openPgpLookupFailed" | "openPgpRecipientKeyMissing" | "openPgpSenderKeyMissing" | "storageUnavailable" | "storageIncompatible" | "alreadyOpen" | "secretStoreLocked" | "secretStoreUnavailable" | "secretMissing" | "coreNotReady" | "internal";
 
@@ -103,7 +103,7 @@ export type OAuth2Configuration = { providerId: string, issuer: string, clientRe
 
 export type BeginOAuthAccount = { providerId: string,
 /**
- * How MailX reaches the provider; also the new account's route.
+ * How LettAi reaches the provider; also the new account's route.
  */
 route: RouteInput, };
 
@@ -564,6 +564,22 @@ accountIds?: Array<string> | null,
 focusedOnly?: boolean, };
 
 export type MailTag = { id: string, name: string, color: string, sortOrder: number, unreadCount: number, totalCount: number, createdAt: string, updatedAt: string, };
+
+export type MailRule = { id: string, name: string, enabled: boolean, matchMode: RuleMatch, accountIds: Array<string>, conditions: Array<RuleCondition>, actions: Array<RuleAction>, sortOrder: number, };
+
+export type SaveMailRuleRequest = { id: string | null, name: string, enabled: boolean, matchMode: RuleMatch, accountIds: Array<string>, conditions: Array<RuleCondition>, actions: Array<RuleAction>, };
+
+export type MailRuleRun = { ruleId: string, considered: number, matched: number, };
+
+export type RuleCondition = { field: RuleField, operator: RuleOperator, value: string, };
+
+export type RuleAction = { "kind": "move", folderId: string, } | { "kind": "copy", folderId: string, } | { "kind": "delete" } | { "kind": "markRead" } | { "kind": "markUnread" } | { "kind": "star" } | { "kind": "unstar" };
+
+export type RuleMatch = "any" | "all";
+
+export type RuleField = "from" | "to" | "cc" | "toOrCc" | "subject";
+
+export type RuleOperator = "contains" | "notContains" | "is" | "isNot" | "beginsWith" | "endsWith";
 
 export type CreateMailTagRequest = { name: string, color: string, };
 
@@ -1076,7 +1092,7 @@ export type NotificationSettings = { enabled: boolean,
  */
 showPreview: boolean,
 /**
- * Also notify while the MailX window is in front.
+ * Also notify while the LettAi window is in front.
  */
 whenFocused: boolean, sound: NotificationSound,
 /**
@@ -1088,7 +1104,7 @@ mutedAccounts: Array<string>,
  */
 mutedSenders: Array<string>,
 /**
- * Flash the tray icon when new mail arrives while the MailX window is
+ * Flash the tray icon when new mail arrives while the LettAi window is
  * not in front, until the window is opened. Only hosts with a tray that
  * can flash use it (Windows).
  */
@@ -1173,7 +1189,7 @@ autoUpdate: boolean,
  */
 updateSource: UpdateSource,
 /**
- * Ask until the user chooses whether closing should keep MailX running.
+ * Ask until the user chooses whether closing should keep LettAi running.
  * The desktop host applies platform and tray availability constraints.
  */
 closeBehavior: CloseBehavior,
@@ -1378,11 +1394,27 @@ permanent: boolean,
  */
 skippedIds: Array<string>, };
 
+export type FolderEmpty = { count: number, batchId: string | null,
+/**
+ * RFC 3339, UTC. Absent when nothing was scheduled.
+ */
+undoUntil: string | null, permanent: boolean, };
+
 export type LocalFolderDeletion = { folderId: string,
 /**
  * Present messages moved into Trash (their ids and bodies are unchanged).
  */
 movedMessages: number, trashFolderId: string, };
+
+export type ServerFolderRemoval = { folderId: string,
+/**
+ * Messages removed with the folder, rather than moved elsewhere.
+ */
+deletedMessages: number,
+/**
+ * Messages moved to `target_folder_id` before the folder was removed.
+ */
+movedMessages: number, targetFolderId: string | null, };
 
 export type LocalFolderSave = {
 /**
@@ -1791,7 +1823,7 @@ canEncrypt: boolean,
  */
 canSign: boolean,
 /**
- * The secret key is stored in MailX.
+ * The secret key is stored in LettAi.
  */
 hasSecret: boolean,
 /**
@@ -1809,7 +1841,7 @@ secretLocked: boolean, existing: OpenPgpExisting, };
 
 export type OpenPgpImportPreview = { candidates: Array<OpenPgpImportCandidate>,
 /**
- * Keys in the data that MailX cannot use (no valid self-signed User ID,
+ * Keys in the data that LettAi cannot use (no valid self-signed User ID,
  * unsupported algorithm or damaged packets).
  */
 skipped: number, };
@@ -1820,7 +1852,7 @@ export type ImportOpenPgpKeysRequest = { source: OpenPgpKeySource,
  */
 fingerprints: Array<string>,
 /**
- * Unlocks protected secret keys. MailX then protects them with its own
+ * Unlocks protected secret keys. LettAi then protects them with its own
  * passphrase in the system secret store; this one is not kept.
  */
 passphrase: string | null, };

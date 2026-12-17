@@ -1,6 +1,6 @@
 //! Desktop IPC commands for an account's sending addresses (aliases),
 //! docs/architecture/identities.md.
-use mailx_core::SenderIdentity;
+use lettai_core::SenderIdentity;
 use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
 use crate::rpc_bridge::desktop_rpc_commands;
@@ -8,7 +8,7 @@ use crate::window_access::{WindowKind, url_allowed};
 
 /// Carries the full list after any change, so every window's composer and
 /// account settings stay in step.
-pub(crate) const IDENTITIES_EVENT: &str = "mailx://identities-changed";
+pub(crate) const IDENTITIES_EVENT: &str = "lettai://identities-changed";
 
 pub(crate) fn emit_identities_changed(app: &AppHandle, identities: &[SenderIdentity]) {
     for (label, window) in app.webview_windows() {

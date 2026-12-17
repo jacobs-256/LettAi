@@ -8,7 +8,7 @@
 
 ## 决定
 
-1. 使用 Axum 构建 `mailx-server`。同一进程为浏览器提供静态工作台、HTTP API 和 SSE，为获授权的 MCP 客户端提供可选的 Streamable HTTP。
+1. 使用 Axum 构建 `lettai-server`。同一进程为浏览器提供静态工作台、HTTP API 和 SSE，为获授权的 MCP 客户端提供可选的 Streamable HTTP。
 2. 每个租户独立装配共享 core、SQLite、附件目录、队列、工具和加密凭证库。Web 登录支持本地密码加 TOTP 与 OIDC。远程 MCP 使用独立的令牌与 OAuth 授权。
 3. 使用独立 HTTP 源提供受控的邮件正文和资源，以短期令牌绑定邮件与租户，并配置独立 CSP。桌面宿主保留本地协议和系统凭证库。
 4. 远程 MCP、DCR 和扩大出站范围由实例管理员显式配置，开关和白名单在 Web 设置内可见。

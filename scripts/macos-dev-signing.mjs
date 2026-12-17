@@ -6,10 +6,10 @@ import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, op
 import { homedir } from "node:os";
 import path from "node:path";
 
-export const developmentIdentifier = "com.mailxapp.desktop.dev";
+export const developmentIdentifier = "app.lettai.desktop.dev";
 
 export function signingDirectory() {
-  return path.join(homedir(), "Library", "Application Support", "MailX", "development-signing");
+  return path.join(homedir(), "Library", "Application Support", "LettAi", "development-signing");
 }
 
 function command(executable, args, options = {}) {
@@ -137,13 +137,13 @@ export function ensureSigningIdentity(directory = signingDirectory()) {
     const privateKey = path.join(temporary, "private.pem");
     const certificatePath = path.join(temporary, "certificate.pem");
     const bundle = path.join(temporary, "identity.p12");
-    writeFileSync(config, ["[req]", "prompt=no", "distinguished_name=subject", "x509_extensions=extensions", "[subject]", "CN=MailX Local Development", "[extensions]", "basicConstraints=critical,CA:FALSE", "keyUsage=critical,digitalSignature", "extendedKeyUsage=critical,codeSigning", ""].join("\n"), {
+    writeFileSync(config, ["[req]", "prompt=no", "distinguished_name=subject", "x509_extensions=extensions", "[subject]", "CN=LettAi Local Development", "[extensions]", "basicConstraints=critical,CA:FALSE", "keyUsage=critical,digitalSignature", "extendedKeyUsage=critical,codeSigning", ""].join("\n"), {
       mode: 0o600,
       flag: "wx",
     });
     command("/usr/bin/openssl", ["req", "-x509", "-newkey", "rsa:3072", "-nodes", "-sha256", "-days", "3650", "-config", config, "-keyout", privateKey, "-out", certificatePath]);
-    command("/usr/bin/openssl", ["pkcs12", "-export", "-inkey", privateKey, "-in", certificatePath, "-out", bundle, "-passout", "env:MAILX_DEV_SIGNING_PASSWORD"], {
-      env: { ...process.env, MAILX_DEV_SIGNING_PASSWORD: password },
+    command("/usr/bin/openssl", ["pkcs12", "-export", "-inkey", privateKey, "-in", certificatePath, "-out", bundle, "-passout", "env:LETTAI_DEV_SIGNING_PASSWORD"], {
+      env: { ...process.env, LETTAI_DEV_SIGNING_PASSWORD: password },
     });
     command("/usr/bin/security", ["create-keychain", "-p", password, keychain]);
     createdKeychain = true;
@@ -160,7 +160,7 @@ export function ensureSigningIdentity(directory = signingDirectory()) {
     const stagedConfig = path.join(temporary, "identity.json");
     writeFileSync(stagedConfig, JSON.stringify({ version: 1, fingerprint, password }) + "\n", { mode: 0o600, flag: "wx" });
     renameSync(stagedConfig, configPath);
-    console.error("Created a local MailX development signing identity.");
+    console.error("Created a local LettAi development signing identity.");
     return loadSigningIdentity(directory);
   } catch (error) {
     if (createdKeychain && !existsSync(configPath)) {

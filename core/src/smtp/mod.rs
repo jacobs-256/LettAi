@@ -125,7 +125,7 @@ pub(crate) enum FailureReason {
     Certificate,
     /// STARTTLS mode, but the server does not offer STARTTLS.
     TlsUnavailable,
-    /// The server offers no AUTH mechanism MailX supports.
+    /// The server offers no AUTH mechanism LettAi supports.
     AuthUnavailable,
     AuthRejected,
     /// An OAuth mailbox must be signed in again: the grant needs

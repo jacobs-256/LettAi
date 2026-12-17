@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AiConnectionState, AiState } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { aiKeys } from '@/lib/query-client'
 import { AiConnectFlow, type AiConnectStepKind } from './ai-connect-flow'
 import { ProviderModelsManager } from './ai-provider-models'
@@ -20,7 +20,7 @@ export type AiProviderDialogTab = 'connection' | 'models'
  * Mount it to open it; unmount to close.
  */
 export function AiProviderDialog({ client, state, editing, initialTab = 'connection', onState, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   state: AiState
   editing: AiConnectionState | null
   initialTab?: AiProviderDialogTab
@@ -106,7 +106,7 @@ export function AiProviderDialog({ client, state, editing, initialTab = 'connect
  * Cmd/Ctrl+J when unconfigured, or Command Palette "Connect AI".
  */
 export function QuickAiSetupDialog({ client, open, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   open: boolean
   onClose: () => void
 }) {

@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { TitleBarActions } from '@/features/window-chrome/title-bar'
 import { requestSettings } from '@/features/settings/settings-requests'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { e2eeSyncKeys, invalidateSyncedCaches } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +31,7 @@ type IndicatorVisual =
  * - Stays visible with a 6 px semantic corner dot on sync error (red) or when
  *   auto-sync is enabled while the vault is locked (amber).
  */
-export function E2eeSyncTitleIcon({ client }: { client: MailxClient }) {
+export function E2eeSyncTitleIcon({ client }: { client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const { data: status } = useQuery({

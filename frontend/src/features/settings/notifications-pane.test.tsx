@@ -26,7 +26,7 @@ function renderPane(client = testClient([work, home]), host?: Partial<LifecycleS
     const snapshot: LifecycleSnapshot = { revision: 0, platform: 'windows', backgroundAvailable: true, badgeAvailable: true, trayFlashAvailable: true, closeRequestId: null, releaseRequestId: null, quitRequestId: null, quitting: false, quitTimedOut: false, ...host }
     render(<LifecycleContext.Provider value={{ client: lifecycle, snapshot }}>{dialog}</LifecycleContext.Provider>)
   }
-  return { client, dialog: screen.getByRole('dialog', { name: '设置' }) }
+  return { client, dialog: screen.getByRole('region', { name: '设置' }) }
 }
 
 const lastNotifications = (client: ReturnType<typeof testClient>) =>
@@ -77,7 +77,7 @@ describe('notification settings', () => {
     expect(lastNotifications(client)).toEqual({ ...DEFAULT_NOTIFICATIONS, scope: 'priorityOnly', priorityOnly: true })
   })
 
-  it('plays a chosen MailX sound right away and offers to play it again', async () => {
+  it('plays a chosen LettAi sound right away and offers to play it again', async () => {
     const { client, dialog } = renderPane()
     await userEvent.click(await within(dialog).findByRole('combobox', { name: '提示音' }))
     await userEvent.click(await screen.findByRole('option', { name: '清铃' }))
@@ -220,7 +220,7 @@ describe('notification settings', () => {
     const client = testClient([work, home])
     client.listFolders.mockResolvedValue([])
     const first = render(<SettingsDialog client={client} target={{ section: 'notifications' }} onClose={() => undefined} />)
-    const firstDialog = screen.getByRole('dialog', { name: '设置' })
+    const firstDialog = screen.getByRole('region', { name: '设置' })
     expect(await within(firstDialog).findByText('为特定发件人单独关闭新邮件通知。')).toBeInTheDocument()
     first.unmount()
 
@@ -228,7 +228,7 @@ describe('notification settings', () => {
       notifications: { ...DEFAULT_NOTIFICATIONS, mutedSenders: ['digest@example.com', 'alerts@example.com'] },
     })
     const { rerender } = render(<SettingsDialog client={client} target={{ section: 'notifications' }} onClose={() => undefined} />)
-    const dialog = screen.getByRole('dialog', { name: '设置' })
+    const dialog = screen.getByRole('region', { name: '设置' })
     expect(await within(dialog).findByText('已静音 2 位发件人的新邮件通知。')).toBeInTheDocument()
 
     await userEvent.click(within(dialog).getByRole('button', { name: '管理静音发件人' }))

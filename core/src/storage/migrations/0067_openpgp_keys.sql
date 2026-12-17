@@ -1,7 +1,7 @@
 -- OpenPGP key manager (docs/architecture/openpgp.md). `public_key` holds the
 -- binary transferable public key with only verified self-signatures.
 -- `secret_key` is the binary transferable secret key, locked with a random
--- passphrase MailX keeps in the system secret store under `secret_ref`.
+-- passphrase LettAi keeps in the system secret store under `secret_ref`.
 CREATE TABLE openpgp_keys (
     fingerprint TEXT PRIMARY KEY NOT NULL,
     public_key BLOB NOT NULL,

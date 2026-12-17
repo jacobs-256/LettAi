@@ -1,8 +1,8 @@
 //! Email translation status, execution, cancellation, cache, and credential commands.
 
-use mailx_core::secrets::SecretValue;
-use mailx_core::settings::{AiConsent, TranslationProviderId, TranslationSettings};
-use mailx_core::{AiModelTarget, AppError, ErrorCode};
+use lettai_core::secrets::SecretValue;
+use lettai_core::settings::{AiConsent, TranslationProviderId, TranslationSettings};
+use lettai_core::{AiModelTarget, AppError, ErrorCode};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -158,7 +158,7 @@ pub(crate) async fn dispatch<C: HostRpcContext>(
                 let provider = args.provider;
                 core.set_translation_key(provider, args.key).await?;
                 core.notify_e2ee_dirty(
-                    mailx_core::e2ee_sync::model::record_kinds::SECRET_TRANSLATION,
+                    lettai_core::e2ee_sync::model::record_kinds::SECRET_TRANSLATION,
                     provider.as_str(),
                     false,
                 );
@@ -173,7 +173,7 @@ pub(crate) async fn dispatch<C: HostRpcContext>(
                 let provider = args.provider;
                 core.remove_translation_key(provider).await?;
                 core.notify_e2ee_dirty(
-                    mailx_core::e2ee_sync::model::record_kinds::SECRET_TRANSLATION,
+                    lettai_core::e2ee_sync::model::record_kinds::SECRET_TRANSLATION,
                     provider.as_str(),
                     true,
                 );

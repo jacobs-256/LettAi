@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { AssistantChatContext } from './assistant-chat-context'
 import { useAssistantChat } from './use-assistant-chat'
 
@@ -8,7 +8,7 @@ import { useAssistantChat } from './use-assistant-chat'
  * (the Now page closes when another mailbox opens). Put it high, above the views; its updates reach
  * only the components that read the chat, not the children it wraps.
  */
-export function AssistantChatProvider({ client, children }: { client: MailxClient; children: ReactNode }) {
+export function AssistantChatProvider({ client, children }: { client: LettaiClient; children: ReactNode }) {
   const chat = useAssistantChat(client)
   return <AssistantChatContext value={chat}>{children}</AssistantChatContext>
 }

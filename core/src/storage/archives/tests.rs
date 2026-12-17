@@ -89,7 +89,7 @@ fn setup(with_trash: bool) -> Fixture {
     service
         .store_folders(&account.id, &account.mailbox_source_id, &folders)
         .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     let folder_id = |name: &str| -> String {
         db.query_row(

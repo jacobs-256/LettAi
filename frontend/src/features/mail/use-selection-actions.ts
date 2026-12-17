@@ -3,14 +3,14 @@ import type { EmailListQuery, Folder, MailTag, SelectedEmail } from '@/generated
 import { toast } from '@/components/ui/toast'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import type { SelectionActions } from './selection-header'
 import { canArchive } from './use-archive-email'
 import type { BatchResult, BatchSettle } from './use-delete-email'
 import type { ListSelection } from './use-list-selection'
 
 type Options = {
-  client: MailxClient
+  client: LettaiClient
   selection: ListSelection
   /** The query the list shows; "select all" asks the host for the same messages. */
   listQuery: EmailListQuery

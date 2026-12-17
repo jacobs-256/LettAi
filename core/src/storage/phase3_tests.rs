@@ -835,7 +835,7 @@ fn partial_body_offline_state_and_detached_export_guards() {
     let directory = TempDir::new().unwrap();
     let mut storage = Storage::open(directory.path()).unwrap();
     let folder = storage.create_local_folder("PartialCheck", None).unwrap();
-    let raw = b"From: sender@example.test\r\nSubject: Partial\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nbody\r\n--b\r\nContent-Type: application/pdf; name=\"doc.pdf\"\r\nContent-Disposition: attachment; filename=\"doc.pdf\"\r\nX-MailX-Deferred-Attachment: 4096\r\n\r\n--b--\r\n";
+    let raw = b"From: sender@example.test\r\nSubject: Partial\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nbody\r\n--b\r\nContent-Type: application/pdf; name=\"doc.pdf\"\r\nContent-Disposition: attachment; filename=\"doc.pdf\"\r\nX-LettAi-Deferred-Attachment: 4096\r\n\r\n--b--\r\n";
     let (batch, _account_id, _source_id) = storage.start_local_import(&folder.id).unwrap();
     let message_id = Uuid::new_v4().to_string();
     let record = parse_file_header(raw, chrono::Utc::now());

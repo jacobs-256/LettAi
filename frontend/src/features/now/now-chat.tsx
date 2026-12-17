@@ -17,7 +17,7 @@ import { escapeBelongsToSomethingElse } from '@/features/mail/use-close-on-escap
 import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
 import type { Account, Folder } from '@/generated/accounts'
 import type { Mailbox } from '@/features/mail/mailbox'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import type { NowSuggestion } from './now-suggestions'
 import { useViewSwap } from './use-view-swap'
@@ -59,7 +59,7 @@ function Pill({ onClick, children, className }: { onClick: () => void; children:
  * text and focus ride through the change.
  */
 export function NowChatShell({ client, chat, usable, globalMailScope, service, summary, suggestions = [], onConversationChange, onOpenEmail, onOpenDraft, accounts, folders, onSelectMailbox, focusToken = 0, openConversation = false, children }: {
-  client: MailxClient
+  client: LettaiClient
   /** Null where no conversation is kept (no provider): the page is then just the overview. */
   chat: AssistantChat | null
   usable: boolean
@@ -285,7 +285,7 @@ export function NowChatShell({ client, chat, usable, globalMailScope, service, s
           aria-hidden={phase === 'to-overview' || undefined}
           className={cn('absolute inset-0 flex flex-col bg-background/82', phase && 'pointer-events-none will-change-[transform,opacity]', phase === 'to-conversation' && 'animate-view-in-up', phase === 'to-overview' && 'animate-view-out-down')}
         >
-          <div className="mx-auto flex w-full max-w-190 shrink-0 items-center gap-1 px-2 pt-3 sm:px-8">
+          <div className="flex w-full shrink-0 items-center gap-1 px-3 pt-3 sm:px-8">
             <Button type="button" variant="ghost" size="lg" onClick={leave}>
               <HugeiconsIcon icon={ArrowLeft01Icon} aria-hidden strokeWidth={2} data-icon="inline-start" />
               {t('ai:chat.back')}
@@ -298,7 +298,7 @@ export function NowChatShell({ client, chat, usable, globalMailScope, service, s
             <ChatHistory client={client} chat={chat} onStartOver={newChat} />
           </div>
           <div ref={attach} onScroll={onScroll} onWheel={onWheel} data-slot="chat-scroller" className="relative min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]">
-            <div className="mx-auto w-full max-w-190 px-5 pt-4 sm:px-10" style={{ paddingBottom: 'calc(var(--chat-footer-h, 6rem) + 1.5rem)' }}>
+            <div className="w-full px-5 pt-4 sm:px-10" style={{ paddingBottom: 'calc(var(--chat-footer-h, 6rem) + 1.5rem)' }}>
               {/* A different conversation replaces the list under a new key: it fades in and none of its messages replay their entrance. */}
               <div key={viewKey} className={cn(viewKey > 0 && !reduced && 'animate-now-text-in')}>
                 <ChatEnvContext value={env}>
@@ -317,7 +317,7 @@ export function NowChatShell({ client, chat, usable, globalMailScope, service, s
           className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10 px-5 pt-8 pb-4 sm:px-10', !reduced && 'animate-chat-input-in')}
         >
           <div aria-hidden className="absolute inset-0 bg-linear-to-t from-background from-45% via-background/85 to-transparent" />
-          <div className="relative mx-auto flex max-w-210 flex-col">
+          <div className="relative flex w-full flex-col">
             <div className="mb-2 flex flex-wrap items-end justify-center gap-2 empty:hidden">
               {showConfirmPill && (
                 <Pill onClick={() => { if (conversation) scrollToCard(); else { go('conversation'); scrollToCard() } }}>

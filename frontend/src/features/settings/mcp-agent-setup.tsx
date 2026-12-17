@@ -10,7 +10,7 @@ import { toast } from '@/components/ui/toast'
 import type { McpAgent, McpAgentId, McpDiagnostic, McpSetupResult } from '@/features/mcp/types'
 import { McpAgentIcon } from '@/features/mcp/mcp-agent-icon'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { SettingsGroup, SettingsRow } from './settings-layout'
 import { McpFeedback } from './mcp-feedback'
 
@@ -18,7 +18,7 @@ const agentsKey = ['mcp', 'agents'] as const
 type AgentFeedback = { kind: 'outcome'; state: McpSetupResult['state'] } | { kind: 'error'; cause: unknown }
 
 /** Configuration state stays separate from the self-reported live session list. */
-export function McpAgentSetup({ client }: { client: MailxClient }) {
+export function McpAgentSetup({ client }: { client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const agents = useQuery({ queryKey: agentsKey, queryFn: () => client.getMcpAgents(), retry: false })

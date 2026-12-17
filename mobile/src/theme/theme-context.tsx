@@ -1,12 +1,12 @@
 import React, { createContext, useContext, useMemo } from "react";
 import { useColorScheme } from "react-native";
 
-import type { MailTheme, ThemeMode } from "@mailx/generated/accounts";
+import type { MailTheme, ThemeMode } from "@lettai/generated/accounts";
 
-import { DARK_PALETTE, LIGHT_PALETTE, type MailxPalette } from "./tokens";
+import { DARK_PALETTE, LIGHT_PALETTE, type LettaiPalette } from "./tokens";
 
 interface ThemeContextValue {
-  palette: MailxPalette;
+  palette: LettaiPalette;
   isDark: boolean;
   mailBodyDark: boolean;
   themeMode: ThemeMode;
@@ -21,7 +21,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   mailTheme: "follow",
 });
 
-export function MailxThemeProvider({
+export function LettaiThemeProvider({
   themeMode,
   mailTheme,
   children,
@@ -51,6 +51,6 @@ export function MailxThemeProvider({
   );
 }
 
-export function useMailxTheme(): ThemeContextValue {
+export function useLettaiTheme(): ThemeContextValue {
   return useContext(ThemeContext);
 }

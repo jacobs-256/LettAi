@@ -8,6 +8,6 @@ website/dist
 .DS_Store
 .env
 .env.*
-mailx-data
+lettai-data
 secrets
-mailx-data-backup.tar.gz
+lettai-data-backup.tar.gz

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Account } from '@/generated/accounts'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 
 /**
  * Loads one account through `getAccount`. `version` advances on every load
  * and local replacement, so forms keyed on it start from the fresh record.
  */
-export function useAccount(client: MailxClient, accountId: string | null) {
+export function useAccount(client: LettaiClient, accountId: string | null) {
   const [account, setAccount] = useState<Account | null>(null)
   const [error, setError] = useState<ClientFailure | null>(null)
   const [version, setVersion] = useState(0)

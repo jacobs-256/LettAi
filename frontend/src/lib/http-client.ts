@@ -35,7 +35,7 @@ import {
 import { createCoreRpcMethods } from './core-rpc-client'
 import {
   HOST_EVENTS,
-  MailxClientError,
+  LettaiClientError,
   type AttachmentSaveOutcome,
   type AutostartSnapshot,
   type DefaultMailClientSnapshot,
@@ -47,13 +47,13 @@ import {
   type DocumentActions,
   type DroppedFilesAdded,
   type LocalSaveOutcome,
-  type MailxClient,
+  type LettaiClient,
   type NativeAddOutcome,
   type NativeCalendarCapabilities,
   type NotificationOpen,
   type OAuthDeviceCodePrompt,
   type OAuthSessionStart,
-} from './mailx-client'
+} from './lettai-client'
 import { RECOVERY_KEY_FILE_NAME } from './recovery-key'
 
 export type WebComposerModalState = {
@@ -99,7 +99,7 @@ function transportError(message = '与服务器的网络连接中断，请稍后
 }
 
 function unsupportedInWeb<T>(): Promise<T> {
-  return Promise.reject(new MailxClientError({ code: 'unsupported', message: '', field: null }))
+  return Promise.reject(new LettaiClientError({ code: 'unsupported', message: '', field: null }))
 }
 
 function parseContentDispositionFilename(headerVal: string | null, fallback: string): string {
@@ -171,10 +171,10 @@ function openSafeExternalTab(urlText: string): void {
   try {
     parsed = new URL(urlText)
   } catch {
-    throw new MailxClientError({ code: 'validation', message: 'Invalid URL', field: 'url' })
+    throw new LettaiClientError({ code: 'validation', message: 'Invalid URL', field: 'url' })
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:' && parsed.protocol !== 'mailto:') {
-    throw new MailxClientError({ code: 'validation', message: 'Unsupported URL scheme', field: 'url' })
+    throw new LettaiClientError({ code: 'validation', message: 'Unsupported URL scheme', field: 'url' })
   }
   window.open(parsed.toString(), '_blank', 'noopener,noreferrer')
 }
@@ -257,7 +257,7 @@ export class SseHub {
     if (this.source || this.stopped || typeof EventSource === 'undefined') return
     this.generation += 1
     const es = new EventSource('/api/v1/events', { withCredentials: true })
-    es.addEventListener('mailx-state', (ev: MessageEvent) => {
+    es.addEventListener('lettai-state', (ev: MessageEvent) => {
       try {
         const parsed = JSON.parse(String(ev.data)) as { event?: string; payload?: unknown }
         if (parsed.event) {
@@ -370,7 +370,7 @@ export class SseHub {
   }
 }
 
-export function createHttpClient(): MailxClient {
+export function createHttpClient(): LettaiClient {
   const sse = new SseHub()
   const canceledOAuthSessions = new Set<string>()
 
@@ -399,23 +399,23 @@ export function createHttpClient(): MailxClient {
         credentials: 'same-origin',
       })
     } catch {
-      throw new MailxClientError(transportError())
+      throw new LettaiClientError(transportError())
     }
 
     if (response.status === 401) {
       sse.close()
       notifyWebSessionExpired()
-      throw new MailxClientError({ code: 'transport', message: '登录状态已过期，请重新登录。', field: null })
+      throw new LettaiClientError({ code: 'transport', message: '登录状态已过期，请重新登录。', field: null })
     }
 
     let envelope: ApiResult<T>
     try {
       envelope = (await response.json()) as ApiResult<T>
     } catch {
-      throw new MailxClientError(transportError())
+      throw new LettaiClientError(transportError())
     }
     if (envelope.ok === false) {
-      throw new MailxClientError(envelope.error)
+      throw new LettaiClientError(envelope.error)
     }
     return envelope.data
   }
@@ -438,21 +438,21 @@ export function createHttpClient(): MailxClient {
         credentials: 'same-origin',
       })
     } catch {
-      throw new MailxClientError(transportError())
+      throw new LettaiClientError(transportError())
     }
     if (response.status === 401) {
       sse.close()
       notifyWebSessionExpired()
-      throw new MailxClientError(transportError('登录状态已过期，请重新登录。'))
+      throw new LettaiClientError(transportError('登录状态已过期，请重新登录。'))
     }
     if (!response.ok) {
       try {
         const errEnv = (await response.json()) as ApiResult<unknown>
-        if (errEnv.ok === false) throw new MailxClientError(errEnv.error)
+        if (errEnv.ok === false) throw new LettaiClientError(errEnv.error)
       } catch (inner) {
-        if (inner instanceof MailxClientError) throw inner
+        if (inner instanceof LettaiClientError) throw inner
       }
-      throw new MailxClientError(transportError())
+      throw new LettaiClientError(transportError())
     }
     const blob = await response.blob()
     const filename = parseContentDispositionFilename(
@@ -511,7 +511,7 @@ export function createHttpClient(): MailxClient {
           if (canceledOAuthSessions.has(sessionId)) break
           if (polled.status === 'complete') return polled.result
         }
-        throw new MailxClientError({ code: 'oauthSessionExpired', message: '', field: null })
+        throw new LettaiClientError({ code: 'oauthSessionExpired', message: '', field: null })
       } finally {
         canceledOAuthSessions.delete(sessionId)
       }
@@ -546,7 +546,7 @@ export function createHttpClient(): MailxClient {
           if (canceledOAuthSessions.has(sessionId)) break
           if (polled.status === 'complete') return polled.result
         }
-        throw new MailxClientError({ code: 'oauthSessionExpired', message: '', field: null })
+        throw new LettaiClientError({ code: 'oauthSessionExpired', message: '', field: null })
       } finally {
         canceledOAuthSessions.delete(sessionId)
       }
@@ -741,7 +741,7 @@ export function createHttpClient(): MailxClient {
           method: 'POST',
           headers: {
             'Content-Type': 'application/octet-stream',
-            'x-mailx-file-name': encodeURIComponent(fileName),
+            'x-lettai-file-name': encodeURIComponent(fileName),
           },
           body: new Blob([Uint8Array.from(bytes)]),
         },
@@ -785,7 +785,7 @@ export function createHttpClient(): MailxClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/octet-stream',
-          'x-mailx-file-name': encodeURIComponent(fileName),
+          'x-lettai-file-name': encodeURIComponent(fileName),
         },
         body: new Blob([Uint8Array.from(bytes)]),
       })

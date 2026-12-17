@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { i18n } from '@/i18n'
 import { exampleAccount, testClient } from './test-fixtures'
 import { AddAccountDialog } from './add-account-dialog'
@@ -438,7 +438,7 @@ describe('add account wizard', () => {
 
   it.each([NETEASE_163_PROVIDER, NETEASE_126_PROVIDER, NETEASE_YEAH_PROVIDER, MAIL_139_PROVIDER])('returns a rejected $id credential to an empty field while preserving the address', async (provider) => {
     const client = testClient()
-    client.createAccount.mockRejectedValue(new MailxClientError({ code: 'validation', field: 'sharedPassword', message: 'PRIVATE_SYNTHETIC_SERVER_RESPONSE' }))
+    client.createAccount.mockRejectedValue(new LettaiClientError({ code: 'validation', field: 'sharedPassword', message: 'PRIVATE_SYNTHETIC_SERVER_RESPONSE' }))
     const { dialog } = renderDialog(client)
     await chooseProvider(dialog, provider)
     const emailAddress = `synthetic@${provider.preset!.domains[0]}`
@@ -542,7 +542,7 @@ describe('add account wizard', () => {
 
   it('returns a rejected QQ credential to an empty authorization-code field without losing the address', async () => {
     const client = testClient()
-    client.createAccount.mockRejectedValue(new MailxClientError({ code: 'validation', field: 'sharedPassword', message: '凭证无效。' }))
+    client.createAccount.mockRejectedValue(new LettaiClientError({ code: 'validation', field: 'sharedPassword', message: '凭证无效。' }))
     const { dialog } = renderDialog(client)
     await chooseQq(dialog)
     fillQqConnection(dialog)
@@ -576,7 +576,7 @@ describe('add account wizard', () => {
 
   it('shows a rejected sender name on the profile step', async () => {
     const client = testClient()
-    client.createAccount.mockRejectedValue(new MailxClientError({ code: 'validation', field: 'senderName', message: '发件人名称过长。' }))
+    client.createAccount.mockRejectedValue(new LettaiClientError({ code: 'validation', field: 'senderName', message: '发件人名称过长。' }))
     const { dialog } = renderDialog(client)
     await toProfile(dialog)
     await userEvent.click(within(dialog).getByRole('button', { name: '完成' }))
@@ -595,7 +595,7 @@ describe('add account wizard', () => {
 
   it.each(['紫', '不标识'])('returns to a rejected connection without losing an explicit %s choice', async (choice) => {
     const client = testClient()
-    client.createAccount.mockRejectedValue(new MailxClientError({ code: 'validation', field: 'imap.host', message: '无法使用这个主机。' }))
+    client.createAccount.mockRejectedValue(new LettaiClientError({ code: 'validation', field: 'imap.host', message: '无法使用这个主机。' }))
     const { dialog } = renderDialog(client)
     await toProfile(dialog)
     await userEvent.click(within(dialog).getByRole('radio', { name: choice }))
@@ -734,7 +734,7 @@ describe('add account wizard', () => {
       await toSignInStep(dialog, MICROSOFT_PERSONAL_PROVIDER)
       expect(within(dialog).getByText('第 2 步，共 3 步')).toBeInTheDocument()
       expect(within(dialog).getByText('添加 Outlook 邮箱')).toBeInTheDocument()
-      expect(within(dialog).getByText('MailX 会在浏览器中打开微软的登录页面。')).toBeInTheDocument()
+      expect(within(dialog).getByText('LettAi 会在浏览器中打开微软的登录页面。')).toBeInTheDocument()
       expect(within(dialog).queryByLabelText('邮箱地址')).not.toBeInTheDocument()
       expect(within(dialog).queryByLabelText('IMAP 主机')).not.toBeInTheDocument()
       expect(within(dialog).queryByLabelText('收发密码')).not.toBeInTheDocument()
@@ -821,7 +821,7 @@ describe('add account wizard', () => {
       const client = testClient()
       client.finishOAuthAccount.mockResolvedValue({ kind: 'needsMailbox', suggestion: 'alias@outlook.com' })
       client.confirmOAuthMailbox
-        .mockRejectedValueOnce(new MailxClientError({ code: 'oauthMailboxRefused', message: '', field: null }))
+        .mockRejectedValueOnce(new LettaiClientError({ code: 'oauthMailboxRefused', message: '', field: null }))
         .mockResolvedValueOnce({ kind: 'verified', emailAddress: 'right@outlook.com' })
       const { dialog } = renderDialog(client)
       await userEvent.click(await toSignInStep(dialog, MICROSOFT_PERSONAL_PROVIDER))
@@ -840,7 +840,7 @@ describe('add account wizard', () => {
     it('goes back to signing in with the reason when the sign-in session ran out while asking for the address', async () => {
       const client = testClient()
       client.finishOAuthAccount.mockResolvedValue({ kind: 'needsMailbox', suggestion: null })
-      client.confirmOAuthMailbox.mockRejectedValue(new MailxClientError({ code: 'oauthSessionExpired', message: '', field: null }))
+      client.confirmOAuthMailbox.mockRejectedValue(new LettaiClientError({ code: 'oauthSessionExpired', message: '', field: null }))
       const { dialog } = renderDialog(client)
       await userEvent.click(await toSignInStep(dialog, MICROSOFT_PERSONAL_PROVIDER))
       fireEvent.change(await within(dialog).findByLabelText('邮箱地址'), { target: { value: 'x@outlook.com' } })
@@ -854,7 +854,7 @@ describe('add account wizard', () => {
       const client = testClient()
       let release: (reason: unknown) => void = () => undefined
       client.finishOAuthAccount.mockImplementation(() => new Promise((_resolve, reject) => { release = reject }))
-      client.cancelOAuthAccount.mockImplementation(async () => { release(new MailxClientError({ code: 'oauthSessionExpired', message: '', field: null })) })
+      client.cancelOAuthAccount.mockImplementation(async () => { release(new LettaiClientError({ code: 'oauthSessionExpired', message: '', field: null })) })
       const { dialog, onCreated } = renderDialog(client)
       await userEvent.click(await toSignInStep(dialog, MICROSOFT_PERSONAL_PROVIDER))
       expect(await within(dialog).findByText('请在浏览器中完成登录')).toBeInTheDocument()
@@ -870,11 +870,11 @@ describe('add account wizard', () => {
     it.each([
       ['oauthUsePersonalEntry', /请改用“Outlook”入口添加/],
       ['oauthUseOrganizationEntry', /请改用“Microsoft 365 \/ Exchange”入口添加/],
-      ['oauthAuthorizationDenied', /登录时没有允许 MailX 访问邮箱/],
+      ['oauthAuthorizationDenied', /登录时没有允许 LettAi 访问邮箱/],
       ['oauthNetwork', /暂时连不上邮箱服务商/],
     ] as const)('shows a plain message on step 2 for %s and lets the user sign in again', async (code, text) => {
       const client = testClient()
-      client.finishOAuthAccount.mockRejectedValue(new MailxClientError({ code, message: '', field: null }))
+      client.finishOAuthAccount.mockRejectedValue(new LettaiClientError({ code, message: '', field: null }))
       const { dialog, onCreated } = renderDialog(client)
       await userEvent.click(await toSignInStep(dialog, MICROSOFT_PERSONAL_PROVIDER))
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(text)
@@ -899,7 +899,7 @@ describe('add account wizard', () => {
 
     it('returns to the sign-in step with the reason when the signed-in session ran out before the account was created', async () => {
       const client = testClient()
-      client.createOAuthAccount.mockRejectedValue(new MailxClientError({ code: 'oauthSessionExpired', message: '', field: null }))
+      client.createOAuthAccount.mockRejectedValue(new LettaiClientError({ code: 'oauthSessionExpired', message: '', field: null }))
       const { dialog, onCreated } = renderDialog(client)
       await userEvent.click(await toSignInStep(dialog, MICROSOFT_PERSONAL_PROVIDER))
       await within(dialog).findByText('第 3 步，共 3 步')
@@ -912,7 +912,7 @@ describe('add account wizard', () => {
 
     it('stays on the naming step with the profile error and keeps the session for a retry', async () => {
       const client = testClient()
-      client.createOAuthAccount.mockRejectedValueOnce(new MailxClientError({ code: 'validation', message: '', field: 'displayName' }))
+      client.createOAuthAccount.mockRejectedValueOnce(new LettaiClientError({ code: 'validation', message: '', field: 'displayName' }))
       const { dialog, onCreated } = renderDialog(client)
       await userEvent.click(await toSignInStep(dialog, MICROSOFT_PERSONAL_PROVIDER))
       await within(dialog).findByText('第 3 步，共 3 步')

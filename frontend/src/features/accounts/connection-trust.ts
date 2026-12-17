@@ -1,5 +1,5 @@
 import type { Account, ConnectionInput } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { draftToConnection, draftToRoute, initialDraft } from './account-draft'
 
 /** An endpoint that can hold one trusted certificate. */
@@ -19,7 +19,7 @@ export function fullFingerprint(sha256: string): string {
  * the route as they are. Fails when a credential would have to be re-entered;
  * the caller then points to "Edit connection".
  */
-export async function trustSavedCertificate(client: MailxClient, account: Account, protocol: MailProtocol, sha256: string): Promise<Account> {
+export async function trustSavedCertificate(client: LettaiClient, account: Account, protocol: MailProtocol, sha256: string): Promise<Account> {
   let connection: ConnectionInput
   if (protocol === 'ews') {
     if (!('ews' in account) || account.authentication.kind !== 'ewsNtlm' || !account.authentication.credential.passwordConfigured) throw new Error('not a saved Exchange account')

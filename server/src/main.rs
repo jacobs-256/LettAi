@@ -1,4 +1,4 @@
-//! `mailx-server` entrypoint: subcommand parsing, signal handling and listener
+//! `lettai-server` entrypoint: subcommand parsing, signal handling and listener
 //! binding. The HTTP surface, authentication and tenant lifecycle live in the
 //! library target so they can be exercised by `tests/`.
 
@@ -9,9 +9,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mailx_server::auth::AuthStore;
-use mailx_server::config::ServerConfig;
-use mailx_server::state::AppState;
+use lettai_server::auth::AuthStore;
+use lettai_server::config::ServerConfig;
+use lettai_server::state::AppState;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
@@ -36,14 +36,14 @@ fn main() -> ExitCode {
 fn print_usage() {
     eprintln!(
         "Usage:
-  mailx-server [serve]
-  mailx-server healthcheck
-  mailx-server reset-local-admin --data-dir <DIR> --email <EMAIL>"
+  lettai-server [serve]
+  lettai-server healthcheck
+  lettai-server reset-local-admin --data-dir <DIR> --email <EMAIL>"
     );
 }
 
 fn run_healthcheck() -> ExitCode {
-    let bind_raw = std::env::var("MAILX_BIND").unwrap_or_else(|_| "127.0.0.1:8080".to_owned());
+    let bind_raw = std::env::var("LETTAI_BIND").unwrap_or_else(|_| "127.0.0.1:8080".to_owned());
     let port = bind_raw
         .rsplit_once(':')
         .and_then(|(_, p)| p.trim().parse::<u16>().ok())
@@ -74,7 +74,7 @@ fn run_healthcheck() -> ExitCode {
 }
 
 fn run_reset_local_admin(args: &[String]) -> ExitCode {
-    let mut data_dir: Option<PathBuf> = std::env::var("MAILX_DATA_DIR").ok().map(PathBuf::from);
+    let mut data_dir: Option<PathBuf> = std::env::var("LETTAI_DATA_DIR").ok().map(PathBuf::from);
     let mut email: Option<String> = None;
 
     let mut i = 0;
@@ -107,7 +107,7 @@ fn run_reset_local_admin(args: &[String]) -> ExitCode {
     };
 
     let master_key = ServerConfig::optional_master_key_from_env();
-    match AuthStore::reset_local_admin_cli_with_key(&dir, &addr, "MailX", master_key.as_deref()) {
+    match AuthStore::reset_local_admin_cli_with_key(&dir, &addr, "LettAi", master_key.as_deref()) {
         Ok((temp_password, totp_secret, otpauth_uri, recovery_codes)) => {
             println!("Local administrator reset completed for {addr}.");
             println!("All existing web sessions have been revoked.");
@@ -131,12 +131,12 @@ fn run_server() -> ExitCode {
     let config = match ServerConfig::from_env() {
         Ok(cfg) => cfg,
         Err(err) => {
-            eprintln!("[mailx-server] configuration error (fail-closed): {err}");
+            eprintln!("[lettai-server] configuration error (fail-closed): {err}");
             return ExitCode::FAILURE;
         }
     };
 
-    mailx_core::set_outbound_policy(mailx_core::OutboundPolicy::Hosted {
+    lettai_core::set_outbound_policy(lettai_core::OutboundPolicy::Hosted {
         allow_private_outbound: config.allow_private_outbound,
         allowed_private_hosts: config.allowed_private_hosts.clone().into(),
         allow_custom_proxies: config.allow_custom_proxies,
@@ -148,7 +148,7 @@ fn run_server() -> ExitCode {
     {
         Ok(r) => r,
         Err(err) => {
-            eprintln!("[mailx-server] failed to initialize Tokio runtime: {err}");
+            eprintln!("[lettai-server] failed to initialize Tokio runtime: {err}");
             return ExitCode::FAILURE;
         }
     };
@@ -157,7 +157,7 @@ fn run_server() -> ExitCode {
         let state = match AppState::new(config) {
             Ok(s) => s,
             Err(err) => {
-                eprintln!("[mailx-server] startup failed: {err}");
+                eprintln!("[lettai-server] startup failed: {err}");
                 return ExitCode::FAILURE;
             }
         };
@@ -166,7 +166,7 @@ fn run_server() -> ExitCode {
             Ok(l) => l,
             Err(err) => {
                 eprintln!(
-                    "[mailx-server] failed to bind main listener {}: {err}",
+                    "[lettai-server] failed to bind main listener {}: {err}",
                     state.config.bind_addr
                 );
                 return ExitCode::FAILURE;
@@ -176,7 +176,7 @@ fn run_server() -> ExitCode {
             Ok(l) => l,
             Err(err) => {
                 eprintln!(
-                    "[mailx-server] failed to bind body sandbox listener {}: {err}",
+                    "[lettai-server] failed to bind body sandbox listener {}: {err}",
                     state.config.body_bind_addr
                 );
                 return ExitCode::FAILURE;
@@ -191,7 +191,7 @@ fn run_server() -> ExitCode {
             .unwrap_or(state.config.body_bind_addr);
 
         eprintln!(
-            "[mailx-server] ready: main_bind={main_local} body_bind={body_local} public_origin={} body_origin={} auth_mode={}",
+            "[lettai-server] ready: main_bind={main_local} body_bind={body_local} public_origin={} body_origin={} auth_mode={}",
             state.config.public_origin,
             state.config.body_origin,
             state.config.auth_mode.as_str()
@@ -201,9 +201,9 @@ fn run_server() -> ExitCode {
         let mut main_rx = shutdown_rx.clone();
         let mut body_rx = shutdown_rx.clone();
 
-        let main_app = mailx_server::api::router(Arc::clone(&state))
+        let main_app = lettai_server::api::router(Arc::clone(&state))
             .into_make_service_with_connect_info::<SocketAddr>();
-        let body_app = mailx_server::body_server::router(Arc::clone(&state.tenants));
+        let body_app = lettai_server::body_server::router(Arc::clone(&state.tenants));
 
         let main_task = tokio::spawn(async move {
             axum::serve(main_listener, main_app)
@@ -223,7 +223,7 @@ fn run_server() -> ExitCode {
 
         wait_for_shutdown_signal().await;
         eprintln!(
-            "[mailx-server] shutdown signal received; draining HTTP servers and tenant runtimes..."
+            "[lettai-server] shutdown signal received; draining HTTP servers and tenant runtimes..."
         );
         let _ = shutdown_tx.send(true);
 
@@ -234,7 +234,7 @@ fn run_server() -> ExitCode {
 
         state.tenants.shutdown_all().await;
         drop(state);
-        eprintln!("[mailx-server] graceful shutdown complete.");
+        eprintln!("[lettai-server] graceful shutdown complete.");
         ExitCode::SUCCESS
     })
 }

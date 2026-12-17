@@ -27,12 +27,12 @@ function fakeHost(chrome: Partial<WindowChrome> & Pick<WindowChrome, 'platform'>
 
 async function renderTitleBar(host: WindowHost) {
   render(
-    <TitleBar host={host} title="MailX">
+    <TitleBar host={host} title="LettAi">
       <button type="button">搜索</button>
     </TitleBar>,
   )
   const header = screen.getByRole('banner')
-  await screen.findByText('MailX')
+  await screen.findByText('LettAi')
   await vi.waitFor(() => expect(header.dataset.platform).toBeDefined())
   return header
 }
@@ -196,7 +196,7 @@ describe('TitleBar', () => {
     fireEvent.mouseDown(header, { button: 2, detail: 1 })
     expect(perform).not.toHaveBeenCalled()
 
-    fireEvent.mouseDown(screen.getByText('MailX'), { button: 0, detail: 1 })
+    fireEvent.mouseDown(screen.getByText('LettAi'), { button: 0, detail: 1 })
     expect(perform).toHaveBeenLastCalledWith('startDragging')
 
     fireEvent.mouseDown(header, { button: 0, detail: 2 })
@@ -233,7 +233,7 @@ describe('TitleBar', () => {
   })
 
   it('renders a plain bar without a window host', () => {
-    render(<TitleBar host={null} title="MailX" />)
+    render(<TitleBar host={null} title="LettAi" />)
     expect(screen.getByRole('banner').querySelector('[data-window-button]')).toBeNull()
   })
 })
@@ -243,7 +243,7 @@ describe('TitleBarActions', () => {
     const { host, perform } = fakeHost({ platform: 'windows', trailing: ['close'] })
     render(
       <TitleBarSlotsProvider>
-        <TitleBar host={host} title="MailX" />
+        <TitleBar host={host} title="LettAi" />
         <TitleBarActions side="leading"><button type="button">折叠</button></TitleBarActions>
         <TitleBarActions side="center"><input aria-label="搜索" /></TitleBarActions>
         <TitleBarActions side="trailing"><button type="button">更多</button></TitleBarActions>
@@ -270,7 +270,7 @@ describe('TitleBarActions', () => {
       function Harness({ visible }: { visible: boolean }) {
         return (
           <TitleBarSlotsProvider>
-            <TitleBar host={host} title="MailX" />
+            <TitleBar host={host} title="LettAi" />
             <TitleBarActions side="trailing" order={-4} visible={visible}>
               <button type="button">云同步</button>
             </TitleBarActions>

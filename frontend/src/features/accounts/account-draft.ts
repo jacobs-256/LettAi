@@ -1,6 +1,6 @@
 import { t } from '@/i18n'
 import type { Account, AuthenticationMode, ConnectionConfig, ConnectionInput, Pop3Connection, ProxyKind, RouteInput, SecretUpdate } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { providerEmailRequired, type MailProvider } from './providers'
 
 export type ConnectionDraft = Omit<ConnectionConfig, 'port'> & { port: string; plaintextApproval?: string }
@@ -178,7 +178,7 @@ export function clearSecrets(draft: AccountDraft): AccountDraft {
 }
 
 function invalid(field: string, message: string): never {
-  throw new MailxClientError({ code: 'validation', field, message })
+  throw new LettaiClientError({ code: 'validation', field, message })
 }
 
 function port(value: string, field: string): number {

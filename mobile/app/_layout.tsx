@@ -8,11 +8,11 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { MailxAppProvider } from "@/state/app-context";
-import { useMailxTheme } from "@/theme/theme-context";
+import { LettaiAppProvider } from "@/state/app-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 function RootStack() {
-  const { palette, isDark } = useMailxTheme();
+  const { palette, isDark } = useLettaiTheme();
 
   return (
     <>
@@ -77,9 +77,9 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
-          <MailxAppProvider>
+          <LettaiAppProvider>
             <RootStack />
-          </MailxAppProvider>
+          </LettaiAppProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

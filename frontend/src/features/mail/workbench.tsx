@@ -7,12 +7,12 @@ import { reportFailureTo } from '@/lib/report-failure'
 import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Account, AccountSyncState, EmailListQuery, EmailSummary, FolderRole, MailAddress, MailCategory, MailProfile, OutboxItem } from '@/generated/accounts'
+import type { Account, AccountSyncState, EmailListQuery, EmailSummary, Folder, FolderRole, MailAddress, MailCategory, MailProfile, OutboxItem } from '@/generated/accounts'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/ui/toast'
 import { usePanelRef } from 'react-resizable-panels'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
-import { clientFailureCode, type MailxClient } from '@/lib/mailx-client'
+import { clientFailureCode, type LettaiClient } from '@/lib/lettai-client'
 import { composeKeys, identityKeys, mailKeys, tagKeys } from '@/lib/query-client'
 import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
 import type { SwipeReaderAction } from './inbox-swipe'
@@ -62,7 +62,7 @@ import { MarkScopeReadDialog } from './mark-scope-read-dialog'
 import { useMarkScopeRead } from './use-mark-scope-read'
 import { useEmailPreviews } from './use-email-previews'
 import { loadMailTree } from './mail-tree'
-import { DeleteForGoodDialog } from './delete-for-good-dialog'
+import { DeleteForGoodDialog, EmptyFolderDialog } from './delete-for-good-dialog'
 import { canArchive, useArchiveEmail, useArchiveEmails, useArchiveInboxCategory } from './use-archive-email'
 import { canSnoozeEmail, useSnoozeEmail } from './use-snooze-email'
 import { SnoozePickerDialog } from './snooze-picker'
@@ -128,7 +128,7 @@ type OpenedState = OpenedEmail & { source: string | null; swipeAction?: SwipeRea
  */
 type ContactView = { address: string; senderName: string | null; name: string | null; accountId: string | null }
 
-export function Workbench({ client }: { client: MailxClient }) {
+export function Workbench({ client }: { client: LettaiClient }) {
   useTranslation()
   const queryClient = useQueryClient()
   const [settings, setSettings] = useState<SettingsTarget | null>(null)
@@ -1933,42 +1933,38 @@ export function Workbench({ client }: { client: MailxClient }) {
     </Button>
   )
 
-  const dialog = (
-    <>
-      <SettingsDialog
-        client={client}
-        target={settings}
-        onClose={() => setSettings(null)}
-        onOpenAccounts={() => {
-          setSettings(null)
-          setAccountsTarget({})
-        }}
-        onReplayOnboarding={() => {
-          setSettings(null)
-          setOnboarding({ mode: 'replay', initialAct: 'welcome' })
-        }}
-        onViewContact={(person) => {
-          contactOpenSeq.current += 1
-          setSettings(null)
-          setSearch(EMPTY_SEARCH)
-          setFilter('all')
-          if (!mailView) setMailbox({ kind: 'unified', role: 'inbox' })
-          savedScroll.current = liveScroll.current
-          setContact({
-            address: person.address.trim(),
-            senderName: person.senderName?.trim() || null,
-            name: person.name?.trim() || null,
-            accountId: mailView ? selectedAccountId : null,
-          })
-          setSlide('forward')
-          if (oneAtATime) closeReader()
-        }}
-      />
-      <QuickAiSetupDialog
-        client={client}
-        open={aiSetupOpen}
-        onClose={() => setAiSetupOpen(false)}
-      />
+  const settingsPane = (
+    <SettingsDialog
+      client={client}
+      target={settings}
+      onClose={() => setSettings(null)}
+      onOpenAccounts={() => {
+        setSettings(null)
+        setAccountsTarget({})
+      }}
+      onReplayOnboarding={() => {
+        setSettings(null)
+        setOnboarding({ mode: 'replay', initialAct: 'welcome' })
+      }}
+      onViewContact={(person) => {
+        contactOpenSeq.current += 1
+        setSettings(null)
+        setSearch(EMPTY_SEARCH)
+        setFilter('all')
+        if (!mailView) setMailbox({ kind: 'unified', role: 'inbox' })
+        savedScroll.current = liveScroll.current
+        setContact({
+          address: person.address.trim(),
+          senderName: person.senderName?.trim() || null,
+          name: person.name?.trim() || null,
+          accountId: mailView ? selectedAccountId : null,
+        })
+        setSlide('forward')
+        if (oneAtATime) closeReader()
+      }}
+    />
+  )
+  const accountsPane = (
       <AccountsDialog
         client={client}
         target={accountsTarget}
@@ -2010,6 +2006,14 @@ export function Workbench({ client }: { client: MailxClient }) {
             await saveProfiles({ profiles: nextProfiles })
           },
         } : undefined}
+      />
+  )
+  const dialog = (
+    <>
+      <QuickAiSetupDialog
+        client={client}
+        open={aiSetupOpen}
+        onClose={() => setAiSetupOpen(false)}
       />
       {profileEditor && <MailProfileDialog
         key={profileEditor.id ?? 'new'}
@@ -2111,7 +2115,7 @@ export function Workbench({ client }: { client: MailxClient }) {
     : null)
   if (activeOnboarding) {
     return (
-      <>
+      <div className="absolute inset-0 flex min-h-0 flex-col">
         <OnboardingStage
           client={client}
           initialAct={activeOnboarding.initialAct}
@@ -2123,8 +2127,9 @@ export function Workbench({ client }: { client: MailxClient }) {
           onOpenSettings={setSettings}
           onComplete={finishOnboarding}
         />
+        <div className="absolute inset-0 z-30 empty:hidden">{settingsPane}{accountsPane}</div>
         {dialog}
-      </>
+      </div>
     )
   }
   const showAccountBadges = !selectedAccountId && mailView && profileAccounts.length > 1
@@ -2221,10 +2226,26 @@ export function Workbench({ client }: { client: MailxClient }) {
     folders: navFolders,
     syncStates: currentSyncStates,
     mailbox: activeMailbox,
-    onSelect: selectMailbox,
-    onOpenAccounts: (accountId?: string) => setAccountsTarget(accountId ? { accountId } : {}),
-    onOpenSettings: () => setSettings({ section: 'general' }),
-    onCompose: (intent?: OpenIntent) => void compose.compose(intent),
+    onSelect: (next: Mailbox) => {
+      setSettings(null)
+      setAccountsTarget(null)
+      selectMailbox(next)
+    },
+    onOpenAccounts: (accountId?: string) => {
+      setSettings(null)
+      setAccountsTarget(accountId ? { accountId } : {})
+    },
+    onOpenSettings: () => {
+      setAccountsTarget(null)
+      setSettings({ section: 'general' })
+    },
+    settingsOpen: settings !== null,
+    accountsOpen: accountsTarget !== null,
+    onCompose: (intent?: OpenIntent) => {
+      setSettings(null)
+      setAccountsTarget(null)
+      void compose.compose(intent)
+    },
     draftCount,
     draftCountsByAccount,
     outboxCount,
@@ -2235,6 +2256,10 @@ export function Workbench({ client }: { client: MailxClient }) {
     client,
     onFoldersChanged: refreshAccounts,
     onMarkScopeRead: requestScopedMarkRead,
+    onEmptyFolder: (folder: Folder) => {
+      const open = openedSummaryRef.current
+      deleteEmail.requestEmptyFolder(folder, open?.folderId === folder.id ? open.id : null)
+    },
     tags: mailTags.tags,
     onCreateTag: mailTags.createTag,
     onUpdateTag: mailTags.updateTag,
@@ -2259,8 +2284,8 @@ export function Workbench({ client }: { client: MailxClient }) {
         onNavChange={saveLayout}
         nav={<MailSidebar {...sidebarProps} loading={treeLoading} />}
         rail={<MailRail {...sidebarProps} />}
-        asideRoom={assistantShown ? { aside: assistantWidth, content: mailView ? READER_MIN : LIST_MIN + READER_MIN } : undefined}
-        aside={assistantShown ? (overlay) => (
+        asideRoom={!settings && !accountsTarget && assistantShown ? { aside: assistantWidth, content: mailView ? READER_MIN : LIST_MIN + READER_MIN } : undefined}
+        aside={!settings && !accountsTarget && assistantShown ? (overlay) => (
           <FailureBoundary area="assistant" onFailure={reportFailureTo(client)}>
           <AssistantIsland
             client={client}
@@ -2614,6 +2639,11 @@ export function Workbench({ client }: { client: MailxClient }) {
               })}
               canSnooze={(email) => canSnoozeEmail(email, folders)}
               onDelete={deleteEmail.request}
+              onEmptyFolder={deleteEmail.requestEmpty}
+              canEmptyFolder={(email) => {
+                const folder = folders.find((item) => item.id === email.folderId)
+                return folder?.role === 'junk' || folder?.role === 'trash'
+              }}
               onRemoveLocal={requestRemoveLocal}
               canArchive={(email) => Boolean(archiveEmail && canArchive(email, folders))}
               moving={moving}
@@ -2762,6 +2792,7 @@ export function Workbench({ client }: { client: MailxClient }) {
         {/* The Now page has no reader to fold. */}
         {accounts.length > 0 && !nowPage && !singlePane && <ReaderToggle collapsed={readerCollapsed} onToggle={toggleReader} />}
         {capsuleShown && <AssistantCapsule view={assistantView} onOpen={openAssistant} facts={capsuleFacts} onAsk={askAssistant} />}
+        <div className="absolute inset-0 z-30 empty:hidden">{settingsPane}{accountsPane}</div>
       </ShellLayout>
       </AvatarSourceProvider>
       {dialog}
@@ -2786,6 +2817,7 @@ export function Workbench({ client }: { client: MailxClient }) {
         }}
       />
       <DeleteForGoodDialog {...deleteEmail.confirmation} />
+      <EmptyFolderDialog {...deleteEmail.emptyConfirmation} />
       <MoveToFolderDialog
         {...moveEmail.picker}
         folders={folders}

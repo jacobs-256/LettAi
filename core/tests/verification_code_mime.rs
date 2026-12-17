@@ -2,7 +2,7 @@
 //! They do not establish accuracy on real provider templates.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use mailx_core::mail::verification_code::{
+use lettai_core::mail::verification_code::{
     Detection, DetectionError, MAX_EML_BYTES, MAX_TEXT_BYTES, detect_eml,
 };
 

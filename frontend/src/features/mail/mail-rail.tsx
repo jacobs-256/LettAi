@@ -39,6 +39,7 @@ import { buildFolderTree, countedUnread, type FolderNode } from './folder-tree'
 import { folderLabel, mailboxAccountId, type Mailbox } from './mailbox'
 import { openIntent } from '@/features/outbox/use-compose'
 import { AccountContextMenu } from './account-context-menu'
+import { ServerFolderDialog, type ServerFolderTarget } from './server-folder-dialog'
 import { FolderContextMenu } from './folder-context-menu'
 import { COMPOSE_SHORTCUT, ROLE_ICONS, type MailSidebarProps } from './sidebar-shared'
 import { TagDot } from './tag-badge'
@@ -117,7 +118,7 @@ function flatten(nodes: FolderNode[], depth = 0): { node: FolderNode; depth: num
  * 更多 and each account open a menu rather than a tree, so the rail stays one
  * column wide.
  */
-export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailbox, onSelect, onOpenAccounts, onOpenSettings, onCompose, draftCount, outboxCount, showBlocked = false, onRefresh, onChangeAccountColor, onMarkScopeRead, tags = [] }: Omit<MailSidebarProps, 'loading'>) {
+export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailbox, onSelect, onOpenAccounts, onOpenSettings, settingsOpen = false, accountsOpen = false, onCompose, draftCount, outboxCount, showBlocked = false, onRefresh, onChangeAccountColor, client, onFoldersChanged, onMarkScopeRead, tags = [] }: Omit<MailSidebarProps, 'loading'>) {
   useTranslation()
   const [prevScopeKey, setPrevScopeKey] = useState(profileScopeKey)
   const [swapPhase, setSwapPhase] = useState<'a' | 'b' | null>(null)
@@ -133,17 +134,19 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
   const showSnoozed = snoozedTotal > 0 || mailbox.kind === 'snoozed'
   const junkUnread = folders.some((folder) => folder.selectable && folder.role === 'junk' && folder.countsKnown && folder.unreadCount > 0)
   const hasSyncFailure = accounts.some((account) => visibleSyncFailure(syncStates[account.id]))
-  const isUnified = (role: FolderRole) => mailbox.kind === 'unified' && mailbox.role === role
-  const moreActive = isUnified('junk') || isUnified('trash') || (mailbox.kind === 'archived' && !mailbox.accountId) || (mailbox.kind === 'blocked' && !mailbox.accountId)
-  const tagsActive = mailbox.kind === 'tag'
+  const highlighted = settingsOpen || accountsOpen ? null : mailbox
+  const isUnified = (role: FolderRole) => highlighted?.kind === 'unified' && highlighted.role === role
+  const moreActive = isUnified('junk') || isUnified('trash') || (highlighted?.kind === 'archived' && !highlighted.accountId) || (highlighted?.kind === 'blocked' && !highlighted.accountId)
+  const tagsActive = highlighted?.kind === 'tag'
   const tagsUnread = tags.reduce((total, tag) => total + tag.unreadCount, 0)
   const choose = (next: Mailbox) => () => onSelect(next)
+  const [creatingServerFolder, setCreatingServerFolder] = useState<ServerFolderTarget | null>(null)
 
   return (
     <div data-slot="mail-rail" className="flex h-full min-h-0 flex-col items-center gap-1 py-2">
       <RailItem icon={PencilEdit02Icon} label={t('mail:composeShortcut', { shortcut: COMPOSE_SHORTCUT })} onClick={(event) => onCompose(openIntent(event))} />
       <div className="mt-3 flex flex-col items-center gap-1">
-        <RailItem icon={SunriseIcon} label={t('mail:nowView')} active={mailbox.kind === 'now'} onClick={choose({ kind: 'now' })} />
+        <RailItem icon={SunriseIcon} label={t('mail:nowView')} active={highlighted?.kind === 'now'} onClick={choose({ kind: 'now' })} />
         {onMarkScopeRead ? (
           <FolderContextMenu
             label={t('mail:inbox')}
@@ -174,14 +177,14 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
             mark={unifiedUnread > 0 && <RailCount count={unifiedUnread} />}
           />
         )}
-        <RailItem icon={Mail01Icon} label={t('mail:allUnread')} active={mailbox.kind === 'unread' && !mailbox.accountId} onClick={choose({ kind: 'unread' })} />
-        <RailItem icon={StarIcon} label={t('mail:starredView')} active={mailbox.kind === 'starred' && !mailbox.accountId} onClick={choose({ kind: 'starred' })} />
+        <RailItem icon={Mail01Icon} label={t('mail:allUnread')} active={highlighted?.kind === 'unread' && !highlighted.accountId} onClick={choose({ kind: 'unread' })} />
+        <RailItem icon={StarIcon} label={t('mail:starredView')} active={highlighted?.kind === 'starred' && !highlighted.accountId} onClick={choose({ kind: 'starred' })} />
         {showSnoozed && (
           <RailItem
             icon={Clock01Icon}
             label={t('mail:snoozedView')}
             name={snoozedTotal > 0 ? `${t('mail:snoozedView')} · ${t('mail:snoozedCount', { count: snoozedTotal })}` : t('mail:snoozedView')}
-            active={mailbox.kind === 'snoozed' && !mailbox.accountId}
+            active={highlighted?.kind === 'snoozed' && !highlighted.accountId}
             onClick={choose({ kind: 'snoozed', accountId: null })}
             mark={snoozedTotal > 0 && <RailCount count={snoozedTotal} />}
           />
@@ -190,13 +193,13 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
             standing badge turns into noise. The count is still in the tooltip. */}
         <RailItem
           icon={File01Icon} label={t('mail:drafts')} name={draftCount > 0 ? `${t('mail:drafts')} · ${t('mail:draftCount', { count: draftCount })}` : undefined}
-          active={mailbox.kind === 'drafts' && !mailbox.accountId} onClick={choose({ kind: 'drafts' })}
+          active={highlighted?.kind === 'drafts' && !highlighted.accountId} onClick={choose({ kind: 'drafts' })}
         />
         <RailItem icon={SentIcon} label={t('mail:sent')} active={isUnified('sent')} onClick={choose({ kind: 'unified', role: 'sent' })} />
         {(outboxCount > 0 || mailbox.kind === 'outbox') && (
           <RailItem
             icon={MailUpload01Icon} label={t('mail:outbox')} name={outboxCount > 0 ? `${t('mail:outbox')} · ${t('mail:outboxCount', { count: outboxCount })}` : t('mail:outbox')}
-            active={mailbox.kind === 'outbox' && !mailbox.accountId} onClick={choose({ kind: 'outbox' })}
+            active={highlighted?.kind === 'outbox' && !highlighted.accountId} onClick={choose({ kind: 'outbox' })}
             mark={outboxCount > 0 && <RailCount count={outboxCount} />}
           />
         )}
@@ -210,11 +213,11 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
             <TooltipContent side="right">{t('mail:more')}</TooltipContent>
           </Tooltip>
           <DropdownMenuContent side="right" align="start" className="w-44">
-            <MenuRow icon={Archive03Icon} label={t('mail:archive')} count={archivedUnread} active={mailbox.kind === 'archived' && !mailbox.accountId} onClick={choose({ kind: 'archived', accountId: null })} />
+            <MenuRow icon={Archive03Icon} label={t('mail:archive')} count={archivedUnread} active={highlighted?.kind === 'archived' && !highlighted.accountId} onClick={choose({ kind: 'archived', accountId: null })} />
             <MenuRow icon={SpamIcon} label={t('mail:junk')} dot={junkUnread} active={isUnified('junk')} onClick={choose({ kind: 'unified', role: 'junk' })} />
             <MenuRow icon={Delete02Icon} label={t('mail:trash')} active={isUnified('trash')} onClick={choose({ kind: 'unified', role: 'trash' })} />
             {(showBlocked || mailbox.kind === 'blocked') && (
-              <MenuRow icon={UnavailableIcon} label={t('mail:blockedView')} active={mailbox.kind === 'blocked' && !mailbox.accountId} onClick={choose({ kind: 'blocked' })} />
+              <MenuRow icon={UnavailableIcon} label={t('mail:blockedView')} active={highlighted?.kind === 'blocked' && !highlighted.accountId} onClick={choose({ kind: 'blocked' })} />
             )}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -263,7 +266,7 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
             .reduce((total, folder) => total + folder.archivedUnreadCount, 0)
           const accountTotalUnread = unread + accountArchivedUnread
           const failure = Boolean(visibleSyncFailure(syncStates[account.id]))
-          const active = mailboxAccountId(mailbox) === account.id
+          const active = !settingsOpen && !accountsOpen && mailboxAccountId(mailbox) === account.id
           const name = failure ? `${account.displayName} · ${t('mail:mailSyncFailed')}` : withUnread(account.displayName, unread)
           return (
             <AccountContextMenu
@@ -274,6 +277,7 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
               onCompose={onCompose}
               onOpenAccounts={onOpenAccounts}
               onChangeAccountColor={onChangeAccountColor}
+              onCreateServerFolder={client && 'imap' in account ? () => setCreatingServerFolder({ accountId: account.id, parentId: null }) : undefined}
               markAllRead={onMarkScopeRead ? {
                 enabled: own.length > 0 && (!countsKnown || accountTotalUnread > 0),
                 onTrigger: () => onMarkScopeRead({
@@ -317,7 +321,7 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
                             disabled={!folder.selectable}
                             count={countedUnread(folder)}
                             dot={folder.role === 'junk' && folder.selectable && folder.countsKnown && folder.unreadCount > 0}
-                            active={mailbox.kind === 'folder' && mailbox.folder.id === folder.id}
+                            active={highlighted?.kind === 'folder' && highlighted.folder.id === folder.id}
                             onClick={choose({ kind: 'folder', folder })}
                           />
                         )
@@ -332,7 +336,7 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
                               label={t('mail:snoozedFolder')}
                               depth={depth}
                               count={folder.snoozedCount ?? 0}
-                              active={mailbox.kind === 'snoozed' && mailbox.accountId === account.id}
+                              active={highlighted?.kind === 'snoozed' && highlighted.accountId === account.id}
                               onClick={choose({ kind: 'snoozed', accountId: account.id })}
                             />,
                           )
@@ -344,7 +348,7 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
                             label={t('mail:archivedFolder')}
                             depth={depth}
                             count={folder.archivedUnreadCount}
-                            active={mailbox.kind === 'archived' && mailbox.accountId === account.id}
+                            active={highlighted?.kind === 'archived' && highlighted.accountId === account.id}
                             onClick={choose({ kind: 'archived', accountId: account.id })}
                           />,
                         )
@@ -361,10 +365,18 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
       <div className="flex flex-col items-center gap-1 pt-1">
         <RailItem
           icon={AtSignIcon} label={t('mail:accounts')} name={hasSyncFailure ? `${t('mail:accounts')} · ${t('mail:someAccountsSyncFailed')}` : undefined}
-          onClick={() => onOpenAccounts()} mark={hasSyncFailure && <RailDot alert />}
+          active={accountsOpen} onClick={() => onOpenAccounts()} mark={hasSyncFailure && <RailDot alert />}
         />
-        <RailItem icon={Settings01Icon} label={t('mail:settings')} onClick={onOpenSettings} />
+        <RailItem icon={Settings01Icon} label={t('mail:settings')} active={settingsOpen} onClick={onOpenSettings} />
       </div>
+      {client && (
+        <ServerFolderDialog
+          target={creatingServerFolder}
+          client={client}
+          onClose={() => setCreatingServerFolder(null)}
+          onCreated={() => onFoldersChanged?.()}
+        />
+      )}
     </div>
   )
 }

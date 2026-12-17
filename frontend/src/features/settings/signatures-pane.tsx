@@ -19,7 +19,7 @@ import { AccountAvatar } from '@/features/accounts/account-avatar'
 import { sortAccountsForDisplay } from '@/features/accounts/account-order'
 import { loadMailTree } from '@/features/mail/mail-tree'
 import type { AccountSignatureMode, Signature } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { SettingsGroup, SettingsLoadError, SettingsRow } from './settings-layout'
 import { useSettings } from './settings-queries'
@@ -37,7 +37,7 @@ function signaturePreview(sig: Signature): string {
 }
 
 /** Signature management, shown as groups at the foot of the Compose page. */
-export function SignaturesSection({ client }: { client: MailxClient }) {
+export function SignaturesSection({ client }: { client: LettaiClient }) {
   useTranslation('settings')
   const signatures = useSignatures(client)
   const settings = useSettings(client)

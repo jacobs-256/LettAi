@@ -167,7 +167,7 @@ pub(crate) fn render_stored(
                 .find(|header| {
                     header
                         .name()
-                        .eq_ignore_ascii_case("X-MailX-Deferred-Attachment")
+                        .eq_ignore_ascii_case("X-LettAi-Deferred-Attachment")
                 })
                 .and_then(|header| header.value().as_text())
                 .and_then(|value| value.trim().parse::<u64>().ok())

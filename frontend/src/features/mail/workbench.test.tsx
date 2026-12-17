@@ -30,15 +30,15 @@ describe('workbench', () => {
     const dispatch = subscribe.mock.calls[0][0]
 
     act(() => dispatch('settings'))
-    const settings = await screen.findByRole('dialog', { name: '设置' })
+    const settings = await screen.findByRole('region', { name: '设置' })
     act(() => dispatch({ menuCommand: 'accounts' }))
     expect(settings).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: '邮箱账号', hidden: true })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '邮箱账号', hidden: true })).not.toBeInTheDocument()
 
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(settings).not.toBeInTheDocument())
     act(() => dispatch({ menuCommand: 'accounts' }))
-    expect(await screen.findByRole('dialog', { name: '邮箱账号' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: '邮箱账号' })).toBeInTheDocument()
   })
 
   it('dispatches message commands to picked mail and disables commands with no target', async () => {
@@ -121,11 +121,11 @@ describe('workbench', () => {
     const subject = '您的行程单：北京 — 上海 11月2日'
     const row = (await screen.findByText(subject)).closest<HTMLElement>('[role="listitem"]')!
     expect(row).not.toHaveAttribute('data-swipe-right')
-    fireEvent(window, new CustomEvent('mailx:trackpad-phase', { detail: { phase: 'begin' } }))
+    fireEvent(window, new CustomEvent('lettai:trackpad-phase', { detail: { phase: 'begin' } }))
     fireEvent.wheel(row, { deltaX: 160, cancelable: true })
     expect(row).toHaveAttribute('data-swipe-armed')
     expect(setFlag).not.toHaveBeenCalled()
-    fireEvent(window, new CustomEvent('mailx:trackpad-phase', { detail: { phase: 'end' } }))
+    fireEvent(window, new CustomEvent('lettai:trackpad-phase', { detail: { phase: 'end' } }))
     const id = row.getAttribute('data-swipe-id')
     await waitFor(() => expect(setFlag).toHaveBeenCalledWith(id, 'starred', true))
 
@@ -155,9 +155,9 @@ describe('workbench', () => {
     await screen.findByRole('heading', { name: '已删除' })
     const row = (await screen.findByText(message.subject)).closest<HTMLElement>('[role="listitem"]')!
     expect(row).not.toHaveAttribute('data-swipe-left') // local archive is inbox-only
-    fireEvent(window, new CustomEvent('mailx:trackpad-phase', { detail: { phase: 'begin' } }))
+    fireEvent(window, new CustomEvent('lettai:trackpad-phase', { detail: { phase: 'begin' } }))
     fireEvent.wheel(row, { deltaX: -160, cancelable: true })
-    fireEvent(window, new CustomEvent('mailx:trackpad-phase', { detail: { phase: 'end' } }))
+    fireEvent(window, new CustomEvent('lettai:trackpad-phase', { detail: { phase: 'end' } }))
     const confirmation = await screen.findByRole('alertdialog')
     expect(remove).not.toHaveBeenCalled()
     await userEvent.click(within(confirmation).getByRole('button', { name: '取消' }))
@@ -239,17 +239,28 @@ describe('workbench', () => {
     await waitFor(() => expect(rows()).toHaveLength(unreadCount - 1))
   })
 
-  it('opens general settings from the sidebar', async () => {
+  it('opens general settings from the sidebar and returns to mail from the mailbox navigation', async () => {
     await renderWorkbench()
     await userEvent.click(screen.getByRole('button', { name: '设置' }))
-    expect(await screen.findByRole('dialog', { name: '设置' })).toBeInTheDocument()
-    expect(await screen.findByRole('combobox', { name: '语言' })).toBeInTheDocument()
+    const settings = await screen.findByRole('region', { name: '设置' })
+    const nav = screen.getByRole('navigation', { name: '邮箱导航' })
+    expect(within(nav).getByRole('button', { name: '设置' })).toHaveAttribute('data-active')
+    expect(within(nav).getByRole('button', { name: '此刻' })).not.toHaveAttribute('data-active')
+    expect(within(settings).queryByRole('button', { name: '关闭' })).not.toBeInTheDocument()
+    expect(await within(settings).findByRole('combobox', { name: '语言' })).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('navigation', { name: '邮箱导航' })).getAllByRole('button', { name: '收件箱' })[0])
+    await waitFor(() => expect(screen.queryByRole('region', { name: '设置' })).not.toBeInTheDocument())
   })
 
   it('opens the account manager from the sidebar and lists accounts beside the form', async () => {
     await renderWorkbench()
     await userEvent.click(screen.getByRole('button', { name: '账号' }))
-    const dialog = await screen.findByRole('dialog', { name: '邮箱账号' })
+    const dialog = await screen.findByRole('region', { name: '邮箱账号' })
+    const nav = screen.getByRole('navigation', { name: '邮箱导航' })
+    expect(within(nav).getByRole('button', { name: '账号' })).toHaveAttribute('data-active')
+    for (const inbox of within(nav).getAllByRole('button', { name: '收件箱' })) {
+      expect(inbox).not.toHaveAttribute('data-active')
+    }
     expect(await within(dialog).findByLabelText('账号名称')).toBeInTheDocument()
     expect(within(dialog).getAllByRole('button', { name: '添加账号' }).length).toBeGreaterThan(0)
   })
@@ -272,10 +283,10 @@ describe('workbench', () => {
 
     await screen.findByRole('button', { name: '开始使用' })
     await userEvent.click(screen.getByRole('button', { name: '设置' }))
-    const dialog = await screen.findByRole('dialog', { name: '设置' })
+    const dialog = await screen.findByRole('region', { name: '设置' })
     const select = await within(dialog).findByRole('combobox', { name: '关闭主窗口时' })
     expect(select).toHaveTextContent('关闭窗口并继续运行')
-    expect(within(dialog).getByRole('switch', { name: '在菜单栏显示 MailX' })).toBeChecked()
+    expect(within(dialog).getByRole('switch', { name: '在菜单栏显示 LettAi' })).toBeChecked()
     await userEvent.click(select)
     await userEvent.click(await screen.findByRole('option', { name: '每次询问' }))
     await waitFor(() => expect(client.updateSettings).toHaveBeenLastCalledWith({ general: { ...current.settings.general, closeBehavior: 'ask' } }))

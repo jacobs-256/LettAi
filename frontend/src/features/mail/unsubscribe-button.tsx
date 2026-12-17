@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import type { EmailUnsubscribe } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import {
   AlertDialog,
@@ -20,7 +20,7 @@ import { toast } from '@/components/ui/toast'
 import { describeUnsubscribe } from './unsubscribe-utils'
 
 export type UnsubscribeButtonProps = {
-  client: MailxClient
+  client: LettaiClient
   accountId: string
   unsubscribe?: EmailUnsubscribe | null
   localOnly?: boolean

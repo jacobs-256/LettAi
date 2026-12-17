@@ -219,11 +219,11 @@ fn a_locked_signing_key_needs_its_passphrase() {
 }
 
 /// Writes a signed and an encrypted message made with the GnuPG fixture key
-/// to `$MAILX_GPG_INTEROP_DIR`, for checking by hand with `gpg` (see
+/// to `$LETTAI_GPG_INTEROP_DIR`, for checking by hand with `gpg` (see
 /// fixtures/README.md). Does nothing without the variable.
 #[test]
 fn writes_gnupg_interop_samples_when_asked() {
-    let Ok(dir) = std::env::var("MAILX_GPG_INTEROP_DIR") else {
+    let Ok(dir) = std::env::var("LETTAI_GPG_INTEROP_DIR") else {
         return;
     };
     let (keys, _) = parse_keys(include_bytes!("fixtures/gnupg-rsa-secret.asc")).unwrap();

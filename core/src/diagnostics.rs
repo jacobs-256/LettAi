@@ -447,7 +447,7 @@ mod tests {
             "mail-parser-0.11.9/src/parsers/mime.rs:3:1"
         );
         assert_eq!(
-            panic_location("C:\\Users\\someone\\MailX\\core\\src\\app.rs", 7, 2),
+            panic_location("C:\\Users\\someone\\LettAi\\core\\src\\app.rs", 7, 2),
             "core/src/app.rs:7:2"
         );
     }

@@ -2,7 +2,7 @@
 
 本页说明桌面产品的能力边界与后续方向。平台与服务商验证集中记录在[验证指引](../development/validation.md)中，具体发布变化见 [CHANGELOG](../../CHANGELOG.md)；后续范围可随项目演化调整。
 
-MailX 面向需要管理多个邮箱的开发者与个人用户，将可靠收发、本地搜索、分账号网络路由和可选 AI 工作流集中在一个工作台。MailX 不提供邮箱托管服务，不运营邮件中继，不要求注册 MailX 云账号。
+LettAi 面向需要管理多个邮箱的开发者与个人用户，将可靠收发、本地搜索、分账号网络路由和可选 AI 工作流集中在一个工作台。LettAi 不提供邮箱托管服务，不运营邮件中继，不要求注册 LettAi 云账号。
 
 ## 交付边界
 
@@ -49,8 +49,8 @@ Google 文档描述 Gmail 的 XOAUTH2 接入与公开应用验证要求；Micros
 
 ## 非目标与发布表述
 
-不做多租户 SaaS、企业日历 / LDAP / 工单系统、反垃圾服务器、自动执行邮件里的指令。移动端当前不做，是后续可能的方向。外部客户端在 MCP 总开关授权下可直接发信；MailX 不自带无人值守的 AI 发信工作流。
+不做多租户 SaaS、企业日历 / LDAP / 工单系统、反垃圾服务器、自动执行邮件里的指令。移动端当前不做，是后续可能的方向。外部客户端在 MCP 总开关授权下可直接发信；LettAi 不自带无人值守的 AI 发信工作流。
 
 产品愿景可以描述“兼容市面所有邮箱”等目标，实际能力与性能声明以验证结果为准，性能作为[验证预算](../development/validation.md)管理。
 
-产品名为 `MailX`，仓库为 [GuqierMcl/MailX](https://github.com/GuqierMcl/MailX)。桌面安装包按 `MailX_<版本>_<平台>` 命名，随包 MCP bridge 名为 `mailx-mcp`，具体产物见[发版流程](../development/release.md)。初始蓝图中的 `mailx-app`、`mx` 不是当前分发名称；服务器可执行程序和镜像名尚未确定。
+产品名为 `LettAi`，仓库为 [jacobs-256/LettAi](https://github.com/jacobs-256/LettAi)。桌面安装包按 `LettAi_<版本>_<平台>` 命名，随包 MCP bridge 名为 `lettai-mcp`，具体产物见[发版流程](../development/release.md)。初始蓝图中的 `lettai-app`、`mx` 不是当前分发名称；服务器可执行程序和镜像名尚未确定。

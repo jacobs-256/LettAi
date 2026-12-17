@@ -12,7 +12,7 @@ import type {
   RunSnapshot,
   StartRun,
 } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 
 export type MockConversationsDeps = {
   locale: () => string
@@ -49,7 +49,7 @@ const title = (message: string) => {
   const line = message.split(/\s+/).filter(Boolean).join(' ')
   return line.length <= 60 ? line : `${line.slice(0, 60).trimEnd()}…`
 }
-const missing = () => new MailxClientError({ code: 'notFound', message: '', field: null })
+const missing = () => new LettaiClientError({ code: 'notFound', message: '', field: null })
 
 /**
  * Saved chat conversations for the browser preview, in memory for the life of the page. It follows the
@@ -90,8 +90,8 @@ export function createMockConversations(deps: MockConversationsDeps) {
     }
     const email = deps.firstEmail?.()?.id
     const folder = deps.firstFolder?.()?.id
-    const card = email ? `\n\n[${zh() ? '账单提醒' : 'Billing reminder'}](mailx://email/${email})\n\n` : '\n\n'
-    const inbox = folder ? `[${zh() ? '收件箱' : 'Inbox'}](mailx://folder/${folder})\n\n` : ''
+    const card = email ? `\n\n[${zh() ? '账单提醒' : 'Billing reminder'}](lettai://email/${email})\n\n` : '\n\n'
+    const inbox = folder ? `[${zh() ? '收件箱' : 'Inbox'}](lettai://folder/${folder})\n\n` : ''
     const found: ChatTurnTool = { callId: 'call-1', name: 'mail_search', status: 'done', summary: { type: 'found', count: 3 }, textOffset: 0 }
     const archived: ChatTurnTool = { callId: 'call-1', name: 'mail_archive', status: 'done', summary: { type: 'changed', count: 2, emailIds: [], undo: null }, textOffset: 0 }
     const asked: ChatTurnConfirmation = { callId: 'call-1', tool: 'mail_archive', action: 'organize', outcome: 'approved', textOffset: 0 }
@@ -191,12 +191,12 @@ export function createMockConversations(deps: MockConversationsDeps) {
     async list(page?: { limit?: number; cursor?: string | null }): Promise<ConversationList> {
       seed()
       const limit = page?.limit ?? PAGE
-      if (limit < 1 || limit > KEEP) throw new MailxClientError({ code: 'validation', message: '', field: 'limit' })
+      if (limit < 1 || limit > KEEP) throw new LettaiClientError({ code: 'validation', message: '', field: 'limit' })
       let start = 0
       if (page?.cursor) {
         const [at, id] = page.cursor.split('|')
         start = store.findIndex((item) => item.id === id && item.updatedAt === at) + 1
-        if (start === 0) throw new MailxClientError({ code: 'validation', message: '', field: 'cursor' })
+        if (start === 0) throw new LettaiClientError({ code: 'validation', message: '', field: 'cursor' })
       }
       const items = store.slice(start, start + limit)
       const last = items.at(-1)

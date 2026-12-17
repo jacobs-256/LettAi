@@ -494,7 +494,7 @@ pub fn generate_ics(input: &ActionItemExportInput) -> Result<String, AppError> {
     let mut lines: Vec<String> = vec![
         "BEGIN:VCALENDAR".to_owned(),
         "VERSION:2.0".to_owned(),
-        "PRODID:-//MailX//Action Items//EN".to_owned(),
+        "PRODID:-//LettAi//Action Items//EN".to_owned(),
         "CALSCALE:GREGORIAN".to_owned(),
         "METHOD:PUBLISH".to_owned(),
     ];

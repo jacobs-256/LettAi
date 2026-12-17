@@ -2,6 +2,7 @@
 
 mod append;
 mod esearch;
+pub(crate) mod folder_remove;
 pub(crate) use append::SentCopySearch;
 mod body;
 pub(crate) use body::{BodyProgress, BodyProgressSink, ContentFetchError, FetchedBody};
@@ -814,7 +815,7 @@ async fn authenticate(
         // Identification is optional, but timeout/EOF cannot leave a partially
         // consumed response on the connection used for mailbox commands.
         let command = format!(
-            "ID (\"name\" \"MailX\" \"version\" \"{}\")",
+            "ID (\"name\" \"LettAi\" \"version\" \"{}\")",
             env!("CARGO_PKG_VERSION")
         );
         match session
@@ -939,6 +940,60 @@ impl Session {
     pub(crate) async fn verify_noop(&mut self) -> Result<(), ImapError> {
         self.checked_command::<()>("NOOP", |_, _| Ok(None)).await?;
         Ok(())
+    }
+
+    /// Creates one mailbox. The name is already a server path, including its
+    /// parent's delimiter when this is a child folder.
+    pub(crate) async fn create_mailbox(&mut self, name: &str) -> Result<(), ImapError> {
+        let command = format!("CREATE {}", quoted_mailbox(name)?);
+        self.checked_command::<()>(&command, |_, _| Ok(None))
+            .await?;
+        Ok(())
+    }
+
+    /// Subscribes the mailbox so clients that list only subscribed folders can
+    /// see it. A refusal leaves the mailbox in place; the caller decides.
+    pub(crate) async fn subscribe_mailbox(&mut self, name: &str) -> Result<(), ImapError> {
+        let command = format!("SUBSCRIBE {}", quoted_mailbox(name)?);
+        self.checked_command::<()>(&command, |_, _| Ok(None))
+            .await?;
+        Ok(())
+    }
+
+    /// Removes one mailbox. It must not be selected, and it must not have
+    /// inferior names. The messages inside go with it.
+    pub(crate) async fn delete_mailbox(&mut self, name: &str) -> Result<(), ImapError> {
+        let command = format!("DELETE {}", quoted_mailbox(name)?);
+        self.checked_command::<()>(&command, |_, _| Ok(None))
+            .await?;
+        Ok(())
+    }
+
+    /// Drops the subscription after a mailbox is gone. A refusal is not fatal:
+    /// the mailbox is already deleted.
+    pub(crate) async fn unsubscribe_mailbox(&mut self, name: &str) -> Result<(), ImapError> {
+        let command = format!("UNSUBSCRIBE {}", quoted_mailbox(name)?);
+        self.checked_command::<()>(&command, |_, _| Ok(None))
+            .await?;
+        Ok(())
+    }
+
+    /// Leaves the selected mailbox without a plain EXPUNGE when the server
+    /// can `UNSELECT`. `CLOSE` is the fallback, and it does expunge `\Deleted`.
+    pub(crate) async fn release_mailbox(&mut self) -> Result<(), ImapError> {
+        let command = if self.supports("UNSELECT") {
+            "UNSELECT"
+        } else {
+            "CLOSE"
+        };
+        self.checked_command::<()>(command, |_, _| Ok(None)).await?;
+        Ok(())
+    }
+
+    /// Every UID in the selected mailbox.
+    pub(crate) async fn search_all_uids(&mut self) -> Result<Vec<u32>, ImapError> {
+        self.search("UID SEARCH ALL", None, None, ImapSearchKind::Uids)
+            .await
     }
 
     pub(crate) async fn mail_folders(&mut self) -> Result<Vec<RemoteFolder>, ImapError> {
@@ -2215,7 +2270,7 @@ mod tests {
                 "expected {expected:?}, got {command:?}"
             );
             // A bare EXPUNGE would also remove what other clients marked
-            // \Deleted; MailX may only expunge UIDs a test explicitly expects.
+            // \Deleted; LettAi may only expunge UIDs a test explicitly expects.
             assert!(!command.starts_with("EXPUNGE"));
             assert!(!command.starts_with("UID EXPUNGE") || expected.starts_with("UID EXPUNGE"));
             assert!(!command.contains("BODY["));
@@ -2274,6 +2329,98 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn creates_and_subscribes_a_mailbox_then_lists_it() {
+        let (mut session, server) = writable_session(vec![
+            (
+                "CREATE \"Projects/East\"".into(),
+                "{tag} OK CREATE\r\n".into(),
+            ),
+            (
+                "SUBSCRIBE \"Projects/East\"".into(),
+                "{tag} OK SUBSCRIBE\r\n".into(),
+            ),
+            (
+                "LIST \"\" *".into(),
+                "* LIST (\\HasNoChildren) \"/\" \"Projects/East\"\r\n{tag} OK LIST\r\n".into(),
+            ),
+            ("LOGOUT".into(), "* BYE\r\n{tag} OK LOGOUT\r\n".into()),
+        ])
+        .await;
+        session.create_mailbox("Projects/East").await.unwrap();
+        session.subscribe_mailbox("Projects/East").await.unwrap();
+        let folders = session.mail_folders().await.unwrap();
+        assert_eq!(folders[0].name, "Projects/East");
+        session.logout().await.unwrap();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn deleting_an_empty_mailbox_examines_then_deletes_it() {
+        let (mut session, server) = writable_session_with(
+            "IMAP4rev1 UNSELECT",
+            vec![
+                (
+                    "EXAMINE \"Box\"".into(),
+                    "* 0 EXISTS\r\n{tag} OK [READ-ONLY] EXAMINE\r\n".into(),
+                ),
+                ("UNSELECT".into(), "{tag} OK UNSELECT\r\n".into()),
+                ("DELETE \"Box\"".into(), "{tag} OK DELETE\r\n".into()),
+                (
+                    "UNSUBSCRIBE \"Box\"".into(),
+                    "{tag} OK UNSUBSCRIBE\r\n".into(),
+                ),
+                ("LOGOUT".into(), "* BYE\r\n{tag} OK LOGOUT\r\n".into()),
+            ],
+        )
+        .await;
+        let removed =
+            folder_remove::remove_mailbox(&mut session, "Box", folder_remove::RemoveKind::Empty)
+                .await
+                .unwrap();
+        assert!(!removed.not_empty);
+        assert!(removed.moved.is_empty());
+        session.logout().await.unwrap();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_empty_delete_stops_when_the_mailbox_still_has_mail() {
+        let (mut session, server) = writable_session_with(
+            "IMAP4rev1 UNSELECT",
+            vec![
+                (
+                    "EXAMINE \"Box\"".into(),
+                    "* 2 EXISTS\r\n{tag} OK [READ-ONLY] EXAMINE\r\n".into(),
+                ),
+                ("UNSELECT".into(), "{tag} OK UNSELECT\r\n".into()),
+                ("LOGOUT".into(), "* BYE\r\n{tag} OK LOGOUT\r\n".into()),
+            ],
+        )
+        .await;
+        let removed =
+            folder_remove::remove_mailbox(&mut session, "Box", folder_remove::RemoveKind::Empty)
+                .await
+                .unwrap();
+        assert!(removed.not_empty);
+        session.logout().await.unwrap();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn create_mailbox_rejects_a_no_response() {
+        let (mut session, server) = writable_session(vec![(
+            "CREATE \"Taken\"".into(),
+            "{tag} NO [ALREADYEXISTS] private\r\n".into(),
+        )])
+        .await;
+        assert_eq!(
+            session.create_mailbox("Taken").await,
+            Err(ImapError::Rejected)
+        );
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn lists_folders_without_coupling_discovery_to_status() {
         let folders = run(vec![
             (
@@ -2285,7 +2432,7 @@ mod tests {
                 "* CAPABILITY IMAP4rev1 ID SPECIAL-USE\r\n{tag} OK done\r\n",
             ),
             (
-                "ID (\"name\" \"MailX\"",
+                "ID (\"name\" \"LettAi\"",
                 "* ID NIL\r\n{tag} OK ID completed\r\n",
             ),
             (

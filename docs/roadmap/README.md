@@ -10,7 +10,7 @@
 
 当前优先完善桌面邮件工作台及「此刻」助手的验证，服务器宿主仍为后续阶段。M0–M3 记录桌面能力和验证缺口，M4 是桌面发布的通用检查清单，M5 保留服务器方向。
 
-仓库 [GuqierMcl/MailX](https://github.com/GuqierMcl/MailX) 已公开，采用 Apache-2.0，已有预发布构建；工程版本和发布记录以根 `package.json`、CHANGELOG 与 GitHub Releases 为准。
+仓库 [jacobs-256/LettAi](https://github.com/jacobs-256/LettAi) 已公开，采用 Apache-2.0，已有预发布构建；工程版本和发布记录以根 `package.json`、CHANGELOG 与 GitHub Releases 为准。
 
 ## M0：工程骨架与关键可行性
 

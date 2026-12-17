@@ -2,7 +2,7 @@
 //!
 //! A session's message number is not an identity: it changes as soon as
 //! anything is deleted. RFC 1939 offers `UIDL` for exactly this reason, but
-//! some providers answer `CAPA` without it. For those, MailX computes a
+//! some providers answer `CAPA` without it. For those, LettAi computes a
 //! deterministic fingerprint from the header block `TOP n 0` returns and the
 //! size `LIST` reports:
 //!

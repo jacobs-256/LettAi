@@ -12,7 +12,7 @@ if (args.some((arg) => arg !== "--check") || args.length > 1) {
 const check = args.includes("--check");
 const target = resolve(root, "frontend/src/generated/accounts.ts");
 const startupTarget = resolve(root, "frontend/src/generated/startup.ts");
-const result = spawnSync("cargo", ["run", "-p", "mailx-core", "--example", "export_types", "--locked"], {
+const result = spawnSync("cargo", ["run", "-p", "lettai-core", "--example", "export_types", "--locked"], {
   cwd: root,
   encoding: "utf8",
   maxBuffer: 8 * 1024 * 1024,
@@ -31,7 +31,7 @@ if (!generated.startsWith("// Generated from Rust") || generated.includes("\r"))
   process.exit(1);
 }
 
-const startupGenerated = `// Generated from Rust by \`cargo run -p mailx-core --example export_types\`. Do not edit.\n\nexport type { StartupStatus } from './accounts'\n`;
+const startupGenerated = `// Generated from Rust by \`cargo run -p lettai-core --example export_types\`. Do not edit.\n\nexport type { StartupStatus } from './accounts'\n`;
 
 if (check) {
   if (!existsSync(target) || readFileSync(target, "utf8") !== generated ||

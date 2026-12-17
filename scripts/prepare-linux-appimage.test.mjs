@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 function libraryDirectory() {
-  const directory = mkdtempSync(join(tmpdir(), "mailx-appimage-libraries-"));
+  const directory = mkdtempSync(join(tmpdir(), "lettai-appimage-libraries-"));
   directories.push(directory);
   return directory;
 }

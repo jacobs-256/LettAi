@@ -34,17 +34,17 @@ use crate::{
     settings::{AiConsent, ServiceRoute, SettingsStore},
 };
 
-pub(crate) const PROXY_PASSWORD_SECRET: &str = "mailx/ai/proxy-password";
+pub(crate) const PROXY_PASSWORD_SECRET: &str = "lettai/ai/proxy-password";
 /// Next to the app's other caches (`image-cache`) in the data directory.
 const CACHE_DIRECTORY: &str = "ai-cache";
 const ICON_DIRECTORY: &str = "icons";
 
 fn key_secret(connection_id: &str) -> String {
-    format!("mailx/ai/{connection_id}/api-key")
+    format!("lettai/ai/{connection_id}/api-key")
 }
 
 fn headers_secret(connection_id: &str) -> String {
-    format!("mailx/ai/{connection_id}/headers")
+    format!("lettai/ai/{connection_id}/headers")
 }
 
 /// One custom HTTP header submitted when saving a connection.

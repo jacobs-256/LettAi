@@ -4,7 +4,7 @@ import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import type { Account, Folder } from '@/generated/accounts'
 import { toast } from '@/components/ui/toast'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { isGraphAccount } from '@/features/accounts/account-status'
 import { folderLabel } from './mailbox'
@@ -40,7 +40,7 @@ function undoTimeout(undoUntil: string) {
   return Number.isFinite(left) ? Math.min(Math.max(left, 0), MAX_UNDO_TOAST_MS) : 0
 }
 
-const RECENT_KEY = 'mailx.move.recent'
+const RECENT_KEY = 'lettai.move.recent'
 const RECENT_LIMIT = 3
 
 /** The last folders messages were moved to, newest first, per account. */
@@ -121,7 +121,7 @@ export function canRestoreToInbox(items: MoveItem[], folders: Folder[], abilityO
  * messages show in the target at once either way. `onLeft` runs for each moved
  * message so the reader can let go of one that left the current view.
  */
-export function useMoveEmail(client: MailxClient, folders: Folder[], onLeft: (email: { id: string }) => void) {
+export function useMoveEmail(client: LettaiClient, folders: Folder[], onLeft: (email: { id: string }) => void) {
   const queryClient = useQueryClient()
   const [request, setRequest] = useState<MoveRequest | null>(null)
   const latest = useRef({ folders, onLeft })

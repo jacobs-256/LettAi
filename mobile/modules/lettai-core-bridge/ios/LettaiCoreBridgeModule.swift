@@ -1,28 +1,28 @@
 import ExpoModulesCore
 import Foundation
-import MailxMobileFfi
+import LettaiMobileFfi
 import QuickLook
 import UIKit
 
 private final class ModuleHolder: @unchecked Sendable {
   static let shared = ModuleHolder()
   private let lock = NSLock()
-  private weak var module: MailxCoreBridgeModule?
+  private weak var module: LettaiCoreBridgeModule?
 
-  func set(_ module: MailxCoreBridgeModule?) {
+  func set(_ module: LettaiCoreBridgeModule?) {
     lock.lock()
     defer { lock.unlock() }
     self.module = module
   }
 
-  func current() -> MailxCoreBridgeModule? {
+  func current() -> LettaiCoreBridgeModule? {
     lock.lock()
     defer { lock.unlock() }
     return module
   }
 }
 
-private let mailxEventTrampoline: MailxEventCallback = { ptr in
+private let lettaiEventTrampoline: LettaiEventCallback = { ptr in
   guard let ptr else { return }
   let json = String(cString: ptr)
   ModuleHolder.shared.current()?.sendEvent("onCoreEvent", ["json": json])
@@ -31,29 +31,29 @@ private let mailxEventTrampoline: MailxEventCallback = { ptr in
 private func consumeRustString(_ ptr: UnsafeMutablePointer<CChar>?) throws -> String {
   guard let ptr else {
     throw NSError(
-      domain: "MailxCoreBridge",
+      domain: "LettaiCoreBridge",
       code: -1,
       userInfo: [NSLocalizedDescriptionKey: "Rust FFI returned a null pointer"]
     )
   }
-  defer { mailx_string_free(ptr) }
+  defer { lettai_string_free(ptr) }
   return String(cString: ptr)
 }
 
-private func defaultMailxDataDir() throws -> URL {
+private func defaultLettaiDataDir() throws -> URL {
   let appSupport = try FileManager.default.url(
     for: .applicationSupportDirectory,
     in: .userDomainMask,
     appropriateFor: nil,
     create: true
   )
-  let mailxDir = appSupport.appendingPathComponent("mailx", isDirectory: true)
+  let lettaiDir = appSupport.appendingPathComponent("lettai", isDirectory: true)
   try FileManager.default.createDirectory(
-    at: mailxDir,
+    at: lettaiDir,
     withIntermediateDirectories: true,
     attributes: nil
   )
-  return mailxDir
+  return lettaiDir
 }
 
 private func topViewController() -> UIViewController? {
@@ -85,28 +85,28 @@ private final class SingleFilePreviewDataSource: NSObject, QLPreviewControllerDa
   }
 }
 
-public class MailxCoreBridgeModule: Module {
+public class LettaiCoreBridgeModule: Module {
   private var previewDataSource: SingleFilePreviewDataSource?
   private var activeBgTask: UIBackgroundTaskIdentifier = .invalid
 
   public func definition() -> ModuleDefinition {
-    Name("MailxCoreBridge")
+    Name("LettaiCoreBridge")
 
     Events("onCoreEvent")
 
     OnCreate {
       ModuleHolder.shared.set(self)
-      mailx_set_secret_store(
-        mailxKeychainGet,
-        mailxKeychainSet,
-        mailxKeychainDelete,
-        mailxKeychainFreeString
+      lettai_set_secret_store(
+        lettaiKeychainGet,
+        lettaiKeychainSet,
+        lettaiKeychainDelete,
+        lettaiKeychainFreeString
       )
-      mailx_set_event_listener(mailxEventTrampoline)
+      lettai_set_event_listener(lettaiEventTrampoline)
     }
 
     OnDestroy {
-      mailx_set_event_listener(nil)
+      lettai_set_event_listener(nil)
       ModuleHolder.shared.set(nil)
     }
 
@@ -115,21 +115,21 @@ public class MailxCoreBridgeModule: Module {
       if let dataDir, !dataDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         targetPath = dataDir
       } else {
-        targetPath = try defaultMailxDataDir().path
+        targetPath = try defaultLettaiDataDir().path
       }
       return try targetPath.withCString { cPath in
-        try consumeRustString(mailx_init(cPath))
+        try consumeRustString(lettai_init(cPath))
       }
     }
 
     AsyncFunction("shutdownCore") { () -> String in
-      try consumeRustString(mailx_shutdown())
+      try consumeRustString(lettai_shutdown())
     }
 
     AsyncFunction("invoke") { (command: String, payloadJson: String) -> String in
       try command.withCString { cCommand in
         try payloadJson.withCString { cPayload in
-          try consumeRustString(mailx_invoke(cCommand, cPayload))
+          try consumeRustString(lettai_invoke(cCommand, cPayload))
         }
       }
     }
@@ -216,7 +216,7 @@ public class MailxCoreBridgeModule: Module {
           self.activeBgTask = .invalid
         }
         var taskId: UIBackgroundTaskIdentifier = .invalid
-        taskId = UIApplication.shared.beginBackgroundTask(withName: "MailXBackgroundDrain") {
+        taskId = UIApplication.shared.beginBackgroundTask(withName: "LettAiBackgroundDrain") {
           if taskId != .invalid {
             UIApplication.shared.endBackgroundTask(taskId)
           }
@@ -236,18 +236,18 @@ public class MailxCoreBridgeModule: Module {
       }
     }
 
-    View(MailxBodyView.self) {
+    View(LettaiBodyView.self) {
       Events("onLinkPress", "onBodyLoaded", "onBodyError")
 
-      Prop("bodyUrl") { (view: MailxBodyView, url: String?) in
+      Prop("bodyUrl") { (view: LettaiBodyView, url: String?) in
         view.setBodyUrl(url)
       }
 
-      Prop("darkMode") { (view: MailxBodyView, darkMode: Bool) in
+      Prop("darkMode") { (view: LettaiBodyView, darkMode: Bool) in
         view.setDarkMode(darkMode)
       }
 
-      Prop("bottomInset") { (view: MailxBodyView, bottomInset: Double) in
+      Prop("bottomInset") { (view: LettaiBodyView, bottomInset: Double) in
         view.setBottomInset(bottomInset)
       }
     }

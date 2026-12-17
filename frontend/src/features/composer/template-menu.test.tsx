@@ -137,7 +137,7 @@ describe('composer templates', () => {
   })
 
   it('reminds about variables still empty before sending and leads to them', async () => {
-    const pending = '<p><span data-mailx-var="recipientName" data-fallback="各位">收件人姓名</span>，您好</p>'
+    const pending = '<p><span data-lettai-var="recipientName" data-fallback="各位">收件人姓名</span>，您好</p>'
     const { client } = setup(draft({ cc: [{ name: null, address: 'li@example.org' }], subject: '周报', bodyHtml: pending }))
     await body()
     await userEvent.click(screen.getByRole('button', { name: '发送' }))

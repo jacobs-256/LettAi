@@ -524,6 +524,7 @@ pub(crate) async fn run_round(service: &Arc<Mutex<AccountService>>, account_id: 
         // must never reach for an IMAP plan, claim a move a POP3 server cannot
         // do, or hold a second connection beside the sync worker.
         if backend == crate::accounts::backend::MailBackend::Pop3 {
+            service.abandon_copies(&id)?;
             return Ok::<_, AppError>((
                 Vec::new(),
                 false,
@@ -531,6 +532,7 @@ pub(crate) async fn run_round(service: &Arc<Mutex<AccountService>>, account_id: 
                 Vec::new(),
                 0,
                 local,
+                Vec::new(),
                 None,
             ));
         }
@@ -551,8 +553,17 @@ pub(crate) async fn run_round(service: &Arc<Mutex<AccountService>>, account_id: 
         } else {
             (Vec::new(), 0)
         };
+        let copies = if backend == crate::accounts::backend::MailBackend::ImapSmtp {
+            service.claim_due_copies(&id, now)?
+        } else {
+            service.abandon_copies(&id)?;
+            Vec::new()
+        };
         let plan = (capabilities.supports_sync
-            && (!changes.is_empty() || !deletions.is_empty() || !moves.is_empty()))
+            && (!changes.is_empty()
+                || !deletions.is_empty()
+                || !moves.is_empty()
+                || !copies.is_empty()))
         .then(|| {
             if let Some(plan) = service.ews_plan(&id)? {
                 Ok(WritePlan::Ews(plan))
@@ -569,11 +580,12 @@ pub(crate) async fn run_round(service: &Arc<Mutex<AccountService>>, account_id: 
             deletions,
             given_back,
             local,
+            copies,
             plan,
         ))
     })
     .await;
-    let (changes, has_more, (moves, moves_given_back), deletions, given_back, local, plan) =
+    let (changes, has_more, (moves, moves_given_back), deletions, given_back, local, copies, plan) =
         match prepared {
             Ok(Ok(prepared)) => prepared,
             Ok(Err(error)) if error.code == ErrorCode::NotFound => return RoundEnd::Blocked,
@@ -624,22 +636,45 @@ pub(crate) async fn run_round(service: &Arc<Mutex<AccountService>>, account_id: 
         }
         WritePlan::Imap(plan) => plan,
     };
-    let queued = changes.len() + deletions.len() + moves.len();
+    let queued = changes.len() + deletions.len() + moves.len() + copies.len();
     let mut session = match imap::open_session(&plan.route, &plan.login).await {
         Ok(session) => session,
-        Err(error) => return failed_round(error, queued),
+        Err(error) => {
+            release_claimed_copies(service, &copies).await;
+            return failed_round(error, queued);
+        }
     };
     // Flags first: a message about to leave its folder should still get the
     // read state the user gave it, since Trash keeps it. Moves before
     // deletions, which cannot pick a message that is moving.
     let result = match push_changes(&mut session, service.as_ref(), changes).await {
         Ok(flags) => match moves::push_moves(&mut session, service.as_ref(), moves).await {
-            Ok(moved) => push_deletions(&mut session, service.as_ref(), deletions)
-                .await
-                .map(|deleted| (flags, moved, deleted)),
-            Err(error) => Err(error),
+            Ok(moved) => match push_copies(&mut session, &copies).await {
+                Ok(()) => {
+                    let service_for_copies = service.clone();
+                    let finished = copies.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::accounts::lock_service(&service_for_copies).finish_copies(&finished)
+                    })
+                    .await;
+                    push_deletions(&mut session, service.as_ref(), deletions)
+                        .await
+                        .map(|deleted| (flags, moved, deleted))
+                }
+                Err(error) => {
+                    release_claimed_copies(service, &copies).await;
+                    Err(error)
+                }
+            },
+            Err(error) => {
+                release_claimed_copies(service, &copies).await;
+                Err(error)
+            }
         },
-        Err(error) => Err(error),
+        Err(error) => {
+            release_claimed_copies(service, &copies).await;
+            Err(error)
+        }
     };
     let _ = session.logout().await;
     match result {
@@ -673,11 +708,68 @@ async fn next_deletion_in(
         let service = crate::accounts::lock_service(&service);
         let deletion = service.next_deletion_due(&id).ok()?;
         let moving = service.next_move_due(&id).ok()?;
-        deletion.into_iter().chain(moving).min()
+        let copying = service.next_copy_due(&id).ok()?;
+        deletion.into_iter().chain(moving).chain(copying).min()
     })
     .await
     .ok()??;
     Some((due - Utc::now()).to_std().unwrap_or(Duration::ZERO))
+}
+
+async fn release_claimed_copies(
+    service: &Arc<Mutex<AccountService>>,
+    copies: &[crate::storage::mail_rules::PendingCopy],
+) {
+    if copies.is_empty() {
+        return;
+    }
+    let service = service.clone();
+    let copies = copies.to_vec();
+    let _ = tokio::task::spawn_blocking(move || {
+        crate::accounts::lock_service(&service).release_copies(&copies)
+    })
+    .await;
+}
+
+/// `UID COPY` into another folder. The source message stays where it is.
+async fn push_copies(
+    session: &mut crate::imap::Session,
+    copies: &[crate::storage::mail_rules::PendingCopy],
+) -> Result<(), crate::imap::ImapError> {
+    use std::collections::BTreeMap;
+    let mut by_folder: BTreeMap<&str, Vec<&crate::storage::mail_rules::PendingCopy>> =
+        BTreeMap::new();
+    for copy in copies {
+        by_folder
+            .entry(copy.folder_remote_name.as_str())
+            .or_default()
+            .push(copy);
+    }
+    for (folder, group) in by_folder {
+        let mailbox = session.select(folder).await?;
+        if mailbox.read_only {
+            let _ = session.release_mailbox().await;
+            return Err(crate::imap::ImapError::Mailbox(
+                "mailbox is read-only".into(),
+            ));
+        }
+        let mut by_target: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+        for copy in group {
+            by_target
+                .entry(copy.target_remote_name.as_str())
+                .or_default()
+                .push(copy.uid);
+        }
+        for (target, mut uids) in by_target {
+            uids.sort_unstable();
+            uids.dedup();
+            for chunk in uids.chunks(100) {
+                session.uid_copy(chunk, target).await?;
+            }
+        }
+        session.release_mailbox().await?;
+    }
+    Ok(())
 }
 
 pub(crate) fn retry_delay(failures: u32) -> Duration {
@@ -1354,6 +1446,33 @@ mod tests {
         assert_eq!(report.waiting, 1);
         assert_eq!(report.deleted, 0);
         assert_eq!(queue.calls(), ["failed message-3"]);
+        drop(session);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_rule_copy_sends_uid_copy_and_does_not_move_or_expunge() {
+        let (mut session, server) = test_writable_session(vec![
+            (
+                "SELECT \"INBOX\"".into(),
+                "* OK [UIDVALIDITY 9] x\r\n{tag} OK [READ-WRITE] selected\r\n".into(),
+            ),
+            ("UID COPY 7 \"Work\"".into(), "{tag} OK copied\r\n".into()),
+            ("CLOSE".into(), "{tag} OK closed\r\n".into()),
+        ])
+        .await;
+        push_copies(
+            &mut session,
+            &[crate::storage::mail_rules::PendingCopy {
+                message_id: "message-7".into(),
+                target_folder_id: "work".into(),
+                folder_remote_name: "INBOX".into(),
+                uid: 7,
+                target_remote_name: "Work".into(),
+            }],
+        )
+        .await
+        .unwrap();
         drop(session);
         server.await.unwrap();
     }

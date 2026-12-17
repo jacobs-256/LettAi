@@ -1,6 +1,6 @@
 //! Email listing, reading, flags, deletion, moving, archiving, snoozing, avatars, and cache commands.
 
-use mailx_core::{
+use lettai_core::{
     AppError, ArchiveInboxCategoryRequest, EmailListQuery, FlagChange, MailChangeSource,
     MailOverviewQuery, MarkReadScope, MessageFlag, SetEmailTagsRequest,
 };
@@ -112,6 +112,13 @@ pub struct DeleteEmailsArgs {
     pub confirmed_permanent: bool,
     #[serde(default)]
     pub partial: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EmptyFolderArgs {
+    pub folder_id: String,
+    pub confirmed_permanent: bool,
 }
 
 #[derive(Deserialize)]
@@ -305,6 +312,19 @@ pub(crate) async fn dispatch<C: HostRpcContext>(
                             args.confirmed_permanent,
                             args.partial,
                         )
+                    })
+                    .await?;
+                ctx.on_badge_changed();
+                to_json(result)
+            }
+            .await,
+        ),
+        "emails_empty_folder" => Some(
+            async {
+                let args: EmptyFolderArgs = parse_args(payload)?;
+                let result = ctx
+                    .run_core(move |core| {
+                        core.empty_folder(&args.folder_id, args.confirmed_permanent)
                     })
                     .await?;
                 ctx.on_badge_changed();

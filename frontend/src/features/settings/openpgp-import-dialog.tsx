@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import type { OpenPgpImportCandidate, OpenPgpImportPreview, OpenPgpImportResult, OpenPgpKeySource } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { formatFingerprint, readKeyFile, useImportOpenPgpKeys } from './openpgp-queries'
 
 /** Matches the core's `MAX_OPENPGP_IMPORT_BYTES`. */
@@ -26,7 +26,7 @@ type Review = { source: OpenPgpKeySource; preview: OpenPgpImportPreview; chosen:
  * is asked for only when a chosen secret key is protected.
  */
 export function OpenPgpImportDialog({ client, open, onClose, onImported }: {
-  client: MailxClient
+  client: LettaiClient
   open: boolean
   onClose: () => void
   onImported: (result: OpenPgpImportResult) => void

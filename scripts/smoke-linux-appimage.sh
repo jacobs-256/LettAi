@@ -19,7 +19,7 @@ session_check() {
   local app_pid window_id='' window_pid='' attempt
   mkdir -p "$evidence"
   [[ ! -e $data_dir ]] || fail "The smoke profile must be new: $data_dir"
-  export MAILX_DATA_DIR="$data_dir"
+  export LETTAI_DATA_DIR="$data_dir"
   export APPIMAGE_EXTRACT_AND_RUN=1
   # Xvfb has no GPU. Match the AppImageHub test's software rendering settings;
   # these are rendering switches and leave WebKit's sandbox enabled.
@@ -38,17 +38,17 @@ session_check() {
       cat "$evidence/app.log" >&2
       fail "$scenario: AppImage exited before showing its main window."
     }
-    window_id=$(xdotool search --onlyvisible --name '^MailX$' 2>/dev/null | head -n 1 || true)
+    window_id=$(xdotool search --onlyvisible --name '^LettAi$' 2>/dev/null | head -n 1 || true)
     [[ -z $window_id ]] || break
     sleep 1
   done
   [[ -n $window_id ]] || {
     cat "$evidence/app.log" >&2
-    fail "$scenario: no visible MailX window within 30 seconds."
+    fail "$scenario: no visible LettAi window within 30 seconds."
   }
   window_pid=$(xdotool getwindowpid "$window_id")
   tr '\0' '\n' < "/proc/$window_pid/environ" \
-    | grep -E '^(MAILX_DATA_DIR|WEBKIT_[A-Z_]+)=' > "$evidence/process-environment.txt"
+    | grep -E '^(LETTAI_DATA_DIR|WEBKIT_[A-Z_]+)=' > "$evidence/process-environment.txt"
   if grep -q '^WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=' "$evidence/process-environment.txt"; then
     fail "$scenario: the application disabled WebKit's sandbox."
   fi
@@ -60,7 +60,7 @@ session_check() {
       cat "$evidence/app.log" >&2
       fail "$scenario: application exited during the startup observation."
     fi
-    xdotool search --onlyvisible --name '^MailX$' > /dev/null || fail "$scenario: the main window disappeared."
+    xdotool search --onlyvisible --name '^LettAi$' > /dev/null || fail "$scenario: the main window disappeared."
   done
   ps -o pid,ppid,user,args -p "$app_pid,$window_pid" > "$evidence/process.txt"
   local fallback_marker='AppIndicator runtime unavailable; Linux tray and background hiding disabled.'
@@ -76,7 +76,7 @@ import sqlite3
 import sys
 
 profile = pathlib.Path(sys.argv[1])
-database = profile / "mailx.sqlite3"
+database = profile / "lettai.sqlite3"
 if not database.is_file():
     raise SystemExit("Startup did not create the isolated SQLite database")
 with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
@@ -165,7 +165,7 @@ run_distro_smoke() {
   local distro=$1 ssl_pkg=$2 asound_pkg=$3
   local distro_slug=${distro//:/-}
   local distro_evidence="$evidence/$distro_slug"
-  local image_name="mailx-appimage-smoke-${distro_slug}:$(id -u)"
+  local image_name="lettai-appimage-smoke-${distro_slug}:$(id -u)"
   mkdir -p "$distro_evidence"
 
   cat > "$distro_evidence/Dockerfile" <<DOCKERFILE
@@ -181,9 +181,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \\
     && if [ -n "\$existing_user" ]; then userdel -r "\$existing_user" 2>/dev/null || userdel "\$existing_user"; fi \\
     && existing_group=\$(getent group "\$TEST_GID" | cut -d: -f1 || true) \\
     && if [ -n "\$existing_group" ]; then groupdel "\$existing_group"; fi \\
-    && groupadd --gid "\$TEST_GID" mailx-smoke \\
-    && useradd --uid "\$TEST_UID" --gid "\$TEST_GID" --create-home mailx-smoke
-USER mailx-smoke
+    && groupadd --gid "\$TEST_GID" lettai-smoke \\
+    && useradd --uid "\$TEST_UID" --gid "\$TEST_GID" --create-home lettai-smoke
+USER lettai-smoke
 WORKDIR /tmp
 DOCKERFILE
   docker build --build-arg "TEST_UID=$(id -u)" --build-arg "TEST_GID=$(id -g)" \
@@ -194,10 +194,10 @@ DOCKERFILE
   # keep WebKit's sandbox enabled, drop capabilities, and provide no network.
   docker run --rm --network none --cap-drop ALL \
     --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
-    --mount "type=bind,src=$appimage,dst=/input/MailX.AppImage,readonly" \
+    --mount "type=bind,src=$appimage,dst=/input/LettAi.AppImage,readonly" \
     --mount "type=bind,src=$script_dir,dst=/checks,readonly" \
     --mount "type=bind,src=$distro_evidence,dst=/evidence" \
-    "$image_name" bash /checks/smoke-linux-appimage.sh --container /input/MailX.AppImage /evidence \
+    "$image_name" bash /checks/smoke-linux-appimage.sh --container /input/LettAi.AppImage /evidence \
     2>&1 | tee "$distro_evidence/runtime.log"
 }
 

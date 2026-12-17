@@ -4,7 +4,7 @@
 
 > English summary: please report vulnerabilities privately through GitHub's private vulnerability reporting (Security Advisories) and never in public issues; do not include real credentials or real mail content in reports.
 
-已发布版本以 [Releases](https://github.com/GuqierMcl/MailX/releases) 为准，版本变更见 [CHANGELOG](CHANGELOG.md)。
+已发布版本以 [Releases](https://github.com/jacobs-256/LettAi/releases) 为准，版本变更见 [CHANGELOG](CHANGELOG.md)。
 
 ## 受支持的版本
 
@@ -14,7 +14,7 @@
 
 请通过本仓库 **Security** 页签的 “Report a vulnerability”（GitHub 私有漏洞报告 / Security Advisories）私下提交。
 
-本仓库已启用私有漏洞报告。入口：[Report a vulnerability](https://github.com/GuqierMcl/MailX/security/advisories/new)。
+本仓库已启用私有漏洞报告。入口：[Report a vulnerability](https://github.com/jacobs-256/LettAi/security/advisories/new)。
 
 请不要：
 
@@ -26,7 +26,7 @@
 
 ## 关注范围
 
-以下方向与 MailX 的安全边界直接相关，欢迎重点审视：
+以下方向与 LettAi 的安全边界直接相关，欢迎重点审视：
 
 - 邮件 HTML 与正文隔离：邮件内容不可信，不应能执行脚本、未经用户允许加载远程资源，或获得 Tauri IPC 权限；
 - Tauri IPC 暴露面：命令与权限是否超出界面实际所需；

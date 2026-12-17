@@ -8,13 +8,13 @@ use std::{
     process::ExitCode,
 };
 
-use mailx_core::mail::verification_code::{
+use lettai_core::mail::verification_code::{
     DetectionError, MAX_EML_BYTES, MAX_SUBJECT_BYTES, MAX_TEXT_BYTES, detect, detect_eml,
 };
 
 const HELP: &str = "Usage:
-  cargo run -p mailx-core --example verification_code_probe -- --eml PATH
-  cargo run -p mailx-core --example verification_code_probe -- --subject TEXT --body-file PATH
+  cargo run -p lettai-core --example verification_code_probe -- --eml PATH
+  cargo run -p lettai-core --example verification_code_probe -- --subject TEXT --body-file PATH
 
 Use - as PATH to read stdin. In text mode, either --subject or --body-file may
 be omitted. --eml cannot be combined with text mode. Inputs are read locally;

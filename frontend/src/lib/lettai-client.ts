@@ -66,6 +66,7 @@ import type {
   RemoteImageStatus,
   FlagWriteBack,
   EmailDeletion,
+  FolderEmpty,
   VerificationCodeStatus,
   VerificationCodeCopyOutcome,
   MessagesDeleted,
@@ -73,6 +74,9 @@ import type {
   MessagesMoved,
   MailStateChanged,
   MailTag,
+  MailRule,
+  MailRuleRun,
+  SaveMailRuleRequest,
   CreateMailTagRequest,
   UpdateMailTagRequest,
   SetEmailTagsRequest,
@@ -127,6 +131,7 @@ import type {
   EmailPage,
   Folder,
   LocalFolderDeletion,
+  ServerFolderRemoval,
   LocalFolderSave,
   LocalImportReport,
   SettingsSnapshot,
@@ -181,7 +186,7 @@ import type { McpAgent, McpAgentId, McpClientConfig, McpDiagnostic, McpSetupResu
 import type { UpdateSnapshot } from '@/features/updater/types'
 import {
   HOST_EVENTS,
-  MailxClientError,
+  LettaiClientError,
   clientFailure,
   clientFailureCode,
   createCoreRpcMethods,
@@ -192,7 +197,7 @@ import {
 
 export {
   HOST_EVENTS,
-  MailxClientError,
+  LettaiClientError,
   clientFailure,
   clientFailureCode,
   createCoreRpcMethods,
@@ -265,7 +270,7 @@ export type OAuthSessionStart = OAuthSessionHandle & {
   deviceCode?: OAuthDeviceCodePrompt
 }
 
-export interface MailxClient {
+export interface LettaiClient {
   readonly available: boolean
   getStartupStatus(): Promise<StartupStatus>
   retryStartup(): Promise<StartupStatus>
@@ -317,12 +322,23 @@ export interface MailxClient {
   /** Main and composer windows refresh accounts and retire the exact removed drafts. */
   onAccountRemoved(listener: (removal: AccountRemoval) => void): () => void
   listFolders(accountId: string): Promise<Folder[]>
+  /**
+   * Creates a folder on this IMAP account's server and refreshes the folder list.
+   * `parentId` nests it under a remote folder of the same account.
+   */
+  createServerFolder(accountId: string, name: string, parentId?: string | null): Promise<Folder>
   /** Creates a folder in the local container; the container appears on first use. */
   createLocalFolder(name: string, parentId?: string | null): Promise<Folder>
   /** Renames a user-created local folder. */
   renameLocalFolder(folderId: string, name: string): Promise<Folder>
   /** Deletes a local folder; its mail moves into the local Trash first. */
   deleteLocalFolder(folderId: string): Promise<LocalFolderDeletion>
+  /**
+   * Deletes a user-created folder on an IMAP server. `empty` requires no mail.
+   * `delete` discards the mail. `move` moves it to `targetFolderId` first.
+   * This cannot be undone.
+   */
+  deleteServerFolder(folderId: string, messages: 'empty' | 'delete' | 'move', targetFolderId?: string | null): Promise<ServerFolderRemoval>
   /**
    * Copies complete messages into a local folder, fetching bodies that are not
    * cached yet. With `deleteOriginal`, the originals are deleted afterwards
@@ -357,6 +373,14 @@ export interface MailxClient {
    * cannot be deleted are skipped (`skippedIds`) instead of refusing the batch.
    */
   deleteEmails(emailIds: string[], confirmedPermanent: boolean, partial?: boolean): Promise<EmailDeletion>
+  /**
+   * Hides every visible message in a Junk or Trash folder and deletes them the
+   * same way as `deleteEmails`. Trash is permanent and needs
+   * `confirmedPermanent`. Junk moves into Trash when that account has one.
+   * Any other folder fails with `validation`. An already empty folder returns
+   * `count: 0` and no batch.
+   */
+  emptyFolder(folderId: string, confirmedPermanent: boolean): Promise<FolderEmpty>
   /** Takes a deletion back before it reaches the server; `alreadyDeleting` after. */
   undoDelete(batchId: string): Promise<void>
   /**
@@ -398,6 +422,18 @@ export interface MailxClient {
   deleteMailTag(id: string): Promise<void>
   /** Reorders local mail tags by id. */
   reorderMailTags(tagIds: string[]): Promise<MailTag[]>
+  /** Lists local mail rules in the order they run. */
+  listMailRules(): Promise<MailRule[]>
+  /** Creates or replaces a local mail rule. */
+  saveMailRule(request: SaveMailRuleRequest): Promise<MailRule>
+  /** Deletes a local mail rule. Actions it already took are not undone. */
+  deleteMailRule(id: string): Promise<void>
+  /** Turns one rule on or off without changing its conditions. */
+  setMailRuleEnabled(id: string, enabled: boolean): Promise<MailRule>
+  /** Reorders rules. Earlier rules run first. */
+  reorderMailRules(ids: string[]): Promise<MailRule[]>
+  /** Runs one rule on mail already stored here, at most 500 messages. */
+  applyMailRule(id: string): Promise<MailRuleRun>
   /** Marks every cached visible unread message in the given folder subtree, account, archived view, or unified role as read. */
   markScopeRead(scope: MarkReadScope, accountIds?: string[] | null): Promise<MarkScopeReadOutcome>
   /** The first 500 messages a list query matches (same order), for selecting them all. */
@@ -611,7 +647,7 @@ export interface MailxClient {
   onSettingsChanged(listener: (change: { revision: number }) => void): Promise<() => void>
   /** Shows a sample notification with the saved notification settings. */
   testNotification(): Promise<void>
-  /** Plays one of MailX's own notification sounds; the system sound and none play nothing. */
+  /** Plays one of LettAi's own notification sounds; the system sound and none play nothing. */
   previewSound(sound: NotificationSound): Promise<void>
   /** Hears clicks on new-mail notifications: one message, or a whole account's arrivals. */
   onNotificationOpen(listener: (request: NotificationOpen) => void, onReady?: () => void): () => void
@@ -867,9 +903,9 @@ export interface MailxClient {
   getMcpClientConfig(): Promise<McpClientConfig>
   /** Lists host-owned client adapters and their configuration state, not live connections. */
   getMcpAgents(): Promise<McpAgent[]>
-  /** Adds only MailX's entry. Replacing a conflicting entry requires an explicit choice. */
+  /** Adds only LettAi's entry. Replacing a conflicting entry requires an explicit choice. */
   setupMcpAgent(id: McpAgentId, replace?: boolean): Promise<McpSetupResult>
-  /** Removes only the MailX entry recognized by the selected adapter. */
+  /** Removes only the LettAi entry recognized by the selected adapter. */
   removeMcpAgent(id: McpAgentId): Promise<McpSetupResult>
   /** Checks the bridge using initialize/tools/list without reading mail. */
   diagnoseMcp(): Promise<McpDiagnostic>
@@ -896,13 +932,13 @@ export interface MailxClient {
   e2eeSyncResetPassphrase(request: E2eeResetPassphraseRequest): Promise<E2eeSyncStatus>
   e2eeSyncClearRemoteSecrets(): Promise<E2eeSyncStatus>
   onE2eeSync(listener: (changed: E2eeSyncChanged) => void): () => void
-  /** Desktop native save dialog: exports an encrypted `.mailxbak` archive. */
+  /** Desktop native save dialog: exports an encrypted `.lettaibak` archive. */
   e2eeBackupExport(request: E2eeBackupExportRequest): Promise<LocalSaveOutcome>
-  /** Desktop native open dialog: stages a `.mailxbak` file behind an opaque token. */
+  /** Desktop native open dialog: stages a `.lettaibak` file behind an opaque token. */
   e2eeBackupPick(): Promise<E2eePickedBackup | null>
-  /** Decrypts a staged `.mailxbak` file and previews counts without writing local state. */
+  /** Decrypts a staged `.lettaibak` file and previews counts without writing local state. */
   e2eeBackupPreview(request: E2eeBackupPreviewRequest): Promise<E2eeMergePreview>
-  /** Imports a staged `.mailxbak` file using the chosen merge strategy. */
+  /** Imports a staged `.lettaibak` file using the chosen merge strategy. */
   e2eeBackupImport(request: E2eeBackupImportRequest): Promise<E2eeBackupImportOutcome>
   /**
    * Saves the sync recovery phrase to a text file the user picks.
@@ -948,19 +984,19 @@ function rawFailure(cause: unknown): ClientFailure {
   return clientFailure(null)
 }
 
-export function createDesktopClient(): MailxClient {
+export function createDesktopClient(): LettaiClient {
   const available = isTauri()
   async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (!available) {
-      throw new MailxClientError({ code: 'hostUnavailable', message: '请在 MailX 桌面应用中管理账号。', field: null })
+      throw new LettaiClientError({ code: 'hostUnavailable', message: '请在 LettAi 桌面应用中管理账号。', field: null })
     }
     let result: ApiResult<T>
     try {
       result = await invoke<ApiResult<T>>(command, args)
     } catch {
-      throw new MailxClientError(clientFailure(null))
+      throw new LettaiClientError(clientFailure(null))
     }
-    if (result.ok === false) throw new MailxClientError(result.error)
+    if (result.ok === false) throw new LettaiClientError(result.error)
     return result.data
   }
 
@@ -1004,26 +1040,26 @@ export function createDesktopClient(): MailxClient {
       call<AttachmentSaveOutcome>('attachments_save', options?.prompt ? { emailId, attachmentId, prompt: true } : { emailId, attachmentId }),
     revealSavedAttachment: (token) => call<void>('attachments_reveal', { token }),
     async attachmentImagePreview(emailId, attachmentId) {
-      if (!available) throw new MailxClientError({ code: 'hostUnavailable', message: '请在 MailX 桌面应用中管理账号。', field: null })
+      if (!available) throw new LettaiClientError({ code: 'hostUnavailable', message: '请在 LettAi 桌面应用中管理账号。', field: null })
       try {
         return await invoke<ArrayBuffer>('attachments_preview_image', { emailId, attachmentId })
       } catch (cause) {
-        throw new MailxClientError(rawFailure(cause))
+        throw new LettaiClientError(rawFailure(cause))
       }
     },
     async bodyImagePreview({ emailId, documentToken, source }) {
-      if (!available) throw new MailxClientError({ code: 'hostUnavailable', message: '请在 MailX 桌面应用中管理账号。', field: null })
+      if (!available) throw new LettaiClientError({ code: 'hostUnavailable', message: '请在 LettAi 桌面应用中管理账号。', field: null })
       try {
         return await invoke<ArrayBuffer>('emails_preview_body_image', { emailId, documentToken, source })
       } catch (cause) {
-        throw new MailxClientError(rawFailure(cause))
+        throw new LettaiClientError(rawFailure(cause))
       }
     },
 
     // --- Desktop Event Transport & Body Sandbox ---
     // The desktop host delivers events over IPC with no resumable stream.
     onResync: () => () => undefined,
-    onInboxBodiesCached: (listener) => subscribe<string[]>('mailx://inbox-bodies-cached', listener),
+    onInboxBodiesCached: (listener) => subscribe<string[]>('lettai://inbox-bodies-cached', listener),
     prepareBody: (emailId, loadRemoteImages = false, translation) => call('emails_prepare_body', { emailId, loadRemoteImages, translation }),
     releaseBody: (emailId, documentToken) => call('emails_release_body', { emailId, documentToken }),
     bodyDelivered: (emailId, documentToken) => call<boolean>('emails_body_delivered', { emailId, documentToken }),
@@ -1066,7 +1102,7 @@ export function createDesktopClient(): MailxClient {
       let disposed = false
       let unlisten: (() => void) | undefined
       getCurrentWebviewWindow()
-        .listen<NotificationOpen>('mailx://notification-open', (event) => { if (!disposed) listener(event.payload) })
+        .listen<NotificationOpen>('lettai://notification-open', (event) => { if (!disposed) listener(event.payload) })
         .then((stop) => {
           if (disposed) stop()
           else { unlisten = stop; onReady?.() }
@@ -1081,30 +1117,30 @@ export function createDesktopClient(): MailxClient {
     addInlineImages: (draftId, expectedRevision) =>
       call<{ draft: Draft; inserted: InlineImage[] } | null>('inline_images_add', { request: { draftId, expectedRevision } }),
     async addInlineImageBytes(draftId, expectedRevision, fileName, bytes) {
-      if (!available) throw new MailxClientError({ code: 'hostUnavailable', message: '请在 MailX 桌面应用中管理账号。', field: null })
+      if (!available) throw new LettaiClientError({ code: 'hostUnavailable', message: '请在 LettAi 桌面应用中管理账号。', field: null })
       const headers = {
-        'x-mailx-draft-id': draftId,
-        'x-mailx-expected-revision': String(expectedRevision),
-        'x-mailx-file-name': encodeURIComponent(fileName),
+        'x-lettai-draft-id': draftId,
+        'x-lettai-expected-revision': String(expectedRevision),
+        'x-lettai-file-name': encodeURIComponent(fileName),
       }
       let result: unknown
       try {
         result = await invoke<unknown>('inline_images_add_bytes', bytes, { headers })
       } catch (cause) {
-        throw new MailxClientError(rawFailure(cause))
+        throw new LettaiClientError(rawFailure(cause))
       }
       if (isApiResult(result)) {
-        if (result.ok === false) throw new MailxClientError(result.error)
+        if (result.ok === false) throw new LettaiClientError(result.error)
         return result.data as { draft: Draft; inserted: InlineImage[] }
       }
       return result as { draft: Draft; inserted: InlineImage[] }
     },
     async inlineImagePreview(draftId, attachmentId) {
-      if (!available) throw new MailxClientError({ code: 'hostUnavailable', message: '请在 MailX 桌面应用中管理账号。', field: null })
+      if (!available) throw new LettaiClientError({ code: 'hostUnavailable', message: '请在 LettAi 桌面应用中管理账号。', field: null })
       try {
         return await invoke<ArrayBuffer>('inline_image_preview', { draftId, attachmentId })
       } catch (cause) {
-        throw new MailxClientError(rawFailure(cause))
+        throw new LettaiClientError(rawFailure(cause))
       }
     },
     saveOpenPgpAttachment: (emailId, index, options) =>
@@ -1113,35 +1149,35 @@ export function createDesktopClient(): MailxClient {
     saveOpenPgpSecretKeyBackup: (request) => call<AttachmentSaveOutcome>('attachments_save', { openpgpBackup: request }),
     addSignatureImages: () => call<StagedSignatureImage[] | null>('signatures_add_image'),
     async addSignatureImageBytes(fileName, bytes) {
-      if (!available) throw new MailxClientError({ code: 'hostUnavailable', message: '请在 MailX 桌面应用中管理账号。', field: null })
-      const headers = { 'x-mailx-file-name': encodeURIComponent(fileName) }
+      if (!available) throw new LettaiClientError({ code: 'hostUnavailable', message: '请在 LettAi 桌面应用中管理账号。', field: null })
+      const headers = { 'x-lettai-file-name': encodeURIComponent(fileName) }
       let result: unknown
       try {
         result = await invoke<unknown>('signatures_add_image_bytes', bytes, { headers })
       } catch (cause) {
-        throw new MailxClientError(rawFailure(cause))
+        throw new LettaiClientError(rawFailure(cause))
       }
       if (isApiResult(result)) {
-        if (result.ok === false) throw new MailxClientError(result.error)
+        if (result.ok === false) throw new LettaiClientError(result.error)
         return result.data as StagedSignatureImage
       }
       return result as StagedSignatureImage
     },
     async signatureImagePreview(signatureId, imageId) {
-      if (!available) throw new MailxClientError({ code: 'hostUnavailable', message: '请在 MailX 桌面应用中管理账号。', field: null })
+      if (!available) throw new LettaiClientError({ code: 'hostUnavailable', message: '请在 LettAi 桌面应用中管理账号。', field: null })
       try {
         return await invoke<ArrayBuffer>('signatures_image_preview', { signatureId, imageId })
       } catch (cause) {
-        throw new MailxClientError(rawFailure(cause))
+        throw new LettaiClientError(rawFailure(cause))
       }
     },
     addTemplateAttachments: () => call<StagedTemplateAttachment[] | null>('templates_add_attachments'),
     async templateImagePreview(templateId, imageId) {
-      if (!available) throw new MailxClientError({ code: 'hostUnavailable', message: '请在 MailX 桌面应用中管理账号。', field: null })
+      if (!available) throw new LettaiClientError({ code: 'hostUnavailable', message: '请在 LettAi 桌面应用中管理账号。', field: null })
       try {
         return await invoke<ArrayBuffer>('templates_image_preview', { templateId, imageId })
       } catch (cause) {
-        throw new MailxClientError(rawFailure(cause))
+        throw new LettaiClientError(rawFailure(cause))
       }
     },
     onFilesDropped: (listener) => subscribe<FileDragEvent>(HOST_EVENTS.filesDropped, listener),
@@ -1196,7 +1232,7 @@ export function createDesktopClient(): MailxClient {
   }
 }
 
-export async function createAppClient(): Promise<MailxClient> {
+export async function createAppClient(): Promise<LettaiClient> {
   if (isTauri()) {
     return createDesktopClient()
   }

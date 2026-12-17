@@ -3,7 +3,7 @@
 //! Windows has no badge count: there the number is drawn into a taskbar
 //! overlay icon on the main window, and the tray icon gets a dot.
 //!
-//! The number is the core's (`MailxCore::badge_count`), recomputed in the
+//! The number is the core's (`LettaiCore::badge_count`), recomputed in the
 //! background after events that can change unread counts, so it stays right
 //! while the main window is hidden. Bursts are coalesced and unchanged
 //! numbers are skipped after a successful update.
@@ -85,7 +85,7 @@ mod imp {
     use std::time::Duration;
 
     #[cfg(target_os = "windows")]
-    use mailx_core::diagnostics::{DiagnosticEvent, UnreadSurface};
+    use lettai_core::diagnostics::{DiagnosticEvent, UnreadSurface};
     #[cfg(target_os = "windows")]
     use std::sync::atomic::Ordering;
     use tauri::{AppHandle, Manager};

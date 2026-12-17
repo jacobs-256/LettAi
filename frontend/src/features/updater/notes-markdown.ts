@@ -132,7 +132,7 @@ function bilingualLocale(language?: string): BilingualLocale | null {
   return null
 }
 
-/** CJK outside `code`: filenames such as `MailX_<版本>_…` may sit in the English half. */
+/** CJK outside `code`: filenames such as `LettAi_<版本>_…` may sit in the English half. */
 function hasCjk(text: string): boolean {
   return CJK.test(text.replace(/`[^`]*`/g, ''))
 }

@@ -50,7 +50,7 @@ import { useSettings, useUpdateAppearance, useUpdateMailSettings } from '@/featu
 import { useAssistantUsable } from '@/features/ai/use-assistant-usable'
 import type { SettingsTarget } from '@/features/settings/settings-dialog'
 import type { EmailTranslation } from './translation/use-email-translation'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { AccountBar } from '@/features/accounts/account-mark'
 import { displayName, emailQuery, formatListTime } from './format'
@@ -67,7 +67,7 @@ const PRESETS: DateSearchFilter[] = [{ kind: 'today' }, { kind: 'lastDays', days
 const THEME_LABELS: Record<ThemeMode, string> = { get system() { return t('mail:systemTheme') }, get light() { return t('mail:lightTheme') }, get dark() { return t('mail:darkTheme') } }
 
 export type CommandPaletteProps = {
-  client: MailxClient
+  client: LettaiClient
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Names what a search covers, e.g. "工作邮箱 · 收件箱". */

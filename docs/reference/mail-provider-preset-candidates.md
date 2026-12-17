@@ -22,12 +22,12 @@
 
 **Fastmail（暂缓）**：不提供专用预设。后续重新评估时可从 `@fastmail.com` 主账号开始：官方端点为 `imap.fastmail.com:993` / `smtp.fastmail.com:465`，需有邮件权限的应用专用密码；Basic 套餐不支持第三方客户端。[服务器、登录名与套餐](https://www.fastmail.help/hc/en-us/articles/1500000278342-Server-names-and-ports)
 
-另一个海外个人邮箱候选是 **GMX.com**：先在网页设置开启 POP3/IMAP 同步，可为 MailX 生成应用密码；IMAP 为 `imap.gmx.com:993`，SMTP 是 `mail.gmx.com:465`，不是 `smtp.gmx.com`。先限 `@gmx.com`，不把其他地区域名或 mail.com 视为同一预设。[GMX 端点](https://support.gmx.com/pop-imap/imap/server.html) · [协议开关](https://support.gmx.com/pop-imap/toggle.html) · [应用密码](https://support.gmx.com/security/2fa/application-specific-passwords.html)
+另一个海外个人邮箱候选是 **GMX.com**：先在网页设置开启 POP3/IMAP 同步，可为 LettAi 生成应用密码；IMAP 为 `imap.gmx.com:993`，SMTP 是 `mail.gmx.com:465`，不是 `smtp.gmx.com`。先限 `@gmx.com`，不把其他地区域名或 mail.com 视为同一预设。[GMX 端点](https://support.gmx.com/pop-imap/imap/server.html) · [协议开关](https://support.gmx.com/pop-imap/toggle.html) · [应用密码](https://support.gmx.com/security/2fa/application-specific-passwords.html)
 
 **不按普通固定预设排期：** [Zoho Mail](https://www.zoho.com/mail/help/imap-access.html) 的准确端点依账号类型和数据中心而变，新注册免费套餐没有 IMAP，需先设计如何按账号选对端点；[Proton Mail](https://proton.me/support/imap-smtp-and-pop3-setup) 的桌面双向收发依赖付费套餐与本机 Bridge，不是填入两台公网服务器即可接入。
 
 ## 从候选到可用预设
 
 - **个人域和托管域分开处理。** [新建账号校验](../../frontend/src/features/accounts/account-draft.ts)对个人邮箱按已登记后缀匹配；飞书和 Lark 允许用户在明确选择托管商后填写企业成员地址，但各自只预填本服务的固定主机。不从公司域拼接服务器地址，不向其他主机试密码，不覆盖已保存的配置与路由。
-- **先用手动入口跑通一封往返邮件。** 每个拟宣称支持的域、套餐或租户类型都应有真实账号：核对收发两端登录、文件夹与正文、已读或星标写回；发送到独立测试收件箱，确认送达并回复，再检查 MailX 是否收到回复、已发送副本是否重复。另测支持时的 IDLE 或轮询、凭证撤销或管理员禁用后的提示。具体条件见[验证指引](../development/validation.md)，结果记当次 PR，不以“测试连接”代替投递。
+- **先用手动入口跑通一封往返邮件。** 每个拟宣称支持的域、套餐或租户类型都应有真实账号：核对收发两端登录、文件夹与正文、已读或星标写回；发送到独立测试收件箱，确认送达并回复，再检查 LettAi 是否收到回复、已发送副本是否重复。另测支持时的 IDLE 或轮询、凭证撤销或管理员禁用后的提示。具体条件见[验证指引](../development/validation.md)，结果记当次 PR，不以“测试连接”代替投递。
 - **没有证据就不加品牌特判。** 初期沿用[标准兼容策略](../architecture/provider-compatibility.md)；图标按[服务商图标规范](../../frontend/src/assets/providers/README.md)取官方原件，找不到合适原件时用通用邮件图标和名称。

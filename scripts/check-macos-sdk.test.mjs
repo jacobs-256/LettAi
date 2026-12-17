@@ -10,9 +10,9 @@ const temporary = [];
 afterEach(() => { for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true }); });
 
 function check(headers) {
-  const dir = mkdtempSync(join(tmpdir(), 'mailx-sdk-check-'));
+  const dir = mkdtempSync(join(tmpdir(), 'lettai-sdk-check-'));
   temporary.push(dir);
-  const app = join(dir, 'MailX with spaces.app');
+  const app = join(dir, 'LettAi with spaces.app');
   const binaries = join(app, 'Contents', 'MacOS');
   const tools = join(dir, 'tools');
   mkdirSync(binaries, { recursive: true });

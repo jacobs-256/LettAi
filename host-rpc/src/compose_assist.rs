@@ -1,6 +1,6 @@
 //! Composer writing-assist commands with draft-scoped run ownership checks.
 
-use mailx_core::{AppError, AssistantPurpose, ComposeTask, ErrorCode, RunKind, StartRun};
+use lettai_core::{AppError, AssistantPurpose, ComposeTask, ErrorCode, RunKind, StartRun};
 use serde::Deserialize;
 use serde_json::Value;
 

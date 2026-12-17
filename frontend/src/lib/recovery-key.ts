@@ -5,11 +5,11 @@
  * it is and what happens if it leaks. Bilingual on purpose: the same file may be
  * opened on a machine set to either language.
  */
-export const RECOVERY_KEY_FILE_NAME = 'MailX-sync-recovery-key.txt'
+export const RECOVERY_KEY_FILE_NAME = 'LettAi-sync-recovery-key.txt'
 
 export function recoveryKeyText(words: readonly string[]): string {
   return [
-    'MailX 同步恢复密钥 / MailX sync recovery key',
+    'LettAi 同步恢复密钥 / LettAi sync recovery key',
     '',
     '用于「设置 → 同步与备份」。忘记同步密码时，输入下面这 24 个词即可设置新密码，已同步的数据不需要重新加密。',
     'Use it in Settings → Sync & Backup. If you forget your sync passphrase, enter these 24 words to set a new one; synced data does not need to be re-encrypted.',

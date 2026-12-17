@@ -1,7 +1,7 @@
 //! Pure-Rust in-memory Git Smart HTTP v1 transport (used for CNB private repos).
 //!
 //! Reads and commits a single encrypted `SyncDocument` file inside an existing
-//! private Git repository over MailX's `SyncHttpRequest` (`NetRoute`) without
+//! private Git repository over LettAi's `SyncHttpRequest` (`NetRoute`) without
 //! invoking any external `git` binary or creating temporary directories on disk.
 //! Preserves all sibling files in the repository and relies on Git's atomic
 //! `old_oid -> new_oid` ref update for CAS conflict detection.
@@ -1133,7 +1133,7 @@ fn build_receive_pack_command_line(
     target_ref: &str,
     side_band_64k: bool,
 ) -> String {
-    let mut caps = vec!["report-status", "agent=MailX"];
+    let mut caps = vec!["report-status", "agent=LettAi"];
     if side_band_64k {
         caps.push("side-band-64k");
     }
@@ -1237,9 +1237,9 @@ impl SyncTransport for GitSmartHttpTransport {
                     commit_text.push_str(&format!("parent {}\n", hex::encode(parent_oid)));
                 }
                 commit_text.push_str(&format!(
-                    "author MailX Sync <sync@mailx.local> {now_secs} +0000\n\
-                     committer MailX Sync <sync@mailx.local> {now_secs} +0000\n\n\
-                     MailX E2EE sync\n"
+                    "author LettAi Sync <sync@lettai.local> {now_secs} +0000\n\
+                     committer LettAi Sync <sync@lettai.local> {now_secs} +0000\n\n\
+                     LettAi E2EE sync\n"
                 ));
                 let commit_bytes = commit_text.into_bytes();
                 let new_commit_oid = git_object_oid(GitObjKind::Commit, &commit_bytes);
@@ -1372,15 +1372,15 @@ mod tests {
 
     #[test]
     fn delta_decoder_reconstructs_copy_and_insert_instructions() {
-        let base = b"hello world from mailx sync";
-        // Delta: src=27, dst=24, copy(0..6)="hello ", insert("cnb "), copy(12..27)="from mailx sync"
+        let base = b"hello world from lettai sync";
+        // Delta: src=27, dst=24, copy(0..6)="hello ", insert("cnb "), copy(12..27)="from lettai sync"
         let mut delta = vec![base.len() as u8, 25u8];
         delta.extend_from_slice(&[0x80 | 0x10, 6]); // copy off=0, len=6 ("hello ")
         delta.push(4); // insert 4 bytes
         delta.extend_from_slice(b"cnb ");
         delta.extend_from_slice(&[0x80 | 0x01 | 0x10, 12, 15]); // copy off=12, len=15
         let out = apply_git_delta(base, &delta).unwrap();
-        assert_eq!(out, b"hello cnb from mailx sync");
+        assert_eq!(out, b"hello cnb from lettai sync");
     }
 
     #[tokio::test]
@@ -1390,7 +1390,7 @@ mod tests {
             objects: HashMap<[u8; 20], (GitObjKind, Vec<u8>)>,
         }
         // Seed repository with an existing sibling file `motty/backup.mottybak` to verify
-        // MailX never clobbers other backups stored in the same repository!
+        // LettAi never clobbers other backups stored in the same repository!
         let sibling_blob = b"motty-encrypted-data".to_vec();
         let sibling_blob_oid = git_object_oid(GitObjKind::Blob, &sibling_blob);
         let motty_tree = serialize_tree(vec![TreeEntry {
@@ -1469,7 +1469,7 @@ mod tests {
                     let body = &buf[end..buf.len().min(end + content_len)];
 
                     let (status, resp_body) = match (method, path) {
-                        ("GET", "/alice/mailx-backup.git/info/refs?service=git-upload-pack") => {
+                        ("GET", "/alice/lettai-backup.git/info/refs?service=git-upload-pack") => {
                             let guard = repo.lock().unwrap();
                             let mut out = encode_pkt_line(b"# service=git-upload-pack\n");
                             out.extend_from_slice(b"0000");
@@ -1485,7 +1485,7 @@ mod tests {
                             out.extend_from_slice(b"0000");
                             ("200 OK", out)
                         }
-                        ("GET", "/alice/mailx-backup.git/info/refs?service=git-receive-pack") => {
+                        ("GET", "/alice/lettai-backup.git/info/refs?service=git-receive-pack") => {
                             let guard = repo.lock().unwrap();
                             let mut out = encode_pkt_line(b"# service=git-receive-pack\n");
                             out.extend_from_slice(b"0000");
@@ -1499,7 +1499,7 @@ mod tests {
                             out.extend_from_slice(b"0000");
                             ("200 OK", out)
                         }
-                        ("POST", "/alice/mailx-backup.git/git-upload-pack") => {
+                        ("POST", "/alice/lettai-backup.git/git-upload-pack") => {
                             let guard = repo.lock().unwrap();
                             let all_objs: Vec<(GitObjKind, Vec<u8>)> =
                                 guard.objects.values().cloned().collect();
@@ -1511,7 +1511,7 @@ mod tests {
                             out.extend_from_slice(b"0000");
                             ("200 OK", out)
                         }
-                        ("POST", "/alice/mailx-backup.git/git-receive-pack") => {
+                        ("POST", "/alice/lettai-backup.git/git-receive-pack") => {
                             let (items, consumed) = parse_pkt_lines(body).unwrap();
                             let cmd_bytes = match items.first() {
                                 Some(PktItem::Data(d)) => *d,
@@ -1565,8 +1565,8 @@ mod tests {
 
         let transport = GitSmartHttpTransport::new_cnb(
             &format!("http://{addr}"),
-            "alice/mailx-backup",
-            "mailx/mailx-sync.v1.json",
+            "alice/lettai-backup",
+            "lettai/lettai-sync.v1.json",
             SecretValue::new("cnb_tok".into()),
             NetRoute::default(),
             true,
@@ -1578,7 +1578,7 @@ mod tests {
         transport.test_access().await.unwrap();
         assert!(transport.fetch_document().await.unwrap().is_none());
 
-        // First commit writes `mailx/mailx-sync.v1.json` while preserving `motty/backup.mottybak`.
+        // First commit writes `lettai/lettai-sync.v1.json` while preserving `motty/backup.mottybak`.
         let out1 = transport
             .put_document(br#"{"vault":"cnb-v1"}"#.to_vec(), PutCondition::CreateNew)
             .await
@@ -1652,7 +1652,7 @@ mod tests {
         // receive-pack command line has space after NUL and NO trailing LF.
         let cmd =
             build_receive_pack_command_line(ZERO_OID_HEX, ZERO_OID_HEX, "refs/heads/main", true);
-        assert!(cmd.contains("\0 report-status agent=MailX side-band-64k"));
+        assert!(cmd.contains("\0 report-status agent=LettAi side-band-64k"));
         assert!(!cmd.ends_with('\n'));
     }
 }

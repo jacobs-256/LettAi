@@ -1,4 +1,4 @@
-//! Shared, host-independent foundation for MailX.
+//! Shared, host-independent foundation for LettAi.
 //!
 //! Hosts supply a data directory, system secret store and async runtime. The core owns
 //! account configuration, IMAP sync and IDLE, cached message reading and search,
@@ -55,9 +55,9 @@ pub use app::{
     CancelConnectionVerification, CancelDraftVerification, CodeCandidate, ConfirmOAuthMailbox,
     ConnectionVerificationCode, ConnectionVerificationStage, ConnectionVerificationStatus,
     CreateOAuthAccount, DayActivity, DraftBodyBinding, DraftConnectionVerification,
-    EmailFlagResult, FlagBatchItem, FlagBatchItemOutcome, FlagBatchOutcome, FlagChange,
-    LocalFolderExportPlan, MAX_IMPORT_FILES, MailOverview, MailOverviewQuery, MailxCore,
-    MessageFlag, NetworkProxyPasswordState, NewMailOverview, OAuthBrowserAuthorization,
+    EmailFlagResult, FlagBatchItem, FlagBatchItemOutcome, FlagBatchOutcome, FlagChange, LettaiCore,
+    LocalFolderExportPlan, MAX_IMPORT_FILES, MailOverview, MailOverviewQuery, MessageFlag,
+    NetworkProxyPasswordState, NewMailOverview, OAuthBrowserAuthorization,
     OAuthDeviceAuthorization, OAuthSessionHandle, OAuthSessionRequest, OAuthSignInResult,
     OpenPgpBodyBinding, OverviewActivity, OverviewCode, OverviewContact, OverviewSender,
     ProtocolVerification, RecentAttachment, RemoteImageStatus, RemoveAiModel, SaveAiConnection,

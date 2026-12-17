@@ -5,7 +5,7 @@ import { testClient } from '@/features/accounts/test-fixtures'
 import { UpdaterProvider } from '@/features/updater/updater-provider'
 import { SettingsDialog } from './settings-dialog'
 
-const REPOSITORY = 'https://github.com/GuqierMcl/MailX'
+const REPOSITORY = 'https://github.com/jacobs-256/LettAi'
 const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 
 function renderAbout(client = testClient()) {

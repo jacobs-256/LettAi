@@ -8,15 +8,21 @@ use super::{AccountService, validate_uuid};
 use crate::error::{AppError, ErrorCode};
 use crate::imap::{ImapLogin, ProtocolCredential};
 use crate::mail::render::Rendered;
-use crate::mail::{Folder, LocalFolderDeletion};
+use crate::mail::{Folder, LocalFolderDeletion, ServerFolderMessages, ServerFolderRemoval};
 use crate::net::{NetRoute, ProxyRoute};
 use crate::secrets::SecretStoreError;
 use crate::smtp::{SmtpLogin, SmtpPlan};
+use crate::storage::ServerFolderDeletePlan;
 use crate::storage::bodies::StoredBlob;
 use crate::storage::import_export::{LocalExportRow, LocalImportOutcome};
 use crate::storage::proxy_endpoint;
 use crate::sync::folders::FolderRecord;
 use crate::sync::headers::MessageRecord;
+
+pub(crate) struct PreparedServerFolder {
+    pub mailbox_source_id: String,
+    pub remote_name: String,
+}
 
 #[derive(Debug)]
 pub(crate) struct SyncPlan {
@@ -386,6 +392,108 @@ impl AccountService {
             }
         };
         Ok(route)
+    }
+
+    /// The server path to CREATE, for an IMAP account. Other backends cannot
+    /// create a folder on their server from here.
+    pub(crate) fn prepare_server_folder(
+        &self,
+        account_id: &str,
+        name: &str,
+        parent_id: Option<&str>,
+    ) -> Result<PreparedServerFolder, AppError> {
+        let identity = self.sync_identity(account_id)?;
+        if identity.backend != super::backend::MailBackend::ImapSmtp {
+            return Err(AppError::validation("folder.server"));
+        }
+        let parent = match parent_id {
+            None => None,
+            Some(parent_id) => {
+                validate_uuid(parent_id, "parentId")?;
+                let path = self.storage.stored_folder_path(parent_id)?;
+                if path.account_id != account_id
+                    || path.mailbox_source_id != identity.mailbox_source_id
+                    || path.origin != "remote"
+                {
+                    return Err(AppError::validation("folder.parent"));
+                }
+                let delimiter = path
+                    .delimiter
+                    .filter(|delimiter| !delimiter.is_empty())
+                    .ok_or_else(|| AppError::validation("folder.parent"))?;
+                Some((path.remote_name, delimiter))
+            }
+        };
+        let remote_name = crate::sync::folders::mailbox_name(
+            parent
+                .as_ref()
+                .map(|(remote, delimiter)| (remote.as_str(), delimiter.as_str())),
+            name,
+        )?;
+        Ok(PreparedServerFolder {
+            mailbox_source_id: identity.mailbox_source_id,
+            remote_name,
+        })
+    }
+
+    /// A user-created IMAP folder that can be deleted, and where its mail can go.
+    /// POP3, the local container, Exchange and Graph are refused.
+    pub(crate) fn plan_server_folder_delete(
+        &self,
+        folder_id: &str,
+        action: &ServerFolderMessages,
+    ) -> Result<ServerFolderDeletePlan, AppError> {
+        validate_uuid(folder_id, "folderId")?;
+        if let ServerFolderMessages::Move { target_folder_id } = action {
+            validate_uuid(target_folder_id, "targetFolderId")?;
+        }
+        let plan = self.storage.plan_server_folder_delete(folder_id, action)?;
+        let identity = self.sync_identity(&plan.account_id)?;
+        if identity.backend != super::backend::MailBackend::ImapSmtp
+            || identity.mailbox_source_id != plan.mailbox_source_id
+        {
+            return Err(AppError::validation("folder.delete"));
+        }
+        Ok(plan)
+    }
+
+    /// Records a completed server-folder deletion. `delete_local` removes the
+    /// folder row; pass false when the mailbox is still on the server and only
+    /// messages that already moved should change folders.
+    pub(crate) fn finish_server_folder_delete(
+        &mut self,
+        plan: &ServerFolderDeletePlan,
+        moved: &[(u32, u32, u32)],
+        deleted_messages: u32,
+        records: Option<&[FolderRecord]>,
+        delete_local: bool,
+    ) -> Result<ServerFolderRemoval, AppError> {
+        self.storage
+            .finish_server_folder_delete(plan, moved, records, delete_local)?;
+        Ok(ServerFolderRemoval {
+            folder_id: plan.folder_id.clone(),
+            deleted_messages,
+            moved_messages: u32::try_from(moved.len()).unwrap_or(u32::MAX),
+            target_folder_id: plan.target_folder_id.clone(),
+        })
+    }
+
+    /// The folder row written after CREATE and a fresh LIST, matched by server name.
+    pub(crate) fn folder_created_on_server(
+        &self,
+        account_id: &str,
+        mailbox_source_id: &str,
+        remote_name: &str,
+        main_list_only: bool,
+    ) -> Result<Folder, AppError> {
+        let id = self
+            .storage
+            .remote_folder_id(account_id, mailbox_source_id, remote_name)?
+            .ok_or_else(|| AppError::validation("folder.rejected"))?;
+        self.mail_folders_with_options(account_id, main_list_only)?
+            .into_iter()
+            .find(|folder| folder.id == id)
+            .ok_or_else(|| AppError::validation("folder.rejected"))
     }
 
     /// Stores a folder listing taken with `sync_plan`. Returns `false` when the
@@ -781,7 +889,7 @@ pub(crate) mod tests {
         let first = [
             record("INBOX", None, FolderRole::Inbox, 3),
             record("Projects", None, FolderRole::Other, 0),
-            record("Projects/MailX", Some("Projects"), FolderRole::Other, 1),
+            record("Projects/LettAi", Some("Projects"), FolderRole::Other, 1),
         ];
         assert!(service.store_folders(&account.id, &source, &first).unwrap());
         let folders = service.mail_folders(&account.id).unwrap();
@@ -798,11 +906,11 @@ pub(crate) mod tests {
             (FolderRole::Inbox, 3, 10)
         );
         assert_eq!(
-            by_name(&folders, "MailX").parent_id,
+            by_name(&folders, "LettAi").parent_id,
             Some(by_name(&folders, "Projects").id)
         );
 
-        // Next listing: Projects/MailX is gone, Archive is new, INBOX changed counts.
+        // Next listing: Projects/LettAi is gone, Archive is new, INBOX changed counts.
         let second = [
             record("INBOX", None, FolderRole::Inbox, 5),
             record("Archive", None, FolderRole::Archive, 0),

@@ -120,7 +120,7 @@ describe("hostScopes", () => {
     ],
     [
       "mobile-only",
-      ["mobile/modules/mailx-core/ios/MailxCoreModule.swift", "docs/architecture/mobile.md"],
+      ["mobile/modules/lettai-core/ios/LettaiCoreModule.swift", "docs/architecture/mobile.md"],
       { frontend: false, rust: true, desktopMatrix: false, mobileIos: true, mobileTs: true, serverDocker: false },
     ],
     [
@@ -195,7 +195,7 @@ describe("hostScopes", () => {
 });
 
 describe("check-change-scope", () => {
-  const dir = mkdtempSync(join(tmpdir(), "mailx-change-scope-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "lettai-change-scope-test-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const git = gitIn(dir);
   const commit = () => {

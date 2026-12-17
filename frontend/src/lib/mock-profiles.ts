@@ -1,5 +1,5 @@
 import type { ProfilesSettings, ProfilesSettingsPatch } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 
 const SLOT_COUNT = 6
 
@@ -18,7 +18,7 @@ export function mergeMockProfiles(
   ]
   const bound = shortcutSlots.filter((id): id is string => id !== null)
   if (shortcutSlots.length > SLOT_COUNT || bound.some((id) => !ids.has(id)) || new Set(bound).size !== bound.length) {
-    throw new MailxClientError({ code: 'validation', field: 'profiles.shortcutSlots', message: '配置参数无效。' })
+    throw new LettaiClientError({ code: 'validation', field: 'profiles.shortcutSlots', message: '配置参数无效。' })
   }
   while (shortcutSlots.length < slots.length) shortcutSlots.push(null)
   const activeProfileId = patch?.activeProfileId === undefined ? current?.activeProfileId : patch.activeProfileId

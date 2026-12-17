@@ -24,7 +24,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { toast } from '@/components/ui/toast'
 import { formatFullTime } from '@/features/mail/format'
-import { clientFailureCode, type MailxClient } from '@/lib/mailx-client'
+import { clientFailureCode, type LettaiClient } from '@/lib/lettai-client'
 import { composeKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 import { copyErrorText, copyStatusText, errorSummary, recipientsPreview, STATE_LABELS } from './outbox-text'
@@ -73,7 +73,7 @@ export function OutboxPlaceholder() {
 }
 
 type DraftDetailProps = {
-  client: MailxClient
+  client: LettaiClient
   draftId: string
   accounts: Account[]
   /** `intent` carries a Shift-click (open the other way this once). */
@@ -170,7 +170,7 @@ export function DraftDetail({ client, draftId, accounts, onEdit, onMailto, onGon
 const clientCode = clientFailureCode
 
 type OutboxDetailProps = {
-  client: MailxClient
+  client: LettaiClient
   item: OutboxItem | null
   accounts: Account[]
   /** Opens the draft's composer (failed items: the draft is editable again). */

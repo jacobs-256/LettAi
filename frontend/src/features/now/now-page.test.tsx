@@ -6,7 +6,7 @@ import type { Account, AccountSyncState, CodeCandidate, EmailPage, EmailSummary,
 import { exampleAccount, exampleSyncState, testClient } from '@/features/accounts/test-fixtures'
 import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { useVerificationCodes, type VerificationTarget } from '@/features/mail/use-verification-codes'
 import { daySegment, localDay } from './greeting'
 import { ENTRANCE_KEY, LAST_VISIT_KEY } from './visit'
@@ -57,7 +57,7 @@ function overviewCode(emailId: string, code: string, overrides: Partial<Overview
 }
 
 type Handlers = Pick<NowPageProps, 'onSelectMailbox' | 'onOpenAccount' | 'onOpenEmail' | 'onOpenUnread' | 'onOpenContact'>
-type HarnessProps = { client: MailxClient; accounts: Account[]; handlers: Handlers; props: Partial<NowPageProps>; requested: (targets: VerificationTarget[]) => void }
+type HarnessProps = { client: LettaiClient; accounts: Account[]; handlers: Handlers; props: Partial<NowPageProps>; requested: (targets: VerificationTarget[]) => void }
 
 /** The workbench's shared controller, kept mounted while the page can be closed. */
 function Harness({ client, accounts, handlers, props, requested }: HarnessProps) {
@@ -79,7 +79,7 @@ function setup({ overview = empty, unread = [], listEmails, accounts = [account]
   overview?: MailOverview
   /** What the unread list query returns. */
   unread?: EmailSummary[]
-  listEmails?: (query: Parameters<MailxClient['listEmails']>[0]) => Promise<EmailPage>
+  listEmails?: (query: Parameters<LettaiClient['listEmails']>[0]) => Promise<EmailPage>
   accounts?: Account[]
   props?: Partial<NowPageProps>
   statuses?: Record<string, Omit<VerificationCodeStatus, 'emailId'>>
@@ -690,11 +690,14 @@ describe('Now page', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame')
     setup({ overview: { ...empty, newMail: { total: 12, accounts: [], latest: [], senders: [] }, starredUnread: 2, activity: activityOf() } })
     const section = await screen.findByRole('region', { name: '收件箱' })
+    const activity = screen.getByRole('region', { name: '近况' })
     const header = screen.getByRole('heading', { level: 1 }).parentElement!
     expect(header).toHaveClass('animate-now-rise')
     expect(header).not.toHaveClass('animate-in')
+    expect(activity).toHaveClass('animate-now-rise')
+    expect(activity.style.animationDelay).toBe('25ms')
     expect(section).toHaveClass('animate-now-rise')
-    expect(section.style.animationDelay).toBe('25ms')
+    expect(section.style.animationDelay).toBe('50ms')
     // Numbers show at once.
     expect(within(section).getByRole('button', { name: '新邮件 12' })).toHaveTextContent('12')
     const bars = document.querySelectorAll<HTMLElement>('[data-slot="activity-bar"]')
@@ -768,7 +771,7 @@ describe('Now page', () => {
     it('shows drafts as their own module right after the codes', async () => {
       setup(everything)
       await screen.findByRole('region', { name: '草稿' })
-      await waitFor(() => expect(regions()).toEqual(['验证码', '草稿', '收件箱', '近况', '最近的附件']))
+      await waitFor(() => expect(regions()).toEqual(['近况', '验证码', '草稿', '收件箱', '最近的附件']))
     })
 
     it('gives only the modules that can be hidden a menu, shown to the keyboard', async () => {
@@ -835,7 +838,7 @@ describe('Now page', () => {
     it('follows a fixed order from the settings, with attention first, and appends the unplaced ones', async () => {
       setup({ ...everything, now: { arrangement: 'fixed', order: ['activity', 'inbox'] }, props: { ...everything.props, outbox: [{ id: 'o1', state: 'failed' } as OutboxItem] } })
       await screen.findByRole('region', { name: '近况' })
-      await waitFor(() => expect(regions()).toEqual(['需要处理', '近况', '收件箱', '验证码', '草稿', '最近的附件']))
+      await waitFor(() => expect(regions()).toEqual(['近况', '需要处理', '收件箱', '验证码', '草稿', '最近的附件']))
     })
 
     it('reports a failed overview once, where its first module would be, and retries', async () => {

@@ -338,7 +338,7 @@ pub(crate) fn with_public_details(
 }
 
 /// An armored secret key protected with the user's `passphrase` instead of
-/// MailX's own `protection` passphrase, for a backup file.
+/// LettAi's own `protection` passphrase, for a backup file.
 pub(crate) fn backup(
     secret: SignedSecretKey,
     public: &SignedPublicKey,

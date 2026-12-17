@@ -29,6 +29,7 @@ pub(crate) mod ews;
 mod flag_changes;
 pub(crate) mod folder_seq;
 mod folders;
+pub(crate) use folders::ServerFolderDeletePlan;
 pub(crate) mod graph;
 pub(crate) mod identities;
 mod identity_suggestions;
@@ -39,6 +40,7 @@ pub(crate) mod pop3;
 pub(crate) use flag_changes::{
     BatchFlagOutcome, Flag, LocalChange, MAX_ATTEMPTS as MAX_FLAG_ATTEMPTS, PendingChange,
 };
+pub(crate) mod mail_rules;
 pub(crate) mod messages;
 mod migrations;
 pub(crate) use migrations::with_durable_synchronous_mut;
@@ -125,7 +127,7 @@ impl Storage {
     /// execute on independent WAL snapshots while a background sync transaction
     /// holds the single writer lock.
     pub(crate) fn open_read_only_sibling(&self, directory: &Path) -> Result<Self, AppError> {
-        let db = Connection::open(directory.join("mailx.sqlite3"))?;
+        let db = Connection::open(directory.join("lettai.sqlite3"))?;
         db.busy_timeout(Duration::from_secs(5))?;
         db.pragma_update(None, "foreign_keys", true)?;
         db.pragma_update(None, "query_only", true)?;
@@ -153,7 +155,7 @@ impl Storage {
             .truncate(false)
             .read(true)
             .write(true)
-            .open(directory.join("mailx.lock"))
+            .open(directory.join("lettai.lock"))
             .map_err(|_| AppError::new(ErrorCode::StorageUnavailable))?;
         FileExt::try_lock_exclusive(&lock).map_err(|error| {
             // Contention is EWOULDBLOCK on Unix but ERROR_LOCK_VIOLATION on
@@ -166,7 +168,7 @@ impl Storage {
                 ErrorCode::StorageUnavailable
             })
         })?;
-        let mut db = Connection::open(directory.join("mailx.sqlite3"))?;
+        let mut db = Connection::open(directory.join("lettai.sqlite3"))?;
         db.busy_timeout(Duration::from_secs(5))?;
         db.pragma_update(None, "foreign_keys", true)?;
         migrations::apply(&mut db, migrations::MIGRATIONS)?;

@@ -107,7 +107,7 @@ describe("desktop/windows/hooks.nsh", () => {
     expect(preinstall).toContain("$PassiveMode = 1");
     expect(preinstall).toContain("${Silent}");
     expect(preinstall).toContain('ReadRegStr $R8 SHCTX "${MANUPRODUCTKEY}" ""');
-    expect(preinstall).toContain('ReadRegStr $R9 SHCTX "Software\\mailxapp\\${PRODUCTNAME}" ""');
+    expect(preinstall).toContain('ReadRegStr $R9 SHCTX "Software\\lettai\\${PRODUCTNAME}" ""');
     expect(preinstall).toContain('${FileExists} "$R9\\*.*"');
     expect(preinstall).toContain('StrCpy $INSTDIR "$R9"');
     expect(preinstall).toContain('SetOutPath "$INSTDIR"');
@@ -115,18 +115,18 @@ describe("desktop/windows/hooks.nsh", () => {
 
   test("NSIS_HOOK_POSTINSTALL preserves mailto registration, cleans legacy key, and refreshes existing shortcuts and autostart", () => {
     const postinstall = extractMacro(HOOKS_SOURCE, "NSIS_HOOK_POSTINSTALL");
-    const helper = extractMacro(HOOKS_SOURCE, "_MailXRefreshShortcutIfExists");
+    const helper = extractMacro(HOOKS_SOURCE, "_LettAiRefreshShortcutIfExists");
     expect(postinstall).not.toBeNull();
     expect(helper).not.toBeNull();
 
     // Default Programs mailto handler without touching shared `Software\Classes\mailto`.
-    expect(postinstall).toContain('"Software\\Classes\\MailX.mailto"');
-    expect(postinstall).toContain('"Software\\Clients\\Mail\\MailX\\Capabilities\\URLAssociations" "mailto" "MailX.mailto"');
+    expect(postinstall).toContain('"Software\\Classes\\LettAi.mailto"');
+    expect(postinstall).toContain('"Software\\Clients\\Mail\\LettAi\\Capabilities\\URLAssociations" "mailto" "LettAi.mailto"');
     expect(postinstall).not.toMatch(/(?:WriteReg\w+|DeleteReg\w+)\s+[^\r\n]*"Software\\Classes\\mailto"/i);
 
     // Legacy publisher key cleanup.
-    expect(postinstall).toContain('DeleteRegKey SHCTX "Software\\mailxapp\\${PRODUCTNAME}"');
-    expect(postinstall).toContain('DeleteRegKey /ifempty SHCTX "Software\\mailxapp"');
+    expect(postinstall).toContain('DeleteRegKey SHCTX "Software\\lettai\\${PRODUCTNAME}"');
+    expect(postinstall).toContain('DeleteRegKey /ifempty SHCTX "Software\\lettai"');
 
     // Shortcut refresh is strictly gated on existing `.lnk` files and preserves AppUserModelId.
     expect(helper).toContain("${If} ${FileExists}");
@@ -139,39 +139,39 @@ describe("desktop/windows/hooks.nsh", () => {
 
     // Autostart path refresh only when already enabled, without touching StartupApproved.
     expect(postinstall).toContain(
-      'ReadRegStr $R8 HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "com.mailxapp.desktop.autostart"',
+      'ReadRegStr $R8 HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "app.lettai.desktop.autostart"',
     );
     expect(postinstall).toContain("${If} $R8 != \"\"");
     expect(postinstall).toContain(
-      'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "com.mailxapp.desktop.autostart" \'"$INSTDIR\\${MAINBINARYNAME}.exe" --mailx-autostart\'',
+      'WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "app.lettai.desktop.autostart" \'"$INSTDIR\\${MAINBINARYNAME}.exe" --lettai-autostart\'',
     );
     expect(postinstall).not.toMatch(/(?:WriteReg\w+|DeleteReg\w+)\s+[^\r\n]*StartupApproved/i);
   });
 
-  test("NSIS_HOOK_POSTUNINSTALL removes only MailX-owned keys and never touches shared mailto", () => {
+  test("NSIS_HOOK_POSTUNINSTALL removes only LettAi-owned keys and never touches shared mailto", () => {
     const postuninstall = extractMacro(HOOKS_SOURCE, "NSIS_HOOK_POSTUNINSTALL");
     expect(postuninstall).not.toBeNull();
-    expect(postuninstall).toContain('DeleteRegValue SHCTX "Software\\RegisteredApplications" "MailX"');
-    expect(postuninstall).toContain('DeleteRegKey SHCTX "Software\\Clients\\Mail\\MailX"');
-    expect(postuninstall).toContain('DeleteRegKey SHCTX "Software\\Classes\\MailX.mailto"');
-    expect(postuninstall).toContain('DeleteRegKey SHCTX "Software\\mailxapp\\${PRODUCTNAME}"');
+    expect(postuninstall).toContain('DeleteRegValue SHCTX "Software\\RegisteredApplications" "LettAi"');
+    expect(postuninstall).toContain('DeleteRegKey SHCTX "Software\\Clients\\Mail\\LettAi"');
+    expect(postuninstall).toContain('DeleteRegKey SHCTX "Software\\Classes\\LettAi.mailto"');
+    expect(postuninstall).toContain('DeleteRegKey SHCTX "Software\\lettai\\${PRODUCTNAME}"');
     expect(postuninstall).not.toMatch(/DeleteReg\w+\s+[^\r\n]*"Software\\Classes\\mailto"/i);
   });
 
   const makensis = findMakensis();
   test.if(makensis !== null)("compiles cleanly with makensis -WX in Tauri installer.nsi order", () => {
-    const workdir = mkdtempSync(join(tmpdir(), "mailx-nsis-hooks-"));
+    const workdir = mkdtempSync(join(tmpdir(), "lettai-nsis-hooks-"));
     try {
-      for (const startMenuFolder of ["", "MailX"]) {
+      for (const startMenuFolder of ["", "LettAi"]) {
         const scriptPath = join(workdir, `harness-${startMenuFolder || "root"}.nsi`);
         const outFile = join(workdir, `out-${startMenuFolder || "root"}.exe`);
         const nsi = [
           "Unicode true",
           `!include "${HOOKS_PATH}"`,
-          '!define MANUFACTURER "MailX"',
-          '!define PRODUCTNAME "MailX"',
-          '!define MAINBINARYNAME "mailx-desktop"',
-          '!define BUNDLEID "com.mailxapp.desktop"',
+          '!define MANUFACTURER "LettAi"',
+          '!define PRODUCTNAME "LettAi"',
+          '!define MAINBINARYNAME "lettai-desktop"',
+          '!define BUNDLEID "app.lettai.desktop"',
           '!define MANUKEY "Software\\${MANUFACTURER}"',
           '!define MANUPRODUCTKEY "${MANUKEY}\\${PRODUCTNAME}"',
           `!define STARTMENUFOLDER "${startMenuFolder}"`,
@@ -186,7 +186,7 @@ describe("desktop/windows/hooks.nsh", () => {
           "Section Install",
           "  StrCpy $PassiveMode 0",
           "  StrCpy $UpdateMode 0",
-          '  StrCpy $AppStartMenuFolder "MailX"',
+          '  StrCpy $AppStartMenuFolder "LettAi"',
           "  SetShellVarContext current",
           "  SetOutPath $INSTDIR",
           "  !insertmacro NSIS_HOOK_PREINSTALL",

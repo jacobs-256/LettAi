@@ -1,13 +1,13 @@
 import { lazy, Suspense, useState } from 'react'
 import type { Draft } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mockBackend } from '@/lib/dev-mock'
 import { BodySession, BodySkeleton } from '@/features/mail/body-document'
 import { useBodyEnvironment } from '@/features/mail/use-body-environment'
 
 const DevelopmentDraftBody = mockBackend ? lazy(() => import('./development-draft-body')) : null
 
-export function DraftBodyPreview({ client, draft, onRefresh, onMailto }: { client: MailxClient; draft: Draft; onRefresh: () => void; onMailto?: (mailtoUrl: string) => void }) {
+export function DraftBodyPreview({ client, draft, onRefresh, onMailto }: { client: LettaiClient; draft: Draft; onRefresh: () => void; onMailto?: (mailtoUrl: string) => void }) {
   const { visible, settings, dark } = useBodyEnvironment(client)
   const [version, setVersion] = useState(0)
   if (!visible) return null

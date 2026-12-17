@@ -3,11 +3,11 @@ import { useLifecycle } from '@/features/lifecycle/lifecycle-context'
 import { useUpdater } from '@/features/updater/updater-context'
 import type { ThemeMode } from '@/generated/accounts'
 import { i18n } from '@/i18n'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { requestSettings } from './settings-requests'
 import { useSettings, useUpdateAppearance } from './settings-queries'
 
-export function ApplicationMenuActions({ client }: { client: MailxClient }) {
+export function ApplicationMenuActions({ client }: { client: LettaiClient }) {
   const lifecycle = useLifecycle()
   const settings = useSettings(client)
   const appearance = useUpdateAppearance(client)
@@ -29,7 +29,7 @@ export function ApplicationMenuActions({ client }: { client: MailxClient }) {
     guide: {
       run: () => {
         const path = i18n.language === 'zh-CN' ? 'zh-CN/README.md' : 'README.md'
-        return client.openExternalLink(`https://github.com/GuqierMcl/MailX/blob/main/docs/guides/${path}`)
+        return client.openExternalLink(`https://github.com/jacobs-256/LettAi/blob/main/docs/guides/${path}`)
       },
     },
   })

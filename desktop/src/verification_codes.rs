@@ -7,8 +7,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use mailx_core::{
-    ApiResult, AppError, ErrorCode, MailxCore, SupportedLocale, VerificationCodeCleanup,
+use lettai_core::{
+    ApiResult, AppError, ErrorCode, LettaiCore, SupportedLocale, VerificationCodeCleanup,
     VerificationCodeCopyOutcome,
 };
 use serde::{Deserialize, Serialize};
@@ -71,7 +71,7 @@ fn offer_undo(
 
 pub(crate) fn copy(
     app: &AppHandle,
-    core: &MailxCore,
+    core: &LettaiCore,
     email_id: &str,
     recognition_id: &str,
     native_token: Option<&str>,
@@ -115,7 +115,7 @@ impl VerificationCodes {
 /// only background copies emit a second event for a visible workbench toast.
 pub(crate) fn finish_copy(
     app: &AppHandle,
-    core: &MailxCore,
+    core: &LettaiCore,
     mut outcome: VerificationCodeCopyOutcome,
     background: bool,
     locale: SupportedLocale,
@@ -167,7 +167,7 @@ pub(crate) fn finish_copy(
     if background {
         let _ = app.emit_to(
             EventTarget::webview_window(MAIN_WINDOW),
-            "mailx://verification-code-copied",
+            "lettai://verification-code-copied",
             &outcome,
         );
         if matches!(
@@ -196,7 +196,7 @@ fn undo_remaining(until: &str) -> Duration {
 fn changed(app: &AppHandle, email_ids: Vec<String>) {
     let _ = app.emit_to(
         EventTarget::webview_window(MAIN_WINDOW),
-        "mailx://verification-code-changed",
+        "lettai://verification-code-changed",
         Changed { email_ids },
     );
 }
@@ -230,7 +230,7 @@ pub(crate) fn undo_native(app: &AppHandle, token: &str) -> Result<(), AppError> 
     undo_entry(app, &core, &entry)
 }
 
-fn undo_entry(app: &AppHandle, core: &MailxCore, entry: &UndoEntry) -> Result<(), AppError> {
+fn undo_entry(app: &AppHandle, core: &LettaiCore, entry: &UndoEntry) -> Result<(), AppError> {
     core.undo_delete(&entry.batch_id)?;
     crate::badge::refresh(app);
     app.state::<VerificationCodes>()

@@ -1,7 +1,7 @@
 //! F0 probe for local full-text search (docs/architecture/storage-search.md §5.1).
 //!
 //! Not part of normal runs. Rerun with:
-//! `cargo test -p mailx-core --release --test fts_probe -- --ignored --nocapture --test-threads=1`
+//! `cargo test -p lettai-core --release --test fts_probe -- --ignored --nocapture --test-threads=1`
 //! Set `FTS_PROBE_SIZES=10000,50000` to change the corpus sizes.
 use rusqlite::{Connection, params};
 use std::{

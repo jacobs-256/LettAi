@@ -14,6 +14,7 @@ pub mod filename;
 pub(crate) mod mbox;
 pub mod preview;
 pub mod render;
+pub mod rules;
 pub mod tags;
 pub mod unsubscribe;
 pub mod verification_code;
@@ -24,6 +25,10 @@ pub use body_source::{
 };
 pub use category::{
     ArchiveInboxCategoryRequest, CategoryGroup, CategoryUnreadCounts, MailCategory,
+};
+pub use rules::{
+    MailRule, MailRuleRun, RuleAction, RuleCondition, RuleField, RuleMatch, RuleOperator,
+    SaveMailRuleRequest,
 };
 pub use tags::{
     CreateMailTagRequest, MAX_TAG_BATCH, MAX_TAG_NAME_CHARS, MailTag, ReorderMailTagsRequest,
@@ -160,7 +165,33 @@ pub struct LocalFolderDeletion {
     pub trash_folder_id: String,
 }
 
-/// A deletion MailX has accepted but not yet carried out on the server. The
+/// What happens to the mail in a user-created server folder before that folder is deleted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServerFolderMessages {
+    /// The folder must contain no messages.
+    Empty,
+    /// Discard the messages, then delete the folder.
+    Delete,
+    /// Move the messages into another folder of the same account, then delete this one.
+    Move { target_folder_id: String },
+}
+
+/// What deleting a user-created folder on the mail server left behind.
+/// The mailbox is gone; this cannot be undone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerFolderRemoval {
+    pub folder_id: String,
+    /// Messages removed with the folder, rather than moved elsewhere.
+    #[ts(type = "number")]
+    pub deleted_messages: u32,
+    /// Messages moved to `target_folder_id` before the folder was removed.
+    #[ts(type = "number")]
+    pub moved_messages: u32,
+    pub target_folder_id: Option<String>,
+}
+
+/// A deletion LettAi has accepted but not yet carried out on the server. The
 /// messages are hidden already; until `undo_until` passes the user can take
 /// it back with the batch id.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -175,6 +206,19 @@ pub struct EmailDeletion {
     /// Ids skipped by a `partial` request, in input order; always empty
     /// otherwise.
     pub skipped_ids: Vec<String>,
+}
+
+/// Every visible message in a Junk or Trash folder, hidden the same way as
+/// [`EmailDeletion`]. `batch_id` is absent when the folder was already empty.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderEmpty {
+    #[ts(type = "number")]
+    pub count: u32,
+    pub batch_id: Option<String>,
+    /// RFC 3339, UTC. Absent when nothing was scheduled.
+    pub undo_until: Option<String>,
+    pub permanent: bool,
 }
 
 /// A move to another folder of the same account: the emails show in the

@@ -2,16 +2,16 @@
 //!
 //! Fetches an in-memory OAuth token from the user's existing `gh auth login`
 //! session (`gh auth token --hostname <host>`) without ever persisting the token
-//! in MailX's keychain or database. Network requests still travel through
-//! `mailx-core`'s `SyncHttpRequest` and configured `NetRoute`.
+//! in LettAi's keychain or database. Network requests still travel through
+//! `lettai-core`'s `SyncHttpRequest` and configured `NetRoute`.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use mailx_core::error::{AppError, ErrorCode};
-use mailx_core::secrets::SecretValue;
+use lettai_core::error::{AppError, ErrorCode};
+use lettai_core::secrets::SecretValue;
 
 const GH_CLI_TIMEOUT: Duration = Duration::from_secs(3);
 

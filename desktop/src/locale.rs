@@ -1,5 +1,5 @@
 //! Platform locale detection stays in the desktop host.
-use mailx_core::SupportedLocale;
+use lettai_core::SupportedLocale;
 use std::sync::OnceLock;
 
 pub(crate) fn system_locale() -> SupportedLocale {

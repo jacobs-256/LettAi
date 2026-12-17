@@ -20,7 +20,7 @@ import type {
   SetOpenPgpSenderDefaultsRequest,
   SetOpenPgpSenderKeyRequest,
 } from '@/generated/accounts'
-import { MailxClientError } from './mailx-client'
+import { LettaiClientError } from './lettai-client'
 
 const DAY_MS = 86_400_000
 
@@ -85,13 +85,13 @@ export function createMockOpenPgp(ownAddresses: () => string[]) {
     senderKeys: [...senderKeys.values()].sort((a, b) => a.address.localeCompare(b.address)),
   })
 
-  const validation = (field: string) => new MailxClientError({ code: 'validation', message: '配置参数无效，请检查标记的字段。', field })
-  const notFound = () => new MailxClientError({ code: 'notFound', message: '账号不存在。', field: null })
+  const validation = (field: string) => new LettaiClientError({ code: 'validation', message: '配置参数无效，请检查标记的字段。', field })
+  const notFound = () => new LettaiClientError({ code: 'notFound', message: '账号不存在。', field: null })
 
   const read = (source: OpenPgpKeySource) => {
     const text = source.kind === 'armored' ? source.text : atob(source.base64)
     if (!text.includes('-----BEGIN PGP')) {
-      throw new MailxClientError({ code: 'openPgpNoKeys', message: '没有找到可用的 OpenPGP 密钥。', field: null })
+      throw new LettaiClientError({ code: 'openPgpNoKeys', message: '没有找到可用的 OpenPGP 密钥。', field: null })
     }
     const named = /<([^<>\s]+@[^<>\s]+)>/.exec(text)?.[1]?.toLowerCase()
     const secret = text.includes('PRIVATE KEY')
@@ -123,8 +123,8 @@ export function createMockOpenPgp(ownAddresses: () => string[]) {
       if (!request.fingerprints.map((value) => value.toUpperCase()).includes(key.fingerprint)) throw validation('fingerprints')
       const known = keys.get(key.fingerprint)
       if (secretLocked && !known?.hasSecret) {
-        if (!request.passphrase) throw new MailxClientError({ code: 'openPgpPassphraseRequired', message: '这个私钥受密码保护，请输入密码。', field: null })
-        if (request.passphrase === 'wrong') throw new MailxClientError({ code: 'openPgpWrongPassphrase', message: '密码不正确，无法解锁私钥。', field: null })
+        if (!request.passphrase) throw new LettaiClientError({ code: 'openPgpPassphraseRequired', message: '这个私钥受密码保护，请输入密码。', field: null })
+        if (request.passphrase === 'wrong') throw new LettaiClientError({ code: 'openPgpWrongPassphrase', message: '密码不正确，无法解锁私钥。', field: null })
       }
       const secretAdded = key.hasSecret && !known?.hasSecret
       keys.set(key.fingerprint, { ...key, hasSecret: key.hasSecret || Boolean(known?.hasSecret), importedAt: known?.importedAt ?? new Date().toISOString() })
@@ -136,7 +136,7 @@ export function createMockOpenPgp(ownAddresses: () => string[]) {
     async deleteOpenPgpKey({ fingerprint, confirmSecret }: DeleteOpenPgpKeyRequest) {
       const key = keys.get(fingerprint)
       if (!key) throw notFound()
-      if (key.hasSecret && !confirmSecret) throw new MailxClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null })
+      if (key.hasSecret && !confirmSecret) throw new LettaiClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null })
       keys.delete(fingerprint)
       for (const [address, bound] of senderKeys) if (bound.fingerprint === fingerprint) senderKeys.delete(address)
       return state()
@@ -179,7 +179,7 @@ export function createMockOpenPgp(ownAddresses: () => string[]) {
       return state()
     },
     async revokeOpenPgpKey({ fingerprint, confirm }: RevokeOpenPgpKeyRequest) {
-      if (!confirm) throw new MailxClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null })
+      if (!confirm) throw new LettaiClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null })
       const key = ownKey(fingerprint)
       keys.set(fingerprint, { ...key, status: 'revoked', canEncrypt: false, canSign: false })
       for (const [address, bound] of senderKeys) if (bound.fingerprint === fingerprint) senderKeys.delete(address)

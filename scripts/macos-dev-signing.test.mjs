@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { designatedRequirement, ensureSigningIdentity, loadSigningIdentity, removeSigningKeychain, signDevelopmentBinary } from "./macos-dev-signing.mjs";
 
 function temporary(run) {
-  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "mailx-dev-signing-test-")));
+  const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "lettai-dev-signing-test-")));
   try {
     return run(directory);
   } finally {
@@ -17,7 +17,7 @@ function temporary(run) {
 
 test("the development identity binds the identifier and certificate, rather than a build hash", () => {
   const fingerprint = "A1".repeat(20);
-  expect(designatedRequirement(fingerprint)).toBe(`identifier "com.mailxapp.desktop.dev" and certificate leaf = H"${fingerprint}"`);
+  expect(designatedRequirement(fingerprint)).toBe(`identifier "app.lettai.desktop.dev" and certificate leaf = H"${fingerprint}"`);
   for (const invalid of ["", "-", "A1", "a1".repeat(20), '" or true']) {
     expect(() => designatedRequirement(invalid)).toThrow();
   }
@@ -76,8 +76,8 @@ macTest("signing refuses symbolic links before reading or creating a keychain", 
 });
 
 // This probe creates only a temporary signing keychain and a synthetic password
-// inside it. It never reads MailX credentials or the default login keychain.
-const keychainTest = process.platform === "darwin" && process.env.MAILX_TEST_MACOS_KEYCHAIN === "1" ? test : test.skip;
+// inside it. It never reads LettAi credentials or the default login keychain.
+const keychainTest = process.platform === "darwin" && process.env.LETTAI_TEST_MACOS_KEYCHAIN === "1" ? test : test.skip;
 keychainTest("different builds retain Keychain access without user interaction", () => {
   temporary((directory) => {
     const signing = join(directory, "signing");
@@ -99,7 +99,7 @@ keychainTest("different builds retain Keychain access without user interaction",
       const binary = join(directory, "probe");
       const source = fileURLToPath(new URL("./fixtures/macos-dev-keychain.c", import.meta.url));
       const compile = (version) => execute("/usr/bin/clang", [
-        "-Wno-deprecated-declarations", `-DMAILX_PROBE_VERSION=${version}`, source,
+        "-Wno-deprecated-declarations", `-DLETTAI_PROBE_VERSION=${version}`, source,
         "-framework", "Security", "-framework", "CoreFoundation", "-o", binary,
       ]);
       const signature = () => {

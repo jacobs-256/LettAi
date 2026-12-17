@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Folder, IdentitySuggestion, SenderIdentity } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { exampleAccount, testClient } from './test-fixtures'
 import { SenderAddresses } from './sender-addresses'
 
@@ -38,7 +38,7 @@ describe('sending addresses', () => {
 
   it('adds an alias with its options and reports a refused address beside the field', async () => {
     const client = setup([primary])
-    client.saveIdentity.mockRejectedValueOnce(new MailxClientError({ code: 'validation', message: 'x', field: 'address' }))
+    client.saveIdentity.mockRejectedValueOnce(new LettaiClientError({ code: 'validation', message: 'x', field: 'address' }))
     client.saveIdentity.mockResolvedValueOnce([primary, sales])
     await userEvent.click(await screen.findByRole('button', { name: '添加别名' }))
     const dialog = await screen.findByRole('dialog', { name: '添加别名' })

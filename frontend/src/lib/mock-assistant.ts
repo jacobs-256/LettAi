@@ -8,7 +8,7 @@ import type {
   RunSnapshot,
   StartRun,
 } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 
 /** The consent the browser preview records; the real one names the connection the user agreed to. */
 export const MOCK_CONSENT: AiConsent = { connectionId: '00000000-0000-4000-8000-0000000000a1', baseUrl: 'https://api.mock.example/v1' }
@@ -38,7 +38,7 @@ type Run = { snap: RunSnapshot; waiting: ((approved: boolean) => void) | null }
 
 const over = (state: RunSnapshot['state']) => state === 'completed' || state === 'failed' || state === 'canceled' || state === 'awaitingConsent'
 const failure = (code: 'notFound' | 'conflict' | 'validation', field: string | null = null) =>
-  new MailxClientError({ code, message: '', field })
+  new LettaiClientError({ code, message: '', field })
 
 /**
  * A small stand-in for the core's assistant, for designing the UI in a browser. It follows the same
@@ -182,7 +182,7 @@ export function createMockAssistant(deps: MockAssistantDeps) {
   /** A reply that uses most of the Markdown the chat can show, to preview it while it streams. */
   function markdownShowcase(): string {
     const email = deps.firstUnread()?.id
-    const card = email ? `[${zh() ? '账单提醒' : 'Billing reminder'}](mailx://email/${email})\n\n` : ''
+    const card = email ? `[${zh() ? '账单提醒' : 'Billing reminder'}](lettai://email/${email})\n\n` : ''
     return zh()
       ? `## 本周待办\n\n按紧急程度排好了，~~周一的会议~~已经取消：\n\n1. **付账单**\n\n   周五前处理，金额见下表。\n2. 回复项目邮件\n   - 确认排期\n   - 附上 \`roadmap.pdf\`\n\n| 事项 | 截止 | 金额 |\n|:--|:-:|--:|\n| 账单 | 周五 | ¥1,280.00 |\n| 续费 | 下周一 | ¥96.00 |\n\n- [x] 读完周报\n- [ ] 回复王五\n\n> 引用的原文放在这里。\n\n### 过滤规则示例\n\n\`\`\`sieve\nif header :contains "subject" "账单" {\n  fileinto "Bills";\n}\n\`\`\`\n\n---\n\n${card}详细说明见 https://example.com/help。`
       : `## This week\n\nSorted by urgency; ~~Monday's meeting~~ was canceled:\n\n1. **Pay the bill**\n\n   Due Friday, amounts below.\n2. Reply to the project email\n   - confirm the dates\n   - attach \`roadmap.pdf\`\n\n| Item | Due | Amount |\n|:--|:-:|--:|\n| Bill | Fri | $1,280.00 |\n| Renewal | Mon | $96.00 |\n\n- [x] Read the weekly report\n- [ ] Reply to Wang\n\n> The quoted original goes here.\n\n### A filter rule\n\n\`\`\`sieve\nif header :contains "subject" "bill" {\n  fileinto "Bills";\n}\n\`\`\`\n\n---\n\n${card}See https://example.com/help for details.`
@@ -250,9 +250,9 @@ export function createMockAssistant(deps: MockAssistantDeps) {
       const email = target?.id
       const folder = deps.firstFolder?.()?.id
       // Links to local mail and folders: a card on a line of its own, a chip inside a sentence.
-      const emailCard = email ? `[${zh() ? '账单提醒' : 'Billing reminder'}](mailx://email/${email})\n\n` : ''
-      const emailChip = email ? (zh() ? `比较急的是[这封邮件](mailx://email/${email})。\n\n` : `The urgent one is [this email](mailx://email/${email}).\n\n`) : ''
-      const folderCard = folder ? `[${zh() ? '收件箱' : 'Inbox'}](mailx://folder/${folder})\n\n` : ''
+      const emailCard = email ? `[${zh() ? '账单提醒' : 'Billing reminder'}](lettai://email/${email})\n\n` : ''
+      const emailChip = email ? (zh() ? `比较急的是[这封邮件](lettai://email/${email})。\n\n` : `The urgent one is [this email](lettai://email/${email}).\n\n`) : ''
+      const folderCard = folder ? `[${zh() ? '收件箱' : 'Inbox'}](lettai://folder/${folder})\n\n` : ''
       await say(run, zh()
         ? `收件箱里有 ${unread} 封未读邮件。先看这几项：\n\n- **账单提醒**：这周内要处理\n- 一封需要回复的 *项目* 邮件\n- 几封可以直接归档的通知\n\n${emailCard}${emailChip}${folderCard}想了解更多，可以看[帮助文档](https://example.com/help)，或者说“归档”“写草稿”“发送”试试。`
         : `You have ${unread} unread emails. Start with these:\n\n- **Billing reminder**: due this week\n- A *project* email that needs a reply\n- A few notifications you can archive\n\n${emailCard}${emailChip}${folderCard}See the [help page](https://example.com/help) for more, or say "archive", "draft" or "send" to try them.`)

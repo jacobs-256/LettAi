@@ -3,7 +3,7 @@
 //! This runs on an already sanitized fragment, only when a reader document is
 //! served. It never touches stored bodies, search text or reply/forward drafts.
 //! The inserted `<details>`/`<summary>` are host-generated and the label comes
-//! from MailX's own localization, never from the message. Recognition is best
+//! from LettAi's own localization, never from the message. Recognition is best
 //! effort: anything unrecognized, or any doubt, returns the input unchanged.
 //!
 //! Safety rules for the single folded region: it must be trailing (nothing
@@ -780,7 +780,7 @@ fn apply(document: &mut Html, region: Region, label: &str) {
     let mut details = Element::new(qual("details"), vec![]);
     details.attrs.push((
         QualName::new(None, "".into(), "class".into()),
-        "mailx-quote".into(),
+        "lettai-quote".into(),
     ));
     let details = tree.orphan(Node::Element(details)).id();
     let summary = tree

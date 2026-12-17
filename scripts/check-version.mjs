@@ -39,4 +39,4 @@ if (flag("--release") && problems.length === 0) {
 if (problems.length) fail(problems);
 
 const kind = isPrerelease(version) ? "prerelease" : "stable";
-console.log(`MailX version ${version} (${kind}; package.json files, Cargo workspace, Cargo.lock)`);
+console.log(`LettAi version ${version} (${kind}; package.json files, Cargo workspace, Cargo.lock)`);

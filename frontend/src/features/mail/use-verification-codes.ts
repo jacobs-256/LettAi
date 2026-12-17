@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import type { EmailSummary, VerificationCodeCopyOutcome, VerificationCodeStatus } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys, verificationCodeKeys } from '@/lib/query-client'
 import { errorText } from '@/i18n/errors'
 import { t } from '@/i18n'
@@ -49,7 +49,7 @@ export function codeRequestLimiter(limit = 2) {
 }
 
 /** The list, current reader and background notification results share one UI controller. */
-export function useVerificationCodes(client: MailxClient, reader: EmailSummary | null, sourceIdentity: string, onHidden: (email: { id: string }) => void): VerificationCodes {
+export function useVerificationCodes(client: LettaiClient, reader: EmailSummary | null, sourceIdentity: string, onHidden: (email: { id: string }) => void): VerificationCodes {
   const queryClient = useQueryClient()
   const [visible, setVisible] = useState<VerificationTarget[]>([])
   const limit = useMemo(() => codeRequestLimiter(), [])

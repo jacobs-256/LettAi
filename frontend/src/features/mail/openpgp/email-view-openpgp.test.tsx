@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AttachmentSummary, EmailDetail, OpenPgpDecryptedMessage, OpenPgpMessageResult } from '@/generated/accounts'
 import { exampleAccount, testClient } from '@/features/accounts/test-fixtures'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { EmailView } from '../email-view'
 import { looksOpenPgp } from './use-openpgp-message'
 
@@ -103,7 +103,7 @@ describe('reading a signed message', () => {
   })
 
   it('keeps the body when the check fails', async () => {
-    setup(email({ attachments: SIGNATURE_PARTS, body: signedBody }), new MailxClientError({ code: 'internal', message: 'x', field: null }))
+    setup(email({ attachments: SIGNATURE_PARTS, body: signedBody }), new LettaiClientError({ code: 'internal', message: 'x', field: null }))
     expect(await screen.findByRole('alert')).toHaveTextContent('无法检查这封邮件的签名')
     expect(screen.getByText('Signed hello')).toBeInTheDocument()
   })
@@ -148,7 +148,7 @@ describe('reading an encrypted message', () => {
   it('falls back to the decrypted text when the HTML cannot be prepared', async () => {
     const client = testClient([exampleAccount()])
     client.decryptOpenPgpMessage.mockResolvedValue({ status: 'decrypted', message: { ...decrypted, hasHtml: true } })
-    client.prepareOpenPgpBody.mockRejectedValue(new MailxClientError({ code: 'notFound', message: 'x', field: null }))
+    client.prepareOpenPgpBody.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: 'x', field: null }))
     render(<TooltipProvider><EmailView client={client} email={email()} providerId={null} loading={false} error={null} downloading={false}
       onDownload={vi.fn()} onFlag={vi.fn()} onClose={vi.fn()} onRespond={vi.fn()} /></TooltipProvider>)
     expect(await screen.findByText('The secret plan is ready.')).toBeInTheDocument()
@@ -171,7 +171,7 @@ describe('reading an encrypted message', () => {
   })
 
   it('offers a retry when decryption fails', async () => {
-    const client = setup(email(), new MailxClientError({ code: 'openPgpDecryptFailed', message: 'x', field: null }))
+    const client = setup(email(), new LettaiClientError({ code: 'openPgpDecryptFailed', message: 'x', field: null }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('无法解密这封邮件')
     expect(alert).toHaveTextContent('无法解密这封邮件，它可能已损坏或使用了不支持的格式。')

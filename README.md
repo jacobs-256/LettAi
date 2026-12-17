@@ -1,37 +1,32 @@
 <div align="center">
 
-<img src="branding/logo.svg" alt="MailX logo" width="112" />
+<img src="branding/logo.svg" alt="LettAi logo" width="112" />
 
-# MailX
+# LettAi
 
 The local-first, AI-native email client—lightweight, fast, and built to unite all your inboxes effortlessly.
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square&labelColor=1f1f22)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/GuqierMcl/MailX?include_prereleases&sort=semver&style=flat-square&labelColor=1f1f22)](https://github.com/GuqierMcl/MailX/releases)
-[![Platform: Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square&labelColor=1f1f22)](https://github.com/GuqierMcl/MailX/releases)
+[![Release](https://img.shields.io/github/v/release/jacobs-256/LettAi?include_prereleases&sort=semver&style=flat-square&labelColor=1f1f22)](https://github.com/jacobs-256/LettAi/releases)
+[![Platform: Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square&labelColor=1f1f22)](https://github.com/jacobs-256/LettAi/releases)
 <br />
-[![QQ Group: 1138217299](https://img.shields.io/badge/QQ%20Group-1138217299-EB1923?style=flat-square&labelColor=1f1f22&logo=qq&logoColor=white)](https://qm.qq.com/cgi-bin/qm/qr?k=JfCPgFID_a8pNhHt0PzKquApQippCvja&jump_from=webapi&authKey=KOzWMJX8g6iKKoSgEgH45G/JN0qgKW7bV8xAlxIugNcCjFHvV9oYyBrDXG09Wa2n)
-[![Discord: Join](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&labelColor=1f1f22&logo=discord&logoColor=white)](https://discord.gg/QqDvZ4yDGV)
-[![LINUX DO: Community](https://img.shields.io/badge/LINUX%20DO-Community-1C7ED6?style=flat-square&labelColor=1f1f22)](https://linux.do/t/topic/3360423/1)
-<br />
-[![AtomGit](https://atomgit.com/GuqierMcl/MailX/star/new_badge.svg)](https://atomgit.com/GuqierMcl/MailX)
 
 English | [简体中文](README.zh-CN.md)
 
-[Website](https://mailxapp.com/en/) · [Docs](https://mailxapp.com/en/docs/) · [Releases](https://github.com/GuqierMcl/MailX/releases)
+[Website](https://github.com/jacobs-256/LettAi) · [Docs](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/) · [Releases](https://github.com/jacobs-256/LettAi/releases)
 
 </div>
 
-<img src="docs/assets/screenshots/en/inbox-light.webp" alt="MailX main window (light)" width="860">
+<img src="docs/assets/screenshots/en/inbox-light.webp" alt="LettAi main window (light)" width="860">
 
-<img src="docs/assets/screenshots/en/inbox-dark.webp" alt="MailX main window (dark)" width="860">
+<img src="docs/assets/screenshots/en/inbox-dark.webp" alt="LettAi main window (dark)" width="860">
 
 ## Features
 
 ### Unified Inbox & Reliable Sending
 
 - **Every account, one inbox** — Add as many mailboxes as you like and read them together. Gmail, iCloud, Outlook, Microsoft 365, self-hosted Exchange, QQ Mail, and 163 work out of the box; any other IMAP/SMTP server can be added manually. POP3 mailboxes can be added manually too, receive-only or with their own outgoing server.
-- **Fast and light** — Built on a Rust core and the system WebView, with no bundled browser engine. MailX opens straight into locally cached mail without waiting on the network.
+- **Fast and light** — Built on a Rust core and the system WebView, with no bundled browser engine. LettAi opens straight into locally cached mail without waiting on the network.
 - **Writing and sending you can trust** — A dedicated composer window supports rich text, attachments, pasted screenshots, and continuous draft saving. Sends go through a queue with optional undo, automatic retries for eligible failures, and protection against resending mail the server may already have accepted.
 - **At home on your desktop** — IMAP IDLE for prompt inbox updates, new-mail notifications, an unread badge on the app icon, background operation, launch at login, in-app updates, light/dark themes, and an English/Chinese interface.
 
@@ -42,7 +37,7 @@ English | [简体中文](README.zh-CN.md)
 
 ### Local-First & Safe Reading
 
-- **Local first** — Mail, drafts, and attachments live on your computer, with local full-text search and zero MailX accounts, cloud relays, or telemetry.
+- **Local first** — Mail, drafts, and attachments live on your computer, with local full-text search and zero LettAi accounts, cloud relays, or telemetry.
 - **Safe reading** — Message bodies render in an isolated sandbox that cannot reach the app, and remote images stay blocked until you allow them.
 
 ## Screenshots
@@ -73,7 +68,7 @@ English | [简体中文](README.zh-CN.md)
 
 ## Supported Mailboxes
 
-MailX includes dedicated setup entries for these services, with server settings filled in automatically:
+LettAi includes dedicated setup entries for these services, with server settings filled in automatically:
 
 - **Browser sign-in (OAuth):** Outlook, Microsoft 365
 - **Password / app-specific password / authorization code:** Gmail, iCloud Mail, Exchange (self-hosted), QQ Mail, 163 Mail, 126 Mail, Yeah Mail, 139 Mail, Sina Free Mail, Feishu Mail, Lark Mail, Alibaba Cloud Mail, Alibaba Mail (Enterprise)
@@ -103,14 +98,14 @@ Mailboxes that are not on this list but support IMAP and SMTP can still be added
 
 ## Download
 
-Published builds are on the [Releases](https://github.com/GuqierMcl/MailX/releases) page:
+Published builds are on the [Releases](https://github.com/jacobs-256/LettAi/releases) page:
 
 | Platform | File |
 | --- | --- |
-| macOS (Apple silicon) | `MailX_<version>_macos-arm64.dmg` |
-| macOS (Intel) | `MailX_<version>_macos-x64.dmg` |
-| Windows (x64) | `MailX_<version>_windows-x64-setup.exe` |
-| Windows (ARM64) | `MailX_<version>_windows-arm64-setup.exe` |
+| macOS (Apple silicon) | `LettAi_<version>_macos-arm64.dmg` |
+| macOS (Intel) | `LettAi_<version>_macos-x64.dmg` |
+| Windows (x64) | `LettAi_<version>_windows-x64-setup.exe` |
+| Windows (ARM64) | `LettAi_<version>_windows-arm64-setup.exe` |
 | Linux (x64) | `.AppImage`, `.deb` or `.rpm` (`linux-x64`) |
 | Linux (ARM64) | `.AppImage`, `.deb` or `.rpm` (`linux-arm64`) |
 
@@ -123,7 +118,7 @@ The macOS build is signed with a Developer ID and notarized, so it opens normall
 Install the notarized macOS app with [Homebrew](https://brew.sh/) on Apple silicon or Intel:
 
 ```sh
-brew install --cask mailx
+brew install --cask lettai
 ```
 
 For account setup, sending, MCP and upgrade precautions, see the [getting started guide](docs/guides/README.md).
@@ -147,21 +142,21 @@ bun run check                 # run version, i18n, generated types, typecheck, l
 
 See [docs/development/README.md](docs/development/README.md) for the full list of commands.
 
-## Self-host MailX Server
+## Self-host LettAi Server
 
-Build the server from this repository to use MailX in a browser. MailX Server supports multiple users, local sign-in or OIDC, and optional remote MCP. The [self-hosting guide](docs/guides/en/self-hosting.md) covers Compose, two HTTPS origins, backups and amd64 / arm64 builds.
+Build the server from this repository to use LettAi in a browser. LettAi Server supports multiple users, local sign-in or OIDC, and optional remote MCP. The [self-hosting guide](docs/guides/en/self-hosting.md) covers Compose, two HTTPS origins, backups and amd64 / arm64 builds.
 
 ## Privacy & Data
 
 | Data | Where it lives or goes | Control |
 | --- | --- | --- |
-| Mail, drafts & attachments | Local database & files (unencrypted cache) | No MailX account, cloud relay, or telemetry |
+| Mail, drafts & attachments | Local database & files (unencrypted cache) | No LettAi account, cloud relay, or telemetry |
 | Passwords & API keys | System keychain (Keychain / Credential Manager / Secret Service) | Never displayed back in the app |
-| Mail connections & updates | Your mail servers (including Microsoft identity `login.microsoftonline.com` and Microsoft Graph `graph.microsoft.com` over HTTPS for Outlook / Microsoft 365 browser sign-in, plus sync, send, on-demand reading, and optional recent inbox prefetch on desktop); GitHub (default) or CNB mirror (launch & hourly update checks, with automatic fallback when unreachable; plus a handshake-only check to GitHub when you run the manual connectivity test in Network or Sync & Backup settings) | Application default and per-account / per-feature SOCKS5/HTTP proxy (no direct fallback); prefetch and auto-download can be disabled, and the update source can be switched in About |
+| Mail connections & updates | Your mail servers (including Microsoft identity `login.microsoftonline.com` and Microsoft Graph `graph.microsoft.com` over HTTPS for Outlook / Microsoft 365 browser sign-in, plus sync, send, on-demand reading, and optional recent inbox prefetch on desktop); GitHub first, then the CNB mirror if GitHub is unreachable (launch & hourly update checks; plus a handshake-only check to GitHub when you run the manual connectivity test in Network or Sync & Backup settings) | Application default and per-account / per-feature SOCKS5/HTTP proxy (no direct fallback); prefetch and auto-download can be disabled |
 | Remote images & avatars | External image hosts | Remote images ask first; avatar lookups are off by default |
 | OpenPGP key lookup | The address's own mail domain and keys.openpgp.org (the address looked up) | Only when you search; uses the chosen account's proxy |
 | Translation | Your chosen translation service (subject & body text only) | Sent only after you agree; saved translations stay local |
-| End-to-end encrypted config sync & backup | Your chosen storage backend (WebDAV / S3 / GitHub Gist / Gitee / Gitea / GitLab / CNB) or local `.mailxbak` file | Off by default; encrypted on-device before upload; mail bodies, drafts, and OAuth tokens never sync; non-OAuth passwords & API keys are opt-in (off by default); optional desktop GitHub CLI (`gh`) reuse without storing tokens; dedicated proxy never falls back to direct |
+| End-to-end encrypted config sync & backup | Your chosen storage backend (WebDAV / S3 / GitHub Gist / Gitee / Gitea / GitLab / CNB) or local `.lettaibak` file | Off by default; encrypted on-device before upload; mail bodies, drafts, and OAuth tokens never sync; non-OAuth passwords & API keys are opt-in (off by default); optional desktop GitHub CLI (`gh`) reuse without storing tokens; dedicated proxy never falls back to direct |
 | AI assistant & summaries | Your configured model provider (or local Ollama) | Sent only after first-time consent; attachments & image contents are never sent |
 | Local MCP server | Connected local MCP clients | Off by default; disabling revokes access; Trash permission is also off by default (requires a confirmation dialog to enable; moves to Trash only, never empties Trash or permanently deletes mail, and resets when MCP turns off) |
 
@@ -183,7 +178,7 @@ Design and development documentation is written in Chinese; the user guide, cont
 
 | Audience | Documents |
 | --- | --- |
-| **Users** | [Online docs](https://mailxapp.com/en/docs/) · [Getting started](docs/guides/README.md) ([简体中文](docs/guides/zh-CN/README.md)) · [Privacy](docs/guides/en/privacy.md) |
+| **Users** | [Online docs](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/) · [Getting started](docs/guides/README.md) ([简体中文](docs/guides/zh-CN/README.md)) · [Privacy](docs/guides/en/privacy.md) |
 | **Contributors** | [Documentation index](docs/README.md) · [Architecture overview](docs/architecture/overview.md) · [Product scope](docs/product/README.md) · [AI design](docs/ai-runtime/README.md) · [Development guide](docs/development/README.md) · [Roadmap](docs/roadmap/README.md) |
 
 ## Contributing
@@ -192,6 +187,8 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first;
 
 ## License
 
-MailX is licensed under the [Apache License 2.0](LICENSE).
+LettAi is licensed under the [Apache License 2.0](LICENSE).
+
+LettAi is a derivative of MailX by GuqierMcl (https://github.com/GuqierMcl/MailX). It is not affiliated with or endorsed by that project. Required attribution is in [NOTICE](NOTICE).
 
 Copyright 2026 GuqierMcl and MailX contributors.

@@ -32,7 +32,7 @@ function renderList(emails: EmailSummary[], accounts: Account[] | null, previewL
 }
 
 function phase(phase: 'begin' | 'hold' | 'resume' | 'end' | 'cancel', dx?: number) {
-  fireEvent(window, new CustomEvent('mailx:trackpad-phase', { detail: { phase, dx } }))
+  fireEvent(window, new CustomEvent('lettai:trackpad-phase', { detail: { phase, dx } }))
 }
 
 describe('inbox trackpad actions', () => {

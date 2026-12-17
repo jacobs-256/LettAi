@@ -7,7 +7,7 @@
 //! stored; remote images are never offered.
 use std::sync::Arc;
 
-use super::super::MailxCore;
+use super::super::LettaiCore;
 use super::decrypt::Opened;
 use crate::mail::render::{self, InlineImage, RenderedPart};
 use crate::openpgp::{OpenPgpEncryptionKind, OpenPgpExisting};
@@ -59,7 +59,7 @@ fn check(service: &AccountService, binding: &OpenPgpBodyBinding) -> Result<(), A
     Ok(())
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Decrypts a PGP/MIME message for the isolated reader. Messages without
     /// an HTML body (and inline PGP) are shown as text by the reader instead
     /// and give `notFound` here.

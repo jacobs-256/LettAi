@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import { render, screen, waitFor, within } from '@/test/render'
 import type { Account, IdentitySmtpSummary, SenderIdentity } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { exampleAccount, testClient } from './test-fixtures'
 import { SenderAddresses } from './sender-addresses'
 
@@ -38,7 +38,7 @@ it('saves a new address and retries its separate server without adding a second 
     countsKnown: false, unreadCount: 0, totalCount: 0, archivedCount: 0, origin: 'remote', archivedUnreadCount: 0,
   }])
   client.saveIdentity.mockResolvedValue([primary, { ...alias, smtp: null }])
-  client.saveIdentitySmtp.mockRejectedValueOnce(new MailxClientError({ code: 'storageUnavailable', message: '', field: null }))
+  client.saveIdentitySmtp.mockRejectedValueOnce(new LettaiClientError({ code: 'storageUnavailable', message: '', field: null }))
   await click('添加别名')
   changeInput('邮箱地址', alias.address)
   await userEvent.click(screen.getByRole('combobox', { name: '已发送副本' }))

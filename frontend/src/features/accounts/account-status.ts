@@ -9,7 +9,7 @@ export function isGraphAccount(account: Account | null | undefined): boolean {
   return Boolean(account && 'backend' in account && account.backend === 'graph')
 }
 
-/** Whether a saved credential or the route must be confirmed again before MailX uses it. */
+/** Whether a saved credential or the route must be confirmed again before LettAi uses it. */
 export function needsTrust(account: Account): boolean {
   if (account.authentication.kind === 'local') return false
   if (account.authentication.kind === 'ewsNtlm') return account.authentication.credential.trust === 'needsConfirmation' || (account.route.kind === 'custom' && account.route.authentication?.trust === 'needsConfirmation')

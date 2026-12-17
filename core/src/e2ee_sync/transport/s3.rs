@@ -91,7 +91,7 @@ impl S3Transport {
 
     fn document_key(&self) -> String {
         if self.prefix.is_empty() {
-            format!("mailx/{SYNC_DOCUMENT_FILENAME}")
+            format!("lettai/{SYNC_DOCUMENT_FILENAME}")
         } else {
             format!("{}/{SYNC_DOCUMENT_FILENAME}", self.prefix)
         }
@@ -99,7 +99,7 @@ impl S3Transport {
 
     fn blob_key(&self, blob_id: &str) -> String {
         if self.prefix.is_empty() {
-            format!("mailx/blobs/{blob_id}.enc")
+            format!("lettai/blobs/{blob_id}.enc")
         } else {
             format!("{}/blobs/{blob_id}.enc", self.prefix)
         }
@@ -647,7 +647,7 @@ mod tests {
             &format!("http://{addr}"),
             "us-east-1".into(),
             "my-bucket".into(),
-            "mailx-sync".into(),
+            "lettai-sync".into(),
             "ak".into(),
             SecretValue::new("sk".into()),
             true,
@@ -684,7 +684,7 @@ mod tests {
         let r2 = S3Transport::new(
             "https://acct123.r2.cloudflarestorage.com",
             String::new(),
-            "mailx-vault".into(),
+            "lettai-vault".into(),
             String::new(),
             "ak".into(),
             SecretValue::new("sk".into()),
@@ -695,11 +695,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r2.region, "us-east-1");
-        let (r2_url, _, _) = r2.object_url("mailx/mailx-sync.v1.json").unwrap();
+        let (r2_url, _, _) = r2.object_url("lettai/lettai-sync.v1.json").unwrap();
         // R2 must force path-style even when path_style=false to avoid TLS wildcard mismatch.
         assert_eq!(
             r2_url.as_str(),
-            "https://acct123.r2.cloudflarestorage.com/mailx-vault/mailx/mailx-sync.v1.json"
+            "https://acct123.r2.cloudflarestorage.com/lettai-vault/lettai/lettai-sync.v1.json"
         );
 
         // Dotted bucket forces path-style.
@@ -716,10 +716,10 @@ mod tests {
             None,
         )
         .unwrap();
-        let (dot_url, _, _) = dotted.object_url("mailx/mailx-sync.v1.json").unwrap();
+        let (dot_url, _, _) = dotted.object_url("lettai/lettai-sync.v1.json").unwrap();
         assert_eq!(
             dot_url.as_str(),
-            "https://s3.us-east-1.amazonaws.com/my.dotted.bucket/mailx/mailx-sync.v1.json"
+            "https://s3.us-east-1.amazonaws.com/my.dotted.bucket/lettai/lettai-sync.v1.json"
         );
 
         // Bucket-prefixed endpoint must not double-prepend bucket.
@@ -736,10 +736,10 @@ mod tests {
             None,
         )
         .unwrap();
-        let (pre_url, _, _) = pre.object_url("mailx/mailx-sync.v1.json").unwrap();
+        let (pre_url, _, _) = pre.object_url("lettai/lettai-sync.v1.json").unwrap();
         assert_eq!(
             pre_url.as_str(),
-            "https://my-bucket.oss-cn-hangzhou.aliyuncs.com/mailx/mailx-sync.v1.json"
+            "https://my-bucket.oss-cn-hangzhou.aliyuncs.com/lettai/lettai-sync.v1.json"
         );
     }
 

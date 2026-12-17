@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
 import { FieldDescription } from '@/components/ui/field'
 import { SETTINGS_CARD_CLASS, SettingsPage } from '@/features/settings/settings-layout'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { clearSecrets, type AccountDraft } from './account-draft'
 import { nextAccountColor } from './account-color'
@@ -58,7 +58,7 @@ export type AddAccountFlowHandle = {
 }
 
 export type AddAccountFlowProps = {
-  client: MailxClient
+  client: LettaiClient
   /** Whether this flow is active; toggling false -> true resets all fields. */
   active: boolean
   /** Bump to reset the wizard while keeping it mounted (e.g. adding another mailbox). */

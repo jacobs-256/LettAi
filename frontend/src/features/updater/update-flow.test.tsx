@@ -38,7 +38,7 @@ describe('the update flow', () => {
     const updateNow = await screen.findByRole('button', { name: '立即更新' })
     expect(screen.getByText('建议更新至此版本，以获得最新改进。')).toBeInTheDocument()
     await userEvent.click(updateNow)
-    expect(screen.getByRole('dialog', { name: 'MailX 0.2.0' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'LettAi 0.2.0' })).toBeInTheDocument()
     expect(client.downloadUpdate).not.toHaveBeenCalled()
     expect(screen.getByText('0.1.0 → 0.2.0')).toBeInTheDocument()
     // Notes are elements, including a link that goes back to the host.
@@ -78,11 +78,11 @@ describe('the update flow', () => {
 
   it('refuses to restart while mail is being sent, with the reason', async () => {
     const { client } = setup({ ...available, phase: 'ready' })
-    const { MailxClientError } = await import('@/lib/mailx-client')
-    client.restartToUpdate.mockRejectedValueOnce(new MailxClientError({ code: 'alreadySending', message: '', field: null }))
+    const { LettaiClientError } = await import('@/lib/lettai-client')
+    client.restartToUpdate.mockRejectedValueOnce(new LettaiClientError({ code: 'alreadySending', message: '', field: null }))
     // The ready state is already the title-bar button; the modal follows a click.
     await userEvent.click(await screen.findByRole('button', { name: '重启以更新到 0.2.0' }))
-    const dialog = await screen.findByRole('dialog', { name: 'MailX 0.2.0' })
+    const dialog = await screen.findByRole('dialog', { name: 'LettAi 0.2.0' })
     await userEvent.click(within(dialog).getByRole('button', { name: '立即重启' }))
     expect(await screen.findByText('有邮件正在发送，请等发送完成后再重启。')).toBeInTheDocument()
     expect(client.restartToUpdate).toHaveBeenCalledOnce()
@@ -90,7 +90,7 @@ describe('the update flow', () => {
 
   it('offers a retry when a download failed', async () => {
     const { client, emit } = setup(available)
-    await userEvent.click(await screen.findByRole('button', { name: 'MailX 0.2.0 可用' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'LettAi 0.2.0 可用' }))
     emit({ ...available, phase: 'failed', stage: 'download' })
     expect(await screen.findByText('下载没有完成，请重试。')).toBeInTheDocument()
     expect(screen.getByText('Faster')).toBeInTheDocument()
@@ -107,7 +107,7 @@ describe('the update flow', () => {
   it('keeps a pending package manual when installation on quit has been disabled', async () => {
     setup({ ...available, phase: 'ready', installOnQuit: false })
     await userEvent.click(await screen.findByRole('button', { name: '重启以更新到 0.2.0' }))
-    const dialog = screen.getByRole('dialog', { name: 'MailX 0.2.0' })
+    const dialog = screen.getByRole('dialog', { name: 'LettAi 0.2.0' })
     expect(within(dialog).getByRole('button', { name: '稍后' })).toBeInTheDocument()
     expect(within(dialog).queryByRole('button', { name: '稍后（退出时安装）' })).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: '立即重启' })).toBeEnabled()
@@ -116,7 +116,7 @@ describe('the update flow', () => {
   it('keeps a failed installation discoverable with its notes and a useful retry', async () => {
     const { client } = setup({ ...available, phase: 'failed', stage: 'install' })
     await userEvent.click(await screen.findByRole('button', { name: '更新至 0.2.0 需要处理' }))
-    const dialog = screen.getByRole('dialog', { name: 'MailX 0.2.0' })
+    const dialog = screen.getByRole('dialog', { name: 'LettAi 0.2.0' })
     expect(within(dialog).getByText('更新未能安装。请重试以重新准备更新，或从 GitHub 下载安装包。')).toBeInTheDocument()
     expect(within(dialog).getByText('Faster')).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: '重试' }))
@@ -144,7 +144,7 @@ describe('the update flow', () => {
 
   it('shows the fallback only when the target version has no release notes', async () => {
     const { emit } = setup(available)
-    await userEvent.click(await screen.findByRole('button', { name: 'MailX 0.2.0 可用' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'LettAi 0.2.0 可用' }))
     expect(screen.getByText('Faster')).toBeInTheDocument()
     emit({ ...available, phase: 'downloading', version: '0.3.0', notes: null, date: null, downloaded: 0, total: null })
     expect(await screen.findByText('这个版本没有提供更新说明。')).toBeInTheDocument()
@@ -158,8 +158,8 @@ describe('the update flow', () => {
     const viewUpdate = await screen.findByRole('button', { name: '查看更新' })
     expect(screen.queryByRole('button', { name: '立即更新' })).not.toBeInTheDocument()
     await userEvent.click(viewUpdate)
-    expect(screen.getByRole('dialog', { name: 'MailX 0.2.0' })).toBeInTheDocument()
-    expect(screen.getByText('当前安装方式不支持应用内更新，请从 GitHub 下载新版本，或使用安装 MailX 时的包管理器更新。')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'LettAi 0.2.0' })).toBeInTheDocument()
+    expect(screen.getByText('当前安装方式不支持应用内更新，请从 GitHub 下载新版本，或使用安装 LettAi 时的包管理器更新。')).toBeInTheDocument()
     for (const name of ['下载更新', '立即重启', '稍后（退出时安装）', '取消下载', '后台继续', '稍后']) {
       expect(screen.queryByRole('button', { name }), name).not.toBeInTheDocument()
     }
@@ -179,7 +179,7 @@ describe('the update flow', () => {
       total: Math.round(18.1 * 1024 * 1024),
       notes: [
         '### 🚀 Feature',
-        '- Show localized notes in the desktop updater. / 在桌面端更新器中按语言展示更新说明。 ([#380](https://github.com/GuqierMcl/MailX/pull/380), [#381](https://github.com/GuqierMcl/MailX/pull/381))',
+        '- Show localized notes in the desktop updater. / 在桌面端更新器中按语言展示更新说明。 ([#380](https://github.com/jacobs-256/LettAi/pull/380), [#381](https://github.com/jacobs-256/LettAi/pull/381))',
       ].join('\n'),
     }
     const client = testClient()
@@ -200,7 +200,7 @@ describe('the update flow', () => {
       expect(screen.getByText(/^Published /)).not.toHaveTextContent(/年|月|日/)
 
       await userEvent.click(screen.getByRole('button', { name: '#381' }))
-      expect(client.openExternalLink).toHaveBeenCalledWith('https://github.com/GuqierMcl/MailX/pull/381')
+      expect(client.openExternalLink).toHaveBeenCalledWith('https://github.com/jacobs-256/LettAi/pull/381')
     } finally {
       await act(async () => { await i18n.changeLanguage('zh-CN') })
     }
@@ -208,7 +208,7 @@ describe('the update flow', () => {
 
   it('uses sky blue for available/downloading, emerald for ready, and destructive for failed in the title bar', async () => {
     const { emit } = setup(available)
-    const button = await screen.findByRole('button', { name: 'MailX 0.2.0 可用' })
+    const button = await screen.findByRole('button', { name: 'LettAi 0.2.0 可用' })
     expect(button.querySelector('svg')).toHaveClass('text-sky-600')
     expect(button.querySelector('span[aria-hidden]')).toHaveClass('bg-sky-500')
 
@@ -239,16 +239,16 @@ describe('update notices', () => {
     const downloading: UpdateSnapshot = { ...available, phase: 'downloading', downloaded: 45, total: 100 }
     const { emit } = setup(downloading)
     await screen.findByRole('button', { name: '正在下载 0.2.0（45%）' })
-    expect(screen.queryByRole('dialog', { name: 'MailX 0.2.0' })).not.toBeInTheDocument()
-    expect(screen.queryByText('MailX 0.2.0 可用')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'LettAi 0.2.0' })).not.toBeInTheDocument()
+    expect(screen.queryByText('LettAi 0.2.0 可用')).not.toBeInTheDocument()
     act(() => emit({ ...available, phase: 'ready' }))
     expect(await screen.findByText('0.2.0 已下载')).toBeInTheDocument()
-    expect(screen.getByText('请在方便时重启 MailX，以完成安装。')).toBeInTheDocument()
+    expect(screen.getByText('请在方便时重启 LettAi，以完成安装。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '立即重启' })).toBeInTheDocument()
     act(() => emit(downloading))
     act(() => emit({ ...available, phase: 'ready' }))
     expect(screen.getAllByText('0.2.0 已下载')).toHaveLength(1)
-    expect(screen.queryByRole('dialog', { name: 'MailX 0.2.0' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'LettAi 0.2.0' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -256,8 +256,8 @@ describe('update notices', () => {
     ['validation', '无法重启，请重试。'],
   ] as const)('shows a %s refusal from the ready toast restart action', async (code, message) => {
     const { client } = setup({ ...available, phase: 'ready' })
-    const { MailxClientError } = await import('@/lib/mailx-client')
-    client.restartToUpdate.mockRejectedValueOnce(new MailxClientError({ code, message: '', field: null }))
+    const { LettaiClientError } = await import('@/lib/lettai-client')
+    client.restartToUpdate.mockRejectedValueOnce(new LettaiClientError({ code, message: '', field: null }))
     await userEvent.click(await screen.findByRole('button', { name: '立即重启' }))
     expect(await screen.findByText(message, { selector: 'h2' })).toBeInTheDocument()
     expect(client.restartToUpdate).toHaveBeenCalledOnce()
@@ -277,9 +277,9 @@ describe('update notices', () => {
     }
     render(<><Toaster /><UpdaterProvider client={client}><Manual /></UpdaterProvider></>)
     await userEvent.click(screen.getByRole('button', { name: 'check' }))
-    expect(await screen.findByRole('dialog', { name: 'MailX 0.2.0' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'LettAi 0.2.0' })).toBeInTheDocument()
     expect(screen.queryByText('0.2.0 已下载')).not.toBeInTheDocument()
-    expect(screen.queryByText('MailX 0.2.0 可用')).not.toBeInTheDocument()
+    expect(screen.queryByText('LettAi 0.2.0 可用')).not.toBeInTheDocument()
     if (result.phase === 'downloading') expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45')
   })
 
@@ -297,7 +297,7 @@ describe('update notices', () => {
     }
     render(<UpdaterProvider client={client}><Manual /></UpdaterProvider>)
     await userEvent.click(screen.getByRole('button', { name: 'check' }))
-    const dialog = await screen.findByRole('dialog', { name: 'MailX 0.2.0' })
+    const dialog = await screen.findByRole('dialog', { name: 'LettAi 0.2.0' })
     expect(within(dialog).getByRole('button', { name: '立即重启' })).toBeInTheDocument()
     expect(within(dialog).queryByRole('progressbar')).not.toBeInTheDocument()
   })
@@ -321,10 +321,10 @@ describe('update notices', () => {
     }
     render(<UpdaterProvider client={client}><Manual /></UpdaterProvider>)
     await userEvent.click(screen.getByRole('button', { name: 'check' }))
-    expect(screen.queryByRole('dialog', { name: 'MailX 0.2.0' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'LettAi 0.2.0' })).not.toBeInTheDocument()
     act(() => emit({ canInstall: true, phase: 'checking' }))
     act(() => emit({ ...available, phase: 'downloading', downloaded: 45, total: 100 }))
-    expect(await screen.findByRole('dialog', { name: 'MailX 0.2.0' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'LettAi 0.2.0' })).toBeInTheDocument()
     await act(async () => finish(available))
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45')
     expect(screen.queryByRole('button', { name: '下载更新' })).not.toBeInTheDocument()
@@ -360,14 +360,14 @@ describe('update notices', () => {
 
       // The automatic check finds 0.2.0: a toast, not the modal.
       state.emit(available)
-      expect(await screen.findByText('MailX 0.2.0 可用')).toBeInTheDocument()
-      expect(screen.queryByRole('dialog', { name: 'MailX 0.2.0' })).not.toBeInTheDocument()
+      expect(await screen.findByText('LettAi 0.2.0 可用')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: 'LettAi 0.2.0' })).not.toBeInTheDocument()
       // The same version again in the same run says nothing new.
       state.emit({ canInstall: true, phase: 'checking' })
       state.emit(available)
-      expect(screen.getAllByText('MailX 0.2.0 可用')).toHaveLength(1)
+      expect(screen.getAllByText('LettAi 0.2.0 可用')).toHaveLength(1)
       await userEvent.click(screen.getByRole('button', { name: '立即更新' }))
-      expect(screen.getByRole('dialog', { name: 'MailX 0.2.0' })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'LettAi 0.2.0' })).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

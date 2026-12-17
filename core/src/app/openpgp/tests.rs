@@ -16,7 +16,7 @@ use crate::{CreateAccountRequest, ErrorCode};
 pub(super) struct Fixture {
     _directory: TempDir,
     pub(super) _runtime: tokio::runtime::Runtime,
-    pub(super) core: MailxCore,
+    pub(super) core: LettaiCore,
     pub(super) secrets: Arc<MemorySecrets>,
 }
 
@@ -25,7 +25,7 @@ pub(super) fn fixture() -> Fixture {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let directory = TempDir::new().unwrap();
     let secrets = Arc::new(MemorySecrets::default());
-    let core = MailxCore::open(
+    let core = LettaiCore::open(
         directory.path(),
         secrets.clone(),
         runtime.handle().clone(),
@@ -57,7 +57,7 @@ fn armored(text: String) -> OpenPgpKeySource {
 }
 
 fn import(
-    core: &MailxCore,
+    core: &LettaiCore,
     text: String,
     fingerprints: &[&str],
     passphrase: Option<&str>,
@@ -204,7 +204,7 @@ fn secret_keys_are_kept_under_a_passphrase_in_the_secret_store() {
         .core
         .with_accounts_for_test(|service| service.openpgp_secret_for_test(&fingerprint))
         .unwrap();
-    assert!(secret_ref.starts_with("mailx/openpgp/"));
+    assert!(secret_ref.starts_with("lettai/openpgp/"));
     let protection = fx.secrets.get(&secret_ref).unwrap().unwrap();
     let stored = crate::openpgp::secret_from_bytes(&bytes).unwrap();
     assert!(crate::openpgp::secret_is_locked(&stored));
@@ -339,11 +339,11 @@ fn public_keys_delete_without_confirmation() {
 }
 
 /// Imports the public half of `key`.
-pub(super) fn import_public(core: &MailxCore, key: &pgp::composed::SignedSecretKey) {
+pub(super) fn import_public(core: &LettaiCore, key: &pgp::composed::SignedSecretKey) {
     import(core, armored_public(key), &[&fingerprint_of(key)], None).unwrap();
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// The id of the only account in the test fixture.
     pub(super) fn openpgp_test_account_id(&self) -> String {
         self.with_accounts_for_test(|service| service.list().unwrap()[0].id.clone())

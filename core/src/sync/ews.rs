@@ -119,6 +119,9 @@ async fn round(shared: &Arc<Shared>, token: &WorkerToken) -> Result<Outcome, Syn
         )
         .await;
         shared.announce(token, round.arrivals).await;
+        if round.rules_wake {
+            shared.changes_waiting(&token.account_id);
+        }
         match result {
             Ok(()) => shared.folder_update(token, &folder_id, |folder| {
                 folder.phase = manager::FolderSyncPhase::Idle;
@@ -389,6 +392,16 @@ fn store_snapshot(
     // local pending change; store_message_batch is for new/revived records.
     if !new.is_empty() {
         round.changed |= checked(service.store_message_batch(target, &new, highest)?)? > 0;
+        if previous_highest > 0 {
+            let arrived: Vec<u32> = new
+                .iter()
+                .map(|record| record.uid)
+                .filter(|uid| *uid > previous_highest)
+                .collect();
+            round.rules_wake |= service
+                .apply_arrived_rules(target, &arrived)
+                .unwrap_or(false);
+        }
     }
     round.changed |= checked(service.apply_flags(target, &flags)?)? > 0;
     let mut previews = HashMap::new();

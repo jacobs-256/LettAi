@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Account, EmailDetail, Folder } from '@/generated/accounts'
 import { exampleAccount, exampleSyncState, testClient } from '@/features/accounts/test-fixtures'
 import { createQueryClient, mailKeys } from '@/lib/query-client'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { clearRemovedAccount } from './account-removal'
 import { BODY_AUTO_RETRY_COOLDOWN_MS, bodyIdentity, canRefetchEmailBody, useConversationCardBody, useEmailBody } from './use-email-body'
 import { createBodyDownloadQueue } from './body-download-queue'
@@ -37,7 +37,7 @@ function setup() {
 describe('on-demand body queries', () => {
   it('withdraws a download immediately when its account is removed before the next tree render', async () => {
     const { client, cache, wrapper } = setup()
-    const listeners = new Set<Parameters<MailxClient['onAccountRemoved']>[0]>()
+    const listeners = new Set<Parameters<LettaiClient['onAccountRemoved']>[0]>()
     client.onAccountRemoved.mockImplementation((listener) => { listeners.add(listener); return () => { listeners.delete(listener) } })
     const download = deferred<EmailDetail>()
     client.fetchBody.mockReturnValue(download.promise)

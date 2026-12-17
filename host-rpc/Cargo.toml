@@ -1,6 +1,6 @@
 [package]
-name = "mailx-host-rpc"
-description = "Shared host-agnostic domain RPC dispatcher for MailX hosts"
+name = "lettai-host-rpc"
+description = "Shared host-agnostic domain RPC dispatcher for LettAi hosts"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -11,7 +11,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-mailx-core.workspace = true
+lettai-core.workspace = true
 serde.workspace = true
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }

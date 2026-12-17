@@ -170,7 +170,7 @@ describe('blocks', () => {
   })
 
   it('sanitizes table cells like any other text', () => {
-    const [table] = parseMarkdown('| a | b |\n|---|---|\n| [x](javascript:alert(1)) | <img src=x onerror=alert(1)> |\n| ![p](https://e.com/p.png) | [m](mailx://email/abc) |')
+    const [table] = parseMarkdown('| a | b |\n|---|---|\n| [x](javascript:alert(1)) | <img src=x onerror=alert(1)> |\n| ![p](https://e.com/p.png) | [m](lettai://email/abc) |')
     expect(table).toEqual({
       type: 'table', align: [null, null],
       header: [[{ type: 'text', text: 'a' }], [{ type: 'text', text: 'b' }]],
@@ -284,8 +284,8 @@ const SAMPLE = [
   '| Item | Due | Amount |', '|:--|:-:|--:|', '| Bill | Fri | 1,200 |', '| Talk | Mon | 0 |', '',
   '> A quote with a [link](https://example.com/a) and https://example.com/b。', '',
   '```ts', 'const a = 1', '', 'const b = 2', '```', '', '---', '',
-  'Old ~~plan~~, see [mail](mailx://email/abc-123) and &amp; [ref][r].', '',
-  '[x](mailx://folder/acc:inbox)', '', '[r]: https://example.com/r', '', 'Done <b>bye</b>.',
+  'Old ~~plan~~, see [mail](lettai://email/abc-123) and &amp; [ref][r].', '',
+  '[x](lettai://folder/acc:inbox)', '', '[r]: https://example.com/r', '', 'Done <b>bye</b>.',
 ].join('\n')
 
 describe('incremental lexing', () => {
@@ -337,48 +337,48 @@ describe('incremental lexing', () => {
     expect(read('a\n\nb **c** d\n\ne', false).map((piece) => piece.open)).toEqual([false, false, false])
   })
 })
-describe('mailx references', () => {
+describe('lettai references', () => {
   const UUID = '3f2b8c1e-5d4a-4c7b-9e10-aa11bb22cc33'
 
   it('makes a card of a reference alone on its line, and a chip inside a sentence', () => {
-    expect(parseMarkdown(`[账单](mailx://email/${UUID})`)).toEqual([{ type: 'ref', kind: 'email', id: UUID, label: '账单' }])
-    expect(parseMarkdown(`看这里：\n[收件箱](mailx://folder/${UUID})\n然后呢`)).toEqual([
+    expect(parseMarkdown(`[账单](lettai://email/${UUID})`)).toEqual([{ type: 'ref', kind: 'email', id: UUID, label: '账单' }])
+    expect(parseMarkdown(`看这里：\n[收件箱](lettai://folder/${UUID})\n然后呢`)).toEqual([
       { type: 'paragraph', children: [{ type: 'text', text: '看这里：' }] },
       { type: 'ref', kind: 'folder', id: UUID, label: '收件箱' },
       { type: 'paragraph', children: [{ type: 'text', text: '然后呢' }] },
     ])
-    expect(parseMarkdown(`请先看[这封](mailx://email/${UUID})。`)).toEqual([{
+    expect(parseMarkdown(`请先看[这封](lettai://email/${UUID})。`)).toEqual([{
       type: 'paragraph',
       children: [{ type: 'text', text: '请先看' }, { type: 'ref', kind: 'email', id: UUID, label: '这封' }, { type: 'text', text: '。' }],
     }])
   })
 
   it('reads folder ids that carry a path', () => {
-    expect(parseInline('[x](mailx://folder/acc:projects/mailx)')).toEqual([{ type: 'ref', kind: 'folder', id: 'acc:projects/mailx', label: 'x' }])
+    expect(parseInline('[x](lettai://folder/acc:projects/lettai)')).toEqual([{ type: 'ref', kind: 'folder', id: 'acc:projects/lettai', label: 'x' }])
   })
 
-  it('keeps any other mailx address, or a malformed id, as plain text', () => {
-    for (const bad of ['mailx://email/', 'mailx://email/../x', 'mailx://email/a/b', 'mailx://folder/', 'mailx://folder/-x', 'mailx://folder/a?b=1', 'mailx://other/1', 'mailx://draft/abc', 'mailx:email/abc', `mailx://email/${'a'.repeat(129)}`]) {
+  it('keeps any other lettai address, or a malformed id, as plain text', () => {
+    for (const bad of ['lettai://email/', 'lettai://email/../x', 'lettai://email/a/b', 'lettai://folder/', 'lettai://folder/-x', 'lettai://folder/a?b=1', 'lettai://other/1', 'lettai://draft/abc', 'lettai:email/abc', `lettai://email/${'a'.repeat(129)}`]) {
       expect(parseInline(`[label](${bad})`), bad).toEqual([{ type: 'text', text: 'label' }])
       expect(parseMarkdown(`[label](${bad})`), bad).toEqual([{ type: 'paragraph', children: [{ type: 'text', text: 'label' }] }])
     }
   })
 
   it('keeps an address with a space as the text it is: it is not a link at all', () => {
-    expect(parseInline('[label](mailx://email/a b)')).toEqual([{ type: 'text', text: '[label](mailx://email/a b)' }])
+    expect(parseInline('[label](lettai://email/a b)')).toEqual([{ type: 'text', text: '[label](lettai://email/a b)' }])
   })
 
   it('leaves http links alone and never turns a reference into a link', () => {
     expect(parseInline('[a](https://example.com)')).toEqual([{ type: 'link', href: 'https://example.com/', children: [{ type: 'text', text: 'a' }] }])
-    expect(parseInline(`[a](mailx://email/${UUID})`)).toEqual([{ type: 'ref', kind: 'email', id: UUID, label: 'a' }])
+    expect(parseInline(`[a](lettai://email/${UUID})`)).toEqual([{ type: 'ref', kind: 'email', id: UUID, label: 'a' }])
   })
 
   it('stays text while the address is still arriving', () => {
-    for (const partial of ['[x](mailx://ema', '[x](mailx://email/3f2b8c1e', '[x](mailx:/']) {
+    for (const partial of ['[x](lettai://ema', '[x](lettai://email/3f2b8c1e', '[x](lettai:/']) {
       expect(() => parseMarkdown(partial, true), partial).not.toThrow()
       expect(parseMarkdown(partial, true).every((block) => block.type === 'paragraph'), partial).toBe(true)
     }
     // Only the label shows until the address is complete.
-    expect(parseMarkdown('[x](mailx://ema', true)).toEqual([{ type: 'paragraph', children: [{ type: 'text', text: 'x' }] }])
+    expect(parseMarkdown('[x](lettai://ema', true)).toEqual([{ type: 'paragraph', children: [{ type: 'text', text: 'x' }] }])
   })
 })

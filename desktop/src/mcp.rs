@@ -9,8 +9,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use mailx_core::{ApiResult, AppError};
-use mailx_mcp_server::{McpConfig, McpFailureCode, McpHandle, McpServer, McpStatus, StderrAudit};
+use lettai_core::{ApiResult, AppError};
+use lettai_mcp_server::{McpConfig, McpFailureCode, McpHandle, McpServer, McpStatus, StderrAudit};
 use serde::Deserialize;
 use tauri::async_runtime::JoinHandle;
 use tauri::{Emitter, EventTarget, Manager, State, WebviewWindow};
@@ -19,7 +19,7 @@ use crate::commands::{EmptyArgs, authorize, parse, respond};
 use crate::mcp_sidecar::McpClientConfig;
 use crate::state::DesktopState;
 
-pub(crate) const STATUS_EVENT: &str = "mailx://mcp-status-changed";
+pub(crate) const STATUS_EVENT: &str = "lettai://mcp-status-changed";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Action {
@@ -53,10 +53,10 @@ pub(crate) fn status_after_start(result: &Result<(), McpFailureCode>) -> Option<
 pub(crate) fn shared_tools(
     app: &tauri::AppHandle,
     state: &DesktopState,
-    core: mailx_core::MailxCore,
-) -> mailx_core::tools::Tools {
+    core: lettai_core::LettaiCore,
+) -> lettai_core::tools::Tools {
     let default_state = state.clone();
-    let tools = mailx_core::tools::Tools::new(core, move || default_state.default_account_id())
+    let tools = lettai_core::tools::Tools::new(core, move || default_state.default_account_id())
         .with_undo_send_seconds({
             let send_state = state.clone();
             move || send_state.undo_send_seconds().map_err(Into::into)
@@ -172,8 +172,8 @@ impl McpManager {
                             if opened {
                                 Ok(())
                             } else {
-                                Err(mailx_core::tools::ToolError::new(
-                                    mailx_core::tools::ToolErrorCode::Unavailable,
+                                Err(lettai_core::tools::ToolError::new(
+                                    lettai_core::tools::ToolErrorCode::Unavailable,
                                 ))
                             }
                         }
@@ -201,13 +201,13 @@ impl McpManager {
                                 },
                             ))
                             .map_err(|_| {
-                                mailx_core::tools::ToolError::new(
-                                    mailx_core::tools::ToolErrorCode::Unavailable,
+                                lettai_core::tools::ToolError::new(
+                                    lettai_core::tools::ToolErrorCode::Unavailable,
                                 )
                             })?
                             .map_err(|_| {
-                                mailx_core::tools::ToolError::new(
-                                    mailx_core::tools::ToolErrorCode::Unavailable,
+                                lettai_core::tools::ToolError::new(
+                                    lettai_core::tools::ToolErrorCode::Unavailable,
                                 )
                             })
                         }
@@ -233,7 +233,7 @@ impl McpManager {
                     }
                     Err(error) => {
                         let failed = status_after_start(&Err(error.code)).unwrap_or_default();
-                        eprintln!("[mailx-mcp] start failed: {}", error.code);
+                        eprintln!("[lettai-mcp] start failed: {}", error.code);
                         self.publish(app, failed);
                     }
                 }
@@ -421,9 +421,9 @@ mod tests {
 
     #[test]
     fn switch_is_off_by_default() {
-        assert!(!mailx_core::McpSettings::default().enabled);
-        assert!(!mailx_core::AppSettings::default().mcp.enabled);
-        assert!(!mailx_core::McpSettings::default().allow_trash);
-        assert!(!mailx_core::AppSettings::default().mcp.allow_trash);
+        assert!(!lettai_core::McpSettings::default().enabled);
+        assert!(!lettai_core::AppSettings::default().mcp.enabled);
+        assert!(!lettai_core::McpSettings::default().allow_trash);
+        assert!(!lettai_core::AppSettings::default().mcp.allow_trash);
     }
 }

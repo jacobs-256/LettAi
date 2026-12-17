@@ -6,7 +6,7 @@ import type { AiState, AssistantEvent, AssistantEventKind, EmailPage, MailOvervi
 import { exampleAccount, testClient } from '@/features/accounts/test-fixtures'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { i18n } from '@/i18n'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { dayStarts } from './activity'
 import { NowPage, type NowPageProps } from './now-page'
 
@@ -341,7 +341,7 @@ describe('Now page: AI summary line', () => {
 
   describe('failures keep the preset', () => {
     it.each(['assistantDisabled', 'aiNotConfigured'] as const)('and offer no retry when the start is refused with %s', async (code) => {
-      const { client } = setup({ start: [new MailxClientError({ code, message: 'x', field: null })] })
+      const { client } = setup({ start: [new LettaiClientError({ code, message: 'x', field: null })] })
       await settled()
       await waitFor(() => expect(client.assistantStart).toHaveBeenCalled())
       await act(async () => { await Promise.resolve() })
@@ -393,7 +393,7 @@ describe('Now page: AI summary line', () => {
     })
 
     it('offers it when the start itself fails with a network error', async () => {
-      setup({ start: [new MailxClientError({ code: 'aiNetwork', message: 'x', field: null })] })
+      setup({ start: [new LettaiClientError({ code: 'aiNetwork', message: 'x', field: null })] })
       await settled()
       expect(await screen.findByRole('button', { name: RETRY })).toBeInTheDocument()
     })

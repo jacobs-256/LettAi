@@ -1,4 +1,4 @@
-//! A `.mailxbak` archive opens with its passphrase or with the recovery phrase of
+//! A `.lettaibak` archive opens with its passphrase or with the recovery phrase of
 //! the same vault key, so a forgotten passphrase never strands an offline backup.
 
 use std::sync::Arc;

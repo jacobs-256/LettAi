@@ -139,7 +139,7 @@ export function WebAuthGate({
   if (loading && !session) {
     return (
       <div className="flex h-svh items-center justify-center bg-sidebar text-sm text-muted-foreground">
-        MailX…
+        LettAi…
       </div>
     )
   }
@@ -181,7 +181,7 @@ export function WebAuthGate({
               setSession(nextSession)
             }}
           >
-            {t('webEnterMailx')}
+            {t('webEnterLettai')}
           </Button>
         </div>
       </div>
@@ -207,7 +207,7 @@ export function WebAuthGate({
     <div className="flex min-h-svh items-center justify-center bg-sidebar p-4 text-foreground">
       <div className="flex w-full max-w-sm flex-col gap-5 rounded-xl border border-border bg-card p-6 shadow-sm">
         <div className="flex flex-col gap-1 text-center">
-          <h1 className="text-xl font-semibold tracking-tight">MailX Cloud</h1>
+          <h1 className="text-xl font-semibold tracking-tight">LettAi Cloud</h1>
           <p className="text-xs text-muted-foreground">{t('webSignInSubtitle')}</p>
         </div>
 

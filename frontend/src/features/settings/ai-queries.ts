@@ -2,11 +2,11 @@ import { useCallback, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { errorText } from '@/i18n/errors'
 import type { AiConnectionState, AiModel, AiModelRef, AiState } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { aiKeys } from '@/lib/query-client'
 
 /** Catalog from the local copy first; when it is out of date, a refresh swaps in quietly and a failed one is ignored. */
-export function useAiCatalog(client: MailxClient, enabled = true) {
+export function useAiCatalog(client: LettaiClient, enabled = true) {
   const queryClient = useQueryClient()
   const catalog = useQuery({ queryKey: aiKeys.catalog(), queryFn: () => client.aiCatalog(false), enabled })
   const refresh = useQuery({
@@ -30,7 +30,7 @@ export function translationTarget(ai: AiState | undefined): { model: AiModelRef;
 }
 
 /** The AI settings, shared by the AI pane, the translation pane and the reader through one cache entry. */
-export function useAiState(client: MailxClient, enabled = true) {
+export function useAiState(client: LettaiClient, enabled = true) {
   return useQuery({ queryKey: aiKeys.state(), queryFn: () => client.aiState(), enabled })
 }
 
@@ -46,7 +46,7 @@ export type PickerSource = 'local' | 'catalog'
  * Instant local model list (`local`: custom models + cached `/models` + catalog fallback;
  * `catalog`: pure catalog presets) paired with an explicit, non-blocking live `/models` refresh.
  */
-export function useModelGroups(client: MailxClient, connections: ModelPickerConnection[], source: PickerSource) {
+export function useModelGroups(client: LettaiClient, connections: ModelPickerConnection[], source: PickerSource) {
   const queryClient = useQueryClient()
   const presets = source === 'catalog'
   const catalog = useAiCatalog(client, true)

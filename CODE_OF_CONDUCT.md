@@ -2,7 +2,7 @@
 
 English | [简体中文](CODE_OF_CONDUCT.zh-CN.md)
 
-> This project adopts the [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/). The summary below applies to MailX; where it differs from the original, the original governs.
+> This project adopts the [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/). The summary below applies to LettAi; where it differs from the original, the original governs.
 
 ## Our pledge
 
@@ -28,7 +28,7 @@ Examples of unacceptable behaviour:
 - publishing others' private information, such as a physical or email address, without their explicit permission;
 - other conduct which could reasonably be considered inappropriate in a professional setting.
 
-In the context of MailX specifically: never post anyone's real email address, mail content or credentials in issues, pull requests, discussions or logs.
+In the context of LettAi specifically: never post anyone's real email address, mail content or credentials in issues, pull requests, discussions or logs.
 
 ## Enforcement responsibilities
 
@@ -40,7 +40,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Reporting
 
-Report harassment or other unacceptable behaviour privately to the maintainer [GuqierMcl](https://github.com/GuqierMcl), using the contact method published on that GitHub profile. All complaints will be reviewed and investigated promptly and fairly. Maintainers are obligated to respect the privacy and security of the reporter.
+Report harassment or other unacceptable behaviour privately to the maintainer [jacobs-256](https://github.com/jacobs-256), using the contact method published on that GitHub profile. All complaints will be reviewed and investigated promptly and fairly. Maintainers are obligated to respect the privacy and security of the reporter.
 
 Security vulnerabilities are not handled through this channel; report them privately as described in [SECURITY.md](SECURITY.md).
 

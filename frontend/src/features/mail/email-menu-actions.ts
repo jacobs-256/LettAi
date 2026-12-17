@@ -36,6 +36,10 @@ export type EmailMenuCallbacks = {
   onOpenCustomSnooze?: (email: EmailSummary, mode?: 'presets' | 'custom') => void
   canSnooze?: (email: EmailSummary) => boolean
   onDelete?: (email: EmailSummary) => void
+  /** Empties the Junk or Trash folder this message is in. */
+  onEmptyFolder?: (email: EmailSummary) => void
+  /** Whether this message's folder can be emptied (Junk or Trash). */
+  canEmptyFolder?: (email: EmailSummary) => boolean
   /** Opens the folder picker for the message. */
   onMove?: (email: EmailSummary) => void
   /** Whether the message can be moved to another folder of its account (server mail, or a local folder it owns, outside Drafts). */
@@ -97,11 +101,11 @@ export type EmailMenuCallbacks = {
 export type MoveMenu = Pick<EmailMenuCallbacks, 'onMove' | 'canMove' | 'onMoveToInbox' | 'canMoveToInbox' | 'onSaveToLocal' | 'canSaveToLocal' | 'onExportLocal' | 'canExportLocal'>
 
 export type EmailMenuAction = {
-  kind: 'open' | RespondKind | 'viewContact' | 'aggregate' | 'unaggregate' | 'renameAggregation' | 'priority' | 'unpriority' | 'blockSender' | 'unblockSender' | 'read' | 'unread' | 'star' | 'unstar' | 'archive' | 'unarchive' | 'moveToInbox' | 'move' | 'saveToLocal' | 'exportLocal' | 'delete' | 'removeLocal'
+  kind: 'open' | RespondKind | 'viewContact' | 'aggregate' | 'unaggregate' | 'renameAggregation' | 'priority' | 'unpriority' | 'blockSender' | 'unblockSender' | 'read' | 'unread' | 'star' | 'unstar' | 'archive' | 'unarchive' | 'moveToInbox' | 'move' | 'saveToLocal' | 'exportLocal' | 'delete' | 'emptyFolder' | 'removeLocal'
   label:
     | 'mail:openMessage' | 'mail:reply' | 'mail:replyAll' | 'mail:forward'
     | 'mail:markRead' | 'mail:markUnread' | 'mail:star' | 'mail:unstar'
-    | 'mail:archive' | 'mail:unarchive' | 'mail:moveToInbox' | 'mail:moveTo' | 'mail:saveToLocal' | 'mail:exportEml' | 'mail:delete' | 'mail:removeLocalCopy'
+    | 'mail:archive' | 'mail:unarchive' | 'mail:moveToInbox' | 'mail:moveTo' | 'mail:saveToLocal' | 'mail:exportEml' | 'mail:delete' | 'mail:emptyFolder' | 'mail:removeLocalCopy'
     | 'mail:viewContactMail' | 'mail:aggregateContact' | 'mail:unaggregateContact' | 'mail:renameAggregatedContact'
     | 'mail:markPriority' | 'mail:unmarkPriority' | 'mail:blockSender' | 'mail:unblockSender'
   icon: IconSvgElement
@@ -116,7 +120,7 @@ export type EmailMenuAction = {
  * star, archive, delete or contact items, only removal from this device. Empty groups are dropped.
  */
 export function emailMenuActions(email: EmailSummary, available: EmailMenuCallbacks): EmailMenuAction[][] {
-  const { onOpen, onRespond, onFlag, onArchive, onDelete, onMove, canMove, onMoveToInbox, canMoveToInbox, onSaveToLocal, canSaveToLocal, onExportLocal, canExportLocal, onRemoveLocal, canArchive, onViewContact, onAggregate, onRenameAggregation, isAggregated, onSetPriority, isPriority, onBlockSender, onUnblockSender, isBlocked, isOwnSender, viewingContact } = available
+  const { onOpen, onRespond, onFlag, onArchive, onDelete, onEmptyFolder, canEmptyFolder, onMove, canMove, onMoveToInbox, canMoveToInbox, onSaveToLocal, canSaveToLocal, onExportLocal, canExportLocal, onRemoveLocal, canArchive, onViewContact, onAggregate, onRenameAggregation, isAggregated, onSetPriority, isPriority, onBlockSender, onUnblockSender, isBlocked, isOwnSender, viewingContact } = available
   const localOnly = email.localOnly
   const open: EmailMenuAction[] = onOpen ? [{ kind: 'open', label: 'mail:openMessage', icon: ViewIcon, run: () => onOpen(email) }] : []
   const respond: EmailMenuAction[] = onRespond
@@ -192,6 +196,9 @@ export function emailMenuActions(email: EmailSummary, available: EmailMenuCallba
   }
   const remove: EmailMenuAction[] = localOnly
     ? onRemoveLocal ? [{ kind: 'removeLocal', label: 'mail:removeLocalCopy', icon: Delete02Icon, destructive: true, run: () => onRemoveLocal(email) }] : []
-    : onDelete ? [{ kind: 'delete', label: 'mail:delete', icon: Delete02Icon, destructive: true, run: () => onDelete(email) }] : []
+    : [
+        ...(onDelete ? [{ kind: 'delete' as const, label: 'mail:delete' as const, icon: Delete02Icon, destructive: true, run: () => onDelete(email) }] : []),
+        ...(onEmptyFolder && canEmptyFolder?.(email) ? [{ kind: 'emptyFolder' as const, label: 'mail:emptyFolder' as const, icon: Delete02Icon, destructive: true, run: () => onEmptyFolder(email) }] : []),
+      ]
   return [open, respond, contact, flags, archive, remove].filter((group) => group.length > 0)
 }

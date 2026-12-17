@@ -1,14 +1,14 @@
 import ExpoModulesCore
 import Foundation
-import MailxMobileFfi
+import LettaiMobileFfi
 import UIKit
 import WebKit
 
-private final class MailxBodySchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendable {
+private final class LettaiBodySchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendable {
   private let lock = NSLock()
   private var stoppedTasks = Set<ObjectIdentifier>()
   private let fetchQueue = DispatchQueue(
-    label: "com.mailxapp.mobile.body-protocol",
+    label: "com.lettai.mobile.body-protocol",
     qos: .userInitiated,
     attributes: .concurrent
   )
@@ -35,7 +35,7 @@ private final class MailxBodySchemeHandler: NSObject, WKURLSchemeHandler, @unche
   func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
     guard let requestUrl = urlSchemeTask.request.url else {
       urlSchemeTask.didFailWithError(
-        NSError(domain: "MailxBodySchemeHandler", code: 400, userInfo: nil)
+        NSError(domain: "LettaiBodySchemeHandler", code: 400, userInfo: nil)
       )
       return
     }
@@ -49,7 +49,7 @@ private final class MailxBodySchemeHandler: NSObject, WKURLSchemeHandler, @unche
       }
 
       let rawResponse = urlString.withCString { cUrl in
-        mailx_body_fetch(cUrl)
+        lettai_body_fetch(cUrl)
       }
       let status = Int(rawResponse.status)
       let mimeType =
@@ -61,7 +61,7 @@ private final class MailxBodySchemeHandler: NSObject, WKURLSchemeHandler, @unche
       } else {
         bodyData = Data()
       }
-      mailx_body_response_free(rawResponse)
+      lettai_body_response_free(rawResponse)
 
       DispatchQueue.main.async {
         if self.isStopped(urlSchemeTask) {
@@ -86,7 +86,7 @@ private final class MailxBodySchemeHandler: NSObject, WKURLSchemeHandler, @unche
           urlSchemeTask.didFinish()
         } else {
           urlSchemeTask.didFailWithError(
-            NSError(domain: "MailxBodySchemeHandler", code: 500, userInfo: nil)
+            NSError(domain: "LettaiBodySchemeHandler", code: 500, userInfo: nil)
           )
         }
         self.clearStopped(urlSchemeTask)
@@ -99,19 +99,19 @@ private final class MailxBodySchemeHandler: NSObject, WKURLSchemeHandler, @unche
   }
 }
 
-internal final class MailxBodyView: ExpoView, WKNavigationDelegate {
+internal final class LettaiBodyView: ExpoView, WKNavigationDelegate {
   let onLinkPress = EventDispatcher()
   let onBodyLoaded = EventDispatcher()
   let onBodyError = EventDispatcher()
 
-  private let schemeHandler = MailxBodySchemeHandler()
+  private let schemeHandler = LettaiBodySchemeHandler()
   private let webView: WKWebView
   private var currentBodyUrl: String?
   private var isDarkMode: Bool = false
 
   required init(appContext: AppContext? = nil) {
     let config = WKWebViewConfiguration()
-    config.setURLSchemeHandler(schemeHandler, forURLScheme: "mailx-body")
+    config.setURLSchemeHandler(schemeHandler, forURLScheme: "lettai-body")
     config.defaultWebpagePreferences.allowsContentJavaScript = false
     config.websiteDataStore = .nonPersistent()
 
@@ -174,7 +174,7 @@ internal final class MailxBodyView: ExpoView, WKNavigationDelegate {
       decisionHandler(.cancel)
       return
     }
-    if url.scheme == "mailx-body", url.host == "localhost" {
+    if url.scheme == "lettai-body", url.host == "localhost" {
       let pathComponents = url.pathComponents.filter { $0 != "/" }
       if pathComponents.first == "document" {
         decisionHandler(.allow)
@@ -200,7 +200,7 @@ internal final class MailxBodyView: ExpoView, WKNavigationDelegate {
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     guard let url = webView.url?.absoluteString,
-      url.hasPrefix("mailx-body://localhost/document/")
+      url.hasPrefix("lettai-body://localhost/document/")
     else {
       return
     }

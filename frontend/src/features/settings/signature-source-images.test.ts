@@ -27,7 +27,7 @@ function existingImage(contentId: string, size: number): SignatureImage {
 describe('source signature embedded images', () => {
   it('stages a data: image and rewrites it to a cid reference', async () => {
     const client = testClient([])
-    client.addSignatureImageBytes.mockResolvedValue(stagedImage('logo@signature.mailx.local', png.byteLength))
+    client.addSignatureImageBytes.mockResolvedValue(stagedImage('logo@signature.lettai.local', png.byteLength))
     const uri = dataUri('image/png', png)
     const saved = await stageSourceSignatureImages(client, request(`<table><tbody><tr><td><img src="${uri}" alt="Logo"></td></tr></tbody></table>`))
 
@@ -35,18 +35,18 @@ describe('source signature embedded images', () => {
     const [fileName, bytes] = client.addSignatureImageBytes.mock.calls[0]
     expect(fileName).toBe('signature-1.png')
     expect([...(bytes as Uint8Array)]).toEqual([...png])
-    expect(saved.bodyHtml).toContain('src="cid:logo@signature.mailx.local"')
+    expect(saved.bodyHtml).toContain('src="cid:logo@signature.lettai.local"')
     expect(saved.bodyHtml).not.toContain('data:image')
-    expect(saved.stagedImages).toEqual([stagedImage('logo@signature.mailx.local', png.byteLength)])
+    expect(saved.stagedImages).toEqual([stagedImage('logo@signature.lettai.local', png.byteLength)])
   })
 
   it('uploads an identical picture only once and reuses its Content-ID', async () => {
     const client = testClient([])
-    client.addSignatureImageBytes.mockResolvedValue(stagedImage('same@signature.mailx.local', jpeg.byteLength))
+    client.addSignatureImageBytes.mockResolvedValue(stagedImage('same@signature.lettai.local', jpeg.byteLength))
     const uri = dataUri('image/jpeg', jpeg)
     const saved = await stageSourceSignatureImages(client, request(`<p><img src="${uri}"><img src="${uri}"></p>`))
     expect(client.addSignatureImageBytes).toHaveBeenCalledTimes(1)
-    expect(saved.bodyHtml.match(/src="cid:same@signature\.mailx\.local"/g)).toHaveLength(2)
+    expect(saved.bodyHtml.match(/src="cid:same@signature\.lettai\.local"/g)).toHaveLength(2)
     expect(saved.stagedImages).toHaveLength(1)
   })
 
@@ -101,21 +101,21 @@ describe('source signature embedded images', () => {
     const client = testClient([])
     const bytes = new Uint8Array(5 * 1024 * 1024)
     bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    client.addSignatureImageBytes.mockResolvedValue(stagedImage('limit@signature.mailx.local', bytes.byteLength))
+    client.addSignatureImageBytes.mockResolvedValue(stagedImage('limit@signature.lettai.local', bytes.byteLength))
     const saved = await stageSourceSignatureImages(client, request(`<p><img src="${dataUri('image/png', bytes)}"></p>`))
     expect(client.addSignatureImageBytes).toHaveBeenCalledTimes(1)
-    expect(saved.bodyHtml).toContain('src="cid:limit@signature.mailx.local"')
+    expect(saved.bodyHtml).toContain('src="cid:limit@signature.lettai.local"')
   })
 
   it('counts stored pictures toward the limits before uploading', async () => {
     const client = testClient([])
-    client.addSignatureImageBytes.mockResolvedValue(stagedImage('new@signature.mailx.local', png.byteLength))
-    const ten = Array.from({ length: 10 }, (_, index) => existingImage(`old-${index}@signature.mailx.local`, 4))
+    client.addSignatureImageBytes.mockResolvedValue(stagedImage('new@signature.lettai.local', png.byteLength))
+    const ten = Array.from({ length: 10 }, (_, index) => existingImage(`old-${index}@signature.lettai.local`, 4))
     const withEleven = `<p>${ten.map((image) => `<img src="cid:${image.contentId}">`).join('')}<img src="${dataUri('image/png', png)}"></p>`
     await expect(stageSourceSignatureImages(client, request(withEleven), ten))
       .rejects.toMatchObject({ failure: { code: 'tooManyAttachments' } })
 
-    const heavy = [existingImage('a@signature.mailx.local', 3 * 1024 * 1024), existingImage('b@signature.mailx.local', 3 * 1024 * 1024)]
+    const heavy = [existingImage('a@signature.lettai.local', 3 * 1024 * 1024), existingImage('b@signature.lettai.local', 3 * 1024 * 1024)]
     const withHeavy = `<p>${heavy.map((image) => `<img src="cid:${image.contentId}">`).join('')}<img src="${dataUri('image/png', png)}"></p>`
     await expect(stageSourceSignatureImages(client, request(withHeavy), heavy))
       .rejects.toMatchObject({ failure: { code: 'attachmentTooLarge' } })
@@ -124,15 +124,15 @@ describe('source signature embedded images', () => {
 
   it('keeps stored pictures referenced by the fragment alongside a newly imported one', async () => {
     const client = testClient([])
-    client.addSignatureImageBytes.mockResolvedValue(stagedImage('new@signature.mailx.local', png.byteLength))
-    const stored = existingImage('stored@signature.mailx.local', 4)
+    client.addSignatureImageBytes.mockResolvedValue(stagedImage('new@signature.lettai.local', png.byteLength))
+    const stored = existingImage('stored@signature.lettai.local', 4)
     const saved = await stageSourceSignatureImages(
       client,
       request(`<p><img src="cid:${stored.contentId}"><img src="${dataUri('image/png', png)}"></p>`),
-      [stored, existingImage('unused@signature.mailx.local', 4)],
+      [stored, existingImage('unused@signature.lettai.local', 4)],
     )
     expect(client.addSignatureImageBytes).toHaveBeenCalledTimes(1)
-    expect(saved.stagedImages).toEqual([stagedImage('new@signature.mailx.local', png.byteLength)])
+    expect(saved.stagedImages).toEqual([stagedImage('new@signature.lettai.local', png.byteLength)])
     expect(saved.bodyHtml).toContain(`src="cid:${stored.contentId}"`)
   })
 
@@ -146,21 +146,21 @@ describe('source signature embedded images', () => {
       0x61, 0x76, 0x69, 0x66,
     ])
     client.addSignatureImageBytes.mockResolvedValue({
-      ...stagedImage('avif@signature.mailx.local', avif64.byteLength),
+      ...stagedImage('avif@signature.lettai.local', avif64.byteLength),
       fileName: 'signature-1.avif',
       mediaType: 'image/avif',
     })
     const saved = await stageSourceSignatureImages(client, request(`<p><img src="${dataUri('image/avif', avif64)}"></p>`))
     expect(client.addSignatureImageBytes).toHaveBeenCalledTimes(1)
     expect(client.addSignatureImageBytes.mock.calls[0][0]).toBe('signature-1.avif')
-    expect(saved.bodyHtml).toContain('src="cid:avif@signature.mailx.local"')
+    expect(saved.bodyHtml).toContain('src="cid:avif@signature.lettai.local"')
   })
 
   it('passes a signature with no embedded pictures straight through', async () => {
     const client = testClient([])
-    const unused = stagedImage('unused@signature.mailx.local', 4)
-    const kept = stagedImage('kept@signature.mailx.local', 4)
-    const requestWithCids = request('<p><img src="cid:kept@signature.mailx.local"></p>', { stagedImages: [unused, kept] })
+    const unused = stagedImage('unused@signature.lettai.local', 4)
+    const kept = stagedImage('kept@signature.lettai.local', 4)
+    const requestWithCids = request('<p><img src="cid:kept@signature.lettai.local"></p>', { stagedImages: [unused, kept] })
     await expect(stageSourceSignatureImages(client, requestWithCids)).resolves.toBe(requestWithCids)
     expect(client.addSignatureImageBytes).not.toHaveBeenCalled()
   })

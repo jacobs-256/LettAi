@@ -20,7 +20,7 @@ import { ContactAggregationDialog, RenameAggregationDialog } from '@/features/ma
 import { avatarHue, formatListTime, initials } from '@/features/mail/format'
 import { defaultRuleName, effectiveRuleName, ruleKey } from '@/features/mail/use-contact-aggregation'
 import { isExactSenderAddress, normalizeSenderAddress, useSenderRules } from '@/features/mail/use-sender-rules'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { contactKeys, mailKeys } from '@/lib/query-client'
 import { SettingsGroup, SettingsLoadError, SettingsPage, SettingsSaveError } from './settings-layout'
 import { useSettings, useUpdateNotifications } from './settings-queries'
@@ -29,7 +29,7 @@ export type ContactsTab = 'priority' | 'categories' | 'grouped' | 'muted' | 'blo
 
 /** Contact preferences: priority senders, category rules, grouped senders, muted notifications, and blocked senders. */
 export function ContactsPane({ client, initialTabRequest, onViewContact }: {
-  client: MailxClient
+  client: LettaiClient
   initialTabRequest?: { tab: ContactsTab; nonce: number }
   onViewContact?: (person: { address: string; senderName?: string | null; name: string | null }) => void
 }) {

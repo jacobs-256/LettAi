@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
-use mailx_core::bench_support::{
+use lettai_core::bench_support::{
     BodyBenchFixture, MockImapProfile, build_corpus_3_5mb_faulty, build_corpus_mixed_attachments,
 };
 
@@ -16,7 +16,7 @@ fn runtime() -> tokio::runtime::Runtime {
 async fn run_sequential(
     fixture: &BodyBenchFixture,
     ids: &[String],
-) -> Vec<Result<mailx_core::EmailDetail, mailx_core::AppError>> {
+) -> Vec<Result<lettai_core::EmailDetail, lettai_core::AppError>> {
     let mut results = Vec::with_capacity(ids.len());
     for id in ids {
         results.push(fixture.core.fetch_body(id.clone()).await);
@@ -28,7 +28,7 @@ async fn run_burst_concurrent(
     fixture: &BodyBenchFixture,
     ids: &[String],
     concurrency: usize,
-) -> Vec<Result<mailx_core::EmailDetail, mailx_core::AppError>> {
+) -> Vec<Result<lettai_core::EmailDetail, lettai_core::AppError>> {
     use futures_util::stream::{self, StreamExt};
     stream::iter(ids.iter().cloned())
         .map(|id| fixture.core.fetch_body(id))
@@ -45,7 +45,7 @@ fn emit_determinism_summary(rt: &tokio::runtime::Runtime) {
     let corpus_b_mb =
         corpus_b.iter().map(|m| m.raw.len()).sum::<usize>() as f64 / (1024.0 * 1024.0);
 
-    println!("\n=== MailX 50k WAL/FTS5 Body Fetch Metrics Summary ===");
+    println!("\n=== LettAi 50k WAL/FTS5 Body Fetch Metrics Summary ===");
     println!(
         "Corpus A raw MIME: {:.2} MiB (50 msgs, {} injected first-attempt EOFs) | Corpus B raw MIME: {:.2} MiB (50 msgs)",
         corpus_a_mb,

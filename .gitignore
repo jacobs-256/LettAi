@@ -30,9 +30,9 @@
 
 # Private mail, runtime state and diagnostics
 /data/
-/mailx-data/
+/lettai-data/
 /secrets/
-/mailx-data-backup.tar.gz
+/lettai-data-backup.tar.gz
 /backups/
 /artifacts/
 *.db
@@ -141,5 +141,5 @@ trufflehog-*.json
 /mobile/expo-env.d.ts
 /mobile/ios/
 /mobile/android/
-/mobile/modules/mailx-core-bridge/ios/MailxMobileFfi.xcframework/
-/mobile/modules/mailx-core-bridge/android/src/main/jniLibs/
+/mobile/modules/lettai-core-bridge/ios/LettaiMobileFfi.xcframework/
+/mobile/modules/lettai-core-bridge/android/src/main/jniLibs/

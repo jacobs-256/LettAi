@@ -1,4 +1,4 @@
--- Deletions the user requested but MailX has not yet carried out on the
+-- Deletions the user requested but LettAi has not yet carried out on the
 -- server. A row hides its message from every list immediately; the account's
 -- write-back worker executes it once due_at passes, and undo is only possible
 -- while started = 0. Rows are removed on success (the message becomes a

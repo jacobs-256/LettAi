@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { AccountSyncState, EmailDetail, EmailPage, EmailSummary, Folder } from '@/generated/accounts'
 import { exampleAccount, exampleSyncState, testClient } from '@/features/accounts/test-fixtures'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { composeKeys, createQueryClient, mailKeys } from '@/lib/query-client'
 import { withTitleBar } from '@/test/title-bar'
 import { clearRemovedAccount } from './account-removal'
@@ -49,7 +49,7 @@ function setup(rows = [account, other]) {
   client.listEmails.mockImplementation(async (query) => page(current.map((row) => email(row.id))
     .filter((item) => !query.folderId || item.folderId === query.folderId)))
   client.getEmail.mockImplementation(async (id) => detail(id === email(account.id).id ? account.id : other.id))
-  const removals = new Set<Parameters<MailxClient['onAccountRemoved']>[0]>()
+  const removals = new Set<Parameters<LettaiClient['onAccountRemoved']>[0]>()
   client.onAccountRemoved.mockImplementation((listener) => { removals.add(listener); return () => { removals.delete(listener) } })
   let sync: (state: AccountSyncState) => void = () => undefined
   client.onSyncState.mockImplementation((listener) => { sync = listener; return () => undefined })

@@ -1,30 +1,25 @@
 <div align="center">
 
-<img src="branding/logo.svg" alt="MailX Logo" width="112" />
+<img src="branding/logo.svg" alt="LettAi Logo" width="112" />
 
-# MailX
+# LettAi
 
 本地优先的 AI 原生邮件客户端——极速轻量，优雅聚合你的所有邮箱。
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square&labelColor=1f1f22)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/GuqierMcl/MailX?include_prereleases&sort=semver&style=flat-square&labelColor=1f1f22)](https://github.com/GuqierMcl/MailX/releases)
-[![Platform: Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square&labelColor=1f1f22)](https://github.com/GuqierMcl/MailX/releases)
+[![Release](https://img.shields.io/github/v/release/jacobs-256/LettAi?include_prereleases&sort=semver&style=flat-square&labelColor=1f1f22)](https://github.com/jacobs-256/LettAi/releases)
+[![Platform: Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square&labelColor=1f1f22)](https://github.com/jacobs-256/LettAi/releases)
 <br />
-[![QQ 群: 1138217299](https://img.shields.io/badge/QQ%20%E7%BE%A4-1138217299-EB1923?style=flat-square&labelColor=1f1f22&logo=qq&logoColor=white)](https://qm.qq.com/cgi-bin/qm/qr?k=JfCPgFID_a8pNhHt0PzKquApQippCvja&jump_from=webapi&authKey=KOzWMJX8g6iKKoSgEgH45G/JN0qgKW7bV8xAlxIugNcCjFHvV9oYyBrDXG09Wa2n)
-[![Discord: Join](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&labelColor=1f1f22&logo=discord&logoColor=white)](https://discord.gg/QqDvZ4yDGV)
-[![LINUX DO: Community](https://img.shields.io/badge/LINUX%20DO-Community-1C7ED6?style=flat-square&labelColor=1f1f22)](https://linux.do/t/topic/3360423/1)
-<br />
-[![AtomGit](https://atomgit.com/GuqierMcl/MailX/star/new_badge.svg)](https://atomgit.com/GuqierMcl/MailX)
 
 [English](README.md) | 简体中文
 
-[官网](https://mailxapp.com/zh-CN/) · [文档](https://mailxapp.com/zh-CN/docs/) · [发布版本](https://github.com/GuqierMcl/MailX/releases)
+[官网](https://github.com/jacobs-256/LettAi) · [文档](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/zh-CN/) · [发布版本](https://github.com/jacobs-256/LettAi/releases)
 
 </div>
 
-<img src="docs/assets/screenshots/zh-CN/inbox-light.webp" alt="MailX 主窗口（浅色）" width="860">
+<img src="docs/assets/screenshots/zh-CN/inbox-light.webp" alt="LettAi 主窗口（浅色）" width="860">
 
-<img src="docs/assets/screenshots/zh-CN/inbox-dark.webp" alt="MailX 主窗口（深色）" width="860">
+<img src="docs/assets/screenshots/zh-CN/inbox-dark.webp" alt="LettAi 主窗口（深色）" width="860">
 
 ## 特性
 
@@ -42,7 +37,7 @@
 
 ### 本地优先与安全阅读
 
-- **本地优先** —— 邮件、草稿与附件均保存在本地，支持本地全文搜索；没有 MailX 账号、云端中转或遥测收集。
+- **本地优先** —— 邮件、草稿与附件均保存在本地，支持本地全文搜索；没有 LettAi 账号、云端中转或遥测收集。
 - **安全阅读** —— 正文在隔离沙箱中渲染，无法访问应用本身；远程图片默认不加载，等你允许。
 
 ## 截图
@@ -73,7 +68,7 @@
 
 ## 支持的邮箱
 
-MailX 为以下邮箱服务提供独立添加入口，服务器配置会自动填好：
+LettAi 为以下邮箱服务提供独立添加入口，服务器配置会自动填好：
 
 - **浏览器登录（OAuth）：** Outlook、Microsoft 365
 - **密码 / 授权码 / 应用专用密码：** Gmail、iCloud 邮箱、Exchange（自建服务器）、QQ 邮箱、163 邮箱、126 邮箱、Yeah 邮箱、139 邮箱、新浪免费邮箱、飞书邮箱、Lark 邮箱、阿里云邮箱、阿里企业邮箱
@@ -103,14 +98,14 @@ Gmail · iCloud 邮箱 · Outlook · Microsoft 365 · Exchange（自建服务器
 
 ## 下载
 
-已发布构建位于 [Releases](https://github.com/GuqierMcl/MailX/releases) 页面：
+已发布构建位于 [Releases](https://github.com/jacobs-256/LettAi/releases) 页面：
 
 | 平台 | 文件 |
 | --- | --- |
-| macOS（Apple 芯片） | `MailX_<版本>_macos-arm64.dmg` |
-| macOS（Intel） | `MailX_<版本>_macos-x64.dmg` |
-| Windows（x64） | `MailX_<版本>_windows-x64-setup.exe` |
-| Windows（ARM64） | `MailX_<版本>_windows-arm64-setup.exe` |
+| macOS（Apple 芯片） | `LettAi_<版本>_macos-arm64.dmg` |
+| macOS（Intel） | `LettAi_<版本>_macos-x64.dmg` |
+| Windows（x64） | `LettAi_<版本>_windows-x64-setup.exe` |
+| Windows（ARM64） | `LettAi_<版本>_windows-arm64-setup.exe` |
 | Linux（x64） | `.AppImage`、`.deb` 或 `.rpm`（`linux-x64`） |
 | Linux（ARM64） | `.AppImage`、`.deb` 或 `.rpm`（`linux-arm64`） |
 
@@ -123,7 +118,7 @@ macOS 安装包已使用 Developer ID 签名并公证，下载后可以直接打
 在 Apple 芯片或 Intel Mac 上通过 [Homebrew](https://brew.sh/) 安装已公证的 macOS 应用：
 
 ```sh
-brew install --cask mailx
+brew install --cask lettai
 ```
 
 添加账号、发信、连接 MCP 与升级注意事项见[使用入门](docs/guides/zh-CN/README.md)。
@@ -147,23 +142,23 @@ bun run check                 # 运行版本、i18n、类型生成、类型、Li
 
 完整命令列表见 [docs/development/README.md](docs/development/README.md)。
 
-## 自托管 MailX Server
+## 自托管 LettAi Server
 
-可从本仓库构建服务器，在浏览器中使用 MailX。服务器支持多用户、本地登录或 OIDC，以及可选的远程 MCP。[自托管指南](docs/guides/zh-CN/self-hosting.md)涵盖 Compose、双源 HTTPS、备份及 amd64 / arm64 镜像构建。
+可从本仓库构建服务器，在浏览器中使用 LettAi。服务器支持多用户、本地登录或 OIDC，以及可选的远程 MCP。[自托管指南](docs/guides/zh-CN/self-hosting.md)涵盖 Compose、双源 HTTPS、备份及 amd64 / arm64 镜像构建。
 
 ## 隐私与数据
 
 | 数据类别 | 存储或发送去向 | 控制方式 |
 | --- | --- | --- |
-| 邮件、草稿与附件 | 本地数据库与文件（缓存本身未加密） | 无 MailX 账号、云端中转或遥测收集 |
+| 邮件、草稿与附件 | 本地数据库与文件（缓存本身未加密） | 无 LettAi 账号、云端中转或遥测收集 |
 | 密码与 API 密钥 | 系统钥匙串（Keychain / 凭据管理器 / Secret Service） | 应用内不会再次明文显示 |
-| 邮箱连接与更新检查 | 你的邮件服务器（含 Outlook / Microsoft 365 浏览器登录直连的微软登录 `login.microsoftonline.com` 与 Microsoft Graph `graph.microsoft.com` HTTPS 接口，以及同步、发信、按需阅读与桌面端可选的近期收件箱提前下载）；GitHub（默认）或 CNB 镜像（启动时与每小时检查更新，所选源不可用时自动回退另一源；以及在网络或同步与备份设置手动点击连通性测试时向 GitHub 发起握手检查） | 支持应用默认与单账号 / 单功能 SOCKS5/HTTP 代理（失败直接停止不回退直连）；提前下载与自动下载更新均可关闭，更新源可在关于页切换 |
+| 邮箱连接与更新检查 | 你的邮件服务器（含 Outlook / Microsoft 365 浏览器登录直连的微软登录 `login.microsoftonline.com` 与 Microsoft Graph `graph.microsoft.com` HTTPS 接口，以及同步、发信、按需阅读与桌面端可选的近期收件箱提前下载）；固定先走 GitHub，连不上时改试 CNB 镜像（启动时与每小时检查更新；以及在网络或同步与备份设置手动点击连通性测试时向 GitHub 发起握手检查） | 支持应用默认与单账号 / 单功能 SOCKS5/HTTP 代理（失败直接停止不回退直连）；提前下载与自动下载更新均可关闭 |
 | 远程图片与发件人头像 | 对应图片服务 | 远程图片默认先询问；头像查询默认关闭 |
 | 在线查找 OpenPGP 公钥 | 该地址所属的邮件域名与 keys.openpgp.org（发送所查地址） | 仅在你搜索时；使用所选账号的代理 |
 | 邮件翻译 | 你选择的翻译服务（仅主题与正文文本） | 仅在你同意后发送；已保存译文留在本机 |
 | AI 助手与摘要 | 你自行配置的模型服务商（或本地 Ollama） | 首次发送前征求同意；不发送附件内容和图片 |
 | 本地 MCP 服务 | 已连接的本地 MCP 客户端 | 默认关闭，关闭即撤销权限；移入废纸篓同样默认关闭（开启需弹窗确认，开启后也仅能移入废纸篓、不可清空或永久删除，关闭总开关时同步清零） |
-| 端到端加密配置同步与备份 | 你自选的存储后端（WebDAV / S3 / GitHub Gist / Gitee / Gitea / GitLab / CNB）或本地 `.mailxbak` 文件 | 默认关闭；所有数据在离开本机前端到端加密，不同步邮件正文、草稿与 OAuth 令牌，非 OAuth 密码与 API 密钥默认关闭并可单独开关；桌面端 GitHub Gist 支持可选复用本机 `gh` 登录态且不保存令牌；支持独立代理（失败不回退直连） |
+| 端到端加密配置同步与备份 | 你自选的存储后端（WebDAV / S3 / GitHub Gist / Gitee / Gitea / GitLab / CNB）或本地 `.lettaibak` 文件 | 默认关闭；所有数据在离开本机前端到端加密，不同步邮件正文、草稿与 OAuth 令牌，非 OAuth 密码与 API 密钥默认关闭并可单独开关；桌面端 GitHub Gist 支持可选复用本机 `gh` 登录态且不保存令牌；支持独立代理（失败不回退直连） |
 
 - **发出的邮件自带图片。** 插入正文的图片随邮件一起发出，显示这些图片无需从外部图片服务器下载。
 - **AI 说明：** 同意后，你的输入以及相关邮件或草稿的正文、主题、发件人、收件人、日期和附件名称会发送至你配置的服务商（助手仅可读取你允许的邮箱）。打开 AI 设置时还会从 [models.dev](https://models.dev) 获取公开的模型目录；对话与摘要均保存在本机，可随时在设置中撤回同意。
@@ -183,7 +178,7 @@ bun run check                 # 运行版本、i18n、类型生成、类型、Li
 
 | 面向人群 | 文档入口 |
 | --- | --- |
-| **用户** | [在线文档](https://mailxapp.com/zh-CN/docs/) · [使用入门](docs/guides/zh-CN/README.md)（[English](docs/guides/README.md)） · [隐私说明](docs/guides/zh-CN/privacy.md) |
+| **用户** | [在线文档](https://github.com/jacobs-256/LettAi/tree/main/docs/guides/zh-CN/) · [使用入门](docs/guides/zh-CN/README.md)（[English](docs/guides/README.md)） · [隐私说明](docs/guides/zh-CN/privacy.md) |
 | **开发者** | [文档入口](docs/README.md) · [架构总览](docs/architecture/overview.md) · [产品范围](docs/product/README.md) · [AI 设计](docs/ai-runtime/README.md) · [开发指南](docs/development/README.md) · [路线图](docs/roadmap/README.md) |
 
 ## 参与贡献
@@ -192,6 +187,8 @@ bun run check                 # 运行版本、i18n、类型生成、类型、Li
 
 ## 许可证
 
-MailX 采用 [Apache License 2.0](LICENSE) 许可。
+LettAi 采用 [Apache License 2.0](LICENSE) 许可。
+
+LettAi 派生自 GuqierMcl 的 MailX（https://github.com/GuqierMcl/MailX），与该项目没有从属或背书关系。Apache-2.0 要求保留的归属见 [NOTICE](NOTICE)。
 
 Copyright 2026 GuqierMcl and MailX contributors.

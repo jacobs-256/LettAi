@@ -12,7 +12,7 @@
 
 ## 2. core 接口
 
-模块：`mailx_core::mail::verification_code`。
+模块：`lettai_core::mail::verification_code`。
 
 | 接口 | 输入与结果 |
 | --- | --- |
@@ -73,13 +73,13 @@ bun run otp:probe --eml -
 bun run otp:probe --help
 ```
 
-无需 Bun 时使用 `cargo run -p mailx-core --locked --example verification_code_probe --` 加相同参数。JSON 输出到 stdout，包含码值；只对明确提供的文件或 stdin 进行读取，错误输出不附带路径或邮件原文。`found`、`ambiguous`、`notFound` 均是成功运行，参数、输入或输出失败返回非零退出码。分享输出和提交样本时只使用合成或脱敏数据，不提交真实邮件。
+无需 Bun 时使用 `cargo run -p lettai-core --locked --example verification_code_probe --` 加相同参数。JSON 输出到 stdout，包含码值；只对明确提供的文件或 stdin 进行读取，错误输出不附带路径或邮件原文。`found`、`ambiguous`、`notFound` 均是成功运行，参数、输入或输出失败返回非零退出码。分享输出和提交样本时只使用合成或脱敏数据，不提交真实邮件。
 
 批量回归覆盖见 `core/src/mail/verification_code/tests.rs` 和 `core/tests/verification_code_mime.rs`，执行方式：
 
 ```sh
-cargo test -p mailx-core --lib mail::verification_code --locked
-cargo test -p mailx-core --test verification_code_mime --locked
+cargo test -p lettai-core --lib mail::verification_code --locked
+cargo test -p lettai-core --test verification_code_mime --locked
 ```
 
 模拟测试通过只能证明这些样本上的规则行为。仍需扩充脱敏模板，分别检查误识别、漏识别、歧义和 MIME 提取结果。
@@ -92,7 +92,7 @@ cargo test -p mailx-core --test verification_code_mime --locked
 
 ### 获取与识别
 
-`MailxCore::notification_verification_code(email_id)` 仅供可信宿主从新邮件事件调用，通知专用方法不直接作为 IPC 或 MCP 入口；它复用第 7 节的共享识别服务。核心独立检查当前可见 INBOX、未读、候选主题，以及 `received_at` 距当前不超过 10 分钟且不在未来。候选主题是轻量中英文规则，不保证所有验证码模板都被探测。
+`LettaiCore::notification_verification_code(email_id)` 仅供可信宿主从新邮件事件调用，通知专用方法不直接作为 IPC 或 MCP 入口；它复用第 7 节的共享识别服务。核心独立检查当前可见 INBOX、未读、候选主题，以及 `received_at` 距当前不超过 10 分钟且不在未来。候选主题是轻量中英文规则，不保证所有验证码模板都被探测。
 
 读取使用独立于用户阅读通道的并发闸门，整个 core 请求限时 4 秒、全局最多 2 个；优先读取不超过 1 MiB 的本地原始缓存，否则按账号路由建立临时 IMAP 连接，`EXAMINE` 核对 UIDVALIDITY 后执行有界 `BODY.PEEK[]`。接收器在分配 literal 前强制 1 MiB 限额，未知或错误的服务器 size 不能绕过上限。取消会丢弃网络 future；解析等已开始的本机阻塞任务可能继续完成，但不会发布迟到结果。下载不标已读、不写正文缓存或失败状态，不影响用户后续正常阅读的重试。
 
@@ -116,7 +116,7 @@ Windows / macOS 的按钮参数只携带随机 UUID，不带验证码、账号�
 
 ## 7. 共享识别状态与界面
 
-`MailxCore::verification_code_status(email_id, allow_fetch)` 面向当前可见的服务器邮件，与通知总开关、已读状态、文件夹角色和邮件年龄无关。已读、历史和本机归档中的邮件仍可手动复制识别出的文字；不会把通知动作的 5 分钟有效期或 10 分钟候选窗口当作邮件验证码的真实有效期。草稿、本机已发送副本和不可见邮件不提供复制结果。
+`LettaiCore::verification_code_status(email_id, allow_fetch)` 面向当前可见的服务器邮件，与通知总开关、已读状态、文件夹角色和邮件年龄无关。已读、历史和本机归档中的邮件仍可手动复制识别出的文字；不会把通知动作的 5 分钟有效期或 10 分钟候选窗口当作邮件验证码的真实有效期。草稿、本机已发送副本和不可见邮件不提供复制结果。
 
 结果 `VerificationCodeStatus` 包含 `emailId`、`state`、`code`、`recognitionId`。状态为 `unchecked`（尚未得到可检查的正文）、`ready`（唯一候选）、`notFound`（已检查但未命中规则）、`ambiguous`（多个候选）或 `unavailable`（当前身份、输入预算或读取条件不允许提供结果）。只有 `ready` 携带码值和随机的识别凭据；“未命中”不证明邮件不含验证码。
 
@@ -159,4 +159,4 @@ Windows / macOS 的按钮参数只携带随机 UUID，不带验证码、账号�
 
 策略锁只做短时记账，不跨越剪贴板调用：`NewMail` 事件在核心工作线程上入队，剪贴板慢或被占用时不能拖住同步。最终写入与设置撤销另由写入闸门串行：关闭开关要么在写入准入前生效，要么等这次写入结束后生效。修订号防止迟到设置读取恢复旧偏好，启用代次使关闭后重新启用也不能恢复此前的在途任务。最多记住 512 个成功复制的邮件 ID，并保留最后成功复制的接收时间与 ID，阻止重复事件和较旧的慢结果覆盖新码。失败不消耗成功记录。锁顺序为核心服务 → 设置读取 → 写入闸门 → 原生剪贴板，策略锁只在闸门内短暂获取；两把锁内都不得回调核心。
 
-剪贴板复用桌面长期持有的 `arboard` 实例，写入失败只记录无邮件内容的错误类别，不影响基础收信和阅读。自动复制覆盖当前剪贴板，不读取、恢复或定时清空原内容。微信输入法等第三方跨设备同步由用户自行启用和关联，MailX 不接入其服务或私有协议；程序写入能否触发同步、手机端如何使用，需要按设备与输入法版本实机确认。
+剪贴板复用桌面长期持有的 `arboard` 实例，写入失败只记录无邮件内容的错误类别，不影响基础收信和阅读。自动复制覆盖当前剪贴板，不读取、恢复或定时清空原内容。微信输入法等第三方跨设备同步由用户自行启用和关联，LettAi 不接入其服务或私有协议；程序写入能否触发同步、手机端如何使用，需要按设备与输入法版本实机确认。

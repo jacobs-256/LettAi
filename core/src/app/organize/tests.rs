@@ -7,7 +7,7 @@ use super::*;
 
 struct Fixture {
     _directory: TempDir,
-    core: MailxCore,
+    core: LettaiCore,
     ids: Vec<String>,
     db: Connection,
     events: Arc<Mutex<Vec<MailStateChanged>>>,
@@ -18,7 +18,7 @@ fn fixture() -> Fixture {
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = events.clone();
     let raw = b"Content-Type: text/plain; charset=utf-8\r\n\r\nbody";
-    let (core, ids) = MailxCore::body_test_fixture_with_events(
+    let (core, ids) = LettaiCore::body_test_fixture_with_events(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[raw, raw, raw],
@@ -29,7 +29,7 @@ fn fixture() -> Fixture {
         }),
     )
     .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     Fixture {
         _directory: directory,
         core,

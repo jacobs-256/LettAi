@@ -1,6 +1,6 @@
 use std::io;
 
-use mailx_core::AppError;
+use lettai_core::AppError;
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 use winreg::{
@@ -10,20 +10,20 @@ use winreg::{
 
 use super::{Snapshot, failure};
 
-const PROG_ID: &str = "MailX.mailto";
-const CLASS_KEY: &str = r"Software\Classes\MailX.mailto";
-const CLASS_ICON_KEY: &str = r"Software\Classes\MailX.mailto\DefaultIcon";
-const CLASS_COMMAND_KEY: &str = r"Software\Classes\MailX.mailto\shell\open\command";
-const CLIENT_KEY: &str = r"Software\Clients\Mail\MailX";
-const CAPABILITIES_KEY: &str = r"Software\Clients\Mail\MailX\Capabilities";
-const URL_ASSOC_KEY: &str = r"Software\Clients\Mail\MailX\Capabilities\URLAssociations";
+const PROG_ID: &str = "LettAi.mailto";
+const CLASS_KEY: &str = r"Software\Classes\LettAi.mailto";
+const CLASS_ICON_KEY: &str = r"Software\Classes\LettAi.mailto\DefaultIcon";
+const CLASS_COMMAND_KEY: &str = r"Software\Classes\LettAi.mailto\shell\open\command";
+const CLIENT_KEY: &str = r"Software\Clients\Mail\LettAi";
+const CAPABILITIES_KEY: &str = r"Software\Clients\Mail\LettAi\Capabilities";
+const URL_ASSOC_KEY: &str = r"Software\Clients\Mail\LettAi\Capabilities\URLAssociations";
 const REGISTERED_APPS_KEY: &str = r"Software\RegisteredApplications";
 const USER_CHOICE_LATEST_KEY: &str =
     r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\mailto\UserChoiceLatest\ProgId";
 const USER_CHOICE_KEY: &str =
     r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\mailto\UserChoice";
 
-const APP_NAME: &str = "MailX";
+const APP_NAME: &str = "LettAi";
 const APP_DESCRIPTION: &str = "The local-first, AI-native email client";
 const PROTOCOL_DESCRIPTION: &str = "URL:MailTo Protocol";
 
@@ -99,7 +99,7 @@ fn ensure_registered(exe_path: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Repairs a stale `MailX.mailto` open command when MailX was already installed
+/// Repairs a stale `LettAi.mailto` open command when LettAi was already installed
 /// and later moved or updated. Does nothing when the key does not exist yet.
 pub(super) fn repair_stale_registration_if_present() {
     let Ok(exe_path) = current_exe_string() else {
@@ -147,21 +147,21 @@ mod tests {
 
     #[test]
     fn quotes_windows_exe_paths_with_spaces() {
-        let exe = r"C:\Users\Alice Smith\AppData\Local\Programs\MailX\mailx-desktop.exe";
+        let exe = r"C:\Users\Alice Smith\AppData\Local\Programs\LettAi\lettai-desktop.exe";
         assert_eq!(
             format_open_command(exe),
-            "\"C:\\Users\\Alice Smith\\AppData\\Local\\Programs\\MailX\\mailx-desktop.exe\" \"%1\""
+            "\"C:\\Users\\Alice Smith\\AppData\\Local\\Programs\\LettAi\\lettai-desktop.exe\" \"%1\""
         );
         assert_eq!(
             format_default_icon(exe),
-            "\"C:\\Users\\Alice Smith\\AppData\\Local\\Programs\\MailX\\mailx-desktop.exe\",0"
+            "\"C:\\Users\\Alice Smith\\AppData\\Local\\Programs\\LettAi\\lettai-desktop.exe\",0"
         );
     }
 
     #[test]
     fn matches_prog_id_case_insensitively() {
-        assert!(prog_id_matches("MailX.mailto"));
-        assert!(prog_id_matches("  MAILX.MAILTO "));
+        assert!(prog_id_matches("LettAi.mailto"));
+        assert!(prog_id_matches("  LETTAI.MAILTO "));
         assert!(!prog_id_matches("AppXq0fevzme2pys62n3e0fbqa7peapykr8v"));
         assert!(!prog_id_matches(""));
     }

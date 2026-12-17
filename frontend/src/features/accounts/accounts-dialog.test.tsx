@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Account, AccountRemoval } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { exampleAccount, exampleSyncState, testClient } from './test-fixtures'
 import { AccountsDialog } from './accounts-dialog'
 import { i18n } from '@/i18n'
@@ -20,7 +20,7 @@ function renderDialog(rows: Account[] = [exampleAccount()], target: { accountId?
   const onAccountsChanged = vi.fn()
   const onAddAccount = vi.fn()
   const view = render(<AccountsDialog client={client} target={target} accounts={rows} syncStates={syncStates} onClose={onClose} onAccountsChanged={onAccountsChanged} onAddAccount={onAddAccount} />)
-  return { client, onClose, onAccountsChanged, onAddAccount, view, dialog: screen.getByRole('dialog', { name: '邮箱账号' }) }
+  return { client, onClose, onAccountsChanged, onAddAccount, view, dialog: screen.getByRole('region', { name: '邮箱账号' }) }
 }
 
 describe('accounts dialog', () => {
@@ -139,7 +139,7 @@ describe('accounts dialog', () => {
 
   it('shows a rejected sender name on its own field', async () => {
     const client = testClient()
-    client.updateProfile.mockRejectedValue(new MailxClientError({ code: 'validation', field: 'senderName', message: '发件人名称不能包含控制字符。' }))
+    client.updateProfile.mockRejectedValue(new LettaiClientError({ code: 'validation', field: 'senderName', message: '发件人名称不能包含控制字符。' }))
     const { dialog } = renderDialog([exampleAccount()], {}, client)
     const field = await within(dialog).findByLabelText('发件人名称')
     fireEvent.change(field, { target: { value: 'bad' } })
@@ -159,7 +159,7 @@ describe('accounts dialog', () => {
 
   it('reports a failed profile save with a toast', async () => {
     const client = testClient([exampleAccount()])
-    client.updateProfile.mockRejectedValue(new MailxClientError({ code: 'storageUnavailable', field: null, message: '无法写入本机数据。' }))
+    client.updateProfile.mockRejectedValue(new LettaiClientError({ code: 'storageUnavailable', field: null, message: '无法写入本机数据。' }))
     const { dialog } = renderDialog([exampleAccount()], {}, client)
     await within(dialog).findByLabelText('账号名称')
     await userEvent.click(within(dialog).getByRole('radio', { name: '红' }))
@@ -283,7 +283,7 @@ describe('accounts dialog', () => {
 
   it('shows a whole-request failure as a small line in the connection group, not a toast', async () => {
     const client = testClient([exampleAccount()])
-    client.verifyAccountConnection.mockRejectedValue(new MailxClientError({ code: 'internal', field: null, message: 'x' }))
+    client.verifyAccountConnection.mockRejectedValue(new LettaiClientError({ code: 'internal', field: null, message: 'x' }))
     const { dialog } = renderDialog([exampleAccount()], {}, client)
     await userEvent.click(await within(dialog).findByRole('button', { name: '验证收发连接' }))
     await waitFor(() => expect(dialog.querySelector('[role="status"].text-xs p.text-destructive')).not.toBeNull())
@@ -446,7 +446,7 @@ describe('accounts dialog', () => {
     expect(client.removeAccount).toHaveBeenCalledOnce()
     expect(within(confirmation).getByRole('button', { name: '取消' })).toBeDisabled()
     expect(within(dialog).getByTitle('me@example.com · IMAP/SMTP')).toBeDisabled()
-    await act(async () => reject(new MailxClientError({ code: 'alreadySending', message: 'private server reply', field: null })))
+    await act(async () => reject(new LettaiClientError({ code: 'alreadySending', message: 'private server reply', field: null })))
     expect(await within(confirmation).findByText('有邮件正在发送，请等待发送结束后再移除账号。')).toBeInTheDocument()
     expect(screen.queryByText('private server reply')).not.toBeInTheDocument()
     expect(within(confirmation).getByRole('button', { name: '移除账号' })).toBeEnabled()
@@ -493,7 +493,7 @@ describe('accounts dialog', () => {
     expect(onAddAccount).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
 
-    await act(async () => reject(new MailxClientError({ code: 'alreadySending', message: 'private server reply', field: null })))
+    await act(async () => reject(new LettaiClientError({ code: 'alreadySending', message: 'private server reply', field: null })))
     expect(await within(confirmation).findByText('有邮件正在发送，请等待发送结束后再移除账号。')).toBeInTheDocument()
     expect(otherAccount).toBeEnabled()
     await userEvent.click(within(confirmation).getByRole('button', { name: '取消' }))
@@ -667,7 +667,7 @@ it('saves a per-account sync window override without touching the connection', a
   expect(client.updateConnection).not.toHaveBeenCalled()
 })
 
-it('scrolls the detail pane inside an inner container below the close-button clearance', async () => {
+it('scrolls the detail pane inside an inner container and has no close button', async () => {
   const { dialog } = renderDialog()
   await within(dialog).findByLabelText('账号名称')
   const main = within(dialog).getByRole('main')
@@ -675,10 +675,8 @@ it('scrolls the detail pane inside an inner container below the close-button cle
   expect(main).not.toHaveClass('overflow-y-auto')
   const scroller = main.querySelector('[data-slot="accounts-detail-scroll"]')!
   expect(scroller).toHaveClass('overflow-y-auto')
-  expect(main.firstElementChild).toHaveClass('h-11', 'shrink-0')
-  expect(main.firstElementChild).not.toBe(scroller)
-  const closeButton = within(dialog).getByRole('button', { name: '关闭' })
-  expect(closeButton).toHaveClass('z-10')
+  expect(main.firstElementChild).toBe(scroller)
+  expect(within(dialog).queryByRole('button', { name: '关闭' })).not.toBeInTheDocument()
 })
 
 it('confirms inline profile deletion and lets accounts toggle profile membership with sole-member protection', async () => {

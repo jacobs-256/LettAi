@@ -22,7 +22,7 @@ import type {
   EmailSummary,
   Folder,
   MarkReadScope,
-} from "@mailx/generated/accounts";
+} from "@lettai/generated/accounts";
 
 import {
   GlassButton,
@@ -43,9 +43,9 @@ import {
   type MailListRowItem,
 } from "@/lib/date-groups";
 import { formatMobileError } from "@/lib/errors";
-import { MailxApiError, mobileClient } from "@/lib/mobile-client";
-import { useMailxApp } from "@/state/app-context";
-import { useMailxTheme } from "@/theme/theme-context";
+import { LettaiApiError, mobileClient } from "@/lib/mobile-client";
+import { useLettaiApp } from "@/state/app-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 const PAGE_SIZE = 40;
 
@@ -71,7 +71,7 @@ export default function InboxScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-  const { palette } = useMailxTheme();
+  const { palette } = useLettaiTheme();
   const queryClient = useQueryClient();
   const {
     ready,
@@ -83,7 +83,7 @@ export default function InboxScreen() {
     settings,
     scope,
     showToast,
-  } = useMailxApp();
+  } = useLettaiApp();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -272,7 +272,7 @@ export default function InboxScreen() {
         );
       } catch (error: unknown) {
         if (
-          error instanceof MailxApiError &&
+          error instanceof LettaiApiError &&
           error.code === "confirmationRequired"
         ) {
           Alert.alert(
@@ -507,7 +507,7 @@ export default function InboxScreen() {
           color={palette.destructive}
         />
         <Text style={[styles.emptyTitle, { color: palette.text }]}>
-          {t("common:startupFailed", { defaultValue: "Unable to start MailX" })}
+          {t("common:startupFailed", { defaultValue: "Unable to start LettAi" })}
         </Text>
         <Text style={[styles.emptyBody, { color: palette.textMuted }]}>
           {initError}
@@ -702,7 +702,7 @@ export default function InboxScreen() {
             color={palette.textSubtle}
           />
           <Text style={[styles.emptyTitle, { color: palette.text }]}>
-            {t("accounts:emptyTitle", { defaultValue: "Welcome to MailX" })}
+            {t("accounts:emptyTitle", { defaultValue: "Welcome to LettAi" })}
           </Text>
           <Text style={[styles.emptyBody, { color: palette.textMuted }]}>
             {t("accounts:emptyDescription", {

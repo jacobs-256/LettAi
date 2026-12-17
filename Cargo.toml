@@ -3,13 +3,13 @@ members = ["core", "host-rpc", "desktop", "mcp-server", "mcp-bridge", "mobile-ff
 resolver = "3"
 
 [workspace.package]
-version = "0.9.3"
-authors = ["GuqierMcl"]
+version = "1.0.0"
+authors = ["jacobs-256"]
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
-homepage = "https://mailxapp.com"
-repository = "https://github.com/GuqierMcl/MailX"
+homepage = "https://github.com/jacobs-256/LettAi"
+repository = "https://github.com/jacobs-256/LettAi"
 publish = false
 
 [workspace.dependencies]
@@ -19,8 +19,8 @@ getrandom = "0.3"
 hex = "0.4"
 hkdf = "0.12"
 hmac = "0.12"
-mailx-core = { path = "core" }
-mailx-host-rpc = { path = "host-rpc" }
+lettai-core = { path = "core" }
+lettai-host-rpc = { path = "host-rpc" }
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 subtle = "2"

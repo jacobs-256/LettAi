@@ -1,8 +1,8 @@
 {
-  "open": "Open MailX",
+  "open": "Open LettAi",
   "compose": "New Message",
   "sync": "Sync Now",
   "settings": "Settings…",
-  "quit": "Quit MailX",
-  "unread": "MailX · {count} unread"
+  "quit": "Quit LettAi",
+  "unread": "LettAi · {count} unread"
 }

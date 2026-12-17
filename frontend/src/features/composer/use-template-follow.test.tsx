@@ -28,8 +28,8 @@ function template(id: string, name: string, bodyHtml: string, variables: Templat
 
 const weekly = template('11111111-1111-4111-8111-111111111111', '周报', '<p>本周完成：</p>')
 const family = template('22222222-2222-4222-8222-222222222222', '家信', '<p>见字如面</p>')
-const greeting = template('33333333-3333-4333-8333-333333333333', '问候', '<p><span data-mailx-var="recipientName">收件人姓名</span>，您好</p>', ['recipientName'])
-const signed = template('44444444-4444-4444-8444-444444444444', '落款', '<p><span data-mailx-var="myEmail">我的邮箱</span></p>', ['myEmail'])
+const greeting = template('33333333-3333-4333-8333-333333333333', '问候', '<p><span data-lettai-var="recipientName">收件人姓名</span>，您好</p>', ['recipientName'])
+const signed = template('44444444-4444-4444-8444-444444444444', '落款', '<p><span data-lettai-var="myEmail">我的邮箱</span></p>', ['myEmail'])
 const templates = [weekly, family, greeting, signed]
 
 /** Work uses 周报 for new mail (the global default), home uses 家信. */
@@ -68,7 +68,7 @@ function setup(
   client.applyDraftTemplate.mockImplementation(async ({ templateId }) => {
     const picked = templates.find((item) => item.id === templateId) ?? null
     const name = current.to[0]?.name ?? current.to[0]?.address ?? ''
-    const bodyHtml = (picked?.bodyHtml ?? '<p></p>').replace(/<span data-mailx-var="recipientName">[^<]*<\/span>/, name)
+    const bodyHtml = (picked?.bodyHtml ?? '<p></p>').replace(/<span data-lettai-var="recipientName">[^<]*<\/span>/, name)
     current = { ...current, bodyHtml, revision: current.revision + 1, templateId: picked?.id ?? null, untouchedFingerprint: untouchedFingerprint(current.subject, bodyHtml) }
     return structuredClone(current)
   })
@@ -131,7 +131,7 @@ describe('the template follows an untouched draft', () => {
   })
 
   it('follows right after the signature that switches with the sender', async () => {
-    const workSignature = '<div data-mailx-signature="sig-work"><p>工作签名</p></div>'
+    const workSignature = '<div data-lettai-signature="sig-work"><p>工作签名</p></div>'
     const client = testClient([work, home])
     client.listSignatures.mockResolvedValue({
       signatures: [{ id: 'sig-work', name: '工作', bodyHtml: '<p>工作签名</p>', bodyText: '工作签名', editorMode: 'visual', images: [], isDefault: true, createdAt: 't', updatedAt: 't' }],

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import type { EmailPage, EmailPreviewItem } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { giveUpPreview } from './preview-gave-up'
 
@@ -11,7 +11,7 @@ import { giveUpPreview } from './preview-gave-up'
  * means an attempt ended without a result and only makes the row stop
  * claiming to load, until it may be requested again.
  */
-export function useEmailPreviews(client: MailxClient) {
+export function useEmailPreviews(client: LettaiClient) {
   const queryClient = useQueryClient()
   useEffect(() => client.onEmailPreviews(({ items }) => {
     const resolved = new Map<string, EmailPreviewItem>()

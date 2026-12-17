@@ -1,12 +1,12 @@
 // Gives every release asset the platform it is built for, so a download is
 // chosen by operating system rather than by guessing from an architecture token:
 //
-//   MailX_0.1.0-alpha.4_macos-arm64.dmg
-//   MailX_0.1.0-alpha.4_macos-x64.app.tar.gz
-//   MailX_0.1.0-alpha.4_windows-x64-setup.exe
-//   MailX_0.1.0-alpha.4_windows-arm64-setup.exe
-//   MailX_0.1.0-alpha.4_linux-x64.AppImage
-//   MailX_0.1.0-alpha.4_linux-arm64.AppImage
+//   LettAi_0.1.0-alpha.4_macos-arm64.dmg
+//   LettAi_0.1.0-alpha.4_macos-x64.app.tar.gz
+//   LettAi_0.1.0-alpha.4_windows-x64-setup.exe
+//   LettAi_0.1.0-alpha.4_windows-arm64-setup.exe
+//   LettAi_0.1.0-alpha.4_linux-x64.AppImage
+//   LettAi_0.1.0-alpha.4_linux-arm64.AppImage
 //
 // The platform label is the release matrix's name. Extensions stay, and a
 // `.sig` keeps its whole base name so `updater-manifest.mjs` can pair it with
@@ -32,7 +32,7 @@ export class UnknownPlatform extends Error {
 }
 
 export function releaseAssetName(version, platform, extension) {
-  return `MailX_${version}_${platform}${extension}`;
+  return `LettAi_${version}_${platform}${extension}`;
 }
 
 /**

@@ -1,6 +1,6 @@
 # 发版流程
 
-本文记录版本管理、构建、草稿验证与发布流程。工程版本以根 `package.json` 为准，已发布版本与 Latest 以 [Releases](https://github.com/GuqierMcl/MailX/releases) 为准。操作系统代码签名和更新包签名分别说明；应用内更新机制见[更新器设计](../architecture/updater.md)，实际验证范围见[验证指引](validation.md)。
+本文记录版本管理、构建、草稿验证与发布流程。工程版本以根 `package.json` 为准，已发布版本与 Latest 以 [Releases](https://github.com/jacobs-256/LettAi/releases) 为准。操作系统代码签名和更新包签名分别说明；应用内更新机制见[更新器设计](../architecture/updater.md)，实际验证范围见[验证指引](validation.md)。
 
 ## 发布前检查
 
@@ -46,7 +46,7 @@
 - **普通 PR 禁止修改 `CHANGELOG.md`**：由 CI（`scripts/check-changelog-pr.mjs`）自动拦截，避免并发 PR 频繁冲突；确需单独修复历史日志错字时，可为 PR 加上 `changelog-fix` 标签豁免。
 - **发版 PR 统一汇总**：发版时运行 `bun run release:collect`（或使用项目内置的 `.agents/skills/release/SKILL.md`）收集上一个 `v*` 标签以来的提交与 PR，整理面向用户的中英双语条目写入 `## [Unreleased]`，再由 `bun run version:bump` 归并成版本小节。同一功能的多个 PR 可合并为一条精炼条目并列出全部 PR 链接。
 - 按以下固定顺序分到对应分类（没有内容的分类不写）：`### 🚀 Feature`（新功能）、`### ✨ Optimization`（行为不变的改进）、`### 🩹 Fixed`（缺陷修复）、`### 🔐 Security`（HTML 隔离、凭证、权限、代理等加固）、`### 🔄 Changed`（不兼容的行为、数据格式、配置变化与移除的功能）。每条以 `- ` 开头，`bun run version:check --release` 会校验分类标题、顺序、中英 ` / ` 分隔符与末尾完整 PR 链接。
-- 条目写给用户看，一行一句；测试、CI、重构、文档等内部改动不写。在自托管 `server` 与移动端（`mobile-ffi` / `mobile`）尚未正式发布前，`bun run release:collect` 会将只改动未发布宿主（`server/`、Docker / compose 文件、`mobile-ffi/`、`mobile/` 或其专属架构文档）的提交标记为 `[unreleased-host-only]`（JSON 字段 `unreleasedHostOnly: true`），这类内部提交**不得写入面向桌面用户的 `CHANGELOG.md`**。结尾带 PR 的完整链接，例如 `([#25](https://github.com/GuqierMcl/MailX/pull/25))`：`#25` 这种简写在 Release 页面里会被 GitHub 自动链接，但在仓库的 `.md` 文件里不会，完整链接两处都可点击。
+- 条目写给用户看，一行一句；测试、CI、重构、文档等内部改动不写。在自托管 `server` 与移动端（`mobile-ffi` / `mobile`）尚未正式发布前，`bun run release:collect` 会将只改动未发布宿主（`server/`、Docker / compose 文件、`mobile-ffi/`、`mobile/` 或其专属架构文档）的提交标记为 `[unreleased-host-only]`（JSON 字段 `unreleasedHostOnly: true`），这类内部提交**不得写入面向桌面用户的 `CHANGELOG.md`**。结尾带 PR 的完整链接，例如 `([#25](https://github.com/jacobs-256/LettAi/pull/25))`：`#25` 这种简写在 Release 页面里会被 GitHub 自动链接，但在仓库的 `.md` 文件里不会，完整链接两处都可点击。
 - **预发布版**不新增小节，发布说明取自 `[Unreleased]`，并自动加上“预发布版本”提示。
 - **正式版**：`version:bump` / `version:set` 把 `[Unreleased]` 归并为 `## [x.y.z] - 日期`、留下新的空 `[Unreleased]` 并更新底部对比链接。`[Unreleased]` 为空会被拒绝；确需跳过用 `--no-changelog`。
 - 发布说明末尾追加 `.github/release-install-notes.md`（安装说明：macOS 已签名并公证，Windows 未签名与钥匙串过渡提示）。内容随签名状态调整，见第 9 节。
@@ -54,7 +54,7 @@
 
 ## 4. 发布即推送：Pre-release 标记是开关
 
-发版工作流**不再按版本后缀自动勾选 Pre-release**，草稿默认是普通 Release，由维护者在发布时决定。应用内更新只读 GitHub 的 **Latest Release**（`https://github.com/GuqierMcl/MailX/releases/latest/download/latest.json`），而 Latest 是最近一个非草稿、非 Pre-release 的 Release。
+发版工作流**不再按版本后缀自动勾选 Pre-release**，草稿默认是普通 Release，由维护者在发布时决定。应用内更新只读 GitHub 的 **Latest Release**（`https://github.com/jacobs-256/LettAi/releases/latest/download/latest.json`），而 Latest 是最近一个非草稿、非 Pre-release 的 Release。
 
 - **不勾 Pre-release 直接发布 = 推送给所有已经装了带更新器版本的用户**，与版本号里有没有 `alpha` / `beta` / `rc` 无关。开启自动更新的客户端会后台下载，随后提醒重启或在正常退出时安装；发布前必须按此实际影响验证草稿。
 - **想发一个不推送的测试版**：勾上 Pre-release 再发布。之后要让它推送，编辑 Release 取消 Pre-release 即可（Latest 随之指向它）。
@@ -74,7 +74,7 @@
    ```sh
    git switch main && git pull --ff-only
    bun run version:check --release     # 仍然通过
-   git tag -a vX.Y.Z -m "MailX X.Y.Z"
+   git tag -a vX.Y.Z -m "LettAi X.Y.Z"
    git push origin vX.Y.Z
    ```
 7. **等待构建**：推标签触发 `Release` 工作流（Actions 页）。依次是校验版本、四平台构建、全部成功后创建**草稿** Release。
@@ -87,11 +87,13 @@
 
 ### 发版 PR 的 CI
 
-CI 的变更检测把 PR 分成四类：只改文档、只改官网（可同时改文档）、发版、其他改动。前两类由 `scripts/check-change-scope.mjs` 判定，同样使用基准提交上的版本；只改官网时只运行 `Website` 检查，前端和三平台 Rust 检查跳过。发版 PR 的判定由 `scripts/check-release-pr.mjs` 完成（使用基准分支上的版本，PR 不能改变自己的判定方式）：改动的文件只能是版本文件和 `CHANGELOG.md`，版本必须升高，且每个版本文件都必须与在基准提交上运行 `version:bump` / `version:set` 写出的内容一字不差；`Cargo.lock` 中只允许 MailX 自身成员的版本变化。满足时只运行 `Release PR checks`（`version:check --release` 与 `version:test`），前端和三平台 Rust 检查跳过；任何其他改动或判定出错都按普通改动跑全量检查。普通改动在 PR 上的 Rust 检查范围见[验证指引](validation.md#持续集成)，推送到 `main` 时四个平台都运行完整测试。
+CI 的变更检测把 PR 分成四类：只改文档、只改官网（可同时改文档）、发版、其他改动。前两类由 `scripts/check-change-scope.mjs` 判定，同样使用基准提交上的版本；只改官网时只运行 `Website` 检查，前端和三平台 Rust 检查跳过。发版 PR 的判定由 `scripts/check-release-pr.mjs` 完成（使用基准分支上的版本，PR 不能改变自己的判定方式）：改动的文件只能是版本文件和 `CHANGELOG.md`，版本必须升高，且每个版本文件都必须与在基准提交上运行 `version:bump` / `version:set` 写出的内容一字不差；`Cargo.lock` 中只允许 LettAi 自身成员的版本变化。满足时只运行 `Release PR checks`（`version:check --release` 与 `version:test`），前端和三平台 Rust 检查跳过；任何其他改动或判定出错都按普通改动跑全量检查。普通改动在 PR 上的 Rust 检查范围见[验证指引](validation.md#持续集成)，推送到 `main` 时四个平台都运行完整测试。
 
 推送到 `main` 时，只有同时满足以下条件才按发版处理、只跑上述轻量检查：推送前的 `main` 提交在 `main` 上的 `CI result` 最近一次全部为成功；从该提交到本次推送的全部改动按同一脚本（取自推送前的提交）判定为发版。这时代码与一个已通过全量检查的提交完全相同，只有版本号和日志不同，重复跑全量检查没有意义；安装包的编译仍由发版工作流在四个平台上完成。推送前的提交 CI 未完成、失败、被取消、查询出错，或推送中含其他改动时，一律跑全量检查。推送前的提交 CI 已通过、且全部改动都属于官网（`website/`、`docs/guides/`、`docs/assets/screenshots/`）时，`main` 也只跑 `Website` 检查。`main` 上其他只改文档的推送仍跑全量检查。发版工作流在构建前核对标签提交的 `CI result` 已通过。
 
 ## 6. 工作流做了什么
+
+`.github/workflows/release.yml` 在推送 `v*` 标签时构建全部平台并留下草稿。`.github/workflows/release-packages.yml` 在 **发布** 一个 GitHub Release 时再构建并挂上两份安装包：macOS ARM64（`macos-26`）和 Windows x64（`windows-2025`，64 位 x86，不是 32 位，也不是 ARM）。没有配置更新器私钥时，这两份安装包仍会打出来，只是不附带可自动更新的签名包。手动 `Run workflow` 只把安装包留在该次运行的产物里。
 
 `.github/workflows/release.yml`：
 
@@ -101,7 +103,7 @@ Linux 容器构建内部先运行 `bun scripts/prepare-linux-appimage.mjs --out 
 
 - **触发**：推送 `v*` 标签；或在 Actions 页手动 `Run workflow`（只构建、产物留在该次运行里 7 天，不创建 Release，用来调试工作流）。
 - **verify**：标签必须等于仓库版本（`v` + `package.json` 的 `version`）；`CHANGELOG.md` 必须可发布；标签指向的提交必须是 `main` 的祖先，且该提交在 `main` 上的 `CI result` 必须已经通过（发版提交在 `main` 上的判定规则见上文“发版 PR 的 CI”）。版本后缀只决定发布说明中的预发布提示，不设置 GitHub 的 Pre-release 标记。
-- **build**：macOS arm64（`macos-26`）、macOS x64（`macos-26-intel`）、Windows x64（`windows-2025`）、Windows ARM64（`windows-11-arm`，Windows 11 客户端，原生构建 `aarch64-pc-windows-msvc`）、Linux x64（`ubuntu-24.04` 宿主机上的 `ubuntu:22.04` 构建容器）、Linux ARM64（`ubuntu-24.04-arm` 宿主机上的 `ubuntu:22.04` 构建容器），都在 GitHub 的 `release` 环境里运行。`bun run tauri build` 生成 `.dmg`、`-setup.exe`、`.deb`、`.rpm`、`.AppImage`，并在 `bundle.createUpdaterArtifacts` 打开时额外生成可自更新的包（macOS `.app.tar.gz`、Windows NSIS `-setup.exe`、Linux `.AppImage`）与各自的 `.sig`。macOS 包必须用 SDK 26 或更新版本构建：macOS 26 起，用旧 SDK 构建的应用会进入兼容模式，红绿灯的大小和位置与标题栏布局不符。构建后由 `scripts/check-macos-sdk.sh` 用 `otool` 检查 `.app` 内每个可执行文件的 SDK 版本，同时识别 Intel 低部署目标使用的 `LC_VERSION_MIN_MACOSX` 与较新目标的 `LC_BUILD_VERSION`；未知或低于 26 均失败；本地开发构建使用本机的 Xcode 或命令行工具，版本可能与 CI 不同。Windows 构建后由 `scripts/check-windows-binaries.mjs` 读取主程序与 MCP sidecar 的 PE 头，确认 CPU 类型与平台一致（x64 为 `0x8664`，ARM64 为 `0xAA64`；NSIS 安装程序外壳本身始终是 x86，不在检查范围）。Linux 构建后由 `scripts/build-linux-installers.sh --check` 在 `ubuntu:22.04` 容器中执行 `scripts/check-linux-installers.sh`，核对 `.deb` / `.rpm` / `.AppImage` 架构、依赖元数据与全部 ELF 的 `GLIBC_2.35` 上限。收集时统一改为 `MailX_<版本>_<平台><扩展名>`，例如 `MailX_<版本>_macos-arm64.app.tar.gz` 与 `MailX_<版本>_macos-x64.app.tar.gz`。任一平台失败即整体失败。
+- **build**：macOS arm64（`macos-26`）、macOS x64（`macos-26-intel`）、Windows x64（`windows-2025`）、Windows ARM64（`windows-11-arm`，Windows 11 客户端，原生构建 `aarch64-pc-windows-msvc`）、Linux x64（`ubuntu-24.04` 宿主机上的 `ubuntu:22.04` 构建容器）、Linux ARM64（`ubuntu-24.04-arm` 宿主机上的 `ubuntu:22.04` 构建容器），都在 GitHub 的 `release` 环境里运行。`bun run tauri build` 生成 `.dmg`、`-setup.exe`、`.deb`、`.rpm`、`.AppImage`，并在 `bundle.createUpdaterArtifacts` 打开时额外生成可自更新的包（macOS `.app.tar.gz`、Windows NSIS `-setup.exe`、Linux `.AppImage`）与各自的 `.sig`。macOS 包必须用 SDK 26 或更新版本构建：macOS 26 起，用旧 SDK 构建的应用会进入兼容模式，红绿灯的大小和位置与标题栏布局不符。构建后由 `scripts/check-macos-sdk.sh` 用 `otool` 检查 `.app` 内每个可执行文件的 SDK 版本，同时识别 Intel 低部署目标使用的 `LC_VERSION_MIN_MACOSX` 与较新目标的 `LC_BUILD_VERSION`；未知或低于 26 均失败；本地开发构建使用本机的 Xcode 或命令行工具，版本可能与 CI 不同。Windows 构建后由 `scripts/check-windows-binaries.mjs` 读取主程序与 MCP sidecar 的 PE 头，确认 CPU 类型与平台一致（x64 为 `0x8664`，ARM64 为 `0xAA64`；NSIS 安装程序外壳本身始终是 x86，不在检查范围）。Linux 构建后由 `scripts/build-linux-installers.sh --check` 在 `ubuntu:22.04` 容器中执行 `scripts/check-linux-installers.sh`，核对 `.deb` / `.rpm` / `.AppImage` 架构、依赖元数据与全部 ELF 的 `GLIBC_2.35` 上限。收集时统一改为 `LettAi_<版本>_<平台><扩展名>`，例如 `LettAi_<版本>_macos-arm64.app.tar.gz` 与 `LettAi_<版本>_macos-x64.app.tar.gz`。任一平台失败即整体失败。
 - **release**：仅标签触发，全部平台成功后，用 `scripts/updater-manifest.mjs` 从收集到的包与 `CHANGELOG.md` 生成 `latest.json`（缺 `darwin-aarch64`、`darwin-x86_64`、`windows-x86_64`、`windows-aarch64`、`linux-x86_64`、`linux-aarch64` 任何一个就直接失败，不发出不完整的清单），再生成 `SHA256SUMS.txt` 并创建草稿 Release。同一标签重跑会替换自己上一次的草稿，已发布的 Release 绝不覆盖。
 
 改动 Linux 打包或 runner 后，先通过手动 Linux AppImage 工作流验证分支上的无签名包。在 main 上手动触发 Release 工作流，核对全部构建及签名产物后再打标签。`release` 环境只允许 main 和 `v*` 标签。
@@ -123,7 +125,7 @@ Linux 容器构建内部先运行 `bun scripts/prepare-linux-appimage.mjs --out 
 
 ## 9. macOS 代码签名与公证
 
-macOS 安装包用 Apple Developer ID 签名并公证：Tauri 在构建时对 `.app`、随包的 `mailx-mcp` 和 `.dmg` 签名，并公证 `.app`、把票据装订（staple）到上面；Tauri 不公证 `.dmg`，所以工作流的 `Notarize the disk image` 步骤再用同一把 API 密钥公证 `.dmg` 并装订票据。用户下载的是 `.dmg`，它也带票据时，首次打开不需要联网向 Apple 查询。签名与更新器签名是两件事，见上一节；本文只说明操作系统这一层。
+macOS 安装包用 Apple Developer ID 签名并公证：Tauri 在构建时对 `.app`、随包的 `lettai-mcp` 和 `.dmg` 签名，并公证 `.app`、把票据装订（staple）到上面；Tauri 不公证 `.dmg`，所以工作流的 `Notarize the disk image` 步骤再用同一把 API 密钥公证 `.dmg` 并装订票据。用户下载的是 `.dmg`，它也带票据时，首次打开不需要联网向 Apple 查询。签名与更新器签名是两件事，见上一节；本文只说明操作系统这一层。
 
 - **凭据**只放在 GitHub **`release` 环境**的 secrets，只有 macOS 构建任务读取：
 
@@ -139,22 +141,22 @@ macOS 安装包用 Apple Developer ID 签名并公证：Tauri 在构建时对 `.
   工作流把 `.p8` 写到 runner 的临时目录并通过 `APPLE_API_KEY_PATH` 指定，文件权限为仅当前用户可读，公证结束后随 runner 销毁。
 
 - **证书有效期**：Developer ID Application 证书约 13 个月到期，到期前需要重新签发并替换前三个 secrets。过期不影响已经签名并公证的版本（签名带安全时间戳），Team ID 不变，用户侧不会感知；但必须在上一个证书过期前完成替换，否则构建会失败。
-- **构建后校验**：`release.yml` 的 `Verify the macOS signature and notarization` 步骤要求 `.app` 通过 `codesign --verify --strict`、带有 Developer ID 签名机构、hardened runtime（`codesign` 把它写在 `CodeDirectory` 行内的 `flags=…(runtime)`）与时间戳、通过 `spctl --assess`，内嵌的 `mailx-mcp` 带有同样的签名，`.dmg` 的签名可验证且 Gatekeeper 接受，并且 `.app` 与 `.dmg` 的票据都能通过 `stapler validate`。任何一项不满足即失败，并在日志里写明是哪一项，不发出未签名或公证失败的包。
+- **构建后校验**：`release.yml` 的 `Verify the macOS signature and notarization` 步骤要求 `.app` 通过 `codesign --verify --strict`、带有 Developer ID 签名机构、hardened runtime（`codesign` 把它写在 `CodeDirectory` 行内的 `flags=…(runtime)`）与时间戳、通过 `spctl --assess`，内嵌的 `lettai-mcp` 带有同样的签名，`.dmg` 的签名可验证且 Gatekeeper 接受，并且 `.app` 与 `.dmg` 的票据都能通过 `stapler validate`。任何一项不满足即失败，并在日志里写明是哪一项，不发出未签名或公证失败的包。
 - **公证等待时间**：公证要排在 Apple 的队列里，耗时不受本仓库控制。首次签名构建在构建约 15 分钟后，又在公证上等了 45 分钟以上，因此构建作业的 `timeout-minutes` 是 90 而不是原先的 60。作业在上限处被取消时，日志的最后一条通常是 `Notarizing …`，这时应确认 Apple 公证服务状态后重跑，而不是当成签名失败处理。
 未签名阶段的安装版每次构建都被钥匙串当作新的应用。第一个签名版本仍会让老用户遇到一次钥匙串授权（旧条目由未签名身份创建），选择“始终允许”后，之后的签名版本沿用同一身份，不再询问。发版说明与用户指南要保留这条提示，直到确认老用户都已升级。
 - **验证**：签名与公证只能在真实 macOS 上确认，验证方法与通过标准见[验证指引](validation.md)。
 
 ## 10. CNB 镜像同步
 
-GitHub 始终是发布与更新的唯一事实源，CNB（`https://cnb.cool/NIEEX/MailX`）作为中国大陆下载与更新镜像单向同步，不阻塞主发布，也不会在草稿阶段提前暴露未验证的安装包：
+GitHub 始终是发布与更新的唯一事实源，CNB（`https://cnb.cool/jacobs-256/LettAi`）作为中国大陆下载与更新镜像单向同步，不阻塞主发布，也不会在草稿阶段提前暴露未验证的安装包：
 
-- **凭据隔离**：`CNB_TOKEN` 放在独立的 GitHub **`cnb-mirror` 环境**中（部署策略仅放行 `main` 分支与 `v*` 标签，需包含仓库代码读写与触发构建权限 `repo-cnb-trigger:rw`），与持有代码签名和更新器私钥的 `release` 环境完全隔离。两个镜像工作流均校验 `github.repository == 'GuqierMcl/MailX'`，防止 fork 误推。
+- **凭据隔离**：`CNB_TOKEN` 放在独立的 GitHub **`cnb-mirror` 环境**中（部署策略仅放行 `main` 分支与 `v*` 标签，需包含仓库代码读写与触发构建权限 `repo-cnb-trigger:rw`），与持有代码签名和更新器私钥的 `release` 环境完全隔离。两个镜像工作流均校验 `github.repository == 'jacobs-256/LettAi'`，防止 fork 误推。
 - **代码与标签同步**（`.github/workflows/sync-cnb.yml`）：推送 `v*` 标签、删除分支 / 标签、每 6 小时定时以及手动 `Run workflow` 时，强制单向同步全部分支与标签到 CNB。
-- **AtomGit 与 Gitee 代码镜像**（`.github/workflows/sync-atomgit.yml`、`.github/workflows/sync-gitee.yml`）：与 `sync-cnb.yml` 采用相同的触发条件、串行并发锁与全分支/标签强推机制，分别通过独立的 `atomgit-mirror`（`ATOMGIT_TOKEN`）与 `gitee-mirror`（`GITEE_TOKEN`）环境（均仅放行 `main` 与 `v*`）单向同步纯代码到 `https://atomgit.com/GuqierMcl/MailX` 与 `https://gitee.com/GuqierMcl/MailX`，不同步 Release 安装包。
+- **AtomGit 与 Gitee 代码镜像**（`.github/workflows/sync-atomgit.yml`、`.github/workflows/sync-gitee.yml`）：与 `sync-cnb.yml` 采用相同的触发条件、串行并发锁与全分支/标签强推机制，分别通过独立的 `atomgit-mirror`（`ATOMGIT_TOKEN`）与 `gitee-mirror`（`GITEE_TOKEN`）环境（均仅放行 `main` 与 `v*`）单向同步纯代码到 `https://atomgit.com/jacobs-256/LettAi` 与 `https://gitee.com/jacobs-256/LettAi`，不同步 Release 安装包。
 - **Release 与产物同步**（`.github/workflows/sync-cnb-release.yml` + `.cnb.yml` + `scripts/sync-cnb-release.mjs`）：
   - 在 GitHub Release 触发 `published` / `unpublished` / `released` / `edited` / `deleted` 事件时自动运行，或通过 Actions 页手动 `Run workflow`（输入 `tag` 与可选 `overwrite`）补同步历史版本、修复偶发上传失败。草稿本身绝不会同步到 CNB；但将已发布的版本退回草稿或删除时，工作流会自动在 CNB 上将其降级为 `prerelease` 并将 CNB 的 `latest` 恢复为当前 GitHub Latest（未曾镜像到 CNB 的普通草稿编辑会直接跳过，不触发 CNB 构建）。
   - GitHub Actions 先把最新 `main` 与目标标签推到 CNB，再调用 CNB OpenAPI 触发 `.cnb.yml` 中的 `api_trigger_mirror_release` 流水线并轮询等待完成；大文件传输完全在 CNB 构建机内网侧执行（使用 CNB 临时注入的 `$CNB_TOKEN`），避免跨境上传限速。
-  - CNB 侧增量拉取 CNB 尚未缓存的二进制包与 `.sig`（以及 `SHA256SUMS.txt`、`latest.json`），核对本地 SHA-256，重写 `latest.json` 下载前缀为 `https://cnb.cool/NIEEX/MailX/-/releases/download/<TAG>/` 并保留原 minisign 签名，同时更新 `SHA256SUMS.txt` 中 `latest.json` 对应行的摘要。
+  - CNB 侧增量拉取 CNB 尚未缓存的二进制包与 `.sig`（以及 `SHA256SUMS.txt`、`latest.json`），核对本地 SHA-256，重写 `latest.json` 下载前缀为 `https://cnb.cool/jacobs-256/LettAi/-/releases/download/<TAG>/` 并保留原 minisign 签名，同时更新 `SHA256SUMS.txt` 中 `latest.json` 对应行的摘要。
   - 所有二进制包与 `.sig` 确认入库后，最后上传 `SHA256SUMS.txt` 与 `latest.json`；只有当该版本非 Pre-release 且等于 GitHub 当前 Latest 时，才在最后一步将 CNB Release 标记为 `make_latest`。若将原 Latest 改回 Pre-release、退回草稿或删除撤回，工作流会同步将其在 CNB 标记为 `prerelease` 并尝试把 CNB 上已存在的当前 GitHub Latest 恢复为 `latest`。
 
 ## 11. 尚未覆盖（后续阶段）

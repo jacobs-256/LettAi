@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// Builds mailx-mobile-ffi for iOS and packages MailxMobileFfi.xcframework
-// into mobile/modules/mailx-core-bridge/ios/MailxMobileFfi.xcframework.
+// Builds lettai-mobile-ffi for iOS and packages LettaiMobileFfi.xcframework
+// into mobile/modules/lettai-core-bridge/ios/LettaiMobileFfi.xcframework.
 //
 // Usage:
 //   bun scripts/build-mobile-ios-rust.mjs              # debug, device + simulator
@@ -23,10 +23,10 @@ const targets = simOnly
 
 const outRoot = resolve(
   repoRoot,
-  "mobile/modules/mailx-core-bridge/ios/MailxMobileFfi.xcframework",
+  "mobile/modules/lettai-core-bridge/ios/LettaiMobileFfi.xcframework",
 );
 const stagingHeaders = resolve(repoRoot, "target/mobile-ffi-headers");
-const headerSrc = resolve(repoRoot, "mobile-ffi/include/mailx_mobile_ffi.h");
+const headerSrc = resolve(repoRoot, "mobile-ffi/include/lettai_mobile_ffi.h");
 
 function run(cmd, cmdArgs, extraEnv = {}) {
   const result = spawnSync(cmd, cmdArgs, {
@@ -47,7 +47,7 @@ function run(cmd, cmdArgs, extraEnv = {}) {
 }
 
 console.log(
-  `Building mailx-mobile-ffi (${profile}) for iOS targets: ${targets.join(", ")}`,
+  `Building lettai-mobile-ffi (${profile}) for iOS targets: ${targets.join(", ")}`,
 );
 
 // Ensure required rustup targets are installed.
@@ -68,7 +68,7 @@ if (missing.length > 0) {
 }
 
 for (const target of targets) {
-  const cargoArgs = ["build", "-p", "mailx-mobile-ffi", "--locked", "--target", target];
+  const cargoArgs = ["build", "-p", "lettai-mobile-ffi", "--locked", "--target", target];
   if (release) cargoArgs.push("--release");
   run("cargo", cargoArgs);
 }
@@ -76,10 +76,10 @@ for (const target of targets) {
 // Prepare C header + modulemap directory for XCFramework slices.
 rmSync(stagingHeaders, { recursive: true, force: true });
 mkdirSync(stagingHeaders, { recursive: true });
-cpSync(headerSrc, resolve(stagingHeaders, "mailx_mobile_ffi.h"));
+cpSync(headerSrc, resolve(stagingHeaders, "lettai_mobile_ffi.h"));
 writeFileSync(
   resolve(stagingHeaders, "module.modulemap"),
-  `module MailxMobileFfi {\n    header "mailx_mobile_ffi.h"\n    export *\n}\n`,
+  `module LettaiMobileFfi {\n    header "lettai_mobile_ffi.h"\n    export *\n}\n`,
   "utf8",
 );
 
@@ -93,7 +93,7 @@ for (const target of targets) {
     "target",
     target,
     profile,
-    "libmailx_mobile_ffi.a",
+    "liblettai_mobile_ffi.a",
   );
   if (!existsSync(libPath)) {
     throw new Error(`Expected static library not found: ${libPath}`);

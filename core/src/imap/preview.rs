@@ -33,7 +33,7 @@ const HEADER_LIMIT: usize = 64 * 1024;
 /// Room for literals the size estimate does not cover.
 const PAYLOAD_SLACK: usize = 4 * 1024;
 const PREVIEW_TIMEOUT: Duration = Duration::from_secs(60);
-const TAG: &str = "MAILXPREV";
+const TAG: &str = "LETTAIPREV";
 
 /// One message's start, as returned by the server.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -16,7 +16,7 @@ desktop_rpc_commands!(
 
 #[cfg(test)]
 mod tests {
-    use mailx_host_rpc::compose_assist::owned_run;
+    use lettai_host_rpc::compose_assist::owned_run;
     use uuid::Uuid;
 
     use crate::rpc_bridge::window_scope;

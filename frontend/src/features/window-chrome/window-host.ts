@@ -28,7 +28,7 @@ export interface WindowHost {
   onStateChange(listener: (state: WindowState) => void): () => void
 }
 
-const STATE_EVENT = 'mailx://window-state'
+const STATE_EVENT = 'lettai://window-state'
 
 /** Keeps the native window (and its material) in the app theme the user chose; a no-op outside the desktop app. */
 export function syncWindowTheme(theme: 'system' | 'light' | 'dark') {

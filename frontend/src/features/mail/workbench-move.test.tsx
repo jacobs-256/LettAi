@@ -37,7 +37,7 @@ function detail(summary: EmailSummary): EmailDetail {
 }
 
 async function setup(items: EmailSummary[], folderSet?: Folder[]) {
-  localStorage.removeItem('mailx.move.recent')
+  localStorage.removeItem('lettai.move.recent')
   const client = testClient([account])
   const listed = folderSet ?? all
   client.listFolders.mockResolvedValue(listed)
@@ -149,7 +149,7 @@ describe('moving mail into a local folder', () => {
   const pop3Folders = [pop3Inbox, pop3Sent, pop3Trash]
 
   async function setupPop3(items: EmailSummary[]) {
-    localStorage.removeItem('mailx.move.recent')
+    localStorage.removeItem('lettai.move.recent')
     const client = testClient([pop3])
     client.listFolders.mockResolvedValue(pop3Folders)
     client.listSyncStates.mockResolvedValue([])

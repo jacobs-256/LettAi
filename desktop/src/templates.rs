@@ -1,6 +1,6 @@
 //! Desktop IPC commands for email templates (sending.md section 17.10).
 //! Template editor images are staged with the signature image commands.
-use mailx_core::{
+use lettai_core::{
     ApiResult, AppError, ErrorCode, MAX_TEMPLATE_ATTACHMENT_BYTES, MAX_TEMPLATE_ATTACHMENTS,
     StagedTemplateAttachment, TemplatesState,
 };
@@ -14,7 +14,7 @@ use crate::signatures::StagedSignaturePreviews;
 use crate::state::DesktopState;
 use crate::window_access::{WindowKind, url_allowed};
 
-pub(crate) const TEMPLATES_EVENT: &str = "mailx://templates-changed";
+pub(crate) const TEMPLATES_EVENT: &str = "lettai://templates-changed";
 
 pub(crate) fn emit_templates_changed(app: &AppHandle, state: &TemplatesState) {
     for (label, window) in app.webview_windows() {

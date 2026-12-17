@@ -9,18 +9,18 @@ use std::{
 };
 
 #[cfg(target_os = "linux")]
-use mailx_core::{AppError, ErrorCode};
+use lettai_core::{AppError, ErrorCode};
 #[cfg(target_os = "linux")]
 use tauri::{AppHandle, Manager};
 
 #[cfg(target_os = "linux")]
 use super::{Snapshot, failure};
 
-const APPIMAGE_DESKTOP_ID: &str = "com.mailxapp.desktop.desktop";
+const APPIMAGE_DESKTOP_ID: &str = "app.lettai.desktop.desktop";
 const KNOWN_DESKTOP_IDS: [&str; 3] = [
     APPIMAGE_DESKTOP_ID,
-    "MailX.desktop",
-    "mailx-desktop.desktop",
+    "LettAi.desktop",
+    "lettai-desktop.desktop",
 ];
 
 fn desktop_file_handles_mailto(content: &str) -> bool {
@@ -42,7 +42,7 @@ fn desktop_file_matches_exec(content: &str, expected_exec: &str) -> bool {
     })
 }
 
-fn matches_mailx_desktop_id(id: &str) -> bool {
+fn matches_lettai_desktop_id(id: &str) -> bool {
     let trimmed = id.trim();
     KNOWN_DESKTOP_IDS
         .iter()
@@ -83,7 +83,7 @@ fn format_desktop_exec_mailto(executable: &str) -> io::Result<String> {
 fn appimage_desktop_content(executable: &str) -> io::Result<String> {
     let exec = format_desktop_exec_mailto(executable)?;
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName=MailX\nComment=The local-first, AI-native email client\nExec={exec}\nMimeType=x-scheme-handler/mailto;\nCategories=Network;Email;\nTerminal=false\n"
+        "[Desktop Entry]\nType=Application\nName=LettAi\nComment=The local-first, AI-native email client\nExec={exec}\nMimeType=x-scheme-handler/mailto;\nCategories=Network;Email;\nTerminal=false\n"
     ))
 }
 
@@ -92,7 +92,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         .parent()
         .ok_or_else(|| io::Error::other("missing desktop entry parent directory"))?;
     fs::create_dir_all(directory)?;
-    let temporary = directory.join(format!(".mailx-desktop-{}", uuid::Uuid::new_v4()));
+    let temporary = directory.join(format!(".lettai-desktop-{}", uuid::Uuid::new_v4()));
     let write_result = (|| -> io::Result<()> {
         let mut file = fs::OpenOptions::new()
             .write(true)
@@ -245,7 +245,7 @@ pub(super) fn get_snapshot(app: &AppHandle) -> Result<Snapshot, AppError> {
     }
     let handler = query_default_handler().map_err(|_| failure())?;
     let is_default = match handler.as_deref() {
-        Some(id) if matches_mailx_desktop_id(id) => {
+        Some(id) if matches_lettai_desktop_id(id) => {
             // When running as an AppImage and the active default is our
             // user-level AppImage desktop entry, verify its `Exec=` still
             // points to this AppImage path (otherwise let the user refresh it).
@@ -312,12 +312,12 @@ mod tests {
     #[test]
     fn escapes_desktop_exec_special_chars_and_percent_field_codes() {
         assert_eq!(
-            format_desktop_exec_mailto("/opt/Mail X/MailX.AppImage").unwrap(),
-            "\"/opt/Mail X/MailX.AppImage\" %U"
+            format_desktop_exec_mailto("/opt/Mail X/LettAi.AppImage").unwrap(),
+            "\"/opt/Mail X/LettAi.AppImage\" %U"
         );
         assert_eq!(
-            format_desktop_exec_mailto("/tmp/a\"b\\c`d$e%f%u/MailX.AppImage").unwrap(),
-            "\"/tmp/a\\\"b\\\\c\\`d\\$e%%f%%u/MailX.AppImage\" %U"
+            format_desktop_exec_mailto("/tmp/a\"b\\c`d$e%f%u/LettAi.AppImage").unwrap(),
+            "\"/tmp/a\\\"b\\\\c\\`d\\$e%%f%%u/LettAi.AppImage\" %U"
         );
         assert!(format_desktop_exec_mailto("/tmp/bad\nline").is_err());
         assert!(format_desktop_exec_mailto("/tmp/bad\rline").is_err());
@@ -326,30 +326,30 @@ mod tests {
 
     #[test]
     fn recognizes_mailto_mime_type_and_known_desktop_ids() {
-        let entry = appimage_desktop_content("/opt/MailX.AppImage").unwrap();
+        let entry = appimage_desktop_content("/opt/LettAi.AppImage").unwrap();
         assert!(desktop_file_handles_mailto(&entry));
         assert!(desktop_file_matches_exec(
             &entry,
-            &format_desktop_exec_mailto("/opt/MailX.AppImage").unwrap()
+            &format_desktop_exec_mailto("/opt/LettAi.AppImage").unwrap()
         ));
         assert!(!desktop_file_matches_exec(
             &entry,
-            &format_desktop_exec_mailto("/opt/MailX_0.9.3.AppImage").unwrap()
+            &format_desktop_exec_mailto("/opt/LettAi_0.9.3.AppImage").unwrap()
         ));
         assert!(!desktop_file_handles_mailto(
             "[Desktop Entry]\nMimeType=text/plain;\n"
         ));
-        assert!(matches_mailx_desktop_id("MailX.desktop\n"));
-        assert!(matches_mailx_desktop_id("com.mailxapp.desktop.desktop"));
-        assert!(matches_mailx_desktop_id("mailx-desktop.desktop"));
-        assert!(!matches_mailx_desktop_id("thunderbird.desktop"));
+        assert!(matches_lettai_desktop_id("LettAi.desktop\n"));
+        assert!(matches_lettai_desktop_id("app.lettai.desktop.desktop"));
+        assert!(matches_lettai_desktop_id("lettai-desktop.desktop"));
+        assert!(!matches_lettai_desktop_id("thunderbird.desktop"));
     }
 
     #[test]
     fn writes_desktop_entry_atomically() {
         let dir = TempDir::new().unwrap();
         let target = dir.path().join("applications").join(APPIMAGE_DESKTOP_ID);
-        let content = appimage_desktop_content("/opt/MailX.AppImage").unwrap();
+        let content = appimage_desktop_content("/opt/LettAi.AppImage").unwrap();
         write_atomic(&target, content.as_bytes()).unwrap();
         let read = fs::read_to_string(&target).unwrap();
         assert_eq!(read, content);

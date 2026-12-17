@@ -68,7 +68,7 @@ int main(void) {
     assert(trace.count == 6); // Non-confident palm never arms.
     HWND hwnd = CreateWindowExW(0, L"STATIC", L"Touchpad QA", WS_OVERLAPPEDWINDOW,
                                0, 0, 100, 100, NULL, NULL, GetModuleHandleW(NULL), NULL);
-    assert(hwnd && mailx_attach_touchpad(hwnd, &trace, record, released));
+    assert(hwnd && lettai_attach_touchpad(hwnd, &trace, record, released));
     assert(DestroyWindow(hwnd));
     assert(trace.released == 1);
     puts("Native contact replay, HID registration and HWND teardown passed");

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AiModelRef, AiState, ThinkingLevel } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -41,7 +41,7 @@ export function ThinkingControl({
 }: {
   purpose: ThinkingPurpose
   ai: AiState
-  client: MailxClient
+  client: LettaiClient
   disabled?: boolean
   ariaLabel: string
   id: string
@@ -112,7 +112,7 @@ export function ThinkingControl({
 }
 
 /** Standalone row rendered inside `TranslationPane` when translation uses AI. */
-export function TranslationThinkingRow({ ai, client }: { ai: AiState; client: MailxClient }) {
+export function TranslationThinkingRow({ ai, client }: { ai: AiState; client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const settings = useSettings(client)
   const translation = useUpdateTranslation(client)

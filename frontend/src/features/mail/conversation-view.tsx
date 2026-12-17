@@ -48,7 +48,7 @@ import { IconButton } from '@/components/icon-button'
 import { ProviderAuthHelp } from '@/features/accounts/provider-auth-help'
 import type { OpenIntent } from '@/features/outbox/use-compose'
 import { useDelayedFlag } from '@/hooks/use-delayed-flag'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { reportFailureTo } from '@/lib/report-failure'
 import { cn } from '@/lib/utils'
 import { ActionItemDialog } from './action-items/action-item-dialog'
@@ -114,7 +114,7 @@ export type ConversationViewProps = {
   providerId: string | null
   accounts?: Account[]
   folders: Folder[]
-  client: MailxClient
+  client: LettaiClient
   downloadQueue: BodyDownloadQueue
   attachmentDisplay?: AttachmentDisplay
   /** Which end of the conversation shows the newest message. */
@@ -905,7 +905,7 @@ function ExpandedCard({
   providerId: string | null
   accounts?: Account[]
   folders: Folder[]
-  client: MailxClient
+  client: LettaiClient
   downloadQueue: BodyDownloadQueue
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   hidden: boolean
@@ -1289,7 +1289,7 @@ function CardBodyContent({
 }: {
   email: EmailDetail
   providerId: string | null
-  client: MailxClient
+  client: LettaiClient
   downloading: boolean
   onDownload: () => void
   reloadVersion?: number

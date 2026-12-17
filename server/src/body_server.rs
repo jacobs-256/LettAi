@@ -1,12 +1,12 @@
 //! Dedicated isolated origin HTTP server (`body_server.rs`) for email HTML bodies,
-//! inline MIME parts, and proxied remote images (`MAILX_BODY_BIND` / `MAILX_BODY_ORIGIN`).
+//! inline MIME parts, and proxied remote images (`LETTAI_BODY_BIND` / `LETTAI_BODY_ORIGIN`).
 //!
 //! Security invariants:
-//! - Never reads or sets `mailx_web_session` or any other Cookie.
+//! - Never reads or sets `lettai_web_session` or any other Cookie.
 //! - Access is strictly scoped to short-lived high-entropy `(user_id, email_id, document_token)`.
 //! - Every response sets strict CSP (`default-src 'none'; script-src 'none'; img-src 'self' data: blob:;
 //!   style-src 'unsafe-inline' 'self'; font-src 'self' data:; form-action 'none'; base-uri 'none';
-//!   frame-ancestors <MAILX_PUBLIC_ORIGIN>; sandbox allow-same-origin`), `X-Content-Type-Options: nosniff`,
+//!   frame-ancestors <LETTAI_PUBLIC_ORIGIN>; sandbox allow-same-origin`), `X-Content-Type-Options: nosniff`,
 //!   `Referrer-Policy: no-referrer`, and `Cache-Control: private, no-store`.
 
 use std::collections::HashMap;
@@ -22,12 +22,12 @@ use axum::extract::{Path as AxumPath, Query, State};
 use axum::response::Response;
 use axum::routing::get;
 use http::{StatusCode, header};
-use mailx_core::mail::render::{self, ResourceBinding};
-use mailx_core::mail::{
+use lettai_core::mail::render::{self, ResourceBinding};
+use lettai_core::mail::{
     BODY_TOKEN_LIFETIME, BodySource, action_detect, body_dark_css, prune_body_tokens,
 };
-use mailx_core::{
-    AppError, DetectedActionItem, ErrorCode, LOCAL_SENT_PREFIX, MailxCore, RemoteImagePolicy,
+use lettai_core::{
+    AppError, DetectedActionItem, ErrorCode, LOCAL_SENT_PREFIX, LettaiCore, RemoteImagePolicy,
     RemoteImageStatus, SupportedLocale, TranslationComparisonStyle, translate,
 };
 use serde::{Deserialize, Serialize};
@@ -173,7 +173,7 @@ impl BodyTokenStore {
 
     pub async fn prepare_email(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: String,
         allow_remote: bool,
         explicit_remote: bool,
@@ -210,7 +210,7 @@ impl BodyTokenStore {
 
     pub async fn prepare_draft(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         draft_id: String,
         expected_revision: u32,
     ) -> Result<PreparedBody, AppError> {
@@ -224,7 +224,7 @@ impl BodyTokenStore {
     /// A decrypted OpenPGP message: no remote images, no translation.
     pub async fn prepare_openpgp(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: String,
     ) -> Result<PreparedBody, AppError> {
         let binding = core.prepare_openpgp_body(email_id).await?;
@@ -309,7 +309,7 @@ impl BodyTokenStore {
 
     pub async fn list_links(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: String,
         token: String,
     ) -> Result<BodyLinksDto, AppError> {
@@ -332,7 +332,7 @@ impl BodyTokenStore {
 
     pub async fn image_status(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: &str,
         token: &str,
         policy: RemoteImagePolicy,
@@ -361,7 +361,7 @@ impl BodyTokenStore {
 
     pub async fn retry_images(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: &str,
         token: &str,
         policy: RemoteImagePolicy,
@@ -406,7 +406,7 @@ impl BodyTokenStore {
 
     pub async fn request_link(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: String,
         index: usize,
         token: String,
@@ -417,7 +417,7 @@ impl BodyTokenStore {
 
     pub async fn confirm_link(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: String,
         index: usize,
         token: String,
@@ -461,7 +461,7 @@ impl BodyTokenStore {
 
     async fn prepare_link(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         document: DocumentGrant,
         email_id: String,
         index: usize,
@@ -517,7 +517,7 @@ impl BodyTokenStore {
 
     pub async fn serve_document(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         opts: ServeDocumentOptions<'_>,
     ) -> Result<Response, AppError> {
         let ServeDocumentOptions {
@@ -634,7 +634,7 @@ impl BodyTokenStore {
         };
         let dark_css = body_dark_css(dark);
         let full_doc = format!(
-            "<!doctype html><html{lang}><head><meta charset=\"utf-8\"><style>{base_css}{dark_css}</style></head><body><div class=\"mailx-page\">{html}</div></body></html>"
+            "<!doctype html><html{lang}><head><meta charset=\"utf-8\"><style>{base_css}{dark_css}</style></head><body><div class=\"lettai-page\">{html}</div></body></html>"
         );
         document.delivered.store(true, Ordering::SeqCst);
         Ok(sandbox_response(
@@ -647,7 +647,7 @@ impl BodyTokenStore {
 
     pub async fn serve_part(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: &str,
         token: &str,
         cid: &str,
@@ -666,7 +666,7 @@ impl BodyTokenStore {
 
     pub async fn serve_part_index(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: &str,
         token: &str,
         index: usize,
@@ -685,7 +685,7 @@ impl BodyTokenStore {
 
     pub async fn serve_remote(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: &str,
         token: &str,
         index: usize,
@@ -716,7 +716,7 @@ impl BodyTokenStore {
 
     pub async fn trigger_link(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: &str,
         token: &str,
         index: usize,
@@ -843,14 +843,14 @@ async fn handle_document(
         .settings_snapshot()
         .map(|snap| {
             (
-                mailx_core::mail_body_css(&snap.settings.appearance),
+                lettai_core::mail_body_css(&snap.settings.appearance),
                 snap.effective_locale,
                 snap.settings.mail.detect_action_items,
             )
         })
         .unwrap_or_else(|| {
             (
-                mailx_core::mail_body_css(&Default::default()),
+                lettai_core::mail_body_css(&Default::default()),
                 SupportedLocale::default(),
                 true,
             )
@@ -1011,7 +1011,7 @@ async fn handle_link(
     {
         Ok((resp, event)) => {
             if let Ok(value) = serde_json::to_value(event) {
-                runtime.emit_sse("mailx://link-request", value);
+                runtime.emit_sse("lettai://link-request", value);
             }
             resp
         }
@@ -1044,7 +1044,7 @@ async fn handle_action(
     {
         Ok((resp, event)) => {
             if let Ok(value) = serde_json::to_value(event) {
-                runtime.emit_sse("mailx://action-item-request", value);
+                runtime.emit_sse("lettai://action-item-request", value);
             }
             resp
         }
@@ -1075,7 +1075,7 @@ mod tests {
              Content-Transfer-Encoding: base64\r\n\r\n{PNG}\r\n--rel--\r\n"
         );
         let dir = tempfile::tempdir().unwrap();
-        let (core, ids) = MailxCore::body_test_fixture(
+        let (core, ids) = LettaiCore::body_test_fixture(
             dir.path(),
             tokio::runtime::Handle::current(),
             &[raw.as_bytes(), raw.as_bytes()],

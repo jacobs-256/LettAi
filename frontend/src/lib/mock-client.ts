@@ -80,7 +80,7 @@ import {
   clampMailFontSize,
   parseFontFamilies,
 } from '@/lib/appearance'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import { mergeMockProfiles } from '@/lib/mock-profiles'
 import { createMockAssistant } from '@/lib/mock-assistant'
 import { createMockConversations } from '@/lib/mock-conversations'
@@ -162,12 +162,12 @@ function receivedBoundary(value: string | null | undefined, field: 'receivedAfte
   const day = match && new Date(`${match[1]}T00:00:00Z`)
   if (!day || !Number.isFinite(time) || !Number.isFinite(day.getTime()) ||
       day.toISOString().slice(0, 10) !== match[1] || new Date(time).toISOString().length !== 24) {
-    throw new MailxClientError({ code: 'validation', message: '无效的收件时间。', field })
+    throw new LettaiClientError({ code: 'validation', message: '无效的收件时间。', field })
   }
   return time
 }
 
-export function createMockClient(options: MockClientOptions = {}): MailxClient {
+export function createMockClient(options: MockClientOptions = {}): LettaiClient {
   const emptySeed = options.seed === 'empty'
   const dataset = options.seed === 'showcase' ? showcaseDataset() : DEFAULT_DATASET
   const accounts = emptySeed ? [] : dataset.accounts.map((account) => structuredClone(account))
@@ -233,7 +233,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
   const cleanLocalFolderName = (name: string) => {
     const clean = name.trim()
     if (!clean || [...clean].length > 255 || [...clean].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
-      throw new MailxClientError({ code: 'validation', message: '文件夹名称不能为空。', field: null })
+      throw new LettaiClientError({ code: 'validation', message: '文件夹名称不能为空。', field: null })
     }
     return clean
   }
@@ -247,7 +247,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
 
   function readStoredSettings() {
     try {
-      const value = JSON.parse(localStorage.getItem('mailx.mock.settings') ?? 'null') as typeof settings | null
+      const value = JSON.parse(localStorage.getItem('lettai.mock.settings') ?? 'null') as typeof settings | null
       if (value && Number.isSafeInteger(value.revision) && value.revision >= settings.revision &&
           ['system', 'zh-CN', 'en'].includes(value.settings?.general?.language) &&
           ['en', 'zh-CN'].includes(value.effectiveLocale) &&
@@ -271,7 +271,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
   }
   readStoredSettings()
 
-  const notFound = () => new MailxClientError(missing)
+  const notFound = () => new LettaiClientError(missing)
   const sendStepMs = options.sendStepMs ?? 600
   const defaultSentFolder = (accountId: string) => folders.find((folder) => folder.accountId === accountId && folder.role === 'sent' && folder.selectable)?.id ?? null
   const outbox = createMockOutbox(sendStepMs, (item) => {
@@ -302,7 +302,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     return list
   }
   const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-  const invalidIdentity = (field: string) => new MailxClientError({ code: 'validation', message: '配置参数无效，请检查标记的字段。', field })
+  const invalidIdentity = (field: string) => new LettaiClientError({ code: 'validation', message: '配置参数无效，请检查标记的字段。', field })
   function sentFolder(accountId: string, selected: string | null | undefined, previous: string | null) {
     if (selected === undefined) return previous
     if (selected !== null && !folders.some((folder) => folder.id === selected && folder.accountId === accountId && folder.selectable && folder.role !== 'trash' && folder.role !== 'junk')) throw invalidIdentity('sentFolder')
@@ -312,7 +312,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     if (accountId === identityId) throw invalidIdentity('identityId')
     const account = accounts.find((a) => a.id === accountId)
     if (!account) throw notFound()
-    if ('ews' in account || ('backend' in account && account.backend === 'graph')) throw new MailxClientError({ code: 'unsupported', message: '', field: null })
+    if ('ews' in account || ('backend' in account && account.backend === 'graph')) throw new LettaiClientError({ code: 'unsupported', message: '', field: null })
     const alias = aliases.find((a) => a.accountId === accountId && a.id === identityId && !sameAddress(a.address, account.emailAddress))
     if (!alias) throw notFound()
     return alias
@@ -367,7 +367,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     ...currentIdentities().filter((identity) => !identity.isWildcard).map((identity) => identity.address),
     ...outbox.acceptedWildcardAddresses(),
   ].map((address) => address.toLowerCase()))
-  const senderUnavailable = () => new MailxClientError({ code: 'senderUnavailable', message: '这个发件地址已不可用，请重新选择发件人。', field: null })
+  const senderUnavailable = () => new LettaiClientError({ code: 'senderUnavailable', message: '这个发件地址已不可用，请重新选择发件人。', field: null })
   /** The draft value for `requested` on `accountId`: `null` is the primary address. */
   const draftSender = (accountId: string, requested: string | null | undefined): string | null => {
     const own = currentIdentities().filter((identity) => identity.accountId === accountId)
@@ -416,11 +416,11 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     // `</div>` match would cut in half and leave the rest of the body inside the signature.
     const template = document.createElement('template')
     template.innerHTML = bodyHtml
-    template.content.querySelectorAll('div[data-mailx-signature]').forEach((block) => block.remove())
+    template.content.querySelectorAll('div[data-lettai-signature]').forEach((block) => block.remove())
     if (!sig || !sig.bodyHtml.trim()) return template.innerHTML
     const wrapper = document.createElement('div')
-    wrapper.setAttribute('data-mailx-signature', sig.id)
-    wrapper.setAttribute('data-mailx-signature-mode', sig.editorMode)
+    wrapper.setAttribute('data-lettai-signature', sig.id)
+    wrapper.setAttribute('data-lettai-signature-mode', sig.editorMode)
     wrapper.innerHTML = sig.bodyHtml
     const block = wrapper.outerHTML
     const trimmed = template.innerHTML.trim()
@@ -485,13 +485,13 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     return snapshot
   }
   let mcpStatus: McpStatus = { state: 'off' }
-  const mcpConfig: McpClientConfig = { command: '/Applications/MailX.app/Contents/MacOS/mailx-mcp', args: ['--discovery', '/Users/mock/Library/Application Support/MailX/mcp-discovery.json'], display: { command: '/Applications/MailX.app/Contents/MacOS/mailx-mcp', discovery: '~/Library/Application Support/MailX/mcp-discovery.json' } }
+  const mcpConfig: McpClientConfig = { command: '/Applications/LettAi.app/Contents/MacOS/lettai-mcp', args: ['--discovery', '/Users/mock/Library/Application Support/LettAi/mcp-discovery.json'], display: { command: '/Applications/LettAi.app/Contents/MacOS/lettai-mcp', discovery: '~/Library/Application Support/LettAi/mcp-discovery.json' } }
   let mcpAgents = mockMcpAgents(mcpConfig)
   const mcpListeners = new Set<(status: McpStatus) => void>()
   const lockedDrafts = new Set<string>()
   const consentChanged = () => {
     settings = { ...settings, revision: settings.revision + 1 }
-    window.dispatchEvent(new CustomEvent('mailx:mock-settings', { detail: settings.revision }))
+    window.dispatchEvent(new CustomEvent('lettai:mock-settings', { detail: settings.revision }))
   }
   const assistantBinding = () => {
     const model = settings.settings.assistant.model ?? aiDefault
@@ -612,7 +612,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     }),
     defaultModel: aiDefault, translationModel: aiTranslation, route: aiRoute, proxyPasswordSet: aiProxyPassword !== null,
   })
-  const aiFailure = (code: Extract<import('@/generated/accounts').ErrorCode, `ai${string}`>) => new MailxClientError({ code, message: '服务商未响应。', field: null })
+  const aiFailure = (code: Extract<import('@/generated/accounts').ErrorCode, `ai${string}`>) => new LettaiClientError({ code, message: '服务商未响应。', field: null })
   const aiDelay = () => new Promise((resolve) => setTimeout(resolve, IS_TEST_ENV ? 5 : 400))
   // Browser preview only: a key containing "bad" is refused, so the failure text can be seen.
   const aiCheckKey = (id: string | null, key: string | null) => {
@@ -644,7 +644,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
   const translationRuns = new Map<string, { cancel: () => void }>()
   const translationKey = (emailId: string, target: string) => `${emailId}|${target}|${settings.settings.translation.includeQuotes}`
   const translationFailure = (code: Extract<import('@/generated/accounts').ErrorCode, `translation${string}`>) =>
-    new MailxClientError({ code, message: '翻译未完成。', field: null })
+    new LettaiClientError({ code, message: '翻译未完成。', field: null })
   const resolvedTarget = () => {
     const { targetLanguage } = settings.settings.translation
     return targetLanguage === 'auto' ? (settings.effectiveLocale === 'zh-CN' ? 'zh-Hans' : 'en') : targetLanguage
@@ -675,8 +675,8 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
 
   function mutableDraft(id: string, expectedRevision: number) {
     const draft = requireDraft(id)
-    if (lockedDrafts.has(id)) throw new MailxClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
-    if (draft.revision !== expectedRevision) throw new MailxClientError({ code: 'conflict', message: '草稿已被修改，请重新加载后重试。', field: null })
+    if (lockedDrafts.has(id)) throw new LettaiClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
+    if (draft.revision !== expectedRevision) throw new LettaiClientError({ code: 'conflict', message: '草稿已被修改，请重新加载后重试。', field: null })
     return draft
   }
 
@@ -689,8 +689,8 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
 
   function addMockAttachment(draft: Draft, [fileName, mediaType, size]: [string, string, number]) {
     const total = draft.attachments.reduce((sum, a) => sum + a.size, 0)
-    if (draft.attachments.length >= 20) throw new MailxClientError({ code: 'tooManyAttachments', message: '附件最多 20 个。', field: null })
-    if (total + size > MOCK_ATTACHMENT_LIMIT) throw new MailxClientError({ code: 'attachmentTooLarge', message: '附件总大小超过 20 MB。', field: null })
+    if (draft.attachments.length >= 20) throw new LettaiClientError({ code: 'tooManyAttachments', message: '附件最多 20 个。', field: null })
+    if (total + size > MOCK_ATTACHMENT_LIMIT) throw new LettaiClientError({ code: 'attachmentTooLarge', message: '附件总大小超过 20 MB。', field: null })
     draft.attachments.push({ id: crypto.randomUUID(), fileName, mediaType, size, origin: 'user', inline: false, contentId: null, fromTemplate: false })
     return touchDraft(draft)
   }
@@ -744,7 +744,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     if (signature?.images.length) {
       const html = document.createElement('template')
       html.innerHTML = created.bodyHtml
-      const images = [...html.content.querySelectorAll('div[data-mailx-signature] img')]
+      const images = [...html.content.querySelectorAll('div[data-lettai-signature] img')]
       for (const image of signature.images) {
         const refs = images.filter((img) => img.getAttribute('src') === `cid:${image.contentId}`)
         if (!refs.length) continue
@@ -808,12 +808,12 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
   function changeSnooze(emailIds: string[], snoozedUntil: string | null, partial = false): SnoozeOutcome {
     const requested = [...new Set(emailIds)]
     if (requested.length === 0 || requested.length > 500) {
-      throw new MailxClientError({ code: 'validation', message: '一次只能处理 1 到 500 封邮件。', field: null })
+      throw new LettaiClientError({ code: 'validation', message: '一次只能处理 1 到 500 封邮件。', field: null })
     }
     if (snoozedUntil !== null) {
       const parsed = Date.parse(snoozedUntil)
       if (Number.isNaN(parsed) || parsed <= Date.now()) {
-        throw new MailxClientError({ code: 'validation', message: '延后时间必须在当前时间之后。', field: 'snoozedUntil' })
+        throw new LettaiClientError({ code: 'validation', message: '延后时间必须在当前时间之后。', field: 'snoozedUntil' })
       }
     }
     const find = (id: string) =>
@@ -888,7 +888,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
 
   function changeArchive(emailIds: string[], archived: boolean, undo = false, partial = false) {
     const requested = [...new Set(emailIds)]
-    if (requested.length === 0 || requested.length > 500) throw new MailxClientError({ code: 'validation', message: '一次只能处理 1 到 500 封邮件。', field: null })
+    if (requested.length === 0 || requested.length > 500) throw new LettaiClientError({ code: 'validation', message: '一次只能处理 1 到 500 封邮件。', field: null })
     const find = (id: string) => emails.find((row) => row.summary.id === id && !row.summary.localOnly && folders.find((folder) => folder.id === row.summary.folderId)?.role === 'inbox')
     const skippedIds = partial ? requested.filter((id) => !find(id)) : []
     const ids = requested.filter((id) => !skippedIds.includes(id))
@@ -940,7 +940,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
   function applyFlag(emailId: string, flag: 'read' | 'starred', wanted: boolean) {
     const email = emails.find((row) => row.summary.id === emailId)
     if (!email) throw notFound()
-    if (email.summary.localOnly) throw new MailxClientError({ code: 'validation', message: '本机副本不能更改标记。', field: null })
+    if (email.summary.localOnly) throw new LettaiClientError({ code: 'validation', message: '本机副本不能更改标记。', field: null })
     const key = flag === 'read' ? 'isRead' : 'isStarred'
     if (email.summary[key] === wanted) return 'unchanged' as const
     email.summary[key] = wanted
@@ -977,7 +977,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     if (!trimmed) return null
     // eslint-disable-next-line no-control-regex
     if (trimmed.length > 320 || /[\u0000-\u001f\u007f-\u009f]/.test(trimmed)) {
-      if (field) throw new MailxClientError({ code: 'validation', message: '', field })
+      if (field) throw new LettaiClientError({ code: 'validation', message: '', field })
       return null
     }
     return { display: trimmed, key: trimmed.replace(/[A-Z]/g, (ch) => ch.toLowerCase()) }
@@ -988,7 +988,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     if (!trimmed) return null
     // eslint-disable-next-line no-control-regex
     if (trimmed.length > 120 || /[\u0000-\u001f\u007f-\u009f]/.test(trimmed)) {
-      throw new MailxClientError({ code: 'validation', message: '', field })
+      throw new LettaiClientError({ code: 'validation', message: '', field })
     }
     return trimmed
   }
@@ -1022,6 +1022,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
   const senderRules = new Map<string, { isPriority: boolean; isBlocked: boolean; categoryOverride: MailCategory | null; showInMainList: boolean; updatedAt: string }>()
   /** Local mail tags and email -> tagIds bindings. */
   const mailTags: Array<{ id: string; name: string; color: string; sortOrder: number; createdAt: string; updatedAt: string }> = []
+  const mailRules: import('@/generated/accounts').MailRule[] = []
   const emailTagSets = new Map<string, Set<string>>()
 
   const orderedTagIdsFor = (emailId: string): string[] => {
@@ -1067,11 +1068,11 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     const address = value.trim().toLowerCase()
     // eslint-disable-next-line no-control-regex
     if (!address || address.length > 320 || /[\u0000-\u001f\u007f-\u009f\s*]/.test(address)) {
-      throw new MailxClientError({ code: 'validation', message: '请输入有效的邮箱地址。', field })
+      throw new LettaiClientError({ code: 'validation', message: '请输入有效的邮箱地址。', field })
     }
     const parts = address.split('@')
     if (parts.length !== 2 || !parts[0] || !parts[1].includes('.') || parts[1].startsWith('.') || parts[1].endsWith('.') || parts[1].includes('..')) {
-      throw new MailxClientError({ code: 'validation', message: '请输入有效的邮箱地址。', field })
+      throw new LettaiClientError({ code: 'validation', message: '请输入有效的邮箱地址。', field })
     }
     return address
   }
@@ -1144,7 +1145,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     const address = value.trim()
     // eslint-disable-next-line no-control-regex
     if (!address || address.length > 320 || !address.includes('@') || /[\u0000-\u001f\u007f-\u009f]/.test(address)) {
-      throw new MailxClientError({ code: 'validation', message: '', field })
+      throw new LettaiClientError({ code: 'validation', message: '', field })
     }
     return address.toLowerCase()
   }
@@ -1158,11 +1159,11 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     const after = receivedBoundary(query.receivedAfter, 'receivedAfter')
     const before = receivedBoundary(query.receivedBefore, 'receivedBefore')
     const terms = query.text?.trim() ? parseSearchTerms(query.text) : []
-    if (!terms) throw new MailxClientError({ code: 'validation', message: '搜索词过多或过长。', field: 'text' })
+    if (!terms) throw new LettaiClientError({ code: 'validation', message: '搜索词过多或过长。', field: 'text' })
     const fromAddress = query.fromAddress == null ? null : senderAddress(query.fromAddress, 'fromAddress')
     const fromSenderName = normalizeSenderNameKey(query.fromSenderName, 'fromSenderName')?.key ?? null
     if (fromSenderName != null && fromAddress == null) {
-      throw new MailxClientError({ code: 'validation', message: '', field: 'fromSenderName' })
+      throw new LettaiClientError({ code: 'validation', message: '', field: 'fromSenderName' })
     }
     const archiveScope = query.archive ?? (terms.length > 0 ? 'include' : 'exclude')
     const snoozeScope = query.snooze ?? (terms.length > 0 ? 'include' : 'exclude')
@@ -1299,7 +1300,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     ...aliases.filter((alias) => !alias.isWildcard).map((alias) => alias.address),
   ])
 
-  const client: MailxClient = {
+  const client: LettaiClient = {
     available: true,
     getStartupStatus: async () => ({ state: 'ready', revision: 1 }),
     retryStartup: async () => ({ state: 'ready', revision: 1 }),
@@ -1314,9 +1315,9 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       const account = accounts.find((row) => row.id === accountId)
       if (!account) throw notFound()
-      if (account.revision !== expectedRevision) throw new MailxClientError({ code: 'conflict', message: '配置已被修改，请重新加载后重试。', field: null })
+      if (account.revision !== expectedRevision) throw new LettaiClientError({ code: 'conflict', message: '配置已被修改，请重新加载后重试。', field: null })
       if (account.authentication.kind === 'local') {
-        throw new MailxClientError({ code: 'unsupported', message: '', field: null })
+        throw new LettaiClientError({ code: 'unsupported', message: '', field: null })
       }
       if (account.authentication.kind === 'ewsNtlm') {
         const unused = { status: 'failed' as const, stage: 'configuration' as const, code: 'unsupported' as const }
@@ -1343,7 +1344,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async verifyDraftConnection(connection, signal) {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       const authentication = connection.authentication
-      if (authentication.kind !== 'password') throw new MailxClientError({ code: 'unsupported', message: '', field: 'authentication' })
+      if (authentication.kind !== 'password') throw new LettaiClientError({ code: 'unsupported', message: '', field: 'authentication' })
       const secrets: [import('@/generated/accounts').SecretUpdate, string][] = authentication.mode === 'shared'
         ? [[authentication.password, 'sharedPassword']]
         : authentication.mode === 'pop3'
@@ -1352,14 +1353,14 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
           : [[authentication.imapPassword, 'imapPassword'], [authentication.smtpPassword, 'smtpPassword']]
       if (connection.route.kind === 'custom' && connection.route.authentication) secrets.push([connection.route.authentication.password, 'proxyPassword'])
       for (const [secret, field] of secrets) {
-        if (secret.action !== 'replace' || !secret.value) throw new MailxClientError({ code: 'validation', message: '', field })
+        if (secret.action !== 'replace' || !secret.value) throw new LettaiClientError({ code: 'validation', message: '', field })
       }
       const verified = { status: 'verified' as const, stage: 'complete' as const, code: null }
       return { verificationId: crypto.randomUUID(), imap: { ...verified }, smtp: { ...verified }, ...('ews' in connection ? { ews: { ...verified } } : {}) }
     },
     async openProviderHelp(providerId) {
       const url = PROVIDER_HELP_URLS.get(providerId)
-      if (!url) throw new MailxClientError({ code: 'validation', message: '配置参数无效。', field: 'providerId' })
+      if (!url) throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'providerId' })
       window.open(url, '_blank', 'noopener,noreferrer')
     },
     async createAccount({ config }) {
@@ -1369,20 +1370,20 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       return structuredClone(account)
     },
     async beginOAuthAccount({ providerId, route }) {
-      if (!OAUTH_PROVIDER_IDS.includes(providerId)) throw new MailxClientError({ code: 'unsupported', message: '', field: null })
+      if (!OAUTH_PROVIDER_IDS.includes(providerId)) throw new LettaiClientError({ code: 'unsupported', message: '', field: null })
       return oauthSessions.begin({ kind: 'create', providerId, route, hint: mockSignInAddress(providerId), mailbox: null, attempts: 0 })
     },
     async reauthorizeOAuthAccount({ providerId, accountId, expectedRevision }) {
       const account = accounts.find((row) => row.id === accountId)
       if (!account) throw notFound()
-      if (account.revision !== expectedRevision) throw new MailxClientError({ code: 'conflict', message: '', field: null })
+      if (account.revision !== expectedRevision) throw new LettaiClientError({ code: 'conflict', message: '', field: null })
       return oauthSessions.begin({ kind: 'reauthorize', providerId, accountId })
     },
     async finishOAuthAccount(sessionId) {
       const session = await oauthSessions.wait(sessionId, 'create')
       if (session.hint.startsWith('denied')) {
         oauthSessions.cancel(sessionId)
-        throw new MailxClientError({ code: 'oauthAuthorizationDenied', message: '', field: null })
+        throw new LettaiClientError({ code: 'oauthAuthorizationDenied', message: '', field: null })
       }
       // Like the host: the sign-in's address is tried first, and a refused or
       // missing one leaves the address to the user.
@@ -1392,21 +1393,21 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async confirmOAuthMailbox({ sessionId, emailAddress }) {
       const session = oauthSessions.signedIn(sessionId)
-      if (session.mailbox !== null) throw new MailxClientError({ code: 'oauthInvalidResponse', message: '', field: null })
+      if (session.mailbox !== null) throw new LettaiClientError({ code: 'oauthInvalidResponse', message: '', field: null })
       const typed = emailAddress.trim()
       session.attempts += 1
       if (!/^[^\s@]+@[^\s@]+$/.test(typed) || typed.toLowerCase().startsWith('refused')) {
         if (session.attempts >= MOCK_MAILBOX_ATTEMPTS) oauthSessions.cancel(sessionId)
-        throw new MailxClientError({ code: 'oauthMailboxRefused', message: '', field: null })
+        throw new LettaiClientError({ code: 'oauthMailboxRefused', message: '', field: null })
       }
       session.mailbox = typed
       return { kind: 'verified', emailAddress: typed } satisfies OAuthSignInResult
     },
     async createOAuthAccount({ sessionId, profile }) {
       const session = oauthSessions.signedIn(sessionId)
-      if (session.mailbox === null) throw new MailxClientError({ code: 'oauthMailboxRefused', message: '', field: null })
+      if (session.mailbox === null) throw new LettaiClientError({ code: 'oauthMailboxRefused', message: '', field: null })
       const displayName = profile.displayName.trim()
-      if (!displayName) throw new MailxClientError({ code: 'validation', message: '', field: 'displayName' })
+      if (!displayName) throw new LettaiClientError({ code: 'validation', message: '', field: 'displayName' })
       const account = oauthAccountFromSession(crypto.randomUUID(), session, { ...profile, displayName })
       accounts.push(account)
       folders.push(...buildFolders(account.id, emails, dataset.customFolders))
@@ -1418,7 +1419,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const index = accounts.findIndex((row) => row.id === session.accountId)
       if (index < 0) throw notFound()
       const current = accounts[index]
-      if (current.authentication.kind !== 'oauth2') throw new MailxClientError({ code: 'unsupported', message: '', field: null })
+      if (current.authentication.kind !== 'oauth2') throw new LettaiClientError({ code: 'unsupported', message: '', field: null })
       accounts[index] = { ...current, revision: current.revision + 1, authentication: { ...current.authentication, state: 'connected' }, updatedAt: new Date().toISOString() }
       oauthSessions.cancel(sessionId)
       return structuredClone(accounts[index])
@@ -1429,7 +1430,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       if (index < 0) throw notFound()
       const current = accounts[index]
       if (current.revision !== expectedRevision) {
-        throw new MailxClientError({ code: 'conflict', message: '配置已被修改，请重新加载后重试。', field: null })
+        throw new LettaiClientError({ code: 'conflict', message: '配置已被修改，请重新加载后重试。', field: null })
       }
       const config = { ...connection, displayName: current.displayName, color: current.color, senderName: current.senderName, useProviderIcon: current.useProviderIcon, syncWindow: current.syncWindow }
       accounts[index] = { ...accountFromConfig(accountId, expectedRevision + 1, config), createdAt: current.createdAt }
@@ -1439,7 +1440,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const index = accounts.findIndex((row) => row.id === accountId)
       if (index < 0) throw notFound()
       const displayName = profile.displayName.trim()
-      if (!displayName) throw new MailxClientError({ code: 'validation', message: '请填写账号名称。', field: 'displayName' })
+      if (!displayName) throw new LettaiClientError({ code: 'validation', message: '请填写账号名称。', field: 'displayName' })
       accounts[index] = { ...accounts[index], displayName, color: profile.color?.toLowerCase() || null, senderName: profile.senderName?.trim() || null, useProviderIcon: profile.useProviderIcon ?? true, syncWindow: profile.syncWindow ?? null, updatedAt: new Date().toISOString() }
       return structuredClone(accounts[index])
     },
@@ -1448,10 +1449,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       if (index < 0) throw notFound()
       const current = accounts[index]
       if (current.authentication.kind === 'local') {
-        throw new MailxClientError({ code: 'unsupported', message: '', field: null })
+        throw new LettaiClientError({ code: 'unsupported', message: '', field: null })
       }
       if (current.revision !== expectedRevision) {
-        throw new MailxClientError({ code: 'conflict', message: '配置已被修改，请重新加载后重试。', field: null })
+        throw new LettaiClientError({ code: 'conflict', message: '配置已被修改，请重新加载后重试。', field: null })
       }
       const nextRoute: Account['route'] = route.kind === 'custom'
         ? {
@@ -1479,13 +1480,13 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async removeAccount({ accountId, expectedRevision }) {
       const receipt = removals.get(accountId)
       if (receipt) {
-        if (receipt.revision !== expectedRevision) throw new MailxClientError({ code: 'conflict', message: '', field: null })
+        if (receipt.revision !== expectedRevision) throw new LettaiClientError({ code: 'conflict', message: '', field: null })
         removalListeners.forEach((listener) => listener(clone(receipt.result)))
         return clone(receipt.result)
       }
       const index = accounts.findIndex((account) => account.id === accountId)
       if (index < 0) throw notFound()
-      if (accounts[index].revision !== expectedRevision) throw new MailxClientError({ code: 'conflict', message: '', field: null })
+      if (accounts[index].revision !== expectedRevision) throw new LettaiClientError({ code: 'conflict', message: '', field: null })
       // Check before changing any account data, just like the core transaction.
       outbox.removeAccount(accountId)
       const draftIds = [...drafts.values()].filter((draft) => draft.accountId === accountId).map((draft) => draft.id)
@@ -1508,16 +1509,36 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     onAccountRemoved(listener) { removalListeners.add(listener); return () => { removalListeners.delete(listener) } },
     listFolders: async (accountId) => structuredClone(folders.filter((folder) => folder.accountId === accountId)),
+    async createServerFolder(accountId, name, parentId = null) {
+      const account = accounts.find((row) => row.id === accountId)
+      if (!account || !('imap' in account)) {
+        throw new LettaiClientError({ code: 'validation', message: '这个账号不能在服务器上新建文件夹。', field: 'folder.server' })
+      }
+      const clean = name.trim()
+      if (!clean || [...clean].length > 200 || /[/\0\r\n\\.]/.test(clean)) {
+        throw new LettaiClientError({ code: 'validation', message: '文件夹名称无效。', field: 'folder.name' })
+      }
+      if (parentId != null) {
+        const parent = folders.find((folder) => folder.id === parentId && folder.accountId === accountId && folder.origin === 'remote')
+        if (!parent) throw new LettaiClientError({ code: 'validation', message: '不能在这个文件夹下新建子文件夹。', field: 'folder.parent' })
+      }
+      const folder: Folder = {
+        id: `${accountId}:created-${crypto.randomUUID()}`, accountId, parentId, name: clean, role: 'other', origin: 'remote',
+        selectable: true, countsKnown: false, unreadCount: 0, totalCount: 0, archivedCount: 0, archivedUnreadCount: 0,
+      }
+      folders.push(folder)
+      return structuredClone(folder)
+    },
     async createLocalFolder(name, parentId = null) {
       const clean = cleanLocalFolderName(name)
       const account = localAccount()
       if (parentId != null) {
         const parent = folders.find((folder) => folder.id === parentId && folder.accountId === account.id
           && folder.origin === 'local' && folder.selectable && folder.role !== 'trash')
-        if (!parent) throw new MailxClientError({ code: 'validation', message: '父文件夹不存在。', field: null })
+        if (!parent) throw new LettaiClientError({ code: 'validation', message: '父文件夹不存在。', field: null })
       }
       if (localFolderWithName(account.id, parentId, clean)) {
-        throw new MailxClientError({ code: 'validation', message: '同一位置已有同名文件夹。', field: null })
+        throw new LettaiClientError({ code: 'validation', message: '同一位置已有同名文件夹。', field: null })
       }
       const folder: Folder = {
         id: `local-${crypto.randomUUID()}`, accountId: account.id, parentId, name: clean, role: 'other', origin: 'local',
@@ -1530,19 +1551,48 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const clean = cleanLocalFolderName(name)
       const folder = folders.find((row) => row.id === folderId && row.origin === 'local')
       if (!folder) throw notFound()
-      if (folder.role !== 'other') throw new MailxClientError({ code: 'unsupported', message: '这个文件夹不能重命名。', field: null })
+      if (folder.role !== 'other') throw new LettaiClientError({ code: 'unsupported', message: '这个文件夹不能重命名。', field: null })
       if (localFolderWithName(folder.accountId, folder.parentId ?? null, clean, folder.id)) {
-        throw new MailxClientError({ code: 'validation', message: '同一位置已有同名文件夹。', field: null })
+        throw new LettaiClientError({ code: 'validation', message: '同一位置已有同名文件夹。', field: null })
       }
       folder.name = clean
       return structuredClone(folder)
     },
+    async deleteServerFolder(folderId, messages, targetFolderId = null) {
+      const folder = folders.find((row) => row.id === folderId && row.origin === 'remote')
+      if (!folder) throw notFound()
+      if (folder.role !== 'other') throw new LettaiClientError({ code: 'unsupported', message: '这个文件夹不能删除。', field: null })
+      if (folders.some((row) => row.parentId === folder.id)) {
+        throw new LettaiClientError({ code: 'validation', message: '请先删除子文件夹。', field: 'folder.children' })
+      }
+      const inside = emails.filter((email) => email.summary.folderId === folder.id)
+      if (messages === 'empty' && inside.length > 0) {
+        throw new LettaiClientError({ code: 'validation', message: '文件夹里还有邮件。', field: 'folder.messages' })
+      }
+      let movedMessages = 0
+      let deletedMessages = 0
+      if (messages === 'move') {
+        const target = folders.find((row) => row.id === targetFolderId && row.accountId === folder.accountId && row.origin === 'remote' && row.selectable && row.id !== folder.id)
+        if (!target) throw new LettaiClientError({ code: 'validation', message: '不能转到这个文件夹。', field: 'folder.target' })
+        for (const email of inside) email.summary.folderId = target.id
+        movedMessages = inside.length
+        target.totalCount += inside.length
+      } else if (messages === 'delete') {
+        for (let i = emails.length - 1; i >= 0; i--) if (emails[i].summary.folderId === folder.id) emails.splice(i, 1)
+        deletedMessages = inside.length
+      } else if (messages !== 'empty') {
+        throw new LettaiClientError({ code: 'validation', message: '请选择如何处理邮件。', field: 'messages' })
+      }
+      const index = folders.findIndex((row) => row.id === folder.id)
+      if (index >= 0) folders.splice(index, 1)
+      return { folderId: folder.id, deletedMessages, movedMessages, targetFolderId: messages === 'move' ? targetFolderId : null }
+    },
     async deleteLocalFolder(folderId) {
       const folder = folders.find((row) => row.id === folderId && row.origin === 'local')
       if (!folder) throw notFound()
-      if (folder.role !== 'other') throw new MailxClientError({ code: 'unsupported', message: '这个文件夹不能删除。', field: null })
+      if (folder.role !== 'other') throw new LettaiClientError({ code: 'unsupported', message: '这个文件夹不能删除。', field: null })
       const trash = folders.find((row) => row.accountId === folder.accountId && row.role === 'trash' && row.origin === 'local')
-      if (!trash) throw new MailxClientError({ code: 'unsupported', message: '没有可用的已删除文件夹。', field: null })
+      if (!trash) throw new LettaiClientError({ code: 'unsupported', message: '没有可用的已删除文件夹。', field: null })
       const subtree = new Set([folder.id])
       for (let changed = true; changed;) {
         changed = false
@@ -1569,7 +1619,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const target = folders.find((folder) => folder.id === targetFolderId)
       if (!target) throw notFound()
       if (target.origin !== 'local' || !target.selectable || target.role !== 'other') {
-        throw new MailxClientError({ code: 'validation', message: '不能保存到这个文件夹。', field: null })
+        throw new LettaiClientError({ code: 'validation', message: '不能保存到这个文件夹。', field: null })
       }
       const picked = [...new Set(emailIds)]
       const sources = picked.map((id) => emails.find((row) => row.summary.id === id && !row.summary.localOnly))
@@ -1678,10 +1728,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async setSenderRule(address, isPriority, isBlocked, options): Promise<SenderRuleState> {
       const key = normalizeExactSenderAddress(address, 'address')
       if (isPriority && isBlocked) {
-        throw new MailxClientError({ code: 'validation', message: '不能同时将发件人标记为优先和已屏蔽。', field: null })
+        throw new LettaiClientError({ code: 'validation', message: '不能同时将发件人标记为优先和已屏蔽。', field: null })
       }
       if (isBlocked && ownAddresses().has(key)) {
-        throw new MailxClientError({ code: 'validation', message: '不能屏蔽自己的邮箱地址。', field: 'address' })
+        throw new LettaiClientError({ code: 'validation', message: '不能屏蔽自己的邮箱地址。', field: 'address' })
       }
       const prev = senderRules.get(key)
       const previous: SenderRuleState = {
@@ -1814,11 +1864,11 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const nextCustom = normalizeCustomName(customName, 'customName')
       const key = `${addr}\t${sender?.key ?? ''}`
       const existing = contactRules.get(key)
-      if (!existing) throw new MailxClientError({ code: 'notFound', message: '', field: null })
+      if (!existing) throw new LettaiClientError({ code: 'notFound', message: '', field: null })
       existing.customName = nextCustom
       const all = await this.listContactAggregations()
       const updated = all.find((item) => item.address === addr && (item.senderName?.toLowerCase() ?? '') === (sender?.key ?? ''))
-      if (!updated) throw new MailxClientError({ code: 'notFound', message: '', field: null })
+      if (!updated) throw new LettaiClientError({ code: 'notFound', message: '', field: null })
       return updated
     },
     async inspectContactAggregation(address, senderName): Promise<ContactSenderPreview> {
@@ -1861,7 +1911,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
         .filter((email) => role(email) === 'inbox' && !email.summary.archived && !email.summary.snoozedUntil && !isBlockedSummary(email.summary))
         .sort(newestFirst)
       const since = query.since == null ? null : Date.parse(query.since)
-      if (since != null && Number.isNaN(since)) throw new MailxClientError({ code: 'validation', field: 'since', message: '配置参数无效。' })
+      if (since != null && Number.isNaN(since)) throw new LettaiClientError({ code: 'validation', field: 'since', message: '配置参数无效。' })
       const fresh = since == null ? [] : inbox.filter((email) => Date.parse(email.summary.receivedAt) > since)
       const perAccount = new Map<string, number>()
       for (const email of fresh) perAccount.set(email.summary.accountId, (perAccount.get(email.summary.accountId) ?? 0) + 1)
@@ -1950,7 +2000,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     setFlag: async (emailId, flag, wanted) => applyFlag(emailId, flag, wanted),
     async setFlags(emailIds, flag, wanted) {
       const ids = [...new Set(emailIds)]
-      if (ids.length === 0 || ids.length > 500) throw new MailxClientError({ code: 'validation', message: '一次只能处理 1 到 500 封邮件。', field: null })
+      if (ids.length === 0 || ids.length > 500) throw new LettaiClientError({ code: 'validation', message: '一次只能处理 1 到 500 封邮件。', field: null })
       const results = []
       for (const emailId of ids) {
         const email = emails.find((row) => row.summary.id === emailId)
@@ -1971,13 +2021,13 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const color = request.color.trim().toLowerCase()
       // eslint-disable-next-line no-control-regex
       if (!name || name.length > 64 || /[\u0000-\u001f\u007f-\u009f]/.test(name)) {
-        throw new MailxClientError({ code: 'validation', message: '标签名无效。', field: 'name' })
+        throw new LettaiClientError({ code: 'validation', message: '标签名无效。', field: 'name' })
       }
       if (!/^#[0-9a-f]{6}$/.test(color)) {
-        throw new MailxClientError({ code: 'validation', message: '颜色格式无效。', field: 'color' })
+        throw new LettaiClientError({ code: 'validation', message: '颜色格式无效。', field: 'color' })
       }
       if (mailTags.some((tag) => tag.name.toLowerCase() === name.toLowerCase())) {
-        throw new MailxClientError({ code: 'conflict', message: '已存在同名标签。', field: 'name' })
+        throw new LettaiClientError({ code: 'conflict', message: '已存在同名标签。', field: 'name' })
       }
       const timestamp = new Date().toISOString()
       const sortOrder = mailTags.reduce((max, tag) => Math.max(max, tag.sortOrder), -1) + 1
@@ -1993,13 +2043,13 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const nextColor = request.color !== undefined ? request.color.trim().toLowerCase() : existing.color
       // eslint-disable-next-line no-control-regex
       if (!nextName || nextName.length > 64 || /[\u0000-\u001f\u007f-\u009f]/.test(nextName)) {
-        throw new MailxClientError({ code: 'validation', message: '标签名无效。', field: 'name' })
+        throw new LettaiClientError({ code: 'validation', message: '标签名无效。', field: 'name' })
       }
       if (!/^#[0-9a-f]{6}$/.test(nextColor)) {
-        throw new MailxClientError({ code: 'validation', message: '颜色格式无效。', field: 'color' })
+        throw new LettaiClientError({ code: 'validation', message: '颜色格式无效。', field: 'color' })
       }
       if (mailTags.some((tag) => tag.id !== existing.id && tag.name.toLowerCase() === nextName.toLowerCase())) {
-        throw new MailxClientError({ code: 'conflict', message: '已存在同名标签。', field: 'name' })
+        throw new LettaiClientError({ code: 'conflict', message: '已存在同名标签。', field: 'name' })
       }
       existing.name = nextName
       existing.color = nextColor
@@ -2017,7 +2067,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async reorderMailTags(tagIds) {
       const seen = new Set<string>()
       for (const id of tagIds) {
-        if (seen.has(id)) throw new MailxClientError({ code: 'validation', message: '重复的标签顺序。', field: 'tagIds' })
+        if (seen.has(id)) throw new LettaiClientError({ code: 'validation', message: '重复的标签顺序。', field: 'tagIds' })
         if (!mailTags.some((tag) => tag.id === id)) throw notFound()
         seen.add(id)
       }
@@ -2038,11 +2088,61 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       emitTagChange()
       return structuredClone(listMockTags())
     },
+    async listMailRules() {
+      return structuredClone(mailRules)
+    },
+    async saveMailRule(request: import('@/generated/accounts').SaveMailRuleRequest) {
+      const name = request.name.trim()
+      if (!name || request.conditions.length === 0 || request.actions.length === 0) {
+        throw new LettaiClientError({ code: 'validation', message: '规则无效。', field: 'name' })
+      }
+      const existing = request.id ? mailRules.find((rule) => rule.id === request.id) : undefined
+      if (request.id && !existing) throw notFound()
+      const saved: import('@/generated/accounts').MailRule = {
+        id: existing?.id ?? crypto.randomUUID(),
+        name,
+        enabled: request.enabled,
+        matchMode: request.matchMode,
+        accountIds: [...request.accountIds],
+        conditions: structuredClone(request.conditions),
+        actions: structuredClone(request.actions),
+        sortOrder: existing?.sortOrder ?? mailRules.length,
+      }
+      if (existing) Object.assign(existing, saved)
+      else mailRules.push(saved)
+      return structuredClone(saved)
+    },
+    async deleteMailRule(id) {
+      const index = mailRules.findIndex((rule) => rule.id === id)
+      if (index < 0) throw notFound()
+      mailRules.splice(index, 1)
+    },
+    async setMailRuleEnabled(id, enabled) {
+      const rule = mailRules.find((item) => item.id === id)
+      if (!rule) throw notFound()
+      rule.enabled = enabled
+      return structuredClone(rule)
+    },
+    async reorderMailRules(ids) {
+      if (ids.length !== mailRules.length || ids.some((id) => !mailRules.some((rule) => rule.id === id))) {
+        throw new LettaiClientError({ code: 'validation', message: '规则顺序无效。', field: 'ids' })
+      }
+      ids.forEach((id, order) => {
+        const rule = mailRules.find((item) => item.id === id)
+        if (rule) rule.sortOrder = order
+      })
+      mailRules.sort((a, b) => a.sortOrder - b.sortOrder)
+      return structuredClone(mailRules)
+    },
+    async applyMailRule(id) {
+      if (!mailRules.some((rule) => rule.id === id)) throw notFound()
+      return { ruleId: id, considered: 0, matched: 0 }
+    },
     async setEmailTags(request: SetEmailTagsRequest, partial = false): Promise<SetEmailTagsOutcome> {
       const addIds = [...new Set(request.addTagIds)]
       const removeIds = [...new Set(request.removeTagIds)]
       if ((addIds.length === 0 && removeIds.length === 0) || request.emailIds.length === 0) {
-        throw new MailxClientError({ code: 'validation', message: '标签更新参数无效。', field: 'tagIds' })
+        throw new LettaiClientError({ code: 'validation', message: '标签更新参数无效。', field: 'tagIds' })
       }
       for (const tagId of [...addIds, ...removeIds]) {
         if (!mailTags.some((tag) => tag.id === tagId)) throw notFound()
@@ -2091,7 +2191,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
         const root = folders.find((folder) => folder.id === scope.folderId)
         if (!root) throw notFound()
         if (root.role === 'drafts' || root.role === 'sent') {
-          throw new MailxClientError({ code: 'validation', message: '该文件夹不支持全部标为已读。', field: null })
+          throw new LettaiClientError({ code: 'validation', message: '该文件夹不支持全部标为已读。', field: null })
         }
         const isChildAllowed = (role: string) => {
           if (root.role === 'junk') return role !== 'trash' && role !== 'drafts' && role !== 'sent'
@@ -2158,7 +2258,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
         })
       } else {
         if (!['inbox', 'archive', 'junk', 'trash'].includes(scope.role)) {
-          throw new MailxClientError({ code: 'validation', message: '该视图不支持全部标为已读。', field: null })
+          throw new LettaiClientError({ code: 'validation', message: '该视图不支持全部标为已读。', field: null })
         }
         const matchingFolders = new Set(
           folders
@@ -2191,7 +2291,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     onFlagWriteBack: () => () => undefined,
     async deleteEmails(emailIds, confirmedPermanent, partial = false) {
       const requested = [...new Set(emailIds)]
-      if (requested.length === 0) throw new MailxClientError({ code: 'validation', message: '没有要删除的邮件。', field: null })
+      if (requested.length === 0) throw new LettaiClientError({ code: 'validation', message: '没有要删除的邮件。', field: null })
       const find = (id: string) => emails.find((row) => row.summary.id === id && !row.summary.localOnly)
       const skippedIds = partial ? requested.filter((id) => !find(id)) : []
       if (partial && skippedIds.length === requested.length) throw notFound()
@@ -2207,7 +2307,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
         return { email, trash }
       })
       const permanent = plans.some((plan) => !plan.trash)
-      if (permanent && !confirmedPermanent) throw new MailxClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null })
+      if (permanent && !confirmedPermanent) throw new LettaiClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null })
       if (settings.settings.mail.markReadOnArchiveOrDelete) {
         for (const { email, trash } of plans) {
           if (trash && !email.summary.isRead) applyFlag(email.summary.id, 'read', true)
@@ -2225,6 +2325,41 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       }, MOCK_DELETE_UNDO_MS)
       pendingDeletions.set(batchId, { timer, emails: plans.map((plan) => plan.email) })
       return { batchId, undoUntil: new Date(Date.now() + MOCK_DELETE_UNDO_MS).toISOString(), permanent, skippedIds }
+    },
+    async emptyFolder(folderId, confirmedPermanent) {
+      const folder = folders.find((item) => item.id === folderId)
+      if (!folder) throw notFound()
+      if (!folder.selectable || (folder.role !== 'junk' && folder.role !== 'trash')) {
+        throw new LettaiClientError({ code: 'validation', message: '只能清空垃圾邮件或已删除。', field: 'folderId' })
+      }
+      if (folder.role === 'trash' && !confirmedPermanent) {
+        throw new LettaiClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null })
+      }
+      const picked = emails.filter((row) => row.summary.folderId === folderId && !row.summary.localOnly)
+      if (picked.length === 0) return { count: 0, batchId: null, undoUntil: null, permanent: false }
+      const trash = folder.role === 'trash'
+        ? undefined
+        : folders.find((item) => item.accountId === folder.accountId && item.role === 'trash' && item.selectable)
+      if (!trash && !confirmedPermanent) {
+        throw new LettaiClientError({ code: 'confirmationRequired', message: '永久删除前需要确认。', field: null })
+      }
+      for (const email of picked) emails.splice(emails.indexOf(email), 1)
+      const batchId = crypto.randomUUID()
+      const timer = setTimeout(() => {
+        pendingDeletions.delete(batchId)
+        if (!trash) return
+        for (const email of picked) {
+          email.summary.folderId = trash.id
+          emails.push(email)
+        }
+      }, MOCK_DELETE_UNDO_MS)
+      pendingDeletions.set(batchId, { timer, emails: picked })
+      return {
+        count: picked.length,
+        batchId,
+        undoUntil: new Date(Date.now() + MOCK_DELETE_UNDO_MS).toISOString(),
+        permanent: !trash,
+      }
     },
     async getVerificationCode(emailId) {
       if (!emails.some((email) => email.summary.id === emailId)) throw notFound()
@@ -2273,10 +2408,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async moveEmails(emailIds, targetFolderId, partial = false) {
       const requested = [...new Set(emailIds)]
-      if (requested.length === 0) throw new MailxClientError({ code: 'validation', message: '没有要移动的邮件。', field: null })
+      if (requested.length === 0) throw new LettaiClientError({ code: 'validation', message: '没有要移动的邮件。', field: null })
       const target = folders.find((folder) => folder.id === targetFolderId)
       if (!target) throw notFound()
-      if (!target.selectable || target.role === 'drafts') throw new MailxClientError({ code: 'validation', message: '不能移动到这个文件夹。', field: null })
+      if (!target.selectable || target.role === 'drafts') throw new LettaiClientError({ code: 'validation', message: '不能移动到这个文件夹。', field: null })
       const movable = (id: string) => emails.find((row) => row.summary.id === id && !row.summary.localOnly
         && !pendingMoves.has(id) && row.summary.folderId !== targetFolderId
         && folders.find((folder) => folder.id === row.summary.folderId)?.role !== 'drafts')
@@ -2285,7 +2420,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const picked = requested.filter((id) => !skippedIds.includes(id)).map((id) => {
         const email = movable(id)
         if (!email) throw notFound()
-        if (email.summary.accountId !== target.accountId) throw new MailxClientError({ code: 'validation', message: '只能移动同一账号的邮件。', field: null })
+        if (email.summary.accountId !== target.accountId) throw new LettaiClientError({ code: 'validation', message: '只能移动同一账号的邮件。', field: null })
         return email
       })
       const batchId = crypto.randomUUID()
@@ -2487,7 +2622,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async translateEmail(emailId, targetLanguage) {
       const email = emails.find((row) => row.summary.id === emailId)
       if (!email) throw notFound()
-      if (email.summary.localOnly || !email.body?.hasHtml) throw new MailxClientError({ code: 'unsupported', message: '此邮件无法翻译。', field: null })
+      if (email.summary.localOnly || !email.body?.hasHtml) throw new LettaiClientError({ code: 'unsupported', message: '此邮件无法翻译。', field: null })
       const config = settings.settings.translation
       if (!config.provider || !providerReady(config.provider)) throw translationFailure('translationNotConfigured')
       if (!consentedTo(config)) throw translationFailure('translationConsentRequired')
@@ -2525,8 +2660,8 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     translationKeys: async () => MOCK_TRANSLATION_KEYS.map((provider) => ({ provider, configured: translationSecrets.has(provider) })),
     setTranslationKey: async (provider, key) => {
-      if (!MOCK_TRANSLATION_KEYS.includes(provider)) throw new MailxClientError({ code: 'validation', message: '配置参数无效。', field: 'translation.provider' })
-      if (!key.trim()) throw new MailxClientError({ code: 'validation', message: '配置参数无效。', field: 'key' })
+      if (!MOCK_TRANSLATION_KEYS.includes(provider)) throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'translation.provider' })
+      if (!key.trim()) throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'key' })
       translationSecrets.set(provider, key.trim())
       return MOCK_TRANSLATION_KEYS.map((id) => ({ provider: id, configured: translationSecrets.has(id) }))
     },
@@ -2537,7 +2672,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     translationProxyPassword: async () => ({ configured: proxyPassword !== null }),
     setTranslationProxyPassword: async (password) => {
       // Not trimmed: a password may start or end with a space.
-      if (!password || /\p{Cc}/u.test(password)) throw new MailxClientError({ code: 'validation', message: '配置参数无效。', field: 'translation.route.password' })
+      if (!password || /\p{Cc}/u.test(password)) throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'translation.route.password' })
       proxyPassword = password
       return { configured: true }
     },
@@ -2560,7 +2695,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     aiState: async () => aiState(),
     aiSaveConnection: async (request) => {
-      if (!request.name.trim() || !/^https?:\/\/[^/\s]+/.test(request.baseUrl)) throw new MailxClientError({ code: 'validation', message: '配置参数无效。', field: 'baseUrl' })
+      if (!request.name.trim() || !/^https?:\/\/[^/\s]+/.test(request.baseUrl)) throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'baseUrl' })
       if (request.id !== null && !aiConnections.some((connection) => connection.id === request.id)) throw aiFailure('aiNotConfigured')
       if (request.verify) { await aiDelay(); aiCheckKey(request.id, request.apiKey) }
       const id = request.id ?? crypto.randomUUID()
@@ -2619,7 +2754,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     aiSetRoute: async (route) => { aiRoute = route; return aiState() },
     aiSetProxyPassword: async (password) => {
-      if (!password || /\p{Cc}/u.test(password)) throw new MailxClientError({ code: 'validation', message: '配置参数无效。', field: 'password' })
+      if (!password || /\p{Cc}/u.test(password)) throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'password' })
       aiProxyPassword = password
       return aiState()
     },
@@ -2690,7 +2825,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     prepareDraftBody: async (draftId, expectedRevision) => {
       const draft = requireDraft(draftId)
-      if (draft.revision !== expectedRevision) throw new MailxClientError({ code: 'conflict', message: '草稿已被修改，请重新加载后重试。', field: null })
+      if (draft.revision !== expectedRevision) throw new LettaiClientError({ code: 'conflict', message: '草稿已被修改，请重新加载后重试。', field: null })
       return { documentToken: crypto.randomUUID() }
     },
     releaseBody: async () => undefined,
@@ -2803,8 +2938,8 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async updateDraft(request) {
       const draft = requireDraft(request.id)
       if (request.accountId && !accounts.some((account) => account.id === request.accountId)) throw notFound()
-      if (lockedDrafts.has(draft.id)) throw new MailxClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
-      if (draft.revision !== request.expectedRevision) throw new MailxClientError({ code: 'conflict', message: '草稿已被修改，请重新加载后重试。', field: null })
+      if (lockedDrafts.has(draft.id)) throw new LettaiClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
+      if (draft.revision !== request.expectedRevision) throw new LettaiClientError({ code: 'conflict', message: '草稿已被修改，请重新加载后重试。', field: null })
       const { id: _id, expectedRevision: _revision, accountId, senderAddress: requested, ...content } = request
       void _id; void _revision
       const nextAccount = accountId ?? draft.accountId
@@ -2825,7 +2960,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async deleteDraft(id) {
       const draft = requireDraft(id)
-      if (lockedDrafts.has(id)) throw new MailxClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
+      if (lockedDrafts.has(id)) throw new LettaiClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
       drafts.delete(draft.id)
       outbox.dropDead(draft.id)
       announceDraft({ draftId: draft.id, accountId: draft.accountId, change: 'deleted' })
@@ -2962,7 +3097,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     setOpenPgpSenderKey: openPgp.setOpenPgpSenderKey,
     decryptOpenPgpMessage: async () => ({ status: 'notEncrypted' as const }),
     saveOpenPgpAttachment: async () => ({ status: 'downloaded' as const }),
-    prepareOpenPgpBody: async () => { throw new MailxClientError({ code: 'notFound', message: '账号不存在。', field: null }) },
+    prepareOpenPgpBody: async () => { throw new LettaiClientError({ code: 'notFound', message: '账号不存在。', field: null }) },
     generateOpenPgpKey: openPgp.generateOpenPgpKey,
     setOpenPgpExpiry: openPgp.setOpenPgpExpiry,
     revokeOpenPgpKey: openPgp.revokeOpenPgpKey,
@@ -2973,7 +3108,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async listSignatures() { return currentSignaturesState() },
     async saveSignature(request) {
       const name = request.name.trim()
-      if (!name) throw new MailxClientError({ code: 'validation', message: '请输入签名名称。', field: 'signature.name' })
+      if (!name) throw new LettaiClientError({ code: 'validation', message: '请输入签名名称。', field: 'signature.name' })
       const nowIso = new Date().toISOString()
       const id = request.id ?? crypto.randomUUID()
       const existing = request.id ? signatures.get(request.id) : undefined
@@ -3042,14 +3177,14 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async addSignatureImages() {
       const id = crypto.randomUUID()
-      const contentId = `${id.replaceAll('-', '')}@signature.mailx.local`
+      const contentId = `${id.replaceAll('-', '')}@signature.lettai.local`
       signatureImageBytes.set(id, MOCK_PIXEL)
       const staged: StagedSignatureImage = { id, fileName: 'signature.png', mediaType: 'image/png', size: MOCK_PIXEL.byteLength, contentId, blobHash: id }
       return [staged]
     },
     async addSignatureImageBytes(fileName, bytes) {
       const id = crypto.randomUUID()
-      const contentId = `${id.replaceAll('-', '')}@signature.mailx.local`
+      const contentId = `${id.replaceAll('-', '')}@signature.lettai.local`
       signatureImageBytes.set(id, bytes)
       return { id, fileName: fileName || 'image.png', mediaType: 'image/png', size: bytes.byteLength, contentId, blobHash: id }
     },
@@ -3074,7 +3209,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async listTemplates() { return currentTemplatesState() },
     async saveTemplate(request) {
       const name = request.name.trim()
-      if (!name) throw new MailxClientError({ code: 'validation', message: '请输入模板名称。', field: 'template.name' })
+      if (!name) throw new LettaiClientError({ code: 'validation', message: '请输入模板名称。', field: 'template.name' })
       const nowIso = new Date().toISOString()
       const id = request.id ?? crypto.randomUUID()
       const existing = request.id ? templates.get(request.id) : undefined
@@ -3098,7 +3233,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async saveTemplateFromDraft({ draftId, name, includeAttachments }) {
       const draft = requireDraft(draftId)
-      if (!name.trim()) throw new MailxClientError({ code: 'validation', message: '请输入模板名称。', field: 'template.name' })
+      if (!name.trim()) throw new LettaiClientError({ code: 'validation', message: '请输入模板名称。', field: 'template.name' })
       const id = crypto.randomUUID()
       const nowIso = new Date().toISOString()
       const body = mockDraftBody(mockToTemplate(mockUserRegion(draft.bodyHtml, draft.kind)))
@@ -3119,7 +3254,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       return currentTemplatesState()
     },
     async setDefaultTemplate({ kind, templateId }) {
-      if (kind === 'replyAll') throw new MailxClientError({ code: 'validation', message: '回复全部跟随回复。', field: 'kind' })
+      if (kind === 'replyAll') throw new LettaiClientError({ code: 'validation', message: '回复全部跟随回复。', field: 'kind' })
       if (templateId && !templates.has(templateId)) throw notFound()
       if (templateId) templateDefaults.set(kind, templateId)
       else templateDefaults.delete(kind)
@@ -3174,18 +3309,18 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const draft = requireDraft(draftId)
       const again = outbox.byMutation(clientMutationId)
       if (again) return clone(again)
-      if (lockedDrafts.has(draftId)) throw new MailxClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
-      if (draft.revision !== expectedRevision) throw new MailxClientError({ code: 'conflict', message: '草稿已被修改，请重新加载后重试。', field: null })
+      if (lockedDrafts.has(draftId)) throw new LettaiClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
+      if (draft.revision !== expectedRevision) throw new LettaiClientError({ code: 'conflict', message: '草稿已被修改，请重新加载后重试。', field: null })
       if (scheduledAt != null) {
         const ts = Date.parse(scheduledAt)
         if (Number.isNaN(ts) || ts <= Date.now()) {
-          throw new MailxClientError({ code: 'validation', message: '定时发送时间必须在当前时间之后。', field: 'scheduledAt' })
+          throw new LettaiClientError({ code: 'validation', message: '定时发送时间必须在当前时间之后。', field: 'scheduledAt' })
         }
       }
-      if (draft.attachments.reduce((sum, a) => sum + a.size, 0) > MOCK_ATTACHMENT_LIMIT) throw new MailxClientError({ code: 'attachmentTooLarge', message: '附件总大小超过 20 MB。', field: null })
-      if (draft.attachments.length > 20) throw new MailxClientError({ code: 'tooManyAttachments', message: '附件最多 20 个。', field: null })
+      if (draft.attachments.reduce((sum, a) => sum + a.size, 0) > MOCK_ATTACHMENT_LIMIT) throw new LettaiClientError({ code: 'attachmentTooLarge', message: '附件总大小超过 20 MB。', field: null })
+      if (draft.attachments.length > 20) throw new LettaiClientError({ code: 'tooManyAttachments', message: '附件最多 20 个。', field: null })
       const recipients = [...new Map([...draft.to, ...draft.cc, ...draft.bcc].map((entry) => [entry.address.toLowerCase(), entry])).values()]
-      if (recipients.length === 0) throw new MailxClientError({ code: 'validation', message: '请至少填写一个收件人。', field: 'draft.recipients' })
+      if (recipients.length === 0) throw new LettaiClientError({ code: 'validation', message: '请至少填写一个收件人。', field: 'draft.recipients' })
       const sender = resolveSenderIdentity(currentIdentities(), draft.accountId, draft.senderAddress)
       if (!sender) throw senderUnavailable()
       const address = sender.isWildcard ? draft.senderAddress! : sender.address
@@ -3207,8 +3342,8 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async cancelOutbox(id) { return clone(outbox.cancel(id)) },
     async deleteFailedOutbox(id) {
       const item = outbox.require(id)
-      if (item.state !== 'failed') throw new MailxClientError({ code: 'conflict', message: '只能删除发送失败的邮件。', field: null })
-      if (item.draftId && lockedDrafts.has(item.draftId)) throw new MailxClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
+      if (item.state !== 'failed') throw new LettaiClientError({ code: 'conflict', message: '只能删除发送失败的邮件。', field: null })
+      if (item.draftId && lockedDrafts.has(item.draftId)) throw new LettaiClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
       const draft = item.draftId ? drafts.get(item.draftId) : undefined
       if (!draft) { outbox.remove(id); return }
       drafts.delete(draft.id)
@@ -3217,12 +3352,12 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async deleteOutbox(id) {
       const item = outbox.require(id)
-      if (item.state === 'sending') throw new MailxClientError({ code: 'alreadySending', message: '已经开始发送，无法删除。', field: null })
+      if (item.state === 'sending') throw new LettaiClientError({ code: 'alreadySending', message: '已经开始发送，无法删除。', field: null })
       if (item.state === 'queued') {
         outbox.cancelSilent(id)
         if (item.draftId) lockedDrafts.delete(item.draftId)
-      } else if (item.state !== 'failed') throw new MailxClientError({ code: 'conflict', message: '当前状态不能删除。', field: null })
-      if (item.draftId && lockedDrafts.has(item.draftId)) throw new MailxClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
+      } else if (item.state !== 'failed') throw new LettaiClientError({ code: 'conflict', message: '当前状态不能删除。', field: null })
+      if (item.draftId && lockedDrafts.has(item.draftId)) throw new LettaiClientError({ code: 'draftLocked', message: '草稿已进入发送队列，不能修改。', field: null })
       const draft = item.draftId ? drafts.get(item.draftId) : undefined
       if (!draft) { outbox.remove(id); return }
       drafts.delete(draft.id)
@@ -3233,7 +3368,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async removeLocalCopy(emailId) {
       const index = emails.findIndex((row) => row.summary.id === emailId)
       if (index < 0) throw notFound()
-      if (!emails[index].summary.localOnly) throw new MailxClientError({ code: 'validation', message: '只能移除仅在本机的副本。', field: null })
+      if (!emails[index].summary.localOnly) throw new LettaiClientError({ code: 'validation', message: '只能移除仅在本机的副本。', field: null })
       const [{ summary }] = emails.splice(index, 1)
       sentCopiesListeners.forEach((listener) => listener({ accountId: summary.accountId }))
     },
@@ -3262,7 +3397,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     checkForUpdates: async () => ({ canInstall: false, phase: 'available', version: PREVIEW_UPDATE.version, current: PREVIEW_UPDATE.current, notes: PREVIEW_UPDATE.notes, date: PREVIEW_UPDATE.date }),
     downloadUpdate: async () => ({ canInstall: false, phase: 'available', version: PREVIEW_UPDATE.version, current: PREVIEW_UPDATE.current, notes: PREVIEW_UPDATE.notes, date: PREVIEW_UPDATE.date }),
     cancelUpdate: async () => ({ canInstall: false, phase: 'available', version: PREVIEW_UPDATE.version, current: PREVIEW_UPDATE.current, notes: PREVIEW_UPDATE.notes, date: PREVIEW_UPDATE.date }),
-    restartToUpdate: async () => { throw new MailxClientError({ code: 'unsupported', message: '当前版本尚不支持此认证方式。', field: null }) },
+    restartToUpdate: async () => { throw new LettaiClientError({ code: 'unsupported', message: '当前版本尚不支持此认证方式。', field: null }) },
     openExternalLink: async (url) => { window.open(url, '_blank', 'noopener,noreferrer') },
     onUpdateState: () => () => undefined,
     // The browser preview has no host: the switch only changes an in-memory status.
@@ -3294,9 +3429,9 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     onAssistantConversationsChanged: (listener) => history.onChanged(listener),
     getMcpStatus: async () => structuredClone(mcpStatus),
     getAutostart: async () => ({ enabled: false, available: false }),
-    setAutostart: async () => { throw new MailxClientError({ code: 'hostUnavailable', message: '', field: null }) },
+    setAutostart: async () => { throw new LettaiClientError({ code: 'hostUnavailable', message: '', field: null }) },
     getDefaultMailClient: async () => ({ isDefault: false, available: false, opensSystemSettings: false }),
-    setDefaultMailClient: async () => { throw new MailxClientError({ code: 'hostUnavailable', message: '', field: null }) },
+    setDefaultMailClient: async () => { throw new LettaiClientError({ code: 'hostUnavailable', message: '', field: null }) },
     async setMcpEnabled(enabled) {
       settings = {
         ...settings,
@@ -3312,7 +3447,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async setMcpAllowTrash(allowTrash) {
       if (allowTrash && !settings.settings.mcp.enabled) {
-        throw new MailxClientError({ code: 'conflict', message: '', field: null })
+        throw new LettaiClientError({ code: 'conflict', message: '', field: null })
       }
       settings = { ...settings, revision: settings.revision + 1, settings: { ...settings.settings, mcp: { ...settings.settings.mcp, allowTrash } } }
       return structuredClone(mcpStatus)
@@ -3370,7 +3505,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
           backend = {
             kind: 'githubGist',
             gistId: request.backend.gistId,
-            filename: request.backend.filename || 'mailx-sync.v1.json',
+            filename: request.backend.filename || 'lettai-sync.v1.json',
             apiUrl: request.backend.apiUrl,
             credentialConfigured: request.backend.token.action === 'replace' ? request.backend.token.value.length > 0 : prevCred,
             allowInsecureHttp: request.backend.allowInsecureHttp,
@@ -3381,7 +3516,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
           backend = {
             kind: 'gitee',
             gistId: request.backend.gistId,
-            filename: request.backend.filename || 'mailx-sync.v1.json',
+            filename: request.backend.filename || 'lettai-sync.v1.json',
             apiUrl: request.backend.apiUrl,
             credentialConfigured: request.backend.token.action === 'replace' ? request.backend.token.value.length > 0 : prevCred,
             allowInsecureHttp: request.backend.allowInsecureHttp,
@@ -3394,7 +3529,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
             kind,
             serverUrl: request.backend.serverUrl,
             repo: request.backend.repo,
-            filePath: request.backend.filePath || 'mailx/mailx-sync.v1.json',
+            filePath: request.backend.filePath || 'lettai/lettai-sync.v1.json',
             credentialConfigured: request.backend.token.action === 'replace' ? request.backend.token.value.length > 0 : prevCred,
             allowInsecureHttp: request.backend.allowInsecureHttp,
             trustedCertificate: request.backend.trustedCertificate,
@@ -3442,10 +3577,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async e2eeSyncSetupOrUnlock(request) {
       if (!request.passphrase) {
-        throw new MailxClientError({ code: 'syncPassphraseInvalid', message: '同步密码错误。', field: 'passphrase' })
+        throw new LettaiClientError({ code: 'syncPassphraseInvalid', message: '同步密码错误。', field: 'passphrase' })
       }
       if (e2eeSyncPassphrase && request.passphrase !== e2eeSyncPassphrase) {
-        throw new MailxClientError({ code: 'syncPassphraseInvalid', message: '同步密码错误。', field: 'passphrase' })
+        throw new LettaiClientError({ code: 'syncPassphraseInvalid', message: '同步密码错误。', field: 'passphrase' })
       }
       e2eeSyncPassphrase = request.passphrase
       const createdNewVault = !e2eeSyncStatusState.vaultId
@@ -3481,10 +3616,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async e2eeSyncRunNow() {
       if (!e2eeSyncStatusState.backend) {
-        throw new MailxClientError({ code: 'syncNotConfigured', message: '尚未配置云端同步。', field: null })
+        throw new LettaiClientError({ code: 'syncNotConfigured', message: '尚未配置云端同步。', field: null })
       }
       if (e2eeSyncStatusState.phase === 'locked') {
-        throw new MailxClientError({ code: 'syncLocked', message: '请先输入同步密码解锁。', field: null })
+        throw new LettaiClientError({ code: 'syncLocked', message: '请先输入同步密码解锁。', field: null })
       }
       e2eeSyncStatusState = { ...e2eeSyncStatusState, phase: 'syncing', lastError: null }
       emitE2eeSync(0)
@@ -3507,10 +3642,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async e2eeSyncRestoreFromRemote() {
       if (!e2eeSyncStatusState.backend) {
-        throw new MailxClientError({ code: 'syncNotConfigured', message: '尚未配置云端同步。', field: null })
+        throw new LettaiClientError({ code: 'syncNotConfigured', message: '尚未配置云端同步。', field: null })
       }
       if (e2eeSyncStatusState.phase === 'locked') {
-        throw new MailxClientError({ code: 'syncLocked', message: '请先输入同步密码解锁。', field: null })
+        throw new LettaiClientError({ code: 'syncLocked', message: '请先输入同步密码解锁。', field: null })
       }
       e2eeSyncStatusState = { ...e2eeSyncStatusState, phase: 'syncing', lastError: null }
       emitE2eeSync(0)
@@ -3558,7 +3693,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async e2eeSyncChangePassphrase(request) {
       if (!request.newPassphrase) {
-        throw new MailxClientError({ code: 'validation', message: '新密码不能为空。', field: 'newPassphrase' })
+        throw new LettaiClientError({ code: 'validation', message: '新密码不能为空。', field: 'newPassphrase' })
       }
       e2eeSyncPassphrase = request.newPassphrase
       emitE2eeSync(0)
@@ -3566,7 +3701,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async e2eeSyncRecoveryKey(request) {
       if (!request.passphrase) {
-        throw new MailxClientError({ code: 'syncPassphraseInvalid', message: '同步口令不正确。', field: null })
+        throw new LettaiClientError({ code: 'syncPassphraseInvalid', message: '同步口令不正确。', field: null })
       }
       return {
         words: [
@@ -3579,7 +3714,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async e2eeSyncResetPassphrase(request) {
       if (!request.recoveryKey.trim() || !request.newPassphrase) {
-        throw new MailxClientError({ code: 'syncRecoveryKeyInvalid', message: '恢复密钥不正确。', field: null })
+        throw new LettaiClientError({ code: 'syncRecoveryKeyInvalid', message: '恢复密钥不正确。', field: null })
       }
       e2eeSyncPassphrase = request.newPassphrase
       // A reset leaves this device unlocked, exactly like the real core.
@@ -3610,12 +3745,12 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     e2eeBackupExport: async () => 'saved',
     e2eeBackupPick: async () => ({
       backupToken: 'mock-backup-token-1',
-      fileName: 'mailx-backup-demo.mailxbak',
+      fileName: 'lettai-backup-demo.lettaibak',
       sizeBytes: 4096,
     }),
     async e2eeBackupPreview(request) {
       if (!request.passphrase && !request.recoveryKey) {
-        throw new MailxClientError({ code: 'syncPassphraseInvalid', message: '备份密码错误。', field: 'passphrase' })
+        throw new LettaiClientError({ code: 'syncPassphraseInvalid', message: '备份密码错误。', field: 'passphrase' })
       }
       const nowMs = Date.now()
       return {
@@ -3640,7 +3775,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     },
     async e2eeBackupImport(request) {
       if (!request.passphrase) {
-        throw new MailxClientError({ code: 'syncPassphraseInvalid', message: '备份密码错误。', field: 'passphrase' })
+        throw new LettaiClientError({ code: 'syncPassphraseInvalid', message: '备份密码错误。', field: 'passphrase' })
       }
       return {
         appliedRecords: 5,
@@ -3659,7 +3794,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
     async onSettingsChanged(listener) {
       const own = (event: Event) => listener({ revision: (event as CustomEvent<number>).detail })
       const storage = (event: StorageEvent) => {
-        if (event.key !== 'mailx.mock.settings' || !event.newValue) return
+        if (event.key !== 'lettai.mock.settings' || !event.newValue) return
         try {
           const next = JSON.parse(event.newValue) as typeof settings
           if (typeof next.revision === 'number' && next.revision > settings.revision &&
@@ -3669,10 +3804,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
           }
         } catch { /* Ignore an invalid preview cache. */ }
       }
-      window.addEventListener('mailx:mock-settings', own)
+      window.addEventListener('lettai:mock-settings', own)
       window.addEventListener('storage', storage)
       return () => {
-        window.removeEventListener('mailx:mock-settings', own)
+        window.removeEventListener('lettai:mock-settings', own)
         window.removeEventListener('storage', storage)
       }
     },
@@ -3680,10 +3815,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       const save = async () => {
       readStoredSettings()
       if (next.general && !['system', 'zh-CN', 'en'].includes(next.general.language)) {
-        throw new MailxClientError({ code: 'validation', field: 'general.language', message: '配置参数无效。' })
+        throw new LettaiClientError({ code: 'validation', field: 'general.language', message: '配置参数无效。' })
       }
       if (next.translation?.alwaysTranslate.some((code) => next.translation?.neverSuggest.includes(code))) {
-        throw new MailxClientError({ code: 'validation', field: 'translation.alwaysTranslate', message: '配置参数无效。' })
+        throw new LettaiClientError({ code: 'validation', field: 'translation.alwaysTranslate', message: '配置参数无效。' })
       }
       if (next.now) next = { ...next, now: { ...next.now, order: normalizedModuleIds(next.now.order), hidden: normalizedModuleIds(next.now.hidden) } }
       if (next.security) {
@@ -3697,10 +3832,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
       }
       const appearance = next.appearance ?? settings.settings.appearance
       if (!Number.isInteger(appearance.interfaceFontSize) || appearance.interfaceFontSize < INTERFACE_FONT_SIZE_MIN || appearance.interfaceFontSize > INTERFACE_FONT_SIZE_MAX) {
-        throw new MailxClientError({ code: 'validation', field: 'appearance.interfaceFontSize', message: '配置参数无效。' })
+        throw new LettaiClientError({ code: 'validation', field: 'appearance.interfaceFontSize', message: '配置参数无效。' })
       }
       if (!Number.isInteger(appearance.mailFontSize) || appearance.mailFontSize < MAIL_FONT_SIZE_MIN || appearance.mailFontSize > MAIL_FONT_SIZE_MAX) {
-        throw new MailxClientError({ code: 'validation', field: 'appearance.mailFontSize', message: '配置参数无效。' })
+        throw new LettaiClientError({ code: 'validation', field: 'appearance.mailFontSize', message: '配置参数无效。' })
       }
       const interfaceFont = parseFontFamilies(appearance.interfaceFont).join(', ')
       const mailFont = parseFontFamilies(appearance.mailFont).join(', ')
@@ -3709,10 +3844,10 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
         : settings.settings.general
       const layout = { ...settings.settings.layout, ...next.layout }
       if (layout.readingMode !== 'split' && layout.readingMode !== 'single') {
-        throw new MailxClientError({ code: 'validation', field: 'layout.readingMode', message: '配置参数无效。' })
+        throw new LettaiClientError({ code: 'validation', field: 'layout.readingMode', message: '配置参数无效。' })
       }
       const order = normalizedAccountOrder(layout.accountOrder)
-      if (!order) throw new MailxClientError({ code: 'validation', field: 'layout.accountOrder', message: '配置参数无效。' })
+      if (!order) throw new LettaiClientError({ code: 'validation', field: 'layout.accountOrder', message: '配置参数无效。' })
       layout.accountOrder = order
       const prevMainListOnly = settings.settings.mail.unreadCountsMainListOnly === true
       settings = { revision: settings.revision + 1,
@@ -3724,20 +3859,20 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
         }
       }
       settings.settings.assistant = { ...settings.settings.assistant, consented: null }
-      try { localStorage.setItem('mailx.mock.settings', JSON.stringify(settings)) } catch { /* Optional preview cache. */ }
-      window.dispatchEvent(new CustomEvent('mailx:mock-settings', { detail: settings.revision }))
+      try { localStorage.setItem('lettai.mock.settings', JSON.stringify(settings)) } catch { /* Optional preview cache. */ }
+      window.dispatchEvent(new CustomEvent('lettai:mock-settings', { detail: settings.revision }))
       return structuredClone({ ...settings, settings: { ...settings.settings, assistant: { ...settings.settings.assistant, consented: assistant.consent() } } })
       }
       // Browser tabs share a preview store, just as WebViews share the host store.
       if (next.network) defaultRouteRevision += 1
-      return navigator.locks ? navigator.locks.request('mailx.mock.settings', save) : save()
+      return navigator.locks ? navigator.locks.request('lettai.mock.settings', save) : save()
     },
     async networkProxyPassword() {
       return { configured: networkProxyPasswordValue !== null }
     },
     async setNetworkProxyPassword(password) {
       if (!password || /\p{Cc}/u.test(password)) {
-        throw new MailxClientError({ code: 'validation', field: 'network.route.password', message: '配置参数无效。' })
+        throw new LettaiClientError({ code: 'validation', field: 'network.route.password', message: '配置参数无效。' })
       }
       networkProxyPasswordValue = password
       defaultRouteRevision += 1
@@ -3801,15 +3936,15 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
           ...settings.settings,
           general: {
             ...settings.settings.general,
-            downloadDirectory: '/Users/preview/Downloads/MailX',
+            downloadDirectory: '/Users/preview/Downloads/LettAi',
             askDownloadLocation: hadDirectory ? settings.settings.general.askDownloadLocation : false,
           },
         },
         stored: true,
         recovered: false,
       }
-      try { localStorage.setItem('mailx.mock.settings', JSON.stringify(settings)) } catch { /* Optional preview cache. */ }
-      window.dispatchEvent(new CustomEvent('mailx:mock-settings', { detail: settings.revision }))
+      try { localStorage.setItem('lettai.mock.settings', JSON.stringify(settings)) } catch { /* Optional preview cache. */ }
+      window.dispatchEvent(new CustomEvent('lettai:mock-settings', { detail: settings.revision }))
       return structuredClone(settings)
     },
     async clearDownloadDirectory() {
@@ -3828,8 +3963,8 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
         stored: true,
         recovered: false,
       }
-      try { localStorage.setItem('mailx.mock.settings', JSON.stringify(settings)) } catch { /* Optional preview cache. */ }
-      window.dispatchEvent(new CustomEvent('mailx:mock-settings', { detail: settings.revision }))
+      try { localStorage.setItem('lettai.mock.settings', JSON.stringify(settings)) } catch { /* Optional preview cache. */ }
+      window.dispatchEvent(new CustomEvent('lettai:mock-settings', { detail: settings.revision }))
       return structuredClone(settings)
     },
   }
@@ -3845,7 +3980,7 @@ export function createMockClient(options: MockClientOptions = {}): MailxClient {
         return () => () => undefined
       }
       return async () => {
-        throw new MailxClientError({
+        throw new LettaiClientError({
           code: 'unsupported',
           message: `Mock client does not implement ${prop}`,
           field: null,
@@ -3864,12 +3999,12 @@ const PREVIEW_UPDATE = {
   notes: [
     '### 🚀 Feature',
     '',
-    '- Show release notes in your current interface language inside the desktop update dialog. / 在桌面端更新弹窗中根据当前界面语言展示对应更新说明。 ([#1](https://github.com/GuqierMcl/MailX/pull/1))',
-    '- Support **composer attachments** and **local sent copies** in the workbench. / 工作台支持**写信附件**与**已发送副本**列表展示。 ([#2](https://github.com/GuqierMcl/MailX/pull/2))',
+    '- Show release notes in your current interface language inside the desktop update dialog. / 在桌面端更新弹窗中根据当前界面语言展示对应更新说明。 ([#1](https://github.com/jacobs-256/LettAi/pull/1))',
+    '- Support **composer attachments** and **local sent copies** in the workbench. / 工作台支持**写信附件**与**已发送副本**列表展示。 ([#2](https://github.com/jacobs-256/LettAi/pull/2))',
     '',
     '### 🩹 Fixed',
     '',
-    '- Fix unnamed attachments showing as blank rows in message previews. / 修复未命名附件在预览中显示为空白的问题。 ([#3](https://github.com/GuqierMcl/MailX/pull/3))',
+    '- Fix unnamed attachments showing as blank rows in message previews. / 修复未命名附件在预览中显示为空白的问题。 ([#3](https://github.com/jacobs-256/LettAi/pull/3))',
     '',
     '> 预览页面只展示说明，不能安装更新。 / The preview page only displays release notes and cannot install updates.',
   ].join('\n'),
@@ -3908,13 +4043,13 @@ const MOCK_MAILBOX_ATTEMPTS = 5
 /**
  * The address the mock sign-in "returns". The page never asks for one first.
  * To exercise the other paths in the browser preview, set
- * `localStorage['mailx.mock.oauthAddress']`: `alias…` or `refused…` makes the
+ * `localStorage['lettai.mock.oauthAddress']`: `alias…` or `refused…` makes the
  * mail server refuse it (the page then asks for an address; `refused…` also
  * fails every typed address starting with `refused`), `denied…` makes the user
  * decline access.
  */
 function mockSignInAddress(providerId: string): string {
-  const preset = typeof localStorage === 'undefined' ? null : localStorage.getItem('mailx.mock.oauthAddress')
+  const preset = typeof localStorage === 'undefined' ? null : localStorage.getItem('lettai.mock.oauthAddress')
   return (preset?.trim() || (providerId === 'microsoft-personal' ? 'lin@outlook.com' : 'lin@contoso.com')).toLowerCase()
 }
 
@@ -3937,7 +4072,7 @@ type OAuthSession = CreateSession | { kind: 'reauthorize'; providerId: string; a
  */
 function createOAuthSessions() {
   const sessions = new Map<string, { session: OAuthSession; abort: () => void }>()
-  const expired = () => new MailxClientError({ code: 'oauthSessionExpired', message: '', field: null })
+  const expired = () => new LettaiClientError({ code: 'oauthSessionExpired', message: '', field: null })
   return {
     begin(session: OAuthSession): OAuthSessionHandle {
       const sessionId = crypto.randomUUID()
@@ -4091,7 +4226,7 @@ const folderId = (accountId: string, role: FolderRole) => `${accountId}:${role}`
 const DEFAULT_CUSTOM_FOLDERS: CustomFolders = {
   [WORK]: [
     ['projects', '项目', null, true],
-    ['projects/mailx', 'MailX', 'projects', true],
+    ['projects/lettai', 'LettAi', 'projects', true],
     ['projects/q3', '第三季度', 'projects', true],
     ['clients', '客户', null, false],
     ['clients/east', '华东区', 'clients', true],
@@ -4175,7 +4310,7 @@ const DEFAULT_SEEDS: Seed[] = [
   {
     account: WORK,
     from: { name: 'GitHub', address: 'notifications@github.example' },
-    subject: '[MailX] Pull request #1: feat(desktop): add native-feeling custom title bar',
+    subject: '[LettAi] Pull request #1: feat(desktop): add native-feeling custom title bar',
     text: '有新的评论等待你回复。\n\n> 在 Windows 上关闭按钮的悬停颜色看起来正确，Linux 还需要测试。',
     hoursAgo: 1.5,
   },
@@ -4183,14 +4318,14 @@ const DEFAULT_SEEDS: Seed[] = [
   {
     account: WORK,
     from: { name: 'GitHub', address: 'notifications@github.example' },
-    subject: '[MailX] Issue #14: sync stalls after wake',
+    subject: '[LettAi] Issue #14: sync stalls after wake',
     text: '有人在 Issue #14 下留言。',
     hoursAgo: 2.2,
   },
   {
     account: WORK,
     from: { name: 'GitHub', address: 'notifications@github.example' },
-    subject: '[MailX] Pull request #2: fix(sync): resume after sleep',
+    subject: '[LettAi] Pull request #2: fix(sync): resume after sleep',
     text: '有新的提交推送到这个拉取请求。',
     hoursAgo: 4.1,
   },
@@ -4214,7 +4349,7 @@ const DEFAULT_SEEDS: Seed[] = [
   {
     account: WORK,
     from: { name: '李娜', address: 'li.na@example.com' },
-    folder: 'projects/mailx',
+    folder: 'projects/lettai',
     subject: '设计稿：邮件列表的紧凑模式',
     text: '附上紧凑模式的两版设计，A 版本每行显示两行摘要，B 版本只显示主题。你更倾向哪一版？',
     hoursAgo: 26,
@@ -4226,7 +4361,7 @@ const DEFAULT_SEEDS: Seed[] = [
   {
     account: WORK,
     from: { name: '张强', address: 'zhang.qiang@example.com' },
-    folder: 'projects/mailx',
+    folder: 'projects/lettai',
     subject: '关于 IMAP IDLE 的兼容性测试结果',
     text: '测试了 6 家服务商，其中 2 家在空闲 29 分钟后会主动断开 IDLE，需要我们提前重连。详细表格见附件。',
     hoursAgo: 50,
@@ -4416,12 +4551,12 @@ function olderSeeds(): Seed[] {
     received(WORK, wang, '回复：十月报销单据', 72),
     received(WORK, wang, '财务系统切换说明', 190),
     sent(WORK, wang, '回复：财务系统切换说明', 260),
-    received(WORK, github, '[MailX] Issue #12: IDLE reconnect', 20),
-    received(WORK, github, '[MailX] Release v0.2.0', 64),
-    received(WORK, github, '[MailX] Pull request #9 merged', 120),
-    received(WORK, github, '[MailX] Issue #7 closed', 175),
-    received(WORK, github, '[MailX] Workflow run failed', 210),
-    received(WORK, github, '[MailX] Discussion #3', 300),
+    received(WORK, github, '[LettAi] Issue #12: IDLE reconnect', 20),
+    received(WORK, github, '[LettAi] Release v0.2.0', 64),
+    received(WORK, github, '[LettAi] Pull request #9 merged', 120),
+    received(WORK, github, '[LettAi] Issue #7 closed', 175),
+    received(WORK, github, '[LettAi] Workflow run failed', 210),
+    received(WORK, github, '[LettAi] Discussion #3', 300),
     received(PERSONAL, mom, '天冷了多穿点', 110),
     sent(PERSONAL, mom, '回复：天冷了多穿点', 112),
     received(PERSONAL, mom, '国庆的照片', 280),
@@ -4449,7 +4584,7 @@ const DEFAULT_DATASET: MockDataset = {
   lazyPreviews: true,
 }
 
-/** Fictitious data for README screenshots, selected with `?seed=showcase` (or `VITE_MAILX_SEED=showcase` in the desktop dev build); see `mock-showcase.ts`. */
+/** Fictitious data for README screenshots, selected with `?seed=showcase` (or `VITE_LETTAI_SEED=showcase` in the desktop dev build); see `mock-showcase.ts`. */
 function showcaseDataset(): MockDataset {
   return {
     accounts: SHOWCASE_DATASET.accounts.map((account) => 'config' in account
@@ -4558,7 +4693,7 @@ function mockActivity(
   dayStarts: string[],
   now: number,
 ): OverviewActivity {
-  const invalid = () => new MailxClientError({ code: 'validation', field: 'dayStarts', message: '配置参数无效。' })
+  const invalid = () => new LettaiClientError({ code: 'validation', field: 'dayStarts', message: '配置参数无效。' })
   const starts = dayStarts.map((start) => Date.parse(start))
   if (starts.length !== 14 || starts.some(Number.isNaN)) throw invalid()
   if (starts.some((start, index) => index > 0 && start <= starts[index - 1]) || starts[13] > now) throw invalid()
@@ -4638,9 +4773,9 @@ function mockContactSuggestions(
   query: string,
   limit = 8,
 ): ContactSuggestion[] {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new MailxClientError({ code: 'validation', field: 'limit', message: '配置参数无效。' })
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new LettaiClientError({ code: 'validation', field: 'limit', message: '配置参数无效。' })
   const trimmed = query.trim()
-  if ([...trimmed].length > 320) throw new MailxClientError({ code: 'validation', field: 'query', message: '配置参数无效。' })
+  if ([...trimmed].length > 320) throw new LettaiClientError({ code: 'validation', field: 'query', message: '配置参数无效。' })
   if (!trimmed) return []
   const wanted = trimmed.toLowerCase()
   type Person = { sent: number, received: number, last: string, name: { at: string, value: string } | null }
@@ -4682,7 +4817,7 @@ function mockContactSuggestions(
 }
 
 /** Browser preview only (`?seed=outbox`): one rich draft plus sends that end failed, unknown and retrying. */
-export async function seedPreviewOutbox(client: MailxClient) {
+export async function seedPreviewOutbox(client: LettaiClient) {
   const make = async (to: string, subject: string, bodyText: string) => {
     const draft = await client.createDraft({
       accountId: null, to: [{ name: null, address: to }], cc: [], bcc: [], subject, bodyHtml: mockPlainToHtml(bodyText), clientMutationId: crypto.randomUUID(),
@@ -4763,7 +4898,7 @@ function createMockOutbox(stepMs: number, senderIssue: (item: OutboxItem) => str
     recentSenders: () => [...new Set([...items.values()].filter((item) => item.state !== 'canceled').map((item) => item.accountId).reverse())],
     require(id: string) {
       const item = items.get(id)
-      if (!item) throw new MailxClientError(missing)
+      if (!item) throw new LettaiClientError(missing)
       return item
     },
     queue(input: QueueInput) {
@@ -4802,8 +4937,8 @@ function createMockOutbox(stepMs: number, senderIssue: (item: OutboxItem) => str
     },
     cancel(id: string) {
       const item = api.require(id)
-      if (item.state === 'sending') throw new MailxClientError({ code: 'alreadySending', message: '已经开始发送，无法撤销。', field: null })
-      if (item.state !== 'queued') throw new MailxClientError({ code: 'conflict', message: '当前状态不能撤销。', field: null })
+      if (item.state === 'sending') throw new LettaiClientError({ code: 'alreadySending', message: '已经开始发送，无法撤销。', field: null })
+      if (item.state !== 'queued') throw new LettaiClientError({ code: 'conflict', message: '当前状态不能撤销。', field: null })
       clearTimeout(timers.get(id))
       set(item, 'canceled')
       api.onCanceled?.(item)
@@ -4833,15 +4968,15 @@ function createMockOutbox(stepMs: number, senderIssue: (item: OutboxItem) => str
     },
     retryNow(id: string) {
       const item = api.require(id)
-      if (item.state !== 'queued' || !item.nextAttemptAt) throw new MailxClientError({ code: 'conflict', message: '当前状态不能重试。', field: null })
+      if (item.state !== 'queued' || !item.nextAttemptAt) throw new LettaiClientError({ code: 'conflict', message: '当前状态不能重试。', field: null })
       clearTimeout(timers.get(id))
       begin(id)
       return item
     },
     sendNow(id: string) {
       const item = api.require(id)
-      if (item.state === 'sending') throw new MailxClientError({ code: 'alreadySending', message: '已经开始发送。', field: null })
-      if (item.state !== 'queued') throw new MailxClientError({ code: 'conflict', message: '当前状态不能立即发送。', field: null })
+      if (item.state === 'sending') throw new LettaiClientError({ code: 'alreadySending', message: '已经开始发送。', field: null })
+      if (item.state !== 'queued') throw new LettaiClientError({ code: 'conflict', message: '当前状态不能立即发送。', field: null })
       clearTimeout(timers.get(id))
       const now = new Date().toISOString()
       item.notBefore = now
@@ -4854,7 +4989,7 @@ function createMockOutbox(stepMs: number, senderIssue: (item: OutboxItem) => str
     },
     retryCopy(id: string) {
       const item = api.require(id)
-      if (item.state !== 'accepted' || item.copyStatus !== 'failed') throw new MailxClientError({ code: 'conflict', message: '', field: null })
+      if (item.state !== 'accepted' || item.copyStatus !== 'failed') throw new LettaiClientError({ code: 'conflict', message: '', field: null })
       if (!copyFolders.get(id)) copyFolders.set(id, defaultSentFolder(item.accountId))
       item.copyStatus = 'pending'
       item.copyError = null
@@ -4865,7 +5000,7 @@ function createMockOutbox(stepMs: number, senderIssue: (item: OutboxItem) => str
     },
     resolve(id: string, resolution: 'markSent' | 'resend') {
       const item = api.require(id)
-      if (item.state !== 'unknown' || item.resolution) throw new MailxClientError({ code: 'conflict', message: '当前状态不需要确认。', field: null })
+      if (item.state !== 'unknown' || item.resolution) throw new LettaiClientError({ code: 'conflict', message: '当前状态不需要确认。', field: null })
       if (resolution === 'markSent') {
         item.resolution = 'markedSent'
         item.acceptedAt = new Date().toISOString()
@@ -4890,7 +5025,7 @@ function createMockOutbox(stepMs: number, senderIssue: (item: OutboxItem) => str
     },
     removeAccount(accountId: string) {
       const affected = [...items.values()].filter((item) => item.accountId === accountId)
-      if (affected.some((item) => item.state === 'sending')) throw new MailxClientError({ code: 'alreadySending', message: '', field: null })
+      if (affected.some((item) => item.state === 'sending')) throw new LettaiClientError({ code: 'alreadySending', message: '', field: null })
       for (const item of affected) {
         clearTimeout(timers.get(item.id))
         timers.delete(item.id)

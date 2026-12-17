@@ -4,13 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { ErrorNotice } from '@/components/error-notice'
 import { Switch } from '@/components/ui/switch'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { SettingsGroup, SettingsRow, SettingsSaveError } from './settings-layout'
 import { useSettings, useUpdateGeneral } from './settings-queries'
 
 const key = ['desktop', 'autostart'] as const
 
-export function AutostartSettings({ client }: { client: MailxClient }) {
+export function AutostartSettings({ client }: { client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const cache = useQueryClient()
   const settings = useSettings(client)

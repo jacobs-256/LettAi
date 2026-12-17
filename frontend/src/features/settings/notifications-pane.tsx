@@ -15,17 +15,17 @@ import type { Account, NotificationScope, NotificationSound } from '@/generated/
 import { useLifecycle } from '@/features/lifecycle/lifecycle-context'
 import { effectiveNotificationScope } from '@/features/notifications/defaults'
 import { supports } from '@/lib/host'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { loadMailTree } from '@/features/mail/mail-tree'
 import { SettingsGroup, SettingsLoadError, SettingsPage, SettingsRow, SettingsSaveError } from './settings-layout'
 import { useSettings, useUpdateBadge, useUpdateNotifications } from './settings-queries'
 
-/** MailX plays these itself; the others belong to the system or are silent. */
+/** LettAi plays these itself; the others belong to the system or are silent. */
 const OWN_SOUNDS: NotificationSound[] = ['chime', 'ding', 'droplet', 'bubble', 'marimba', 'sparkle', 'knock', 'chord']
 
 export function NotificationsPane({ client, onManageMutedSenders }: {
-  client: MailxClient
+  client: LettaiClient
   onManageMutedSenders?: () => void
 }) {
   useTranslation()
@@ -174,7 +174,7 @@ function AccountLabel({ account }: { account: Account }) {
 }
 
 /** The unread number on the app icon, and which accounts it counts. Windows shows it on the taskbar button and as a tray dot. */
-function BadgeSettingsGroups({ client, accounts, windows }: { client: MailxClient; accounts: Account[]; windows: boolean }) {
+function BadgeSettingsGroups({ client, accounts, windows }: { client: LettaiClient; accounts: Account[]; windows: boolean }) {
   useTranslation()
   const settings = useSettings(client)
   const update = useUpdateBadge(client)
@@ -208,7 +208,7 @@ function BadgeSettingsGroups({ client, accounts, windows }: { client: MailxClien
   </>
 }
 
-function TestNotification({ client, disabled }: { client: MailxClient; disabled: boolean }) {
+function TestNotification({ client, disabled }: { client: LettaiClient; disabled: boolean }) {
   useTranslation()
   const [state, setState] = useState<'idle' | 'busy' | 'sent' | 'failed'>('idle')
   const send = () => {

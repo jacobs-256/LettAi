@@ -53,7 +53,7 @@ describe("release-collect helpers", () => {
     expect(
       isUnreleasedHostOnly([
         "mobile-ffi/src/lib.rs",
-        "mobile/modules/mailx-core/ios/MailxCoreModule.swift",
+        "mobile/modules/lettai-core/ios/LettaiCoreModule.swift",
         "docs/architecture/mobile.md",
       ]),
     ).toBe(true);
@@ -77,7 +77,7 @@ describe("release-collect helpers", () => {
           subject: "feat(mail): swipe (#281)",
           prNumber: 281,
           prTitle: "feat(mail): swipe",
-          prUrl: "https://github.com/GuqierMcl/MailX/pull/281",
+          prUrl: "https://github.com/jacobs-256/LettAi/pull/281",
           labels: ["enhancement"],
           areas: ["frontend", "locales"],
           unreleasedHostOnly: false,
@@ -88,7 +88,7 @@ describe("release-collect helpers", () => {
           subject: "feat(server): add healthcheck (#310)",
           prNumber: 310,
           prTitle: "feat(server): add healthcheck",
-          prUrl: "https://github.com/GuqierMcl/MailX/pull/310",
+          prUrl: "https://github.com/jacobs-256/LettAi/pull/310",
           labels: ["platform:server"],
           areas: ["server"],
           unreleasedHostOnly: true,
@@ -97,10 +97,10 @@ describe("release-collect helpers", () => {
       ],
     });
     expect(md).toContain("# Release changes (v0.6.0..HEAD)");
-    expect(md).toContain("## [#281](https://github.com/GuqierMcl/MailX/pull/281) feat(mail): swipe\n");
+    expect(md).toContain("## [#281](https://github.com/jacobs-256/LettAi/pull/281) feat(mail): swipe\n");
     expect(md).toContain("**Summary**: Swipe inbox messages.");
     expect(md).toContain(
-      "## [#310](https://github.com/GuqierMcl/MailX/pull/310) feat(server): add healthcheck [unreleased-host-only]\n",
+      "## [#310](https://github.com/jacobs-256/LettAi/pull/310) feat(server): add healthcheck [unreleased-host-only]\n",
     );
   });
 });

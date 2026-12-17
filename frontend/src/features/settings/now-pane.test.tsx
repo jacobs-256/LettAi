@@ -15,7 +15,7 @@ async function renderPane(now?: Partial<NowSettings>) {
   if (now) await client.updateSettings({ now: { ...DEFAULT_NOW, ...now } })
   client.updateSettings.mockClear()
   render(<SettingsDialog client={client} target={{ section: 'now' }} onClose={() => undefined} />)
-  const dialog = screen.getByRole('dialog', { name: '设置' })
+  const dialog = screen.getByRole('region', { name: '设置' })
   const group = await within(dialog).findByRole('group', { name: '模块' })
   return { client, group }
 }
@@ -28,7 +28,7 @@ describe('Now settings', () => {
     const client = testClient([exampleAccount()])
     client.listFolders.mockResolvedValue([])
     render(<SettingsDialog client={client} target={{ section: 'appearance' }} onClose={() => undefined} />)
-    const dialog = screen.getByRole('dialog', { name: '设置' })
+    const dialog = screen.getByRole('region', { name: '设置' })
     const appGroup = within(dialog).getByTestId('settings-nav-group-app')
     const labels = within(appGroup).getAllByRole('button').map((button) => button.textContent)
     expect(labels.indexOf('此刻')).toBe(labels.indexOf('外观') + 1)
@@ -100,7 +100,7 @@ describe('Now settings', () => {
   it('lets the user switch the ambient backdrop mode and preview scene card', async () => {
     localStorage.clear()
     await renderPane()
-    const dialog = screen.getByRole('dialog', { name: '设置' })
+    const dialog = screen.getByRole('region', { name: '设置' })
     const backdrop = within(dialog).getByRole('group', { name: '背景' })
     expect(within(backdrop).getByRole('radio', { name: '开启' })).toBeChecked()
     const sceneGroup = within(backdrop).getByRole('radiogroup', { name: '场景风格' })

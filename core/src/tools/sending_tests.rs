@@ -9,11 +9,11 @@ use crate::accounts::sync_plan::tests::config;
 use crate::secrets::test_support::MemorySecrets;
 use crate::secrets::{SecretStore, SecretStoreError, SecretValue};
 use crate::tools::{Grant, Principal, RequestContext};
-use crate::{Caller, CoreEvent, Draft, ErrorCode, MailxCore};
+use crate::{Caller, CoreEvent, Draft, ErrorCode, LettaiCore};
 
 struct Fixture {
     _directory: TempDir,
-    core: MailxCore,
+    core: LettaiCore,
     db: Connection,
     account: String,
     events: Arc<Mutex<Vec<CoreEvent>>>,
@@ -27,7 +27,7 @@ fn fixture() -> Fixture {
     let directory = TempDir::new().unwrap();
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = events.clone();
-    let (core, emails) = MailxCore::body_test_fixture_with_events(
+    let (core, emails) = LettaiCore::body_test_fixture_with_events(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[b"Content-Type: text/plain\r\n\r\nSynthetic"],
@@ -35,7 +35,7 @@ fn fixture() -> Fixture {
     )
     .unwrap();
     let account = core.get_email(&emails[0]).unwrap().summary.account_id;
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     Fixture {
         _directory: directory,
@@ -489,7 +489,7 @@ async fn sender_identity_queries_work_when_the_secret_store_is_unavailable() {
     let secrets = Arc::new(SwitchableSecrets::default());
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = events.clone();
-    let core = MailxCore::open(
+    let core = LettaiCore::open(
         directory.path(),
         secrets.clone(),
         tokio::runtime::Handle::current(),
@@ -509,7 +509,7 @@ async fn sender_identity_queries_work_when_the_secret_store_is_unavailable() {
             .unwrap()
             .id
     });
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     let f = Fixture {
         _directory: directory,
         core,

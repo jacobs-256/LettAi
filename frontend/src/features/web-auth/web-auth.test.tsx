@@ -21,7 +21,7 @@ const instanceSecurity = {
   allowCustomProxies: false,
 } satisfies import('./auth-api').WebInstanceSecurity
 
-describe('HttpMailxClient and WebAuthGate', () => {
+describe('HttpLettaiClient and WebAuthGate', () => {
   afterEach(() => {
     applySessionMetadata(null)
     vi.unstubAllGlobals()
@@ -133,7 +133,7 @@ describe('HttpMailxClient and WebAuthGate', () => {
           ok: true,
           data: {
             totpSecret: 'JBSWY3DPEHPK3PXP',
-            otpauthUri: 'otpauth://totp/MailX:admin@example.com?secret=JBSWY3DPEHPK3PXP',
+            otpauthUri: 'otpauth://totp/LettAi:admin@example.com?secret=JBSWY3DPEHPK3PXP',
             recoveryCodes: ['AAAA-1111', 'BBBB-2222'],
             session: {
               authenticated: true,
@@ -175,7 +175,7 @@ describe('HttpMailxClient and WebAuthGate', () => {
     expect(await screen.findByText('JBSWY3DPEHPK3PXP')).toBeInTheDocument()
     expect(screen.getByText('AAAA-1111')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: /进入 MailX|continue to MailX/i }))
+    await userEvent.click(screen.getByRole('button', { name: /进入 LettAi|continue to LettAi/i }))
     await waitFor(() => {
       expect(screen.getByTestId('authed-user')).toHaveTextContent('admin@example.com')
     })
@@ -469,8 +469,8 @@ describe('HttpMailxClient and WebAuthGate', () => {
               registrationSource: 'dcr',
               redirectUri: 'https://assistant.example.com/cb',
               redirectHost: 'assistant.example.com',
-              scope: 'mailx:mcp',
-              scopes: ['mailx:mcp'],
+              scope: 'lettai:mcp',
+              scopes: ['lettai:mcp'],
               state: 'st-1',
               codeChallenge: 'cc-1',
               codeChallengeMethod: 'S256',
@@ -542,8 +542,8 @@ describe('HttpMailxClient and WebAuthGate', () => {
               registrationSource: 'manual',
               redirectUri: 'https://assistant.example.com/cb',
               redirectHost: 'assistant.example.com',
-              scope: 'mailx:mcp',
-              scopes: ['mailx:mcp'],
+              scope: 'lettai:mcp',
+              scopes: ['lettai:mcp'],
               state: 'st-2',
               codeChallenge: null,
               codeChallengeMethod: null,
@@ -593,6 +593,6 @@ describe('HttpMailxClient and WebAuthGate', () => {
 
     render(<McpOAuthConsentPage user={userProp} onLoggedOut={() => undefined} />)
     expect(await screen.findByText('Unknown client_id')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Back to MailX|返回 MailX/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Back to LettAi|返回 LettAi/i })).toBeInTheDocument()
   })
 })

@@ -20,10 +20,10 @@ config.resolver.nodeModulesPaths = [path.resolve(projectRoot, "node_modules")];
 
 config.resolver.extraNodeModules = {
   "@": path.resolve(projectRoot, "src"),
-  "@mailx/generated": path.resolve(repoRoot, "frontend/src/generated"),
-  "@mailx/frontend-lib": path.resolve(repoRoot, "frontend/src/lib"),
-  "@mailx/locales": path.resolve(repoRoot, "locales"),
-  "@mailx/provider-assets": path.resolve(repoRoot, "frontend/src/assets/providers"),
+  "@lettai/generated": path.resolve(repoRoot, "frontend/src/generated"),
+  "@lettai/frontend-lib": path.resolve(repoRoot, "frontend/src/lib"),
+  "@lettai/locales": path.resolve(repoRoot, "locales"),
+  "@lettai/provider-assets": path.resolve(repoRoot, "frontend/src/assets/providers"),
 };
 
 module.exports = config;

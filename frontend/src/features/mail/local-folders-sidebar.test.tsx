@@ -49,6 +49,13 @@ describe('local folder group', () => {
     expect(screen.queryByRole('button', { name: '本地文件夹' })).not.toBeInTheDocument()
   })
 
+  it('sits above the inbox', () => {
+    sidebar([trash(), folder()])
+    const local = screen.getByRole('button', { name: '本地文件夹' })
+    const inbox = screen.getByRole('button', { name: '收件箱' })
+    expect(local.compareDocumentPosition(inbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('lists the local folders and their Trash once one exists', async () => {
     sidebar([trash(), folder()])
     await userEvent.click(screen.getByRole('button', { name: '本地文件夹' }))

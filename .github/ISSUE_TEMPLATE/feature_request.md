@@ -14,7 +14,7 @@ labels: ["enhancement"]
 
 ## Proposed solution / 期望的做法
 
-<!-- How should MailX behave? / 你希望 MailX 怎样表现？ -->
+<!-- How should LettAi behave? / 你希望 LettAi 怎样表现？ -->
 
 ## Alternatives considered / 考虑过的替代方案
 

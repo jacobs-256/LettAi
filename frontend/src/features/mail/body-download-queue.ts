@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 
 export const MAX_CONCURRENT_BODY_DOWNLOADS_PER_ACCOUNT = 2
 
@@ -105,7 +105,7 @@ export function createBodyDownloadQueue(maxPerAccount = MAX_CONCURRENT_BODY_DOWN
   }
 }
 
-export function useBodyDownloadQueue(client: MailxClient): BodyDownloadQueue {
+export function useBodyDownloadQueue(client: LettaiClient): BodyDownloadQueue {
   const queue = useMemo(() => createBodyDownloadQueue(), [])
   useEffect(() => client.onAccountRemoved(({ accountId }) => {
     queue.cancelAccount(accountId)

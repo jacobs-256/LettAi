@@ -1,4 +1,4 @@
-import type { EmailSummary, WeekStartsOn } from "@mailx/generated/accounts";
+import type { EmailSummary, WeekStartsOn } from "@lettai/generated/accounts";
 
 export type DateGroupKey =
   | "today"

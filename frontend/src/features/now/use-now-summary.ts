@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { assistantTarget, summaryTarget } from '@/features/ai/assistant-target'
 import { useAssistantRun } from '@/features/ai/use-assistant-run'
 import { useAiState } from '@/features/settings/ai-queries'
@@ -44,7 +44,7 @@ export type NowSummary = {
  * refresh (or that retry) starts another, and it asks the host to skip its cache. The finished sentence is kept here, because the run hook
  * clears its text whenever it starts a run.
  */
-export function useNowSummary({ client, enabled = true, ready, since, dayStarts }: { client: MailxClient; enabled?: boolean; ready: boolean; since: string; dayStarts: string[] }): NowSummary {
+export function useNowSummary({ client, enabled = true, ready, since, dayStarts }: { client: LettaiClient; enabled?: boolean; ready: boolean; since: string; dayStarts: string[] }): NowSummary {
   const settings = useSettings(client)
   const assistant = settings.data?.settings.assistant
   const on = enabled && assistant?.enabled === true

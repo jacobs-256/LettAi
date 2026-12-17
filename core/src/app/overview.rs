@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 pub use self::activity::{DayActivity, OverviewActivity, OverviewContact, TodayActivity};
-use super::MailxCore;
+use super::LettaiCore;
 use crate::{
     AppError,
     accounts::{
@@ -204,7 +204,7 @@ pub struct RecentAttachment {
     pub file_names: Vec<String>,
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Which of `addresses` the account has any cached mail from or to
     /// (sender, To, Cc, or a local Sent copy's recipients, Bcc included).
     /// Case-insensitive; the answer is lowercased.

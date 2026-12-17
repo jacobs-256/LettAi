@@ -3871,6 +3871,224 @@ dependencies = [
 ]
 
 [[package]]
+name = "lettai-core"
+version = "1.0.0"
+dependencies = [
+ "ammonia",
+ "argon2",
+ "async-imap",
+ "base64 0.22.1",
+ "bip39",
+ "bytes",
+ "chacha20poly1305",
+ "chrono",
+ "chrono-tz",
+ "criterion",
+ "cssparser 0.37.0",
+ "ego-tree",
+ "flate2",
+ "fs2",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hex",
+ "hkdf 0.12.4",
+ "hmac 0.12.1",
+ "html5ever 0.39.0",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "image",
+ "lettre",
+ "mail-parser",
+ "native-tls",
+ "oauth2",
+ "percent-encoding",
+ "pgp",
+ "rand 0.8.8",
+ "rcgen",
+ "resvg",
+ "roxmltree 0.21.1",
+ "rusqlite",
+ "rustix",
+ "rustls",
+ "rustls-platform-verifier",
+ "schemars 1.2.3",
+ "scraper",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "sspi",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "tokio-native-tls",
+ "tokio-rustls",
+ "tokio-socks",
+ "tower-service",
+ "ts-rs",
+ "url",
+ "uuid",
+ "whatlang",
+ "winreg",
+ "x509-parser",
+ "zeroize",
+ "zip",
+]
+
+[[package]]
+name = "lettai-desktop"
+version = "1.0.0"
+dependencies = [
+ "arboard",
+ "base64 0.22.1",
+ "block2",
+ "cc",
+ "chrono",
+ "dunce",
+ "fontdb",
+ "gtk",
+ "jsonc-parser",
+ "keyring",
+ "lettai-core",
+ "lettai-host-rpc",
+ "lettai-mcp-server",
+ "libappindicator-sys",
+ "mac-notification-sys",
+ "nondestructive",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-event-kit",
+ "objc2-foundation",
+ "percent-encoding",
+ "plist",
+ "rodio",
+ "rusqlite",
+ "rustix",
+ "security-framework 3.7.0",
+ "serde",
+ "serde_json",
+ "sys-locale",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-prevent-default",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tauri-plugin-window-state",
+ "tempfile",
+ "tokio",
+ "toml_edit 0.25.17+spec-1.1.0",
+ "uuid",
+ "winapi-util",
+ "windows",
+ "winreg",
+ "zbus 5.19.0",
+]
+
+[[package]]
+name = "lettai-host-rpc"
+version = "1.0.0"
+dependencies = [
+ "lettai-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "lettai-mcp-bridge"
+version = "1.0.0"
+dependencies = [
+ "lettai-core",
+ "lettai-mcp-server",
+ "serde_json",
+ "tauri-winres",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "lettai-mcp-server"
+version = "1.0.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "lettai-core",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lettai-mobile-ffi"
+version = "1.0.0"
+dependencies = [
+ "lettai-core",
+ "lettai-host-rpc",
+ "percent-encoding",
+ "rcgen",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "lettai-server"
+version = "1.0.0"
+dependencies = [
+ "argon2",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chacha20poly1305",
+ "chrono",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hex",
+ "hkdf 0.12.4",
+ "hmac 0.12.1",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "lettai-core",
+ "lettai-host-rpc",
+ "lettai-mcp-server",
+ "percent-encoding",
+ "ring",
+ "rmcp",
+ "rusqlite",
+ "rustix",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "tokio-stream",
+ "tower",
+ "tower-http",
+ "url",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "lettre"
 version = "0.11.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4052,224 +4270,6 @@ checksum = "4ec00bda90c6e645a54506c630c2820cd6b1890cfd2b0a169b50f74b2b8c7c86"
 dependencies = [
  "encoding_rs",
  "hashify",
-]
-
-[[package]]
-name = "mailx-core"
-version = "0.9.3"
-dependencies = [
- "ammonia",
- "argon2",
- "async-imap",
- "base64 0.22.1",
- "bip39",
- "bytes",
- "chacha20poly1305",
- "chrono",
- "chrono-tz",
- "criterion",
- "cssparser 0.37.0",
- "ego-tree",
- "flate2",
- "fs2",
- "futures-util",
- "getrandom 0.3.4",
- "hex",
- "hkdf 0.12.4",
- "hmac 0.12.1",
- "html5ever 0.39.0",
- "http-body-util",
- "hyper",
- "hyper-util",
- "image",
- "lettre",
- "mail-parser",
- "native-tls",
- "oauth2",
- "percent-encoding",
- "pgp",
- "rand 0.8.8",
- "rcgen",
- "resvg",
- "roxmltree 0.21.1",
- "rusqlite",
- "rustix",
- "rustls",
- "rustls-platform-verifier",
- "schemars 1.2.3",
- "scraper",
- "serde",
- "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "sspi",
- "subtle",
- "tempfile",
- "tokio",
- "tokio-native-tls",
- "tokio-rustls",
- "tokio-socks",
- "tower-service",
- "ts-rs",
- "url",
- "uuid",
- "whatlang",
- "winreg",
- "x509-parser",
- "zeroize",
- "zip",
-]
-
-[[package]]
-name = "mailx-desktop"
-version = "0.9.3"
-dependencies = [
- "arboard",
- "base64 0.22.1",
- "block2",
- "cc",
- "chrono",
- "dunce",
- "fontdb",
- "gtk",
- "jsonc-parser",
- "keyring",
- "libappindicator-sys",
- "mac-notification-sys",
- "mailx-core",
- "mailx-host-rpc",
- "mailx-mcp-server",
- "nondestructive",
- "objc2",
- "objc2-app-kit",
- "objc2-event-kit",
- "objc2-foundation",
- "percent-encoding",
- "plist",
- "rodio",
- "rusqlite",
- "rustix",
- "security-framework 3.7.0",
- "serde",
- "serde_json",
- "sys-locale",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-prevent-default",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tauri-plugin-window-state",
- "tempfile",
- "tokio",
- "toml_edit 0.25.17+spec-1.1.0",
- "uuid",
- "winapi-util",
- "windows",
- "winreg",
- "zbus 5.19.0",
-]
-
-[[package]]
-name = "mailx-host-rpc"
-version = "0.9.3"
-dependencies = [
- "mailx-core",
- "serde",
- "serde_json",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "mailx-mcp-bridge"
-version = "0.9.3"
-dependencies = [
- "mailx-core",
- "mailx-mcp-server",
- "serde_json",
- "tauri-winres",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "mailx-mcp-server"
-version = "0.9.3"
-dependencies = [
- "getrandom 0.3.4",
- "mailx-core",
- "rmcp",
- "serde",
- "serde_json",
- "subtle",
- "tempfile",
- "tokio",
- "uuid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "mailx-mobile-ffi"
-version = "0.9.3"
-dependencies = [
- "mailx-core",
- "mailx-host-rpc",
- "percent-encoding",
- "rcgen",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "mailx-server"
-version = "0.9.3"
-dependencies = [
- "argon2",
- "axum",
- "base64 0.22.1",
- "bytes",
- "chacha20poly1305",
- "chrono",
- "futures-util",
- "getrandom 0.3.4",
- "hex",
- "hkdf 0.12.4",
- "hmac 0.12.1",
- "http",
- "http-body-util",
- "hyper",
- "hyper-rustls",
- "hyper-util",
- "mailx-core",
- "mailx-host-rpc",
- "mailx-mcp-server",
- "percent-encoding",
- "ring",
- "rmcp",
- "rusqlite",
- "rustix",
- "rustls",
- "rustls-platform-verifier",
- "serde",
- "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "subtle",
- "tempfile",
- "tokio",
- "tokio-stream",
- "tower",
- "tower-http",
- "url",
- "uuid",
- "zeroize",
 ]
 
 [[package]]

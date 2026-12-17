@@ -6,7 +6,7 @@ export function draftHtmlIsEmpty(html: string): boolean {
   const template = document.createElement('template')
   template.innerHTML = html
   // An untouched default signature block does not count as user-authored body content.
-  template.content.querySelectorAll('div[data-mailx-signature]').forEach((node) => node.remove())
+  template.content.querySelectorAll('div[data-lettai-signature]').forEach((node) => node.remove())
   return !template.content.textContent?.trim() && !template.content.querySelector('a[href], img[src^="cid:"]')
 }
 
@@ -14,10 +14,10 @@ export function draftHtmlIsEmpty(html: string): boolean {
 export function extractSignatureBlock(html: string): { signatureId: string; innerHtml: string } | null {
   const template = document.createElement('template')
   template.innerHTML = html
-  const block = template.content.querySelector('div[data-mailx-signature]')
+  const block = template.content.querySelector('div[data-lettai-signature]')
   if (!block) return null
   return {
-    signatureId: block.getAttribute('data-mailx-signature') ?? '',
+    signatureId: block.getAttribute('data-lettai-signature') ?? '',
     innerHtml: block.innerHTML.trim(),
   }
 }
@@ -28,7 +28,7 @@ export function mergeDraftSignature(html: string, savedHtml: string, kind: Draft
   saved.innerHTML = savedHtml
   const body = document.createElement('template')
   body.innerHTML = html
-  const selector = 'div[data-mailx-signature]'
+  const selector = 'div[data-lettai-signature]'
   const replacement = Array.from(saved.content.children).find((element) => element.matches(selector))
   const blocks = Array.from(body.content.children)
   const existing = blocks.filter((element) => element.matches(selector))
@@ -64,11 +64,11 @@ const FINGERPRINT_IGNORED = /[\s\u0085\u200b\ufeff]/gu
 export function untouchedFingerprint(subject: string, html: string, templateFiles = 0): string {
   const template = document.createElement('template')
   template.innerHTML = html
-  template.content.querySelectorAll('div[data-mailx-signature]').forEach((node) => node.remove())
+  template.content.querySelectorAll('div[data-lettai-signature]').forEach((node) => node.remove())
   // A variable chip's label follows the UI language, and a filled value is the app's while its text is unchanged;
   // only their presence is content. An edited value counts as text (the core demotes it on the next save).
-  template.content.querySelectorAll('span[data-mailx-var]').forEach((node) => {
-    const value = node.getAttribute('data-mailx-value')
+  template.content.querySelectorAll('span[data-lettai-var]').forEach((node) => {
+    const value = node.getAttribute('data-lettai-value')
     if (value === null || node.textContent === value) node.textContent = ''
   })
   const text = template.content.textContent ?? ''

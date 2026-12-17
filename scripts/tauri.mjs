@@ -45,14 +45,14 @@ export function developmentArgs(args, platform = process.platform, executable = 
 export function validateRunnerEnvironment(env = process.env) {
   for (const target of targets) {
     const variable = `CARGO_TARGET_${target.toUpperCase().replaceAll("-", "_")}_RUNNER`;
-    if (env[variable]) throw new Error(`Unset ${variable} before using the MailX development signing runner.`);
+    if (env[variable]) throw new Error(`Unset ${variable} before using the LettAi development signing runner.`);
   }
 }
 
 export function developmentBinary(candidate) {
   const binary = realpathSync.native(candidate);
-  if (basename(binary) !== "mailx-desktop" || basename(dirname(binary)) !== "debug") {
-    throw new Error("The development signing runner only accepts a debug/mailx-desktop executable.");
+  if (basename(binary) !== "lettai-desktop" || basename(dirname(binary)) !== "debug") {
+    throw new Error("The development signing runner only accepts a debug/lettai-desktop executable.");
   }
   return binary;
 }

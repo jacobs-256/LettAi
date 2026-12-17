@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { Folder, LocalFolderSave } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { buildFolderTree, type FolderNode } from './folder-tree'
 import { folderLabel } from './mailbox'
 import { LocalFolderDialog } from './local-folder-dialog'
@@ -30,7 +30,7 @@ function flatten(nodes: FolderNode[], depth = 0): { folder: Folder; depth: numbe
 export function SaveToLocalDialog({ request, folders, client, onClose, onSaved, onFoldersChanged }: {
   request: SaveToLocalRequest
   folders: Folder[]
-  client: MailxClient
+  client: LettaiClient
   onClose: () => void
   onSaved: (save: LocalFolderSave) => void
   onFoldersChanged: () => void

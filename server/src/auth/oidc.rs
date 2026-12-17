@@ -4,7 +4,7 @@
 //! on key rotation, Authorization Code + mandatory PKCE `S256`, `RS256` & `EdDSA` ID token
 //! verification via `ring`, strict `iss`/`aud`/`exp`/`iat`/`nonce` checks, optional
 //! `userinfo_endpoint` claim enrichment, OAuth Bearer Access Token verification via
-//! UserInfo or JWKS, and `MAILX_OIDC_ALLOWED_SUBS`.
+//! UserInfo or JWKS, and `LETTAI_OIDC_ALLOWED_SUBS`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -73,7 +73,7 @@ impl tower::Service<http::Uri> for OidcConnector {
                 } else {
                     80
                 });
-            mailx_core::connect_outbound_tcp(host, port)
+            lettai_core::connect_outbound_tcp(host, port)
                 .await
                 .map(TokioIo::new)
         })
@@ -356,7 +356,7 @@ impl OidcAuthProvider {
                         && !self.config.allowed_subs.contains(subject)
                     {
                         return Err(BearerVerifyError::Unauthorized(
-                            "subject is not in MAILX_OIDC_ALLOWED_SUBS".to_owned(),
+                            "subject is not in LETTAI_OIDC_ALLOWED_SUBS".to_owned(),
                         ));
                     }
                     let display_name = uinfo.name.or(uinfo.preferred_username).unwrap_or_default();
@@ -489,7 +489,7 @@ impl OidcAuthProvider {
         }
         if !self.config.allowed_subs.is_empty() && !self.config.allowed_subs.contains(subject) {
             return Err(BearerVerifyError::Unauthorized(
-                "subject is not in MAILX_OIDC_ALLOWED_SUBS".to_owned(),
+                "subject is not in LETTAI_OIDC_ALLOWED_SUBS".to_owned(),
             ));
         }
         let expected_origin = expected_resource.trim_end_matches("/mcp");
@@ -614,7 +614,7 @@ impl OidcAuthProvider {
             && !self.config.allowed_subs.contains(claims.sub.trim())
         {
             return Err(OidcCallbackError::consumed(
-                "subject is not in MAILX_OIDC_ALLOWED_SUBS",
+                "subject is not in LETTAI_OIDC_ALLOWED_SUBS",
             ));
         }
 

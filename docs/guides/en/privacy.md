@@ -1,27 +1,27 @@
 ---
 title: Privacy
-description: What MailX keeps on your computer, what it connects to, and when it sends anything.
+description: What LettAi keeps on your computer, what it connects to, and when it sends anything.
 sidebar:
   order: 90
 ---
 
-MailX has no mail server of its own. The desktop app stores mail and passwords on your own computer. MailX collects no usage data.
+LettAi has no mail server of its own. The desktop app stores mail and passwords on your own computer. LettAi collects no usage data.
 
 ## Kept on your computer
 
-- **Mail**: message lists, downloaded messages, drafts and attachments are stored locally. MailX does not encrypt these files itself, so protect your computer with a password. A POP3 mailbox downloads every message whole; whether the server keeps its copy is up to the setting you choose, and deleting the server copy leaves this device's copy in place.
+- **Mail**: message lists, downloaded messages, drafts and attachments are stored locally. LettAi does not encrypt these files itself, so protect your computer with a password. A POP3 mailbox downloads every message whole; whether the server keeps its copy is up to the setting you choose, and deleting the server copy leaves this device's copy in place.
 - **Passwords and keys**: kept in the system's own password store (macOS Keychain, Windows Credential Manager or the Secret Service on Linux) and never shown again.
 - **AI chats, email summaries and translations**: stored locally.
 
-Verification codes are recognized locally. Automatically copying incoming codes is off by default; enabling it replaces the system clipboard. Clipboard history and other apps with clipboard access may retain the text. Cross-device clipboard tools handle transmission and storage under their own settings and privacy policies. MailX does not connect directly to keyboard services or revoke copies on other devices.
+Verification codes are recognized locally. Automatically copying incoming codes is off by default; enabling it replaces the system clipboard. Clipboard history and other apps with clipboard access may retain the text. Cross-device clipboard tools handle transmission and storage under their own settings and privacy policies. LettAi does not connect directly to keyboard services or revoke copies on other devices.
 
-## What MailX connects to
+## What LettAi connects to
 
 | Connection | When | What is sent |
 | --- | --- | --- |
 | Your mail provider | Signing in, receiving and sending mail, and downloading recent inbox messages if enabled | Your sign-in details and your mail |
 | Microsoft sign-in and mail service | Adding an Outlook or Microsoft 365 account, staying signed in, and syncing or sending mail | Sign-in details and your mail (directly over encrypted HTTPS to Microsoft's sign-in and mail service; your password is typed only in the browser) |
-| GitHub or CNB | Checking for and downloading updates at launch and while running (GitHub by default, or CNB if selected under Settings → About; falls back to the other source if unreachable; automatic download can be turned off); and running a connectivity check to GitHub only when you click the test button in Settings → Network or Settings → Sync & Backup | No mail content or account data |
+| GitHub, then CNB if needed | Checking for and downloading updates at launch and while running (always GitHub first, then the CNB mirror if GitHub is unreachable; automatic download can be turned off); and running a connectivity check to GitHub only when you click the test button in Settings → Network or Settings → Sync & Backup | No mail content or account data |
 | A translation service | After you agree to and use translation | The subject and text of the message |
 | The AI provider you add | After you agree to and use AI | See below |
 | models.dev | Opening AI settings | Downloads the public list of AI providers and models and their icons; no mail content or keys |
@@ -32,21 +32,21 @@ Verification codes are recognized locally. Automatically copying incoming codes 
 
 ## What AI sends
 
-MailX asks before the first use. After that, to do what you ask, it sends what you type and, from the mail or drafts involved, the text, subject, sender, recipients, date and attachment names. The assistant searches and reads mail to answer you, so several messages may be involved; in Settings you choose which mailboxes it may read. The contents of attachments and pictures are not sent.
+LettAi asks before the first use. After that, to do what you ask, it sends what you type and, from the mail or drafts involved, the text, subject, sender, recipients, date and attachment names. The assistant searches and reads mail to answer you, so several messages may be involved; in Settings you choose which mailboxes it may read. The contents of attachments and pictures are not sent.
 
 If you turn on summarizing emails as you open them, or always summarize certain senders, that mail is sent when you open it. Both are off by default.
 
 With a model that runs on your computer, such as Ollama, mail goes only to that model. Magpie also runs locally, but it may forward requests to the upstream services you configured, so those requests may leave your computer. You can take back your agreement at any time in Settings.
 
-Each mail account can have its own proxy. If the proxy cannot be reached, MailX stops; it never quietly connects without it.
+Each mail account can have its own proxy. If the proxy cannot be reached, LettAi stops; it never quietly connects without it.
 
-Read and star state on a POP3 mailbox stays on this computer and is not written back to your provider, so other devices will not see those changes. If you turn off encryption for a POP3 account, the receiving password and the full messages it downloads travel in plain text, and MailX asks you to confirm that when you add or edit the connection.
+Read and star state on a POP3 mailbox stays on this computer and is not written back to your provider, so other devices will not see those changes. If you turn off encryption for a POP3 account, the receiving password and the full messages it downloads travel in plain text, and LettAi asks you to confirm that when you add or edit the connection.
 
 ## Letting other AI tools use your mail
 
-MailX can let other AI tools on this computer read and handle your mail. This is off by default. Once on, connected tools can access all accounts, manage drafts, add and export attachments, and send mail directly without asking for each message; they may pass mail content to their own AI provider. Moving received mail to Trash is also off by default and requires a separate confirmation dialog; even when enabled, connected tools can only move messages outside Trash into each account’s Trash folder and can never empty Trash or permanently delete mail. You can turn off either permission in Settings at any time (turning off MCP also clears the Trash permission so re-enabling requires confirming again).
+LettAi can let other AI tools on this computer read and handle your mail. This is off by default. Once on, connected tools can access all accounts, manage drafts, add and export attachments, and send mail directly without asking for each message; they may pass mail content to their own AI provider. Moving received mail to Trash is also off by default and requires a separate confirmation dialog; even when enabled, connected tools can only move messages outside Trash into each account’s Trash folder and can never empty Trash or permanently delete mail. You can turn off either permission in Settings at any time (turning off MCP also clears the Trash permission so re-enabling requires confirming again).
 
-## When you self-host MailX Server
+## When you self-host LettAi Server
 
 The instance stores each user's mail, drafts, attachments and settings on its own disk. It encrypts mailbox credentials in the user's vault. The administrator controls the host, backups and master key. Browser sign-in can use a local password and TOTP or an identity provider configured by the administrator. Mailbox device authorization connects to the mailbox provider.
 

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { EmailDetail, EmailPage, EmailSummary, Folder, OutboxChanged, SentCopiesChanged } from '@/generated/accounts'
 import { exampleAccount, exampleFolderSyncState, exampleSyncState, testClient } from '@/features/accounts/test-fixtures'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { Toaster } from '@/components/ui/toast'
 import { withTitleBar } from '@/test/title-bar'
 import { Workbench } from './workbench'
@@ -40,7 +40,7 @@ function setup() {
   client.listEmails.mockImplementation(async (query) => page(query.folderRole === 'inbox' ? [] : stored))
   client.getEmail.mockImplementation(async (id) => {
     const found = stored.find((item) => item.id === id)
-    if (!found) throw new MailxClientError({ code: 'notFound', message: '内容不存在。', field: null })
+    if (!found) throw new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null })
     return detail(found)
   })
   let outbox: (change: OutboxChanged) => void = () => undefined
@@ -97,7 +97,7 @@ describe('local sent copies in the Sent folder', () => {
 
   it('shows a toast when a list removal fails without an open reader', async () => {
     const { client } = setup()
-    client.removeLocalCopy.mockRejectedValue(new MailxClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+    client.removeLocalCopy.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
     render(withTitleBar(<><Workbench client={client} /><Toaster /></>))
     await userEvent.click((await screen.findAllByRole('button', { name: '已发送' }))[0])
     const list = await screen.findByRole('list', { name: '邮件列表' })
@@ -111,7 +111,7 @@ describe('local sent copies in the Sent folder', () => {
 
   it('keeps the reader and shows the error when the removal fails', async () => {
     const { client } = setup()
-    client.removeLocalCopy.mockRejectedValue(new MailxClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+    client.removeLocalCopy.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
     await openSentCopy(client)
     await userEvent.click(within(screen.getByRole('toolbar', { name: '邮件操作' })).getByRole('button', { name: '从本机移除' }))
     await userEvent.click(await screen.findByRole('button', { name: '移除' }))

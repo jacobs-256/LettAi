@@ -9,7 +9,7 @@ import { ASSISTANT_DEFAULT, ASSISTANT_MAX, ASSISTANT_MIN, clampAssistantWidth } 
 import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
 import type { Account, ChatContext, Folder } from '@/generated/accounts'
 import type { Mailbox } from '@/features/mail/mailbox'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { AiConsentDialog } from './ai-consent-dialog'
 import { AiMark } from './ai-mark'
@@ -294,7 +294,7 @@ export function AssistantIsland(props: Omit<IslandProps, 'chat'>) {
 }
 
 type IslandProps = {
-  client: MailxClient
+  client: LettaiClient
   chat: NonNullable<ReturnType<typeof useSharedAssistantChat>>
   service: string
   view: AssistantView | null

@@ -5,7 +5,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { SidebarLeft01Icon, SidebarLeftIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { NAV_DEFAULT, NAV_MAX, NAV_MIN, NAV_RAIL, NAV_SNAP, clampNavWidth } from './nav-width'
+import { NAV_DEFAULT, NAV_GUTTER, NAV_MAX, NAV_MIN, NAV_RAIL, NAV_SNAP, clampNavWidth } from './nav-width'
 
 /** Where the sidebar is headed: its full width, and whether it is folded to the rail. */
 export type NavSize = { width: number; folded: boolean }
@@ -29,8 +29,9 @@ type NavRailProps = {
 
 /**
  * The navigation column on the canvas, either the full sidebar or its icon
- * rail. The 0.5rem gutter on the right doubles as the resize handle: dragging
- * the sidebar below `NAV_SNAP` folds it, and dragging the rail past it opens it.
+ * rail. A 4px gutter on the right keeps the island off the navigation; the
+ * resize handle is wider and overlaps the sidebar. Dragging the sidebar
+ * below `NAV_SNAP` folds it, and dragging the rail past it opens it.
  */
 export function NavRail({ folded, label, width, resizing, onResizeStart, onResize, onResizeEnd, children, rail, className }: NavRailProps) {
   useTranslation()
@@ -80,15 +81,15 @@ export function NavRail({ folded, label, width, resizing, onResizeStart, onResiz
       aria-label={label}
       data-slot="nav-rail"
       data-state={folded ? 'collapsed' : 'expanded'}
-      style={{ width: (folded ? NAV_RAIL : width) + 8 }}
+      style={{ width: (folded ? NAV_RAIL : width) + NAV_GUTTER }}
       className={cn(
         'relative shrink-0 text-sidebar-foreground transition-[width] duration-200 ease-linear motion-reduce:transition-none',
         resizing && 'transition-none',
         className,
       )}
     >
-      {/* When folded, span the 8px right gutter too so rail icons sit optically centered between the window edge and the island (the 8px handle still stays clear of the 32px buttons). */}
-      <div style={{ width: folded ? NAV_RAIL + 8 : width }} className="flex h-full flex-col overflow-hidden">
+      {/* When folded, span the gutter too so rail icons sit optically centered between the window edge and the island. */}
+      <div style={{ width: folded ? NAV_RAIL + NAV_GUTTER : width }} className="flex h-full flex-col overflow-hidden">
         {folded ? rail : children}
       </div>
       <div

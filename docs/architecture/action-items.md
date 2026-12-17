@@ -78,9 +78,9 @@
 ## 3. 安全与隔离不变量
 
 1. **正文空 sandbox 零降级与协议扩展**：
-   - 正文高亮**只能使用 `<a>` 标签**（iframe 无 JS，`<span>` 无法触发导航），由 L1 标注阶段写入受控属性 `data-mailx-action="<index>"`、类名 `mailx-detected-action` 与 `title` 提示。
-   - `core/src/mail/render/html.rs` 新增 `ACTION_SLOT` 与 `ResourceBinding::Action { index }`，在 `bind()` 中剥离全部 `data-mailx-*` 属性，并扩展 `valid_resource_url` 对锚点放行 `/action/` 路径；`numbered_links` 模式下不绑定 `href`（高亮不可点击）。
-   - `desktop/src/body_protocol.rs` 在 `parse_route`、`navigation()` 与 `resource()` 的 204 兜底分支均新增 `Route::Action { id, index, token }`，拦截跳转并向主窗口发送独立事件 `mailx://action-item-request`（不复用 `LINK_EVENT`）。
+   - 正文高亮**只能使用 `<a>` 标签**（iframe 无 JS，`<span>` 无法触发导航），由 L1 标注阶段写入受控属性 `data-lettai-action="<index>"`、类名 `lettai-detected-action` 与 `title` 提示。
+   - `core/src/mail/render/html.rs` 新增 `ACTION_SLOT` 与 `ResourceBinding::Action { index }`，在 `bind()` 中剥离全部 `data-lettai-*` 属性，并扩展 `valid_resource_url` 对锚点放行 `/action/` 路径；`numbered_links` 模式下不绑定 `href`（高亮不可点击）。
+   - `desktop/src/body_protocol.rs` 在 `parse_route`、`navigation()` 与 `resource()` 的 204 兜底分支均新增 `Route::Action { id, index, token }`，拦截跳转并向主窗口发送独立事件 `lettai://action-item-request`（不复用 `LINK_EVENT`）。
    - **可信序号映射与查询**：宿主在服务端按 `Document`（即 `document_token`）持有 L1 `index → DetectedActionItem` 映射；`revoke_all` 或 `retry_images` 更换令牌时旧映射随之作废。点击事件携带 `emailId`、`documentToken`、`index`、`requestId`，前端按当前视图代次核对。宿主另提供与 `list_links` 同级的受控命令（如 `list_document_actions(emailId, documentToken)`）供前端读取 L1 命中数与条目，驱动引导横幅与自动 L2 触发。
    - **邮件自带 CSS 边界**：邮件 `<style>` 理论上可隐藏高亮或将普通链接伪装成虚线，但普通链接仍受 `canonical_link`（仅放行 `http/https/mailto`）约束并走外链流程，邮件无法构造或触发 `/action/` 路由。
 2. **防范 Prompt Injection（绝不自动写入系统）**：
@@ -88,7 +88,7 @@
 3. **RFC 5545 `.ics` 防外发与防注入生成规范**：
    - **固定 `METHOD:PUBLISH`**：即便源头为 L0 `METHOD:REQUEST`，导出给系统日历的 `.ics` 一律固定为 `METHOD:PUBLISH`，并**剥离 `ORGANIZER`、`ATTENDEE` 与 `VALARM`**，避免系统日历自动向外发送 RSVP 邮件。
    - **严格转义与折行**：所有属性名硬编码不取自输入；值中的 `\`、`;`、`,` 与换行严格转义（换行转为字面 `\n`，禁止裸 `\r` / `\n` 注入）；按 RFC 5545 要求在 UTF-8 字符边界按 75 字节折行；`TZID` 等参数值仅允许白名单字符并按规范加引号。
-   - **稳定 `UID`**：基于 `email_id` 与条目稳定键派生确定性 `UID`（如 `<sha256_prefix>@mailx.local`），防止用户重复点击添加时在日历中产生重复事件。
+   - **稳定 `UID`**：基于 `email_id` 与条目稳定键派生确定性 `UID`（如 `<sha256_prefix>@lettai.local`），防止用户重复点击添加时在日历中产生重复事件。
 4. **受控临时文件生命周期**：
    - 唤起系统日历时，将 `.ics` 写入应用私有临时目录下的随机文件名（不含未清洗的邮件主题），Unix 平台设权限 `0600`。
    - 因系统日历异步读取文件，**不做短时超时删除**，改为保留至**下次应用启动时**统一清理旧临时文件。
@@ -199,7 +199,7 @@ L0、正文内 L1 高亮、L2 条目点击后**全部**进入同一个轻量编�
 
 1. **L0 `.ics` 解析与生成（`core` 单元测试）**：覆盖会议邀请、全天事件、重复规则（`RRULE`/`EXDATE`/`RECURRENCE-ID`）、Windows 时区映射、`UID` 去重、`METHOD:CANCEL`、超限/畸形拒绝；验证生成 `.ics` 强制 `METHOD:PUBLISH`、剥离 `ORGANIZER`/`ATTENDEE`/`VALARM`、75 字节 UTF-8 安全折行、CRLF 注入防线及稳定 `UID`。
 2. **L1 本地规则与降噪（`core` 单元测试 + 合成样本）**：覆盖中英文绝对/相对日期（验证基于 `Date` 发件人时区推算及缺失回退）、强行动信号待办短语、客套话与验证码“10 分钟内有效”排除、跳过链接/代码/引用块/`<details>`、预算上限，以及草稿与已发送不运行。
-3. **HTML 标注与协议隔离（`core` + `desktop` 测试）**：验证 L1 在 `translate::apply` 之后、`bind_resources` 之前执行且不影响译文片段计数；验证 `data-mailx-action` 仅注入安全文本节点、邮件原文无法伪造 `/action/` 路由（`canonical_link` 拦截）；验证 `Route::Action` 不跳页、切换代次与 `revoke_all` / `retry_images` 换令牌后旧映射失效，以及 `numbered_links` 模式下高亮不可点。
+3. **HTML 标注与协议隔离（`core` + `desktop` 测试）**：验证 L1 在 `translate::apply` 之后、`bind_resources` 之前执行且不影响译文片段计数；验证 `data-lettai-action` 仅注入安全文本节点、邮件原文无法伪造 `/action/` 路由（`canonical_link` 拦截）；验证 `Route::Action` 不跳页、切换代次与 `revoke_all` / `retry_images` 换令牌后旧映射失效，以及 `numbered_links` 模式下高亮不可点。
 4. **L2 AI 提取与持久化（`core` 单元测试）**：验证全部 4 项可用条件、外发同意门禁、AI 返回 URL 必须在邮件净化后 `links` 白名单内（否则丢弃）、控制/Bidi 字符清洗、切换取消与停留去抖、IANA 时区哈希失效、重新提取保留 `added` 且清除 `dismissed`、删邮件级联清理与清除 AI 缓存同步清空。
 5. **前端交互与视觉（Vitest + 浏览器预览）**：验证工具栏「AI」Popover 分段切换、引导横幅出现条件、L0/L2 合并条折叠与 AI 流光/300ms 淡出/无边框约束、统一编辑确认弹层及日程/待办互转、键盘 `Tab` 聚焦与读屏名称。
 6. **三平台实机验收（第一阶段收口）**：在 macOS / Windows / Linux 实机验证浅/深主题（`MailTheme::Follow` 与 `Light`）下的正文高亮显示与点击（不跳页、不丢滚动位置）、`.ics` 唤起系统默认日历及打开失败回退保存，以及待办复制与 `.ics (VTODO)` 导出表现；第二阶段另行补充已签名公证 macOS 包的 EventKit 权限与写入验收。

@@ -186,9 +186,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          sidecar=$(find desktop/binaries -maxdepth 1 -name 'mailx-mcp-*windows*.exe' | head -n 1)
+          sidecar=$(find desktop/binaries -maxdepth 1 -name 'lettai-mcp-*windows*.exe' | head -n 1)
           test -n "$sidecar"
-          bun scripts/check-windows-binaries.mjs --platform "${{ matrix.name }}" target/release/mailx-desktop.exe "$sidecar"
+          bun scripts/check-windows-binaries.mjs --platform "${{ matrix.name }}" target/release/lettai-desktop.exe "$sidecar"
       # A binary built with an older SDK runs in compatibility mode on macOS 26
       # and later: the traffic lights change size and no longer sit where the
       # title bar layout expects them.
@@ -246,7 +246,7 @@ jobs:
           spctl --assess --type exec --verbose=4 "$app" || fail "Gatekeeper rejects the app."
           # The bundled MCP sidecar is a nested executable and must carry the
           # same signature as the app around it.
-          sidecar=$(find "$app/Contents/MacOS" -maxdepth 1 -name 'mailx-mcp*' -type f | head -n 1)
+          sidecar=$(find "$app/Contents/MacOS" -maxdepth 1 -name 'lettai-mcp*' -type f | head -n 1)
           test -n "$sidecar" || fail "The MCP sidecar is missing from the app."
           codesign --verify --strict --verbose=2 "$sidecar" || fail "The MCP sidecar signature does not verify."
           codesign --verify --strict --verbose=2 "$dmg" || fail "The disk image signature does not verify."
@@ -263,7 +263,7 @@ jobs:
             -exec cp -v {} dist-release/ \;
           # Name every asset after the operating system it installs on, so a
           # download is chosen by OS and architecture is only the suffix:
-          #   MailX_<version>_macos-arm64.dmg, MailX_<version>_windows-x64-setup.exe
+          #   LettAi_<version>_macos-arm64.dmg, LettAi_<version>_windows-x64-setup.exe
           bun scripts/release-assets.mjs \
             --dir dist-release \
             --version "${{ needs.verify.outputs.version }}" \
@@ -276,7 +276,7 @@ jobs:
           PLATFORM: ${{ matrix.name }}
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
-          asset="dist-release/MailX_${VERSION}_${PLATFORM}"
+          asset="dist-release/LettAi_${VERSION}_${PLATFORM}"
           bash scripts/build-linux-installers.sh --check "$PLATFORM" "$asset.deb" "$asset.rpm" "$asset.AppImage"
           test -s "$asset.AppImage.sig"
 
@@ -350,5 +350,5 @@ jobs:
           fi
           gh release create "$TAG" dist/* \
             --draft --verify-tag \
-            --title "MailX $VERSION" \
+            --title "LettAi $VERSION" \
             --notes-file release-notes.md

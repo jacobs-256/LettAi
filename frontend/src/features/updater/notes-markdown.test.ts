@@ -30,7 +30,7 @@ describe('release notes rendering', () => {
       expect(inline.some((node) => node.kind === 'link'), bad).toBe(false)
       expect(inline.every((node) => node.kind !== 'link' || node.url.startsWith('https://')), bad).toBe(true)
     }
-    expect(safeLink('https://github.com/GuqierMcl/MailX/releases/tag/v0.2.0')).not.toBeNull()
+    expect(safeLink('https://github.com/jacobs-256/LettAi/releases/tag/v0.2.0')).not.toBeNull()
   })
 
   it('parses the supported subset and shows the rest as written', () => {
@@ -84,21 +84,21 @@ describe('release notes rendering', () => {
   it('localizes bilingual CHANGELOG sections for zh-CN and en, keeping PR links apart', () => {
     const sample = [
       '### 🚀 Feature',
-      '- 163 / 126 / yeah.net use `MailX_<版本>_app` icons. / 163 / 126 / yeah.net 使用 `MailX_<版本>_app` 图标。 ([#366](https://github.com/GuqierMcl/MailX/pull/366), [#373](https://github.com/GuqierMcl/MailX/pull/373))',
+      '- 163 / 126 / yeah.net use `LettAi_<版本>_app` icons. / 163 / 126 / yeah.net 使用 `LettAi_<版本>_app` 图标。 ([#366](https://github.com/jacobs-256/LettAi/pull/366), [#373](https://github.com/jacobs-256/LettAi/pull/373))',
       '### 🩹 Fixed',
-      '- Fix export extension. / 修复导出扩展名缺失。 ([#377](https://github.com/GuqierMcl/MailX/pull/377))',
+      '- Fix export extension. / 修复导出扩展名缺失。 ([#377](https://github.com/jacobs-256/LettAi/pull/377))',
     ].join('\n')
 
     const zh = parseNotes(sample, 'zh-CN')
     expect(zh[0]).toEqual({ kind: 'heading', level: 3, children: [{ kind: 'text', text: '🚀 新功能' }] })
     expect(zh[1].kind === 'list' && zh[1].references).toEqual([
       [
-        { text: '#366', url: 'https://github.com/GuqierMcl/MailX/pull/366' },
-        { text: '#373', url: 'https://github.com/GuqierMcl/MailX/pull/373' },
+        { text: '#366', url: 'https://github.com/jacobs-256/LettAi/pull/366' },
+        { text: '#373', url: 'https://github.com/jacobs-256/LettAi/pull/373' },
       ],
     ])
     expect(JSON.stringify(zh[1])).toContain('163 / 126 / yeah.net 使用')
-    expect(JSON.stringify(zh[1])).not.toContain('use `MailX')
+    expect(JSON.stringify(zh[1])).not.toContain('use `LettAi')
     expect(zh[2]).toEqual({ kind: 'heading', level: 3, children: [{ kind: 'text', text: '🩹 修复' }] })
 
     const en = parseNotes(sample, 'en')
@@ -112,7 +112,7 @@ describe('release notes rendering', () => {
   it('keeps bilingual text intact for other future languages and non-bilingual bullets', () => {
     const sample = [
       '### ✨ Optimization',
-      '- Faster queries. / 更快查询。 ([#376](https://github.com/GuqierMcl/MailX/pull/376))',
+      '- Faster queries. / 更快查询。 ([#376](https://github.com/jacobs-256/LettAi/pull/376))',
       '- Standalone note without separator.',
     ].join('\n')
 

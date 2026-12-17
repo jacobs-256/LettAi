@@ -2,7 +2,7 @@
 //! here) plus providers and model facts trimmed from models.dev.
 //!
 //! models.dev is fetched on demand through the AI route, with the stored ETag,
-//! trimmed to what MailX uses and cached as one JSON file. A failed fetch
+//! trimmed to what LettAi uses and cached as one JSON file. A failed fetch
 //! keeps the old cache. Models are kept internally to label model lists; the
 //! IPC catalog carries providers only.
 

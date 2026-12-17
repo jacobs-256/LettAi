@@ -3,7 +3,7 @@ import type { CustomFolders, Seed } from '@/lib/mock-client'
 import type { SeedChat } from '@/lib/mock-conversations'
 
 /**
- * Fictitious data for screenshots (`?seed=showcase`, or `VITE_MAILX_SEED=showcase` in the desktop dev build).
+ * Fictitious data for screenshots (`?seed=showcase`, or `VITE_LETTAI_SEED=showcase` in the desktop dev build).
  * People, services and organizations are invented and use reserved example domains; mailbox addresses on
  * real providers use obvious demo names so the provider icons and sign-in kinds look like the real thing.
  * The bodies are plain text so the reader needs no HTML document.
@@ -419,7 +419,7 @@ Lena Fischer`,
   {
     account: PERSONAL,
     from: { name: 'Example Accounts', address: 'login@example.org' },
-    subject: 'Your MailX verification code',
+    subject: 'Your LettAi verification code',
     text: 'Hello Alex,\n\nYour verification code is: 001234\n\nUse this code to sign in. This is a synthetic preview message.',
     verificationCode: '001234',
     hoursAgo: 0.03,
@@ -446,7 +446,7 @@ type ChatRefs = {
 function chats(zh: boolean, refs: ChatRefs): SeedChat[] {
   const card = (label: string, subject: string) => {
     const id = refs.email(subject)
-    return id ? `[${label}](mailx://email/${id})` : label
+    return id ? `[${label}](lettai://email/${id})` : label
   }
   const ids = (...subjects: string[]) => subjects.map(refs.email).filter((id): id is string => id !== null)
   const tool = (callId: string, name: string, summary: ChatTurnTool['summary'], textOffset = 0): ChatTurnTool =>

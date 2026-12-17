@@ -1,4 +1,4 @@
-use mailx_core::{AccountSyncState, MailxCore, SyncPhase};
+use lettai_core::{AccountSyncState, LettaiCore, SyncPhase};
 use tauri::{AppHandle, Emitter, EventTarget, Manager};
 
 use crate::{state::DesktopState, window_chrome::MAIN_WINDOW};
@@ -13,7 +13,7 @@ pub(crate) fn after_sync(app: &AppHandle, sync: &AccountSyncState) {
     }
 }
 
-pub(crate) fn start_synced_accounts(app: &AppHandle, core: &MailxCore) {
+pub(crate) fn start_synced_accounts(app: &AppHandle, core: &LettaiCore) {
     for sync in core.sync_states() {
         if sync.phase == SyncPhase::Idle && sync.last_synced_at.is_some() {
             request(app, core, sync.account_id);
@@ -21,12 +21,12 @@ pub(crate) fn start_synced_accounts(app: &AppHandle, core: &MailxCore) {
     }
 }
 
-fn request(app: &AppHandle, core: &MailxCore, account_id: String) {
+fn request(app: &AppHandle, core: &LettaiCore, account_id: String) {
     let app = app.clone();
     core.request_inbox_prefetch(account_id, move |ids| {
         let _ = app.emit_to(
             EventTarget::webview_window(MAIN_WINDOW),
-            "mailx://inbox-bodies-cached",
+            "lettai://inbox-bodies-cached",
             ids,
         );
     });

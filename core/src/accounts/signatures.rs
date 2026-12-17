@@ -27,7 +27,7 @@ use crate::{
     },
 };
 
-const SIGNATURE_CID_SENDER: &str = "signature@signature.mailx.local";
+const SIGNATURE_CID_SENDER: &str = "signature@signature.lettai.local";
 
 /// A signature image prepared for insertion into a draft as an inline attachment.
 pub(crate) struct PreparedSignatureImage {

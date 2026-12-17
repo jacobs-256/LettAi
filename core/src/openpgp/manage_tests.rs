@@ -181,7 +181,7 @@ fn a_backup_opens_with_the_new_passphrase_only() {
     let (keys, _) = parse_keys(armored.as_bytes()).unwrap();
     let secret = keys[0].secret.clone().unwrap();
     assert!(secret_is_locked(&secret));
-    // MailX's own passphrase does not open it; the chosen one does.
+    // LettAi's own passphrase does not open it; the chosen one does.
     assert_eq!(
         reprotect(
             secret.clone(),

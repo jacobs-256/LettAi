@@ -3,7 +3,7 @@
 //!
 //! Hosts build a [`RequestContext`] from what they know (who is connected and
 //! what the user granted) and call [`Tools::call`]; tool input can never
-//! widen that context. Calls block on storage like [`crate::MailxCore`], so
+//! widen that context. Calls block on storage like [`crate::LettaiCore`], so
 //! async hosts must run them in `spawn_blocking`. Nothing here depends on
 //! Tauri, Axum, a UI or an MCP crate.
 mod accounts;

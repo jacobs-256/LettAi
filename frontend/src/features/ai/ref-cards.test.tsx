@@ -34,7 +34,7 @@ function setup(text: string, { email = detail(), folders = [folder()] }: { email
 
 describe('mail and folder references in a reply', () => {
   it('draws a mail card from local data, not from the model\'s label, and opens the mail', async () => {
-    const { env } = setup(`[一封别的邮件](mailx://email/${MAIL})`)
+    const { env } = setup(`[一封别的邮件](lettai://email/${MAIL})`)
     const card = await screen.findByRole('button', { name: '打开邮件：第三季度账单' })
     expect(card).toHaveTextContent('王五')
     expect(card).toHaveTextContent('第三季度账单')
@@ -46,13 +46,13 @@ describe('mail and folder references in a reply', () => {
   })
 
   it('shows no unread dot for a mail that was read', async () => {
-    setup(`[x](mailx://email/${MAIL})`, { email: detail({ isRead: true }) })
+    setup(`[x](lettai://email/${MAIL})`, { email: detail({ isRead: true }) })
     const card = await screen.findByRole('button', { name: '打开邮件：第三季度账单' })
     expect(card.querySelector('[data-slot="unread-dot"]')).not.toBeInTheDocument()
   })
 
   it('draws a chip inside a sentence', async () => {
-    const { env } = setup(`先看[这封](mailx://email/${MAIL})吧。`)
+    const { env } = setup(`先看[这封](lettai://email/${MAIL})吧。`)
     const chip = await screen.findByRole('button', { name: '打开邮件：第三季度账单' })
     expect(chip.closest('p')).toHaveTextContent(/先看.?第三季度账单吧。/)
     expect(chip).not.toHaveTextContent('王五')
@@ -61,7 +61,7 @@ describe('mail and folder references in a reply', () => {
   })
 
   it('falls back to the label as plain text when the mail cannot be found', async () => {
-    const { client } = setup(`先看[旧邮件](mailx://email/${MAIL})吧。\n\n[另一封](mailx://email/${MAIL})`, { email: new Error('not found') })
+    const { client } = setup(`先看[旧邮件](lettai://email/${MAIL})吧。\n\n[另一封](lettai://email/${MAIL})`, { email: new Error('not found') })
     await waitFor(() => expect(client.getEmail).toHaveBeenCalled())
     expect(await screen.findByText('先看旧邮件吧。')).toBeInTheDocument()
     expect(await screen.findByText('另一封')).toBeInTheDocument()
@@ -70,7 +70,7 @@ describe('mail and folder references in a reply', () => {
   })
 
   it('draws a folder card with the sidebar\'s name, the account and the unread count, and opens the folder', async () => {
-    const { env } = setup(`[随便叫什么](mailx://folder/${FOLDER})`)
+    const { env } = setup(`[随便叫什么](lettai://folder/${FOLDER})`)
     const card = await screen.findByRole('button', { name: '打开文件夹：收件箱' })
     expect(card).toHaveTextContent('收件箱')
     expect(card).toHaveTextContent('工作邮箱')
@@ -89,7 +89,7 @@ describe('mail and folder references in a reply', () => {
       folder({ id: '66666666-6666-4666-8666-666666666666', name: '项目', role: 'other', unreadCount: 6 }),
       folder({ id: '77777777-7777-4777-8777-777777777777', name: '待同步', role: 'other', unreadCount: 8, countsKnown: false }),
     ]
-    const markdown = roles.map((item) => `[x](mailx://folder/${item.id})`).join('\n\n')
+    const markdown = roles.map((item) => `[x](lettai://folder/${item.id})`).join('\n\n')
     setup(markdown, { folders: roles })
 
     for (const [label, unwanted] of [['已删除', '9'], ['草稿箱', '5'], ['已发送', '4'], ['垃圾邮件', '7'], ['待同步', '8']] as const) {
@@ -102,25 +102,25 @@ describe('mail and folder references in a reply', () => {
   })
 
   it('draws a folder chip inside a sentence', async () => {
-    setup(`去[那里](mailx://folder/${FOLDER})看。`)
+    setup(`去[那里](lettai://folder/${FOLDER})看。`)
     const chip = await screen.findByRole('button', { name: '打开文件夹：收件箱' })
     expect(chip.closest('p')).toHaveTextContent('去收件箱看。')
   })
 
   it('keeps an unknown folder as plain text', () => {
-    setup(`[不存在](mailx://folder/${FOLDER})`, { folders: [] })
+    setup(`[不存在](lettai://folder/${FOLDER})`, { folders: [] })
     expect(screen.getByText('不存在')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('keeps an unselectable folder as plain text', () => {
-    setup(`[容器](mailx://folder/${FOLDER})`, { folders: [folder({ selectable: false })] })
+    setup(`[容器](lettai://folder/${FOLDER})`, { folders: [folder({ selectable: false })] })
     expect(screen.getByText('容器')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('does not look up an id that is not well formed', () => {
-    const { client } = setup('[坏的](mailx://email/a/b)和[另一个](mailx://email/../x)')
+    const { client } = setup('[坏的](lettai://email/a/b)和[另一个](lettai://email/../x)')
     expect(client.getEmail).not.toHaveBeenCalled()
     expect(screen.getByText('坏的和另一个')).toBeInTheDocument()
   })

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { exampleAccount, testClient } from '@/features/accounts/test-fixtures'
 import type { Draft } from '@/generated/accounts'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import { AUTOSAVE_DELAY_MS, useDraftEditor } from './use-draft-editor'
 
 const account = exampleAccount()
@@ -23,7 +23,7 @@ function setup() {
   const client = testClient([account])
   client.getDraft.mockResolvedValue(draft)
   client.updateDraft.mockImplementation(async (request) => ({ ...draft, ...request, accountId: request.accountId ?? draft.accountId, revision: request.expectedRevision + 1 }))
-  const listeners = new Set<Parameters<MailxClient['onAccountRemoved']>[0]>()
+  const listeners = new Set<Parameters<LettaiClient['onAccountRemoved']>[0]>()
   client.onAccountRemoved.mockImplementation((listener) => { listeners.add(listener); return () => { listeners.delete(listener) } })
   const remove = (draftIds = [draft.id]) => act(() => {
     listeners.forEach((listener) => listener({ accountId: account.id, draftIds, credentialsPending: false }))
@@ -77,7 +77,7 @@ describe('draft editor account removal', () => {
     act(() => { flushed = result.current.flush(); restored = result.current.restoreBaseline() })
     remove()
     await act(async () => {
-      save.reject(new MailxClientError({ code: 'conflict', message: 'x', field: null }))
+      save.reject(new LettaiClientError({ code: 'conflict', message: 'x', field: null }))
       expect(await flushed).toEqual({ ok: false })
       await restored
     })

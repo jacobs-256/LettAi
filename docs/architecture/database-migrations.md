@@ -4,7 +4,7 @@
 
 ## 1. 目标与范围
 
-数据库是 MailX 自己的应用数据库。生产路径是以产品名命名的 `MailX` 数据目录（见 `desktop/src/storage_location.rs`），核心接受宿主注入的 user-data-dir；数据库名和系统凭据 service（`MailX`）都不依赖应用 identifier。
+数据库是 LettAi 自己的应用数据库。生产路径是以产品名命名的 `LettAi` 数据目录（见 `desktop/src/storage_location.rs`），核心接受宿主注入的 user-data-dir；数据库名和系统凭据 service（`LettAi`）都不依赖应用 identifier。
 
 本轮实现：
 
@@ -21,11 +21,11 @@
 
 以下结论来自固定提交的公开源码审阅，不是这些项目的运行验证：
 
-| 参考 | 已观察的设计 | MailX 的取舍 |
+| 参考 | 已观察的设计 | LettAi 的取舍 |
 | --- | --- | --- |
 | [DBX 启动界面](https://github.com/t8y2/dbx/blob/a7d6b80e2cdbec2a3a8b8c62b9f31498eaefeee4/apps/desktop/src/StartupGate.vue#L14-L28)、[业务 IPC 拦截](https://github.com/t8y2/dbx/blob/a7d6b80e2cdbec2a3a8b8c62b9f31498eaefeee4/src-tauri/src/migration_gate.rs#L52-L64) | 安全迁移完成前不加载业务 App，后端另行拒绝业务命令 | 采用界面与后端共同控制准入；其凭证迁移向导、备份流程不引入本轮 |
-| [DBX 表结构初始化](https://github.com/t8y2/dbx/blob/a7d6b80e2cdbec2a3a8b8c62b9f31498eaefeee4/crates/dbx-core/src/persistence/storage.rs#L2489-L2517) | 建表后检查字段，按需补列 | MailX 使用明确的版本序列，避免把字段存在性检查作为通用迁移历史 |
-| [Yaak 迁移器](https://github.com/mountain-loop/yaak/blob/277bbe1baa9bba6f4dfe166a1ff9b1ba2c1f5331/crates/yaak-models/src/migrate.rs#L9-L65)、[数据库插件初始化](https://github.com/mountain-loop/yaak/blob/277bbe1baa9bba6f4dfe166a1ff9b1ba2c1f5331/crates-tauri/yaak-app-client/src/models_ext.rs#L132-L161) | rusqlite、编译嵌入的编号 SQL、逐步事务；初始化成功后发布服务 | 沿用 rusqlite 和核心自持存储；保留 MailX 的 checksum 与更高版本拒绝策略，不采用 Yaak 放宽历史校验的做法 |
+| [DBX 表结构初始化](https://github.com/t8y2/dbx/blob/a7d6b80e2cdbec2a3a8b8c62b9f31498eaefeee4/crates/dbx-core/src/persistence/storage.rs#L2489-L2517) | 建表后检查字段，按需补列 | LettAi 使用明确的版本序列，避免把字段存在性检查作为通用迁移历史 |
+| [Yaak 迁移器](https://github.com/mountain-loop/yaak/blob/277bbe1baa9bba6f4dfe166a1ff9b1ba2c1f5331/crates/yaak-models/src/migrate.rs#L9-L65)、[数据库插件初始化](https://github.com/mountain-loop/yaak/blob/277bbe1baa9bba6f4dfe166a1ff9b1ba2c1f5331/crates-tauri/yaak-app-client/src/models_ext.rs#L132-L161) | rusqlite、编译嵌入的编号 SQL、逐步事务；初始化成功后发布服务 | 沿用 rusqlite 和核心自持存储；保留 LettAi 的 checksum 与更高版本拒绝策略，不采用 Yaak 放宽历史校验的做法 |
 | [Tauri 官方 SQL 插件](https://github.com/tauri-apps/plugins-workspace/blob/738c323cfc41fc1bb248991de9620383de788d4d/plugins/sql/src/lib.rs#L168-L240) | `preload` 在插件初始化时等待迁移，失败返回启动错误 | 采用启动时准备服务的原则；本轮不引入 SQL 插件，不向前端开放 SQL，也不改用其默认的 app-config 目录 |
 
 宿主负责启动顺序与界面准入，core 负责数据库生命周期。迁移模块不依赖 Tauri，未来其他宿主可以复用同一入口。
@@ -280,6 +280,10 @@ frontend/src/features/startup/
 
 `0070_partial_message_bodies.sql` 为 `message_bodies` 增加 `is_partial INTEGER NOT NULL DEFAULT 0 CHECK (is_partial IN (0, 1))`、`upgraded_from_sha256 TEXT` 与 `upgraded_from_size INTEGER`。已有正文保留为完整缓存，按需下载的局部正文标记为 `1`。当局部正文原地透明升级为完整缓存且净化 HTML 与链接未变时，记录升级前的局部哈希与大小（并同步迁移匹配的 `message_translations.raw_sha256`），避免当前已打开的阅读器 `BodyBinding` 或译文缓存失效；后续显式重拉会清空该字段。读取大附件、解密签名校验或导出原文等操作需要完整缓存时，会按[正文同步规则](mail-sync.md#已实现按需正文)补齐原文。
 
+### 邮件规则
+
+`0071_mail_rules.sql` 增加 `mail_rules`、`mail_rule_hits` 与 `message_copies`。规则、条件和操作都存在本机；命中记录避免同一条规则对同一封邮件再执行一次。`message_copies` 是 IMAP `UID COPY` 队列，不删除、也不改指向原邮件。这些表不进入端到端同步。
+
 ## 4. 版本与执行规则
 
 ### 4.1 沿用 v1 记录格式
@@ -367,7 +371,7 @@ flowchart TD
 
 以下接口已使用现有 `ApiResult<T>` 封装并注册到 Tauri；`StartupStatus` 与错误类型由 core 生成 TypeScript 契约，状态转换和服务所有权仍由 desktop 管理。
 
-| MailxClient 方法 | Tauri 命令 | 行为 |
+| LettaiClient 方法 | Tauri 命令 | 行为 |
 | --- | --- | --- |
 | `getStartupStatus()` | `app_get_startup_status`，无参数 | 返回当前快照，不触发初始化 |
 | `retryStartup()` | `app_retry_startup`，无参数 | 按状态允许启动一次重试，立即返回当前快照，不等待迁移完成 |

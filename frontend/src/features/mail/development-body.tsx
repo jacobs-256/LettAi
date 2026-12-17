@@ -19,18 +19,18 @@ const TRANSLATED = {
   paragraph: (n: number) => `Paragraph ${n}: synthetic filler text that makes the page tall enough to check that the scroll position is kept.`,
 }
 
-const DEV_MEASURE_SCRIPT = `<script>(function(){function report(){var r=document.body&&document.body.firstElementChild;if(!r)return;var h=Math.ceil(Math.max(r.getBoundingClientRect().height,r.scrollHeight));window.parent.postMessage({type:'mailx:body-height',height:h,clamped:false},'*');}function focus(){window.parent.postMessage({type:'mailx:body-focus'},'*');}document.addEventListener('pointerdown',focus,true);window.addEventListener('focus',focus);window.addEventListener('load',report);if(typeof ResizeObserver==='function'){document.addEventListener('DOMContentLoaded',function(){var r=document.body&&document.body.firstElementChild;if(r)new ResizeObserver(report).observe(r);report();});}})();</script>`
+const DEV_MEASURE_SCRIPT = `<script>(function(){function report(){var r=document.body&&document.body.firstElementChild;if(!r)return;var h=Math.ceil(Math.max(r.getBoundingClientRect().height,r.scrollHeight));window.parent.postMessage({type:'lettai:body-height',height:h,clamped:false},'*');}function focus(){window.parent.postMessage({type:'lettai:body-focus'},'*');}document.addEventListener('pointerdown',focus,true);window.addEventListener('focus',focus);window.addEventListener('load',report);if(typeof ResizeObserver==='function'){document.addEventListener('DOMContentLoaded',function(){var r=document.body&&document.body.firstElementChild;if(r)new ResizeObserver(report).observe(r);report();});}})();</script>`
 
-const BILINGUAL_STYLE = '.mailx-tr{display:block;margin-top:4px}.mailx-tr--quote{border-left:2px solid rgba(37,99,235,0.55);padding-left:8px}.mailx-tr--dashed{text-decoration-line:underline;text-decoration-style:dashed;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:rgba(37,99,235,0.45)}.mailx-tr--tint{background:rgba(37,99,235,0.07);border-radius:4px;padding:3px 8px}.mailx-tr--plain{opacity:0.86}'
+const BILINGUAL_STYLE = '.lettai-tr{display:block;margin-top:4px}.lettai-tr--quote{border-left:2px solid rgba(37,99,235,0.55);padding-left:8px}.lettai-tr--dashed{text-decoration-line:underline;text-decoration-style:dashed;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:rgba(37,99,235,0.45)}.lettai-tr--tint{background:rgba(37,99,235,0.07);border-radius:4px;padding:3px 8px}.lettai-tr--plain{opacity:0.86}'
 
 function sampleDocument(translated: boolean, autoHeight: boolean, bilingualStyle?: TranslationComparisonStyle) {
   const text = translated ? TRANSLATED : ORIGINAL
   const count = autoHeight ? 6 : 24
   const body = bilingualStyle
-    ? `<h1>${ORIGINAL.title}<span class="mailx-tr mailx-tr--${bilingualStyle}">${TRANSLATED.title}</span></h1>`
-      + `<p>${ORIGINAL.lead}<span class="mailx-tr mailx-tr--${bilingualStyle}">${TRANSLATED.lead}</span></p>`
-      + `<aside>${ORIGINAL.aside}<span class="mailx-tr mailx-tr--${bilingualStyle}">${TRANSLATED.aside}</span></aside>`
-      + Array.from({ length: count }, (_, index) => `<p>${ORIGINAL.paragraph(index + 1)}<span class="mailx-tr mailx-tr--${bilingualStyle}">${TRANSLATED.paragraph(index + 1)}</span></p>`).join('')
+    ? `<h1>${ORIGINAL.title}<span class="lettai-tr lettai-tr--${bilingualStyle}">${TRANSLATED.title}</span></h1>`
+      + `<p>${ORIGINAL.lead}<span class="lettai-tr lettai-tr--${bilingualStyle}">${TRANSLATED.lead}</span></p>`
+      + `<aside>${ORIGINAL.aside}<span class="lettai-tr lettai-tr--${bilingualStyle}">${TRANSLATED.aside}</span></aside>`
+      + Array.from({ length: count }, (_, index) => `<p>${ORIGINAL.paragraph(index + 1)}<span class="lettai-tr lettai-tr--${bilingualStyle}">${TRANSLATED.paragraph(index + 1)}</span></p>`).join('')
     : `<h1>${text.title}</h1><p>${text.lead}</p><aside>${text.aside}</aside>`
       + Array.from({ length: count }, (_, index) => `<p>${text.paragraph(index + 1)}</p>`).join('')
   const csp = autoHeight

@@ -1,12 +1,12 @@
 /**
  * Global message bus and feedback-loop guard for isolated body iframes.
  *
- * One `window` listener dispatches validated `{ type: 'mailx:body-*' }`
+ * One `window` listener dispatches validated `{ type: 'lettai:body-*' }`
  * messages by `event.source` so large conversations do not attach per-card
  * global listeners, and never relies on a document capability token in postMessage.
  */
 
-import type { BodyImageSource } from '@/lib/mailx-client'
+import type { BodyImageSource } from '@/lib/lettai-client'
 
 export const MIN_AUTO_HEIGHT = 48
 export const MAX_AUTO_HEIGHT = 16_000
@@ -103,7 +103,7 @@ export type BodyFrameHandlers = {
 
 export function postBodyHeightAck(target: Window | null | undefined, overflow: 'hidden' | 'auto') {
   try {
-    target?.postMessage({ type: 'mailx:body-height-ack', overflow }, '*')
+    target?.postMessage({ type: 'lettai:body-height-ack', overflow }, '*')
   } catch {
     // Frame may already be detached.
   }
@@ -111,7 +111,7 @@ export function postBodyHeightAck(target: Window | null | undefined, overflow: '
 
 export function postBodyHeightProbe(target: Window | null | undefined) {
   try {
-    target?.postMessage({ type: 'mailx:body-height-probe' }, '*')
+    target?.postMessage({ type: 'lettai:body-height-probe' }, '*')
   } catch {
     // Frame may already be detached.
   }
@@ -127,17 +127,17 @@ function onWindowMessage(event: MessageEvent) {
   if (!entry) return
   const data = event.data as Record<string, unknown> | null
   if (!data || typeof data !== 'object') return
-  if (data.type === 'mailx:body-focus') {
+  if (data.type === 'lettai:body-focus') {
     entry.onFocus?.()
     return
   }
-  if (data.type === 'mailx:body-dismiss-menu') {
+  if (data.type === 'lettai:body-dismiss-menu') {
     for (const candidate of registeredEntries) {
       candidate.onDismissMenu?.()
     }
     return
   }
-  if (data.type === 'mailx:body-link-menu') {
+  if (data.type === 'lettai:body-link-menu') {
     const kind = data.kind
     const index = data.index
     const x = data.x
@@ -151,7 +151,7 @@ function onWindowMessage(event: MessageEvent) {
     entry.onLinkMenu?.({ kind, index, x, y, selection })
     return
   }
-  if (data.type === 'mailx:body-image-open') {
+  if (data.type === 'lettai:body-image-open') {
     const rawItems = data.items
     if (!Array.isArray(rawItems) || rawItems.length === 0) return
     const items: BodyImageGalleryItem[] = []
@@ -176,7 +176,7 @@ function onWindowMessage(event: MessageEvent) {
     entry.onImageOpen?.({ activeIndex, items })
     return
   }
-  if (data.type !== 'mailx:body-height') return
+  if (data.type !== 'lettai:body-height') return
   const raw = data.height
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return
   const clamped = data.clamped === true || raw > MAX_AUTO_HEIGHT

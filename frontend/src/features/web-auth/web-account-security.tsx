@@ -445,7 +445,7 @@ export function WebRemoteMcpTokens() {
                   JSON.stringify(
                     {
                       mcpServers: {
-                        mailx: {
+                        lettai: {
                           type: 'streamable-http',
                           url: endpoint,
                           headers: {

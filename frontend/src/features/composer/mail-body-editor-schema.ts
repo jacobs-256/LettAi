@@ -30,7 +30,7 @@ const MailHardBreak = HardBreak.extend({
   },
 })
 
-/** Controlled editable container for an email signature block (`<div data-mailx-signature="...">`). */
+/** Controlled editable container for an email signature block (`<div data-lettai-signature="...">`). */
 export const SignatureBlock = Node.create({
   name: 'signatureBlock',
   group: 'block',
@@ -41,24 +41,24 @@ export const SignatureBlock = Node.create({
     return {
       signatureId: {
         default: '',
-        parseHTML: (element) => element.getAttribute('data-mailx-signature') ?? '',
-        renderHTML: (attributes) => ({ 'data-mailx-signature': String(attributes.signatureId ?? '') }),
+        parseHTML: (element) => element.getAttribute('data-lettai-signature') ?? '',
+        renderHTML: (attributes) => ({ 'data-lettai-signature': String(attributes.signatureId ?? '') }),
       },
       // The backend writes how the signature is authored. Keep it across a parse/render round trip so
       // saving a draft from the rich editor does not downgrade a source signature; absent means visual.
       signatureMode: {
         default: 'visual',
-        parseHTML: (element) => (element.getAttribute('data-mailx-signature-mode') === 'source' ? 'source' : 'visual'),
-        renderHTML: (attributes) => (attributes.signatureMode === 'source' ? { 'data-mailx-signature-mode': 'source' } : {}),
+        parseHTML: (element) => (element.getAttribute('data-lettai-signature-mode') === 'source' ? 'source' : 'visual'),
+        renderHTML: (attributes) => (attributes.signatureMode === 'source' ? { 'data-lettai-signature-mode': 'source' } : {}),
       },
     }
   },
   parseHTML() {
     return [{
-      tag: 'div[data-mailx-signature]',
+      tag: 'div[data-lettai-signature]',
       // A source signature is the read-only atom below. It never enters the editable schema, where
       // Tiptap would rewrite its tables and inline styles into ordinary paragraphs and marks.
-      getAttrs: (element) => (element.getAttribute('data-mailx-signature-mode') === 'source' ? false : null),
+      getAttrs: (element) => (element.getAttribute('data-lettai-signature-mode') === 'source' ? false : null),
     }]
   },
   renderHTML({ HTMLAttributes }) {
@@ -84,15 +84,15 @@ function reapplyInlineStyles(root: HTMLElement) {
 }
 
 /**
- * The `<div data-mailx-signature-mode="source">` element for a node, contents included.
+ * The `<div data-lettai-signature-mode="source">` element for a node, contents included.
  * This element is what `getHTML()` and clipboard copy serialize, so its markup stays verbatim.
  * The node view below paints the copy that is actually displayed and applies the CSP-proof
  * styles there (see `reapplyInlineStyles`).
  */
 function sourceSignatureElement(signatureId: unknown, html: unknown): HTMLElement {
   const dom = document.createElement('div')
-  dom.setAttribute('data-mailx-signature', String(signatureId ?? ''))
-  dom.setAttribute('data-mailx-signature-mode', 'source')
+  dom.setAttribute('data-lettai-signature', String(signatureId ?? ''))
+  dom.setAttribute('data-lettai-signature-mode', 'source')
   // The core already cleaned this fragment with the signature profile. Assigning it through
   // innerHTML does not execute script elements, and the atom is never editable. (Inline event
   // handler attributes could still fire, which is what filterClipboardHtml strips for pasted copy.)
@@ -118,7 +118,7 @@ export const SourceSignatureBlock = Node.create<SourceSignatureOptions>({
     return {
       signatureId: {
         default: '',
-        parseHTML: (element) => element.getAttribute('data-mailx-signature') ?? '',
+        parseHTML: (element) => element.getAttribute('data-lettai-signature') ?? '',
         renderHTML: () => ({}),
       },
       mode: {
@@ -135,7 +135,7 @@ export const SourceSignatureBlock = Node.create<SourceSignatureOptions>({
   },
   parseHTML() {
     // Higher priority than SignatureBlock, and only the exact source spelling.
-    return [{ tag: 'div[data-mailx-signature][data-mailx-signature-mode="source"]', priority: 60 }]
+    return [{ tag: 'div[data-lettai-signature][data-lettai-signature-mode="source"]', priority: 60 }]
   },
   renderHTML({ node }) {
     return sourceSignatureElement(node.attrs.signatureId, node.attrs.html)
@@ -163,8 +163,8 @@ export const SourceSignatureBlock = Node.create<SourceSignatureOptions>({
         }
       }
       const paint = () => {
-        dom.setAttribute('data-mailx-signature', String(current.attrs.signatureId ?? ''))
-        dom.setAttribute('data-mailx-signature-mode', 'source')
+        dom.setAttribute('data-lettai-signature', String(current.attrs.signatureId ?? ''))
+        dom.setAttribute('data-lettai-signature-mode', 'source')
         dom.innerHTML = String(current.attrs.html ?? '')
         // Repaint rebuilds the markup, so the CSP-proof styles have to be re-applied too.
         reapplyInlineStyles(dom)
@@ -233,8 +233,8 @@ export function filterClipboardHtml(html: string): string {
     const firstIndent = element.tagName === 'P' && !element.closest('li') ? element.getAttribute('data-first-indent') : null
     // A copied variable chip stays a chip (only the fixed keys); anything else in a span is just text. A filled
     // value stays tied to its variable only while the text is still the recorded one.
-    const variable = element.tagName === 'SPAN' ? element.getAttribute('data-mailx-var') : null
-    const recorded = variable ? element.getAttribute('data-mailx-value') : null
+    const variable = element.tagName === 'SPAN' ? element.getAttribute('data-lettai-var') : null
+    const recorded = variable ? element.getAttribute('data-lettai-value') : null
     const value = recorded !== null && recorded === (element.textContent ?? '') ? recorded : null
     const fallback = variable ? element.getAttribute('data-fallback') : null
     for (const attribute of Array.from(element.attributes)) element.removeAttribute(attribute.name)
@@ -244,8 +244,8 @@ export function filterClipboardHtml(html: string): string {
     if (indent !== null) element.setAttribute('data-indent', String(indent))
     if (isMailFirstIndent(firstIndent)) element.setAttribute('data-first-indent', MAIL_FIRST_INDENT)
     if (isTemplateVariable(variable)) {
-      element.setAttribute('data-mailx-var', variable)
-      if (value !== null) element.setAttribute('data-mailx-value', value)
+      element.setAttribute('data-lettai-var', variable)
+      if (value !== null) element.setAttribute('data-lettai-value', value)
       const cleaned = cleanFallback(fallback ?? '')
       if (cleaned) element.setAttribute('data-fallback', cleaned)
     }

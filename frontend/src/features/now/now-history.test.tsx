@@ -262,11 +262,11 @@ describe('history button and panel', () => {
     await setup({ items: [], saveHistory: false })
     const requested: unknown[] = []
     const listen = (event: Event) => requested.push((event as CustomEvent).detail)
-    window.addEventListener('mailx:open-settings', listen)
+    window.addEventListener('lettai:open-settings', listen)
     const panel = await openPanel()
     expect(await within(panel).findByText('未保存对话记录')).toBeInTheDocument()
     await userEvent.click(within(panel).getByRole('button', { name: '开启' }))
-    window.removeEventListener('mailx:open-settings', listen)
+    window.removeEventListener('lettai:open-settings', listen)
     expect(requested).toEqual([{ section: 'ai' }])
   })
 })

@@ -12,11 +12,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import type { Folder } from "@mailx/generated/accounts";
+import type { Folder } from "@lettai/generated/accounts";
 
 import { GlassButton } from "@/components/glass/GlassPrimitives";
 import { mobileClient } from "@/lib/mobile-client";
-import { useMailxTheme } from "@/theme/theme-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 export function MoveFolderModal({
   visible,
@@ -32,7 +32,7 @@ export function MoveFolderModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { palette } = useMailxTheme();
+  const { palette } = useLettaiTheme();
 
   const foldersQuery = useQuery({
     queryKey: ["folders", accountId],

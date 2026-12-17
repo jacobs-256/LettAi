@@ -8,14 +8,14 @@ import { ErrorNotice } from '@/components/error-notice'
 import { Button } from '@/components/ui/button'
 import { FieldDescription, FieldSet } from '@/components/ui/field'
 import { SETTINGS_CARD_CLASS, SettingsPage } from '@/features/settings/settings-layout'
-import { clientFailure, type ClientFailure, type MailxClient, type OAuthDeviceCodePrompt } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient, type OAuthDeviceCodePrompt } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { changeDraft, draftToRoute, initialDraft, type AccountDraft } from './account-draft'
 import { RouteFields, TextField } from './connection-form'
 import type { MailProvider } from './providers'
 
 type SignInStepProps = {
-  client: MailxClient
+  client: LettaiClient
   /** A provider that signs in in the browser (`signIn` is set). */
   provider: MailProvider
   /** Network settings to come back to, e.g. after the last step sent the user back here. */
@@ -50,7 +50,7 @@ function openVerificationUrl(rawUrl: string): void {
 
 /**
  * Step 2 for browser sign-in providers. There is no address to type first: the
- * user signs in, and MailX learns the address from the sign-in. Only when the
+ * user signs in, and LettAi learns the address from the sign-in. Only when the
  * provider's mail server won't open that mailbox does it ask for the address,
  * and then it reuses the sign-in it already has instead of opening the browser
  * again.

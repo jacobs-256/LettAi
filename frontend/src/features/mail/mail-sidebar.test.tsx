@@ -26,15 +26,15 @@ describe('mail sidebar', () => {
     for (const name of ['收件箱', '星标', '草稿', '已发送', '更多']) expect(nav.getByRole('button', { name })).toBeInTheDocument()
     expect(nav.getByText('邮箱')).toBeInTheDocument()
     expect(nav.getByRole('button', { name: '工作邮箱' })).toHaveAttribute('aria-expanded', 'false')
-    expect(nav.queryByRole('button', { name: 'MailX' })).not.toBeInTheDocument()
+    expect(nav.queryByRole('button', { name: 'LettAi' })).not.toBeInTheDocument()
 
     await expandAccount('工作邮箱')
     const work = accountRow(nav, '工作邮箱')
-    for (const name of ['收件箱', '已归档', '已发送', '垃圾邮件', '已删除', 'MailX', '华东区']) expect(within(work).getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['收件箱', '已归档', '已发送', '垃圾邮件', '已删除', 'LettAi', '华东区']) expect(within(work).getByRole('button', { name })).toBeInTheDocument()
     // The server's own archive and drafts folders keep their names: the top's 归档 and 草稿 are local.
     expect(within(work).getByRole('button', { name: '归档' })).toBeInTheDocument()
     expect(within(work).getByRole('button', { name: '草稿' })).toBeInTheDocument()
-    expect(JSON.parse(localStorage.getItem('mailx.sidebar.expanded') ?? '[]')).toEqual([expect.stringMatching(/^account:/)])
+    expect(JSON.parse(localStorage.getItem('lettai.sidebar.expanded') ?? '[]')).toEqual([expect.stringMatching(/^account:/)])
   })
 
   it('opens the account of a folder chosen elsewhere, without remembering it', async () => {
@@ -43,7 +43,7 @@ describe('mail sidebar', () => {
     await userEvent.click(await screen.findByRole('option', { name: '个人邮箱 · 旅行' }))
     expect(await screen.findByRole('heading', { name: '旅行' })).toBeInTheDocument()
     expect(within(accountRow(nav, '个人邮箱')).getByRole('button', { name: '旅行' })).toHaveAttribute('data-active')
-    expect(localStorage.getItem('mailx.sidebar.expanded')).toBeNull()
+    expect(localStorage.getItem('lettai.sidebar.expanded')).toBeNull()
     // Closing it is the user's choice and sticks.
     await userEvent.click(nav.getByRole('button', { name: '个人邮箱' }))
     expect(nav.queryByRole('button', { name: '旅行' })).not.toBeInTheDocument()
@@ -55,13 +55,13 @@ describe('mail sidebar', () => {
     await userEvent.click(nav.getByRole('button', { name: '更多' }))
     expect(nav.getByRole('button', { name: '垃圾邮件' })).toBeInTheDocument()
     expect(nav.getByRole('button', { name: '已删除' })).toBeInTheDocument()
-    expect(JSON.parse(localStorage.getItem('mailx.sidebar.expanded') ?? '[]')).toContain('more')
+    expect(JSON.parse(localStorage.getItem('lettai.sidebar.expanded') ?? '[]')).toContain('more')
 
     await userEvent.click(nav.getByRole('button', { name: '已删除' }))
     expect(screen.getByRole('heading', { name: '已删除' })).toBeInTheDocument()
     await userEvent.click(nav.getByRole('button', { name: '更多' }))
     expect(nav.queryByRole('button', { name: '已删除' })).not.toBeInTheDocument()
-    expect(JSON.parse(localStorage.getItem('mailx.sidebar.expanded') ?? '[]')).not.toContain('more')
+    expect(JSON.parse(localStorage.getItem('lettai.sidebar.expanded') ?? '[]')).not.toContain('more')
     // A view under 更多 chosen elsewhere opens it again.
     await userEvent.click(screen.getByRole('button', { name: '搜索邮件' }))
     await userEvent.click(await screen.findByRole('option', { name: '垃圾邮件' }))
@@ -95,8 +95,8 @@ describe('mail sidebar', () => {
     const nav = await renderSidebar()
     await expandAccount('工作邮箱')
     await userEvent.click(nav.getByRole('button', { name: '工作邮箱' }))
-    expect(nav.queryByRole('button', { name: 'MailX' })).not.toBeInTheDocument()
-    expect(JSON.parse(localStorage.getItem('mailx.sidebar.expanded') ?? '[]')).toEqual([])
+    expect(nav.queryByRole('button', { name: 'LettAi' })).not.toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('lettai.sidebar.expanded') ?? '[]')).toEqual([])
   })
 
   it('shows child unread mail on a collapsed parent folder', async () => {
@@ -106,7 +106,7 @@ describe('mail sidebar', () => {
     expect(within(projects).getAllByText('1')).toHaveLength(1)
 
     await userEvent.click(nav.getByRole('button', { name: '收起项目' }))
-    expect(nav.queryByRole('button', { name: 'MailX' })).not.toBeInTheDocument()
+    expect(nav.queryByRole('button', { name: 'LettAi' })).not.toBeInTheDocument()
     expect(within(projects).getByText('1')).toBeInTheDocument()
     expect(nav.getByRole('button', { name: '展开项目' })).toBeInTheDocument()
   })
@@ -114,12 +114,12 @@ describe('mail sidebar', () => {
   it('opens a folder from the tree and treats container folders as toggles only', async () => {
     const nav = await renderSidebar()
     await expandAccount('工作邮箱')
-    await userEvent.click(nav.getByRole('button', { name: 'MailX' }))
-    expect(screen.getByRole('heading', { name: 'MailX' })).toBeInTheDocument()
+    await userEvent.click(nav.getByRole('button', { name: 'LettAi' }))
+    expect(screen.getByRole('heading', { name: 'LettAi' })).toBeInTheDocument()
 
     await userEvent.click(nav.getByRole('button', { name: '客户' }))
     expect(nav.queryByRole('button', { name: '华东区' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'MailX' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'LettAi' })).toBeInTheDocument()
   })
 })
 
@@ -188,7 +188,7 @@ describe('sidebar unread numbers follow read changes', () => {
       if (folder.role === 'junk') return { ...folder, unreadCount: 7, countsKnown: false }
       if (folder.role === 'inbox') return { ...folder, unreadCount: 2, countsKnown: true }
       if (folder.role === 'archive') return { ...folder, unreadCount: 3, countsKnown: true }
-      if (folder.role === 'other') return { ...folder, unreadCount: folder.name === 'MailX' ? 1 : 0, countsKnown: true }
+      if (folder.role === 'other') return { ...folder, unreadCount: folder.name === 'LettAi' ? 1 : 0, countsKnown: true }
       return folder
     })
 
@@ -201,7 +201,7 @@ describe('sidebar unread numbers follow read changes', () => {
     const folderRow = (name: string) => within(work).getByRole('button', { name }).closest('li')!
     expect(numberIn(folderRow('收件箱'))).toBe(2)
     expect(numberIn(folderRow('归档'))).toBe(3)
-    expect(numberIn(folderRow('MailX'))).toBe(1)
+    expect(numberIn(folderRow('LettAi'))).toBe(1)
 
     for (const name of ['草稿', '已发送', '已删除', '垃圾邮件']) {
       expect(numberIn(folderRow(name))).toBeNull()
@@ -214,7 +214,7 @@ describe('sidebar unread numbers follow read changes', () => {
     const client = createMockClient()
     const baseListFolders = client.listFolders.bind(client)
     client.listFolders = async (...args) => (await baseListFolders(...args)).map((folder) => {
-      if (folder.name === 'MailX' || folder.role === 'archive') return { ...folder, unreadCount: 0, countsKnown: false }
+      if (folder.name === 'LettAi' || folder.role === 'archive') return { ...folder, unreadCount: 0, countsKnown: false }
       return folder
     })
 
@@ -225,7 +225,7 @@ describe('sidebar unread numbers follow read changes', () => {
     await expandAccount('工作邮箱')
     const folderRow = (name: string) => within(work).getByRole('button', { name }).closest('li')!
     expect(within(folderRow('归档')).getByText('—')).toBeInTheDocument()
-    expect(within(folderRow('MailX')).getByText('—')).toBeInTheDocument()
+    expect(within(folderRow('LettAi')).getByText('—')).toBeInTheDocument()
 
     await userEvent.click(nav.getByRole('button', { name: '收起项目' }))
     expect(within(folderRow('项目')).getByText('—')).toBeInTheDocument()
@@ -260,31 +260,127 @@ describe('sidebar unread numbers follow read changes', () => {
     await waitFor(() => expect(markScopeRead).toHaveBeenCalledWith({ kind: 'folder', folderId: projects.id }))
   })
 
+  it('keeps a right-clicked folder highlighted and offers emptying junk or trash', async () => {
+    const user = userEvent.setup()
+    const nav = await renderSidebar()
+    await expandAccount('工作邮箱')
+    const work = accountRow(nav, '工作邮箱')
+    const junk = within(work).getByRole('button', { name: '垃圾邮件' })
+    fireEvent.contextMenu(junk)
+    const junkMenu = await screen.findByRole('menu', { name: '垃圾邮件 的文件夹菜单' })
+    expect(within(junkMenu).getByRole('menuitem', { name: '清空邮件' })).toBeInTheDocument()
+    expect(junk).toHaveAttribute('data-popup-open', '')
+    await user.keyboard('{Escape}')
+    fireEvent.contextMenu(within(work).getByRole('button', { name: '收件箱' }))
+    const inboxMenu = await screen.findByRole('menu', { name: '收件箱 的文件夹菜单' })
+    expect(within(inboxMenu).queryByRole('menuitem', { name: '清空邮件' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    fireEvent.contextMenu(within(work).getByRole('button', { name: '已删除' }))
+    const trashMenu = await screen.findByRole('menu', { name: '已删除 的文件夹菜单' })
+    expect(within(trashMenu).getByRole('menuitem', { name: '清空邮件' })).toBeInTheDocument()
+  })
+
+  it('creates a server folder from the account menu and a subfolder from a folder menu', async () => {
+    const user = userEvent.setup()
+    const client = createMockClient()
+    const create = vi.spyOn(client, 'createServerFolder')
+    const [work] = await client.listAccounts()
+    const projects = (await client.listFolders(work.id)).find((folder) => folder.name === '项目')!
+
+    const nav = await renderSidebar(client)
+    fireEvent.contextMenu(nav.getByRole('button', { name: '工作邮箱' }))
+    const accountMenu = await screen.findByRole('menu', { name: '工作邮箱 的邮箱菜单' })
+    await user.click(within(accountMenu).getByRole('menuitem', { name: '在服务器上新建文件夹' }))
+    const dialog = await screen.findByRole('dialog', { name: '在服务器上新建文件夹' })
+    await user.type(within(dialog).getByRole('textbox', { name: '文件夹名称' }), '发票')
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => { finish = resolve })
+    create.mockImplementationOnce(() => pending.then(() => ({}) as never))
+    await user.click(within(dialog).getByRole('button', { name: '创建' }))
+    const creating = within(dialog).getByRole('button', { name: '创建' })
+    expect(creating).toHaveAttribute('aria-busy', 'true')
+    expect(creating.querySelector('[data-slot="spinner"]')).not.toBeNull()
+    finish()
+    await waitFor(() => expect(create).toHaveBeenCalledWith(work.id, '发票', null))
+
+    await expandAccount('工作邮箱')
+    fireEvent.contextMenu(within(accountRow(nav, '工作邮箱')).getByRole('button', { name: '项目' }))
+    const folderMenu = await screen.findByRole('menu', { name: '项目 的文件夹菜单' })
+    await user.click(within(folderMenu).getByRole('menuitem', { name: '新建子文件夹' }))
+    const childDialog = await screen.findByRole('dialog', { name: '在「项目」下新建文件夹' })
+    await user.type(within(childDialog).getByRole('textbox', { name: '文件夹名称' }), '合同')
+    await user.click(within(childDialog).getByRole('button', { name: '创建' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(work.id, '合同', projects.id))
+  })
+
+  it('deletes a user-created server folder and asks what to do with its mail', async () => {
+    const user = userEvent.setup()
+    const client = createMockClient()
+    const remove = vi.spyOn(client, 'deleteServerFolder')
+    const [work] = await client.listAccounts()
+    const folders = await client.listFolders(work.id)
+    const lettai = folders.find((folder) => folder.name === 'LettAi')!
+    const quarter = folders.find((folder) => folder.name === '第三季度')!
+
+    const nav = await renderSidebar(client)
+    await expandAccount('工作邮箱')
+    const workNode = accountRow(nav, '工作邮箱')
+
+    fireEvent.contextMenu(within(workNode).getByRole('button', { name: '收件箱' }))
+    const inboxMenu = await screen.findByRole('menu', { name: '收件箱 的文件夹菜单' })
+    expect(within(inboxMenu).queryByRole('menuitem', { name: '删除文件夹' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    fireEvent.contextMenu(within(workNode).getByRole('button', { name: '项目' }))
+    const parentMenu = await screen.findByRole('menu', { name: '项目 的文件夹菜单' })
+    await user.click(within(parentMenu).getByRole('menuitem', { name: '删除文件夹' }))
+    const blocked = await screen.findByRole('dialog', { name: '删除文件夹「项目」？' })
+    expect(blocked).toHaveTextContent('请先删除里面的子文件夹')
+    expect(within(blocked).queryByRole('button', { name: '删除邮件' })).not.toBeInTheDocument()
+    expect(remove).not.toHaveBeenCalled()
+    await user.click(within(blocked).getByRole('button', { name: '取消' }))
+
+    fireEvent.contextMenu(within(workNode).getByRole('button', { name: '第三季度' }))
+    const emptyMenu = await screen.findByRole('menu', { name: '第三季度 的文件夹菜单' })
+    await user.click(within(emptyMenu).getByRole('menuitem', { name: '删除文件夹' }))
+    const emptyDialog = await screen.findByRole('dialog', { name: '删除文件夹「第三季度」？' })
+    await user.click(within(emptyDialog).getByRole('button', { name: '删除文件夹' }))
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(quarter.id, 'empty', null))
+
+    fireEvent.contextMenu(within(workNode).getByRole('button', { name: 'LettAi' }))
+    const mailMenu = await screen.findByRole('menu', { name: 'LettAi 的文件夹菜单' })
+    await user.click(within(mailMenu).getByRole('menuitem', { name: '删除文件夹' }))
+    const mailDialog = await screen.findByRole('dialog', { name: '删除文件夹「LettAi」？' })
+    expect(mailDialog).toHaveTextContent('2')
+    await user.click(within(mailDialog).getByRole('button', { name: '删除邮件' }))
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(lettai.id, 'delete', null))
+  })
+
   it('asks for confirmation before marking a folder with more than 50 unread messages or a whole account read', async () => {
     const user = userEvent.setup()
     const client = createMockClient()
     const baseListFolders = client.listFolders.bind(client)
     client.listFolders = async (...args) => (await baseListFolders(...args)).map((folder) => (
-      folder.name === 'MailX' ? { ...folder, unreadCount: 55, countsKnown: true } : folder
+      folder.name === 'LettAi' ? { ...folder, unreadCount: 55, countsKnown: true } : folder
     ))
     const markScopeRead = vi.spyOn(client, 'markScopeRead').mockResolvedValue({ changedCount: 55 })
     const [work] = await client.listAccounts()
     const workFolders = await client.listFolders(work.id)
-    const mailxFolder = workFolders.find((folder) => folder.name === 'MailX')!
+    const lettaiFolder = workFolders.find((folder) => folder.name === 'LettAi')!
 
     const nav = await renderSidebar(client)
     await expandAccount('工作邮箱')
     const workNode = accountRow(nav, '工作邮箱')
 
     // Folder > 50 unread opens confirmation AlertDialog.
-    fireEvent.contextMenu(within(workNode).getByRole('button', { name: 'MailX' }))
-    const folderMenu = await screen.findByRole('menu', { name: 'MailX 的文件夹菜单' })
+    fireEvent.contextMenu(within(workNode).getByRole('button', { name: 'LettAi' }))
+    const folderMenu = await screen.findByRole('menu', { name: 'LettAi 的文件夹菜单' })
     await user.click(within(folderMenu).getByRole('menuitem', { name: '全部标为已读' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('55')
     expect(markScopeRead).not.toHaveBeenCalled()
     await user.click(within(dialog).getByRole('button', { name: '全部标为已读' }))
-    await waitFor(() => expect(markScopeRead).toHaveBeenCalledWith({ kind: 'folder', folderId: mailxFolder.id }))
+    await waitFor(() => expect(markScopeRead).toHaveBeenCalledWith({ kind: 'folder', folderId: lettaiFolder.id }))
 
     // Whole account always asks for confirmation.
     markScopeRead.mockClear()

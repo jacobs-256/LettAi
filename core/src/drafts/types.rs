@@ -47,7 +47,7 @@ pub enum DraftOrigin {
     User,
     /// Created through the local MCP server.
     Mcp,
-    /// Created by MailX's built-in AI.
+    /// Created by LettAi's built-in AI.
     Ai,
 }
 

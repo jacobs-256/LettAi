@@ -204,7 +204,7 @@ impl AccountService {
     }
 
     /// A stored key with its secret key, for changing it: the public key, the
-    /// MailX-protected secret key and its secret store entry.
+    /// LettAi-protected secret key and its secret store entry.
     pub(crate) fn openpgp_own_key(
         &self,
         fingerprint: &str,

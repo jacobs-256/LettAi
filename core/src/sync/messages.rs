@@ -272,6 +272,8 @@ pub(super) struct FolderRound {
     /// Cached mails whose flags the server would not confirm; they keep their
     /// last known state. Reported as a retryable warning, not a failure.
     pub unresolved_flags: usize,
+    /// A rule queued a move, copy, deletion or flag the writer should send.
+    pub rules_wake: bool,
 }
 
 /// Syncs one folder.
@@ -557,17 +559,27 @@ pub(super) async fn sync_folder(
         let safe_highest = watermark.record_stored(records.iter().map(|record| record.uid));
         let guard = target.clone();
         let since = arrival_since.clone();
-        let (stored_rows, batch_arrivals) = with_store(shared, token, move |service| {
+        let (stored_rows, batch_arrivals, rules_wake) = with_store(shared, token, move |service| {
             let rows = service.store_message_batch(&guard, &records, safe_highest)?;
             let arrivals = if rows.is_some() && !committed_new_uids.is_empty() {
                 service.new_arrivals(&guard, &committed_new_uids, &since)?
             } else {
                 Vec::new()
             };
-            Ok((rows, arrivals))
+            // Rules only see mail that arrived after this folder already had a
+            // watermark. A failure here must not fail the sync batch.
+            let rules_wake = if rows.is_some() && !committed_new_uids.is_empty() {
+                service
+                    .apply_arrived_rules(&guard, &committed_new_uids)
+                    .unwrap_or(false)
+            } else {
+                false
+            };
+            Ok((rows, arrivals, rules_wake))
         })
         .await?;
         written(stored_rows, changed)?;
+        round.rules_wake |= rules_wake;
         persisted_highest_uid = persisted_highest_uid.max(safe_highest);
         if !batch_arrivals.is_empty() {
             let needs_resort = round

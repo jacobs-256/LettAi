@@ -137,12 +137,12 @@
 .mail-body-content s { text-decoration: line-through; }
 .mail-body-content u { text-decoration: underline; }
 /* Signature block: quiet 2px left hairline inside the block so `.mail-body-surface`'s overflow never clips it. */
-.mail-body-content [data-mailx-signature] {
+.mail-body-content [data-lettai-signature] {
   position: relative;
   margin-top: 10px;
   padding: 2px 0 2px 12px;
 }
-.mail-body-content [data-mailx-signature]::before {
+.mail-body-content [data-lettai-signature]::before {
   content: '';
   position: absolute;
   top: 2px;
@@ -154,12 +154,12 @@
   pointer-events: none;
   transition: background-color 150ms ease-out;
 }
-.mail-body-content [data-mailx-signature]:hover::before,
-.mail-body-content [data-mailx-signature]:focus-within::before {
+.mail-body-content [data-lettai-signature]:hover::before,
+.mail-body-content [data-lettai-signature]:focus-within::before {
   background: color-mix(in oklab, var(--foreground) 38%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
-  .mail-body-content [data-mailx-signature]::before { transition: none; }
+  .mail-body-content [data-lettai-signature]::before { transition: none; }
 }
 /*
  * ProseMirror puts this zero-size image after an inline atom (a variable chip, an inline picture) that ends a line,

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
 import { testClient } from '@/features/accounts/test-fixtures'
 import type { EmailPage, EmailSummary, FlagWriteBack } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { createQueryClient, mailKeys } from '@/lib/query-client'
 import { useMarkOpenedAsRead, useMessageFlags } from './use-message-flags'
 
@@ -77,7 +77,7 @@ describe('read and starred changes', () => {
 
   it('re-reads the tree when a read change is rolled back, so the number returns too', async () => {
     const { hook, listed, queryClient } = setup(email(), (client) => {
-      client.setFlag.mockRejectedValue(new MailxClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+      client.setFlag.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
     })
     const spy = vi.spyOn(queryClient, 'invalidateQueries')
     await act(async () => { await hook.result.current.setFlag(listed(), 'read', true) })
@@ -93,7 +93,7 @@ describe('read and starred changes', () => {
 
   it('puts the old value back and says so when the change is refused', async () => {
     const { hook, listed } = setup(email(), (client) => {
-      client.setFlag.mockRejectedValue(new MailxClientError({ code: 'notFound', message: '内容不存在。', field: null }))
+      client.setFlag.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '内容不存在。', field: null }))
     })
     await act(async () => { await hook.result.current.setFlag(listed(), 'read', true) })
     expect(listed()).toMatchObject({ isRead: false, pendingChanges: false })

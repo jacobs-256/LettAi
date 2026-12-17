@@ -13,7 +13,7 @@ import { toast } from '@/components/ui/toast'
 import type {
   Account, OpenPgpKeyAlgorithm, OpenPgpKeyInfo, OpenPgpLookupResult, OpenPgpRevocationReason,
 } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import {
   formatFingerprint, useGenerateOpenPgpKey, useImportOpenPgpKeys, useLookupOpenPgpKey,
   useRevokeOpenPgpKey, useSetOpenPgpExpiry,
@@ -98,7 +98,7 @@ function Failure({ when, message, cause }: { when: boolean; message: string; cau
 
 /** Creates a new key for one of the user's addresses (Thunderbird's "Create new OpenPGP key"). */
 export function GenerateKeyDialog({ client, open, ownAddresses, onClose, onGenerated }: {
-  client: MailxClient
+  client: LettaiClient
   open: boolean
   ownAddresses: string[]
   onClose: () => void
@@ -159,7 +159,7 @@ export function GenerateKeyDialog({ client, open, ownAddresses, onClose, onGener
 
 /** Moves the expiry of one of the user's keys. */
 export function ExpiryDialog({ client, openPgpKey, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   openPgpKey: OpenPgpKeyInfo | null
   onClose: () => void
 }) {
@@ -193,7 +193,7 @@ export function ExpiryDialog({ client, openPgpKey, onClose }: {
 
 /** Revokes one of the user's keys; permanent, so it asks for a reason and a deliberate click. */
 export function RevokeDialog({ client, openPgpKey, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   openPgpKey: OpenPgpKeyInfo | null
   onClose: () => void
 }) {
@@ -234,10 +234,10 @@ export function RevokeDialog({ client, openPgpKey, onClose }: {
 
 /**
  * Saves a backup of a secret key, protected with a new passphrase the user
- * types twice. MailX's own protection passphrase never leaves the core.
+ * types twice. LettAi's own protection passphrase never leaves the core.
  */
 export function BackupDialog({ client, openPgpKey, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   openPgpKey: OpenPgpKeyInfo | null
   onClose: () => void
 }) {
@@ -300,7 +300,7 @@ export function BackupDialog({ client, openPgpKey, onClose }: {
  * when asked, through the chosen account's connection settings.
  */
 export function LookupDialog({ client, open, accounts, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   open: boolean
   accounts: Account[]
   onClose: () => void

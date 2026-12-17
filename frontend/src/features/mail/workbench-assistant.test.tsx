@@ -3,14 +3,14 @@ import { invokeAppMenuCommand } from '@/features/app-menu/commands'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockClient } from '@/lib/mock-client'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { withTitleBar } from '@/test/title-bar'
 import { Workbench } from './workbench'
 
 afterEach(() => localStorage.clear())
 
 /** A mock client with a model to talk to and the consent given, as a configured assistant has. */
-async function withAssistant(client: MailxClient = createMockClient()) {
+async function withAssistant(client: LettaiClient = createMockClient()) {
   const { connectionId } = await client.aiSaveConnection({ id: null, providerId: 'custom', name: 'Mock', protocol: 'openaiCompatible', baseUrl: 'https://example.test', useProxy: false, apiKey: 'k', verify: false })
   await client.aiSetDefaultModel({ connectionId, modelId: 'large-1', name: 'Large 1', contextLength: 200000, outputLength: 32000, toolCall: true })
   await client.assistantGrantConsent()

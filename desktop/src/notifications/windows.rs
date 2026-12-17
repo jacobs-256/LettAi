@@ -1,5 +1,5 @@
 //! Windows toasts that report clicks: verification-code toasts with their
-//! buttons, and ordinary toasts whose body opens MailX.
+//! buttons, and ordinary toasts whose body opens LettAi.
 //!
 //! Protocol activation is used for both the banner and Notification Center.
 //! The ordinary plugin's in-process Activated receiver ends at banner timeout,
@@ -7,7 +7,7 @@
 //! Windows launches our registered executable with an opaque action URI; Tauri's
 //! single-instance callback forwards it to the running process. A cold launch
 //! for copy or undo exits quietly because the parent keeps action tokens only
-//! for this launch; a cold launch for open starts MailX normally.
+//! for this launch; a cold launch for open starts LettAi normally.
 
 use std::{
     path::Path,
@@ -26,11 +26,11 @@ use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
 use super::{CodeAction, CodeActionHandler, CodeNotification, CodeNotificationKind};
 
-const ACTION_ARGUMENT: &str = "--mailx-notification-action";
-const GROUP: &str = "mailx-verification-codes";
-const UNDO_GROUP: &str = "mailx-verification-code-undo";
+const ACTION_ARGUMENT: &str = "--lettai-notification-action";
+const GROUP: &str = "lettai-verification-codes";
+const UNDO_GROUP: &str = "lettai-verification-code-undo";
 /// Ordinary notifications: new mail, send results and the settings sample.
-const MAIL_GROUP: &str = "mailx-mail";
+const MAIL_GROUP: &str = "lettai-mail";
 
 struct Native {
     scheme: String,
@@ -51,7 +51,7 @@ pub(super) fn setup(app: &AppHandle, handler: CodeActionHandler) -> Result<(), (
         .create_subkey(format!(r"Software\Classes\{scheme}"))
         .map_err(|_| ())?;
     protocol
-        .set_value("", &"MailX notification action")
+        .set_value("", &"LettAi notification action")
         .map_err(|_| ())?;
     protocol.set_value("URL Protocol", &"").map_err(|_| ())?;
     let (open, _) = protocol
@@ -67,7 +67,7 @@ pub(super) fn setup(app: &AppHandle, handler: CodeActionHandler) -> Result<(), (
     identity
         .set_value(
             "DisplayName",
-            &app.config().product_name.as_deref().unwrap_or("MailX"),
+            &app.config().product_name.as_deref().unwrap_or("LettAi"),
         )
         .map_err(|_| ())?;
 
@@ -108,7 +108,7 @@ pub(crate) fn is_action_launch(args: &[String]) -> bool {
     args.iter().any(|arg| arg == ACTION_ARGUMENT)
 }
 
-/// Whether the launch asks to open MailX (a click on a notification body).
+/// Whether the launch asks to open LettAi (a click on a notification body).
 /// Unlike copy and undo, a fresh process can honor it by starting normally:
 /// the target is gone with the old process, but the window still opens.
 pub(crate) fn is_open_launch(args: &[String]) -> bool {
@@ -316,14 +316,14 @@ mod tests {
     const TOKEN: &str = "a6406420-2448-4a63-baa1-074e7c66c04b";
 
     fn args(uri: &str) -> Vec<String> {
-        ["MailX.exe", ACTION_ARGUMENT, uri]
+        ["LettAi.exe", ACTION_ARGUMENT, uri]
             .map(String::from)
             .to_vec()
     }
 
     #[test]
     fn protocol_actions_round_trip_without_a_code_or_account_in_the_uri() {
-        let scheme = scheme("com.mailxapp.desktop").unwrap();
+        let scheme = scheme("app.lettai.desktop").unwrap();
         let copy = action_uri(&scheme, "copy", TOKEN).unwrap();
         assert!(
             matches!(parse_launch(&scheme, &args(&copy)), Some(CodeAction::Copy(token)) if token == TOKEN)
@@ -336,12 +336,12 @@ mod tests {
         assert!(
             matches!(parse_launch(&scheme, &args(&undo)), Some(CodeAction::Undo(token)) if token == TOKEN)
         );
-        assert_ne!(scheme, super::scheme("com.mailxapp.desktop.dev").unwrap());
+        assert_ne!(scheme, super::scheme("app.lettai.desktop.dev").unwrap());
     }
 
     #[test]
     fn malformed_actions_are_consumed_but_never_dispatched() {
-        let scheme = "com.mailxapp.desktop.notification";
+        let scheme = "app.lettai.desktop.notification";
         for uri in [
             format!("other://copy/{TOKEN}"),
             format!("{scheme}://send/{TOKEN}"),
@@ -356,12 +356,12 @@ mod tests {
         let mut extra = args(&format!("{scheme}://copy/{TOKEN}"));
         extra.push("--extra".into());
         assert!(parse_launch(scheme, &extra).is_none());
-        assert!(!is_action_launch(&["MailX.exe".into()]));
+        assert!(!is_action_launch(&["LettAi.exe".into()]));
     }
 
     #[test]
     fn only_open_actions_start_a_fresh_process() {
-        let scheme = "com.mailxapp.desktop.notification";
+        let scheme = "app.lettai.desktop.notification";
         assert!(is_open_launch(&args(&format!("{scheme}://open/{TOKEN}"))));
         for uri in [
             format!("{scheme}://copy/{TOKEN}"),
@@ -374,12 +374,12 @@ mod tests {
         let mut extra = args(&format!("{scheme}://open/{TOKEN}"));
         extra.push("--extra".into());
         assert!(!is_open_launch(&extra));
-        assert!(!is_open_launch(&["MailX.exe".into()]));
+        assert!(!is_open_launch(&["LettAi.exe".into()]));
     }
 
     #[test]
     fn plain_toast_opens_through_the_protocol_and_has_no_button() {
-        let launch = action_uri("com.mailxapp.desktop.notification", "open", TOKEN).unwrap();
+        let launch = action_uri("app.lettai.desktop.notification", "open", TOKEN).unwrap();
         let document = toast_document(&launch, "Lin <x> & co", "", None, true).unwrap();
         let xml = document.GetXml().unwrap().to_string();
         assert!(xml.contains(&format!("launch=\"{launch}\"")));
@@ -393,8 +393,8 @@ mod tests {
     #[test]
     fn executable_and_uri_placeholder_are_independently_quoted() {
         assert_eq!(
-            registration_command(Path::new(r"C:\Program Files\MailX\MailX.exe")).unwrap(),
-            r#""C:\Program Files\MailX\MailX.exe" --mailx-notification-action "%1""#
+            registration_command(Path::new(r"C:\Program Files\LettAi\LettAi.exe")).unwrap(),
+            r#""C:\Program Files\LettAi\LettAi.exe" --lettai-notification-action "%1""#
         );
         assert!(registration_command(Path::new("bad\"path")).is_none());
         assert!(scheme("bad/identifier").is_none());
@@ -411,7 +411,7 @@ mod tests {
             kind: CodeNotificationKind::Copy,
             expires_in: Duration::from_secs(300),
         };
-        let document = document("com.mailxapp.desktop.notification", &notification).unwrap();
+        let document = document("app.lettai.desktop.notification", &notification).unwrap();
         let xml = document.GetXml().unwrap().to_string();
         assert!(xml.contains("Mail &lt;untrusted&gt; &amp; title"));
         assert!(!xml.contains("<untrusted>"));
@@ -441,7 +441,7 @@ mod tests {
             kind: CodeNotificationKind::Undo,
             expires_in: Duration::from_secs(5),
         };
-        let document = document("com.mailxapp.desktop.notification", &notification).unwrap();
+        let document = document("app.lettai.desktop.notification", &notification).unwrap();
         let xml = document.GetXml().unwrap().to_string();
         assert!(xml.contains(&format!("undo/{TOKEN}")));
         assert!(xml.contains(&format!("open/{TOKEN}")));

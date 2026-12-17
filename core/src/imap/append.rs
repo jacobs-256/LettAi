@@ -255,7 +255,7 @@ fn exact_id(header: &[u8], expected: &str) -> Result<bool, ImapError> {
         .filter(|(name, _)| name.eq_ignore_ascii_case("Message-ID"));
     let (_, value) = values.next().ok_or_else(incomplete_search)?;
     let value = value.trim();
-    // MailX writes a single bracketed ID. A malformed, repeated or
+    // LettAi writes a single bracketed ID. A malformed, repeated or
     // decorated field is ambiguous: do not mark it written or append again.
     let id = value
         .strip_prefix('<')

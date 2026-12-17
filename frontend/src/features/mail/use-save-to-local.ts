@@ -4,7 +4,7 @@ import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import type { LocalFolderSave } from '@/generated/accounts'
 import { toast } from '@/components/ui/toast'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import type { SaveToLocalRequest } from './save-to-local-dialog'
 
@@ -20,7 +20,7 @@ function undoTimeout(undoUntil: string) {
  * refreshing after the copies land, and offering the undo of an optional
  * deletion of the originals. See `SaveToLocalDialog`.
  */
-export function useSaveToLocal(client: MailxClient) {
+export function useSaveToLocal(client: LettaiClient) {
   const queryClient = useQueryClient()
   const [request, setRequest] = useState<SaveToLocalRequest | null>(null)
 

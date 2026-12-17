@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { HOST_EVENTS, MailxClientError, createCoreRpcMethods, type RpcTransport } from './core-rpc-client'
+import { HOST_EVENTS, LettaiClientError, createCoreRpcMethods, type RpcTransport } from './core-rpc-client'
 import type { ConnectionInput } from '@/generated/accounts'
 
 function createMockTransport() {
@@ -131,7 +131,7 @@ describe('createCoreRpcMethods', () => {
     const { transport, call } = createMockTransport()
     call.mockResolvedValueOnce({ verificationId: 'wrong-id' })
     const rpc = createCoreRpcMethods(transport)
-    await expect(rpc.verifyDraftConnection(connection)).rejects.toBeInstanceOf(MailxClientError)
+    await expect(rpc.verifyDraftConnection(connection)).rejects.toBeInstanceOf(LettaiClientError)
 
     let finishDraft!: (value: unknown) => void
     call.mockImplementation((command) => {

@@ -14,7 +14,7 @@ import { AccountAvatar } from '@/features/accounts/account-avatar'
 import { sortAccountsForDisplay } from '@/features/accounts/account-order'
 import { loadMailTree } from '@/features/mail/mail-tree'
 import type { AiState, AssistantMode, AssistantSendMode, AssistantSettings } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { assistantKeys, mailKeys, settingsKeys } from '@/lib/query-client'
 import { SettingsGroup, SettingsRow, SettingsSaveError } from './settings-layout'
 import { useSettings, useUpdateAssistant } from './settings-queries'
@@ -36,7 +36,7 @@ const hostOf = (baseUrl: string) => {
  * `chat` shows the rows only the chat uses (what the assistant may do, custom instructions); the
  * app turns it on now that the chat exists, so no setting appears that changes nothing.
  */
-export function AssistantGroup({ client, ai, chat = false }: { client: MailxClient; ai: AiState; chat?: boolean }) {
+export function AssistantGroup({ client, ai, chat = false }: { client: LettaiClient; ai: AiState; chat?: boolean }) {
   useTranslation()
   const settings = useSettings(client)
   const update = useUpdateAssistant(client)
@@ -77,7 +77,7 @@ export function AssistantGroup({ client, ai, chat = false }: { client: MailxClie
 }
 
 /** Consent is asked where it is first needed; here it can only be taken back. */
-function ConsentRow({ client, ai, assistant, off }: { client: MailxClient; ai: AiState; assistant: AssistantSettings; off: boolean }) {
+function ConsentRow({ client, ai, assistant, off }: { client: LettaiClient; ai: AiState; assistant: AssistantSettings; off: boolean }) {
   useTranslation()
   const queryClient = useQueryClient()
   const [failure, setFailure] = useState<string | null>(null)
@@ -109,7 +109,7 @@ function ConsentRow({ client, ai, assistant, off }: { client: MailxClient; ai: A
 }
 
 /** Unticking a mailbox hides it from the assistant; a ticked one is simply not in the list. */
-function AccountsRow({ client, assistant, off, update }: { client: MailxClient; assistant: AssistantSettings; off: boolean; update: Update }) {
+function AccountsRow({ client, assistant, off, update }: { client: LettaiClient; assistant: AssistantSettings; off: boolean; update: Update }) {
   useTranslation()
   const settings = useSettings(client)
   const accounts = useQuery({ queryKey: mailKeys.tree(), queryFn: () => loadMailTree(client), select: (tree) => tree.accounts })
@@ -140,7 +140,7 @@ function AccountsRow({ client, assistant, off, update }: { client: MailxClient; 
  * Email summaries in the reader: the automatic switch, the senders always summarized (added from the
  * summary panel, removed here) and the summaries kept on this device.
  */
-function SummaryRows({ client, assistant, off, update }: { client: MailxClient; assistant: AssistantSettings; off: boolean; update: Update }) {
+function SummaryRows({ client, assistant, off, update }: { client: LettaiClient; assistant: AssistantSettings; off: boolean; update: Update }) {
   useTranslation()
   const { summary } = assistant
   const [cleared, setCleared] = useState<number | null>(null)
@@ -235,7 +235,7 @@ function InstructionsRow({ assistant, off, update }: { assistant: AssistantSetti
  * Whether chats are kept on this computer. Turning it off only stops saving new ones; what is already
  * saved stays until it is deleted, here or in the history panel. Clearing asks in place, not in a dialog.
  */
-function HistoryRow({ client, assistant, off, update }: { client: MailxClient; assistant: AssistantSettings; off: boolean; update: Update }) {
+function HistoryRow({ client, assistant, off, update }: { client: LettaiClient; assistant: AssistantSettings; off: boolean; update: Update }) {
   useTranslation()
   const queryClient = useQueryClient()
   const [phase, setPhase] = useState<'idle' | 'asking' | 'clearing' | 'done'>('idle')

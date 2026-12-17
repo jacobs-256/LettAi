@@ -11,13 +11,13 @@ import type {
   Account,
   EmailSummary,
   SwipeAction,
-} from "@mailx/generated/accounts";
+} from "@lettai/generated/accounts";
 
 import {
   formatEmailListTime,
   type DateGroupKey,
 } from "@/lib/date-groups";
-import { useMailxTheme } from "@/theme/theme-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 export type SupportedMobileSwipeAction = "read" | "archive" | "star" | "delete";
 
@@ -101,7 +101,7 @@ export function MailRow({
   onSwipeAction,
 }: MailRowProps) {
   const { t, i18n } = useTranslation();
-  const { palette } = useMailxTheme();
+  const { palette } = useLettaiTheme();
   const swipeRef = useRef<SwipeableMethods | null>(null);
 
   const sender = senderLabel(email);

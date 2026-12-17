@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { Account, CategoryUnreadCounts, EmailSummary, Folder, OverviewActivity, OverviewCode, OverviewSender, RecentAttachment } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import type { VerificationCodes, ReadyVerificationCode } from '@/features/mail/use-verification-codes'
 import type { Mailbox } from '@/features/mail/mailbox'
 import type { EntranceMode } from '../motion'
@@ -60,7 +60,7 @@ export type NowRenderEnv = {
   verification: VerificationCodes
   /** Any account; avatars are looked up by address. */
   contactAccountId: string
-  client: MailxClient
+  client: LettaiClient
   accountIds?: string[] | null
   folders: Folder[]
   mailActions?: {

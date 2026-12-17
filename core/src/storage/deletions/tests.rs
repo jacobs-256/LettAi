@@ -94,7 +94,7 @@ fn setup(with_trash: bool) -> Fixture {
     service
         .store_folders(&account.id, &account.mailbox_source_id, &folders)
         .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     let folder_id = |name: &str| -> String {
         db.query_row(
@@ -550,5 +550,78 @@ fn strict_deletion_still_refuses_the_whole_batch() {
         )
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::NotFound);
+    assert_eq!(visible(&f, FolderRole::Inbox).len(), 3);
+}
+
+#[test]
+fn emptying_junk_hides_every_message_and_emptying_trash_is_permanent() {
+    let mut f = setup(true);
+    f.service
+        .store_folders(
+            &f.account_id,
+            &f.inbox.mailbox_source_id,
+            &[
+                folder("INBOX", FolderRole::Inbox, 2),
+                folder("Trash", FolderRole::Trash, 0),
+                folder("Junk", FolderRole::Junk, 1),
+            ],
+        )
+        .unwrap();
+    let junk_id: String =
+        f.db.query_row(
+            "SELECT id FROM folders WHERE remote_name = 'Junk'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let junk = SyncTarget {
+        folder_id: junk_id.clone(),
+        ..f.inbox.clone()
+    };
+    f.service
+        .ensure_generation(&junk, "2026-09-18")
+        .unwrap()
+        .unwrap();
+    f.service
+        .store_message_batch(&junk, &[record(20, false), record(21, true)], 21)
+        .unwrap()
+        .unwrap();
+
+    let emptied = f
+        .service
+        .schedule_folder_empty(&junk_id, false, false, now(), Duration::seconds(5))
+        .unwrap();
+    assert_eq!(emptied.count, 2);
+    assert!(!emptied.deletion.as_ref().unwrap().permanent);
+    assert!(visible(&f, FolderRole::Junk).is_empty());
+    assert_eq!(visible(&f, FolderRole::Inbox).len(), 3);
+
+    let again = f
+        .service
+        .schedule_folder_empty(&junk_id, false, false, now(), Duration::seconds(5))
+        .unwrap();
+    assert_eq!(again.count, 0);
+    assert!(again.deletion.is_none());
+
+    let trash_id = f.trash.folder_id.clone();
+    let refused = f
+        .service
+        .schedule_folder_empty(&trash_id, false, false, now(), Duration::seconds(5))
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::ConfirmationRequired);
+    assert!(visible(&f, FolderRole::Trash).contains(&"Subject 8".to_owned()));
+    let trashed = f
+        .service
+        .schedule_folder_empty(&trash_id, true, false, now(), Duration::seconds(5))
+        .unwrap();
+    assert!(trashed.deletion.as_ref().unwrap().permanent);
+    assert!(visible(&f, FolderRole::Trash).is_empty());
+
+    let inbox_id = f.inbox.folder_id.clone();
+    let rejected = f
+        .service
+        .schedule_folder_empty(&inbox_id, true, false, now(), Duration::seconds(5))
+        .unwrap_err();
+    assert_eq!(rejected.code, ErrorCode::Validation);
     assert_eq!(visible(&f, FolderRole::Inbox).len(), 3);
 }

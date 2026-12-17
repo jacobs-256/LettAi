@@ -110,10 +110,10 @@ function signatureAttribute(tag: string, name: string, value: string): string | 
   }
 }
 
-/** Top-level `div[data-mailx-signature]` with a non-empty id: the only element that may carry a signature profile. */
+/** Top-level `div[data-lettai-signature]` with a non-empty id: the only element that may carry a signature profile. */
 function signatureBlockId(node: Element): string | null {
   if (node.tagName !== 'DIV') return null
-  const id = node.getAttribute('data-mailx-signature')?.trim() ?? ''
+  const id = node.getAttribute('data-lettai-signature')?.trim() ?? ''
   return /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id) ? id : null
 }
 
@@ -125,7 +125,7 @@ export function mockDraftBody(html: string, { sourceSignature = false }: { sourc
   // A block that declares the HTML-source editor keeps tables and inline styles; a visual block does not.
   const signatureRoots = new Set<Element>()
   for (const block of Array.from(template.content.children)) {
-    if (signatureBlockId(block) && block.getAttribute('data-mailx-signature-mode') === 'source') signatureRoots.add(block)
+    if (signatureBlockId(block) && block.getAttribute('data-lettai-signature-mode') === 'source') signatureRoots.add(block)
   }
   const signatureScopes = new Set<Element>()
   for (const root of signatureRoots) {
@@ -144,9 +144,9 @@ export function mockDraftBody(html: string, { sourceSignature = false }: { sourc
       const root = signatureRoots.has(node)
       const kept: [string, string][] = []
       for (const attribute of Array.from(node.attributes)) {
-        const value = root && attribute.name === 'data-mailx-signature'
+        const value = root && attribute.name === 'data-lettai-signature'
           ? signatureBlockId(node)
-          : root && attribute.name === 'data-mailx-signature-mode'
+          : root && attribute.name === 'data-lettai-signature-mode'
             ? (attribute.value === 'source' || attribute.value === 'visual' ? attribute.value : null)
             : signatureAttribute(node.tagName, attribute.name, attribute.value)
         if (value !== null) kept.push([attribute.name, value])
@@ -165,26 +165,26 @@ export function mockDraftBody(html: string, { sourceSignature = false }: { sourc
     const cid = node.tagName === 'IMG' && node.getAttribute('src')?.startsWith('cid:') ? node.getAttribute('src') : null
     const alt = cid ? node.getAttribute('alt') : null
     const signature = signatureBlockId(node)
-    const signatureMode = signature && ['source', 'visual'].includes(node.getAttribute('data-mailx-signature-mode') ?? '') ? node.getAttribute('data-mailx-signature-mode') : null
+    const signatureMode = signature && ['source', 'visual'].includes(node.getAttribute('data-lettai-signature-mode') ?? '') ? node.getAttribute('data-lettai-signature-mode') : null
     const color = node.tagName === 'SPAN' ? node.getAttribute('data-color') : null
     const font = node.tagName === 'SPAN' ? node.getAttribute('data-font') : null
     const size = node.tagName === 'SPAN' ? node.getAttribute('data-size') : null
     const highlight = node.tagName === 'MARK' ? node.getAttribute('data-highlight') : null
-    const variable = node.tagName === 'SPAN' ? node.getAttribute('data-mailx-var') : null
-    const recorded = variable ? node.getAttribute('data-mailx-value') : null
+    const variable = node.tagName === 'SPAN' ? node.getAttribute('data-lettai-var') : null
+    const recorded = variable ? node.getAttribute('data-lettai-value') : null
     // An edited value is ordinary text again; a chip with no value waits.
     const value = recorded !== null && recorded === (node.textContent ?? '') ? recorded : null
     const keepsVariable = variable !== null && (recorded === null || value !== null)
     const fallback = keepsVariable ? node.getAttribute('data-fallback') : null
-    const filled = node.tagName === 'SPAN' && node.hasAttribute('data-mailx-filled')
+    const filled = node.tagName === 'SPAN' && node.hasAttribute('data-lettai-filled')
     for (const attribute of Array.from(node.attributes)) {
       node.removeAttribute(attribute.name)
     }
     if (href) node.setAttribute('href', href)
     if (cid) node.setAttribute('src', cid)
     if (cid && alt) node.setAttribute('alt', alt)
-    if (signature) node.setAttribute('data-mailx-signature', signature)
-    if (signatureMode) node.setAttribute('data-mailx-signature-mode', signatureMode)
+    if (signature) node.setAttribute('data-lettai-signature', signature)
+    if (signatureMode) node.setAttribute('data-lettai-signature-mode', signatureMode)
     if (start && /^-?\d+$/.test(start) && Number.isSafeInteger(Number(start))) node.setAttribute('start', String(Number(start)))
     if (isMailTextAlign(align)) node.setAttribute('data-align', align)
     if (indent !== null) node.setAttribute('data-indent', String(indent))
@@ -192,10 +192,10 @@ export function mockDraftBody(html: string, { sourceSignature = false }: { sourc
     if (isMailFont(font)) node.setAttribute('data-font', font)
     if (isMailFontSize(size)) node.setAttribute('data-size', size)
     if (isMailHighlight(highlight)) node.setAttribute('data-highlight', highlight)
-    if (keepsVariable) node.setAttribute('data-mailx-var', variable)
-    if (value !== null) node.setAttribute('data-mailx-value', value)
+    if (keepsVariable) node.setAttribute('data-lettai-var', variable)
+    if (value !== null) node.setAttribute('data-lettai-value', value)
     if (fallback) node.setAttribute('data-fallback', fallback)
-    if (filled) node.setAttribute('data-mailx-filled', '')
+    if (filled) node.setAttribute('data-lettai-filled', '')
     if ((!ALLOWED.has(node.tagName) && !signature) || (node.tagName === 'SPAN' && !isMailColor(color) && !isMailFont(font) && !isMailFontSize(size) && !keepsVariable && !filled) || (node.tagName === 'MARK' && !isMailHighlight(highlight)) || (node.tagName === 'IMG' && !cid)) {
       node.replaceWith(...node.childNodes)
     }
@@ -207,7 +207,7 @@ export function mockDraftBody(html: string, { sourceSignature = false }: { sourc
     if (node.tagName === 'BR') return '\n'
     if (node.tagName === 'HR') return '---\n'
     if (node.tagName === 'PRE') return inside ? `${inside.replace(/\n$/, '')}\n` : ''
-    if (node.tagName === 'SPAN' && node.hasAttribute('data-mailx-var') && !node.hasAttribute('data-mailx-value')) return node.getAttribute('data-fallback') ?? ''
+    if (node.tagName === 'SPAN' && node.hasAttribute('data-lettai-var') && !node.hasAttribute('data-lettai-value')) return node.getAttribute('data-fallback') ?? ''
     if (node.tagName === 'A') {
       const href = node.getAttribute('href')
       return href && inside !== href ? `${inside} <${href}>` : inside

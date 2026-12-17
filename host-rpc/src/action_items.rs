@@ -1,6 +1,6 @@
 //! Shared calendar/task action-item reading and status persistence commands.
 
-use mailx_core::{ActionItemStatus, AppError};
+use lettai_core::{ActionItemStatus, AppError};
 use serde::Deserialize;
 use serde_json::Value;
 

@@ -1,6 +1,6 @@
 use super::fold_quotes;
 
-const OPEN: &str = r#"<details class="mailx-quote"><summary>QUOTE</summary>"#;
+const OPEN: &str = r#"<details class="lettai-quote"><summary>QUOTE</summary>"#;
 
 fn fold(html: &str) -> String {
     fold_quotes(html, "QUOTE")
@@ -33,7 +33,7 @@ fn gmail_quote_folds_and_reply_text_stays() {
 }
 
 #[test]
-fn mailx_nested_reply_folds_the_outermost_once() {
+fn lettai_nested_reply_folds_the_outermost_once() {
     let html = r#"<p style="margin:0">Agreed.</p><p style="margin:0">2026-11-11 17:36，18187128344@163.com 写道：</p><blockquote style="margin:0"><p style="margin:0">2026-11-10 09:00，a@b.c 写道：</p><blockquote style="margin:0"><p>oldest</p></blockquote><p>older</p></blockquote>"#;
     assert_folded(html, "Agreed.", "oldest");
     let out = fold(html);
@@ -209,8 +209,8 @@ fn deep_nesting_does_not_overflow() {
 
 #[test]
 fn label_is_escaped_and_resources_inside_the_fold_survive() {
-    let html = r#"<div>Hi</div><blockquote><img data-mailx-cid="pixel"></blockquote>"#;
+    let html = r#"<div>Hi</div><blockquote><img data-lettai-cid="pixel"></blockquote>"#;
     let out = fold_quotes(html, "<b>&");
     assert!(out.contains("<summary>&lt;b&gt;&amp;</summary>"), "{out}");
-    assert!(out.contains(r#"data-mailx-cid="pixel""#));
+    assert!(out.contains(r#"data-lettai-cid="pixel""#));
 }

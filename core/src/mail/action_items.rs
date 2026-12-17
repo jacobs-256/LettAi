@@ -260,7 +260,7 @@ pub fn deterministic_ics_uid(email_id: &str, item_id: &str) -> String {
     hasher.update(b":");
     hasher.update(item_id.as_bytes());
     let digest = format!("{:x}", hasher.finalize());
-    format!("{}@mailx.local", &digest[..24])
+    format!("{}@lettai.local", &digest[..24])
 }
 
 /// Formats a task as clean plain text for clipboard copying (Phase 1 primary

@@ -1,7 +1,7 @@
 //! Local-only snooze and reminder state of inbox messages.
 //!
 //! Mirroring `message_archives`, snoozing never touches the server: the message
-//! stays in INBOX remotely and MailX hides it locally until `snoozed_until`.
+//! stays in INBOX remotely and LettAi hides it locally until `snoozed_until`.
 //! When due, `wake_due_snoozes` clears `snoozed_until`, stamps `awakened_at`
 //! and leaves `reminder_dismissed = 0` so the email resurfaces at the top of
 //! Inbox with a calm pending-reminder cue until the user opens or acts on it.

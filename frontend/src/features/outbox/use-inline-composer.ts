@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
 import type { ComposerController } from '@/features/composer/composer'
 import { InlineDraftUnsaved, registerQuitSave } from '@/features/lifecycle/prepare-quit'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { composeKeys } from '@/lib/query-client'
 
 /** The draft the main window's reader is writing. `fresh`: created for it, as a composer window's `fresh=1`. */
@@ -40,7 +40,7 @@ export type InlineComposer = {
  * `onContinue` is the toast's "继续编辑", which reopens per the current setting.
  */
 export function useInlineComposer(
-  client: MailxClient,
+  client: LettaiClient,
   { onShow, onContinue }: { onShow: () => void; onContinue: (draftId: string) => void },
 ): InlineComposer {
   const queryClient = useQueryClient()

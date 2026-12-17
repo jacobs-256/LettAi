@@ -54,7 +54,7 @@ fn sums_known_inboxes_of_included_accounts_only() {
 async fn follows_the_sidebar_number_through_reading_archiving_and_deleting() {
     let directory = TempDir::new().unwrap();
     let raw = b"Content-Type: text/plain; charset=utf-8\r\n\r\nbody";
-    let (core, ids) = MailxCore::body_test_fixture(
+    let (core, ids) = LettaiCore::body_test_fixture(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[raw, raw, raw, raw],
@@ -101,7 +101,7 @@ async fn follows_the_sidebar_number_through_reading_archiving_and_deleting() {
     assert_eq!(core.badge_count(&off).unwrap(), 0);
 
     // An inbox whose counts were never confirmed by the server is skipped.
-    Connection::open(directory.path().join("mailx.sqlite3"))
+    Connection::open(directory.path().join("lettai.sqlite3"))
         .unwrap()
         .execute("UPDATE folders SET synced_at = ''", [])
         .unwrap();
@@ -112,13 +112,13 @@ async fn follows_the_sidebar_number_through_reading_archiving_and_deleting() {
 async fn unread_counts_main_list_only_excludes_folded_categories_from_folders_and_badge() {
     let directory = TempDir::new().unwrap();
     let raw = b"Content-Type: text/plain; charset=utf-8\r\n\r\nbody";
-    let (core, ids) = MailxCore::body_test_fixture(
+    let (core, ids) = LettaiCore::body_test_fixture(
         directory.path(),
         tokio::runtime::Handle::current(),
         &[raw, raw, raw],
     )
     .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.execute(
         "UPDATE messages SET detected_category = 'notifications' WHERE id = ?1",
         [&ids[1]],

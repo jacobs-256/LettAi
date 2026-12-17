@@ -75,13 +75,13 @@ SMTP 连接器已支持显式 OAuth 凭证的 XOAUTH2，且不向 PLAIN / LOGIN 
 **已实现（步骤 4a，宿主与客户端层；界面见步骤 4b）：**
 
 - `composer_open { draftId }`（仅 main）：草稿必须存在；已有 `composer-{draftId}` 窗口则取消最小化并聚焦，否则新建。窗口加载 `index.html?composer={draftId}`，CSP 不变、不需要 `frame-src`；macOS 为 Overlay 标题栏、隐藏标题与红绿灯位置，Windows / Linux 为 `decorations(false)`（与 main 共用 `window_chrome::style_builder`）；尺寸 760×680、最小 520×420；位置在主窗口的基础上按已开启的写信窗口数每级错开 32 逻辑像素（8 级后循环），并夹在主窗口所在显示器内；窗口状态插件只记 main（过滤其余标签）。`on_navigation` 只放行应用页面来源并沿用正文链接拦截。
-- 关闭：写信窗口的系统关闭请求被拦截，宿主发送带 generation 的 `mailx://composer-close-requested`；保存或明确放弃后调用 `composer_close`，取消调用 `composer_cancel_close`。普通关闭不再超时强制销毁。主窗口按[后台运行设计](desktop-lifecycle.md)询问、隐藏或退出，隐藏不影响写信窗口。明确退出先暂停领取新的发送项，等待写信窗口保存及已经开始的 SMTP 事务结束；保存失败或用户取消会中止退出，30 秒未完成也取消退出并提示，不强制丢弃草稿或中断 SMTP。
+- 关闭：写信窗口的系统关闭请求被拦截，宿主发送带 generation 的 `lettai://composer-close-requested`；保存或明确放弃后调用 `composer_close`，取消调用 `composer_cancel_close`。普通关闭不再超时强制销毁。主窗口按[后台运行设计](desktop-lifecycle.md)询问、隐藏或退出，隐藏不影响写信窗口。明确退出先暂停领取新的发送项，等待写信窗口保存及已经开始的 SMTP 事务结束；保存失败或用户取消会中止退出，30 秒未完成也取消退出并提示，不强制丢弃草稿或中断 SMTP。
 - 与设计的差异：尺寸与位置用逻辑像素与主窗口位置换算，多显示器与缩放下的真实效果待实机验证；`composer_close` 的 `force` 参数保留在契约里但宿主不区分。关闭时“保存失败是否仍关闭”的询问和空草稿自动删除属于前端，已在 4b 实现（见下）。
 - 写信窗口不读邮件正文：回复引用和转发内容由核心在创建草稿时生成并写入草稿，所以写信窗口不需要正文相关命令，也没有正文 iframe。
 
 **已实现（步骤 4b，前端界面；自动与手动验证范围见[验证指引](../development/validation.md)）：**
 
-- 写信窗口页面 `ComposerApp` 复用主窗口同一个 `TitleBar`；`Composer` 与宿主无关。保存：停止输入约 1 秒后写出，同一时刻只有一个保存在途，期间的新修改在其后以新 revision 再发；每次都带上次保存的 `expectedRevision`；`conflict` 时重新加载核心里的草稿并提示（本地未保存的修改不合并、不覆盖）；`draftLocked`（含 `mailx://drafts` 的 `locked` 事件）时转只读；`unlocked` 时重新加载，`deleted` 时显示“草稿已不存在”。无效地址不写入草稿（核心会整份拒绝），保留为错误标签并阻止发送。
+- 写信窗口页面 `ComposerApp` 复用主窗口同一个 `TitleBar`；`Composer` 与宿主无关。保存：停止输入约 1 秒后写出，同一时刻只有一个保存在途，期间的新修改在其后以新 revision 再发；每次都带上次保存的 `expectedRevision`；`conflict` 时重新加载核心里的草稿并提示（本地未保存的修改不合并、不覆盖）；`draftLocked`（含 `lettai://drafts` 的 `locked` 事件）时转只读；`unlocked` 时重新加载，`deleted` 时显示“草稿已不存在”。无效地址不写入草稿（核心会整份拒绝），保留为错误标签并阻止发送。
 - 关闭：收到 `composer-close-requested` 后按“窗口行为”处理；收到带 generation 的 `app-closing` 后尝试保存，保存成功才确认关闭。写出失败先取消整应用退出，保留编辑器并提供重试、明确放弃或取消。`app-close-cancelled` 使该轮迟到的保存结果不能关闭窗口。第二次点击发送成功后立即关闭窗口。“丢弃”在内容非空时要确认。
 - 转发附件由第 16.8 节的核心预填，写信窗口从 `Draft.attachments` 显示附件，不需要自行读取原邮件或显示旧方案的“不随转发发出”提示。
 - 发信凭证不可信或缺失时，发送按钮第一次点击就拒绝并说明，不进入待确认。
@@ -123,7 +123,7 @@ SMTP 连接器已支持显式 OAuth 凭证的 XOAUTH2，且不向 PLAIN / LOGIN 
 - 探针阶段的换流方案要求在 `220` 之后从内部缓冲读取器里取回底层流，并确认缓冲区为空；lettre 不暴露这一点，无法做 STARTTLS 注入防御。
 - `connect_with_transport` 的 EHLO 与 `send` 把 MAIL / RCPT / DATA 合并为一次调用，拿不到 354 与"正文开始"标记之间的钩子，也不能逐个收集 RCPT 拒绝。
 
-`lettre` 现在是 `mailx-core` 的普通依赖，仅启用 `builder`（`default-features = false`）：用于 MIME 构造、RFC 2047 编码和 `Address` 解析；不启用 `smtp-transport`、`tokio1` 或任何 TLS 特性，不通过 `lettre` 引入 TLS 依赖（系统 TLS 仅由 `core/src/net/` 的通用协商回退按需使用，见[连接 TLS 实现](provider-compatibility.md#7-连接-tls-实现)）。`rcgen` 仍只是开发依赖。
+`lettre` 现在是 `lettai-core` 的普通依赖，仅启用 `builder`（`default-features = false`）：用于 MIME 构造、RFC 2047 编码和 `Address` 解析；不启用 `smtp-transport`、`tokio1` 或任何 TLS 特性，不通过 `lettre` 引入 TLS 依赖（系统 TLS 仅由 `core/src/net/` 的通用协商回退按需使用，见[连接 TLS 实现](provider-compatibility.md#7-连接-tls-实现)）。`rcgen` 仍只是开发依赖。
 
 ### 会话与探针结论（保留的探针证据）
 
@@ -190,7 +190,7 @@ SMTP 连接器已支持显式 OAuth 凭证的 XOAUTH2，且不向 PLAIN / LOGIN 
 - 定时邮件的 `not_before` 直接等于 `scheduled_at`，不再叠加 `undo_send_seconds`；冻结 MIME 的 `Date` 头按 `scheduled_at` 对应的本地偏移写入。
 - 仍处于发件箱活动状态（`queued` / `sending` / 未处理的 `unknown`）的草稿不在界面草稿列表重复显示；在发件箱里取消定时（`outbox_cancel`）后会重新出现在草稿箱中。MCP 的草稿分页接口继续返回已锁定草稿（`locked: true`）。
 - 到点前可在发件箱查看只读正文与附件预览，并执行重新编辑（取消队列并打开草稿）、取消定时（退回草稿）、立即发送（`outbox_send_now`：清除 `scheduled_at`、把冻结 MIME 的 `Date` 头改写为当前时间、重置 `not_before` 并唤醒 worker）或删除（`outbox_delete`：原子删除排队项、草稿与快照）。若操作时 worker 已领取并进入 `sending`，均返回 `alreadySending`。
-- 定时发送由本机发件箱 worker 执行，不依赖第三方服务器：到点时需保持 MailX 运行（可最小化到后台）；若当时未运行，将在下次启动时自动发出。
+- 定时发送由本机发件箱 worker 执行，不依赖第三方服务器：到点时需保持 LettAi 运行（可最小化到后台）；若当时未运行，将在下次启动时自动发出。
 
 ### `unknown` 的处理
 
@@ -208,7 +208,7 @@ SMTP 连接器已支持显式 OAuth 凭证的 XOAUTH2，且不向 PLAIN / LOGIN 
 - **`DataStarted` 钩子**在 `spawn_blocking` 里写 `data_started_at`，提交后才返回 `Ok`；写失败或该行已不是 `sending` 时返回 `Err`，会话按 `dataMarkFailed` 在正文前停止。
 - **结果映射**（`send::schedule`）：`Transient` → `queued`，`next_attempt_at = now + 30s / 1m / 2m / 5m / 10m，之后每 30m`（以第 n 次尝试失败计）；首次实际投递时开始 `retry_started_at`，扣除授权阻塞时段后的重试预算超过 24 小时时转 `failed`，原因码 `retryExhausted`（保留最后一次的服务器回复文本）。`Permanent`、`RecipientsRejected`（全部被拒地址写入 `last_error.rejected`）、`RejectedAfterData` → `failed`；`Accepted` → `accepted`；`Unknown` → `unknown`（原因码 `unknown`，文本为 `timeout` / `connectionLost` / `malformedReply`）。凭证未受信或缺失、认证被拒都是 `Permanent`，不会空转重试。
 - **账号变更**：每次取项之前，把信封发件人与当前账号地址（大小写不敏感）不同的 `queued` 项转为 `failed`（`accountChanged`）；取项后若登录计划里的地址又变了，同样失败。只改服务器、用户名、路由或凭证的更新不使项失败，下一次尝试直接用新的计划。账号被删除时队列随外键级联删除（草稿同理）。
-- **与第 2 节原文的差异**：`DraftLocked` 用单独的错误码，而不是复用 `conflict`；`drafts` 删除也被锁拒绝。重启恢复在 `MailxCore::open` 里于任何 worker 启动前完成，并为每个变化发出 `Outbox` 事件。
+- **与第 2 节原文的差异**：`DraftLocked` 用单独的错误码，而不是复用 `conflict`；`drafts` 删除也被锁拒绝。重启恢复在 `LettaiCore::open` 里于任何 worker 启动前完成，并为每个变化发出 `Outbox` 事件。
 - **`unknown` 的处理**：`resolve_unknown(MarkSent)` 把该行变为 `accepted`（`accepted_at` 为标记时间，无服务器回复，草稿删除）；`Resend` 在同一事务里插入一行新 `queued`（相同 Message-ID、MIME、信封，`attempts` 0，`first_queued_at` 为现在，立即可发），并把旧行标记 `resolution = 'resent'`、`superseded_by` 指向新行。已标记的 `unknown` 不再算“存活”，不锁草稿、不出现在默认的发件箱列表。同一 `clientMutationId` 重放返回同一结果，换一种处理方式返回 `conflict`。`failed` 项的“重新发送”就是对可编辑的草稿再次 `queue_send`，生成新的 Message-ID。
 
 ## 6. 撤销发送
@@ -231,9 +231,9 @@ SMTP 连接器已支持显式 OAuth 凭证的 XOAUTH2，且不向 PLAIN / LOGIN 
 - 空白草稿不出现在草稿列表（`draft_list` 过滤），核心启动时删除没有活动发送项的空白草稿（崩溃遗留）。
 - 核心对每次草稿变更发出 `DraftChanged`：`created`、`updated`、`deleted`，以及队列的 `locked` / `unlocked`；主窗口据此刷新草稿列表，并在所选草稿被删除时清除选择。
 - 已被 `accepted` 的草稿从草稿列表移除；`failed` 后回到可编辑；`unknown` 期间锁定。草稿被删除（用户删除、发件箱删除失败项、或因 `accepted` 删除）时，同一事务删除它名下的 `failed` / `canceled` 行：草稿不在就无法再编辑重发，留着只会成为删不掉的失败项。
-- 导航新增本地"草稿"，以及仅在有未完成队列项（`queued`、`sending`、`failed`、`unknown`）时出现的"发件箱"。草稿在岛内列出，阅读区显示预览和"继续编辑"；发件箱的项目在阅读区显示状态和可用操作。**已实现（4b）**：两个视图的行与阅读区见[界面设计](ui-design.md#主窗口的写信入口草稿与发件箱)；发件箱操作为 `queued` → 撤销（成功后重新打开写信窗口）/ 立即重试（仅在已安排下次重试时）、`failed` → 编辑并重新发送（打开草稿）/ 删除（确认对话框，连同草稿删除；草稿已不存在的旧失败项只删这一行）、`unknown` → 标记为已发出 / 确认未发出，重新发送（确认对话框）；失败项若同一草稿已有更新的非失败项（已重新发送），不再列出。`mailx://outbox` / `mailx://drafts` 事件使对应查询失效；系统通知点击携带的 `outboxId` 会选中发件箱项。
+- 导航新增本地"草稿"，以及仅在有未完成队列项（`queued`、`sending`、`failed`、`unknown`）时出现的"发件箱"。草稿在岛内列出，阅读区显示预览和"继续编辑"；发件箱的项目在阅读区显示状态和可用操作。**已实现（4b）**：两个视图的行与阅读区见[界面设计](ui-design.md#主窗口的写信入口草稿与发件箱)；发件箱操作为 `queued` → 撤销（成功后重新打开写信窗口）/ 立即重试（仅在已安排下次重试时）、`failed` → 编辑并重新发送（打开草稿）/ 删除（确认对话框，连同草稿删除；草稿已不存在的旧失败项只删这一行）、`unknown` → 标记为已发出 / 确认未发出，重新发送（确认对话框）；失败项若同一草稿已有更新的非失败项（已重新发送），不再列出。`lettai://outbox` / `lettai://drafts` 事件使对应查询失效；系统通知点击携带的 `outboxId` 会选中发件箱项。
 - 主窗口的草稿预览按富文本显示已保存内容，保留标题、强调、列表、引用、对齐、文字颜色、高亮和本地内嵌图片；普通附件的名称和大小单独显示。预览跟随正文主题设置，保留“继续编辑 / 删除”，收到草稿保存事件后更新；写信窗口尚未保存的输入不会提前出现在预览中。
-- 草稿预览复用发信端 `email_document` 的受限格式转换与阅读端净化，通过主窗口专用的 `drafts_prepare_body` 创建绑定草稿账号和版本的令牌，再由 `mailx-body` 提供 opaque sandbox 文档与本地图片。链接沿用阅读端的点击打开与右键菜单（打开 / 复制真实链接）流程，不授予写信窗口外链或正文权限；不加载远程图片。草稿版本改变、删除或账号移除会令旧正文和资源绑定失效，读取不修改草稿。接口、错误及生命周期见[应用 API](../contracts/app-api.md#按需正文与外链)；平台验证范围以[验证指引](../development/validation.md)为准。
+- 草稿预览复用发信端 `email_document` 的受限格式转换与阅读端净化，通过主窗口专用的 `drafts_prepare_body` 创建绑定草稿账号和版本的令牌，再由 `lettai-body` 提供 opaque sandbox 文档与本地图片。链接沿用阅读端的点击打开与右键菜单（打开 / 复制真实链接）流程，不授予写信窗口外链或正文权限；不加载远程图片。草稿版本改变、删除或账号移除会令旧正文和资源绑定失效，读取不修改草稿。接口、错误及生命周期见[应用 API](../contracts/app-api.md#按需正文与外链)；平台验证范围以[验证指引](../development/validation.md)为准。
 
 ## 8. 邮件构造
 
@@ -248,7 +248,7 @@ SMTP 连接器已支持显式 OAuth 凭证的 XOAUTH2，且不向 PLAIN / LOGIN 
 
 ## 9. 已发送副本
 
-原则：**服务器没有副本时保留本机副本，服务器对上后释放本地快照**。需要 MailX 写入副本的条件见第 9.10 节。保存与匹配见第 16.7 节；列表与阅读区的展示方案于 2026-10-30 确认（9.1–9.8），实现差异见 9.9。各平台与服务商的实际验证范围见[验证指引](../development/validation.md#22-已发送文件夹中本机副本的-macos-用户手测)。
+原则：**服务器没有副本时保留本机副本，服务器对上后释放本地快照**。需要 LettAi 写入副本的条件见第 9.10 节。保存与匹配见第 16.7 节；列表与阅读区的展示方案于 2026-10-30 确认（9.1–9.8），实现差异见 9.9。各平台与服务商的实际验证范围见[验证指引](../development/validation.md#22-已发送文件夹中本机副本的-macos-用户手测)。
 
 - 发送被接受（`accepted`）后，入队时固定的 MIME 快照、信封、Message-ID 和接受时间留在本地，作为这封信的本地已发送副本。它不依赖服务商是否保存已发送，也不需要额外网络操作。快照保留到与服务器副本对上为止，之后释放（见下一条与第 16.7 节）；信封、Message-ID 等元数据一直保留。
 - 在本账号当前来源的目标文件夹（默认按已发送角色）中找到匹配身份时，本地副本记为"服务器已有"（写入 `server_copy_message_id`），列表只显示服务器那封，并释放本地 MIME 快照。原生 `Message-ID` 优先；服务商改写标识时，由[邮箱服务商兼容层](provider-compatibility.md)校验原始标识作为补充证据，不按主题或时间猜测。服务商不保存已发送或证据不足时，快照继续保留。
@@ -326,10 +326,10 @@ S0–S4 已实现；S5 的实际执行结果记入[验证指引](../development/
 - 发送被接受约 10 秒后的主动同步唤醒的是整个账号的同步（同步管理器没有按单个文件夹触发的入口），不是只同步已发送文件夹；用户手动"标为已发送"时不触发。
 - 快照缺失、损坏或无法解析时，读取本机副本返回 `notFound`；启动外迁对读不出快照的行写入空摘要与 0 个附件，不在每次启动重试。
 - 回复或转发本机副本时草稿的来源邮件 ID 为空（`messages` 中没有对应行），不影响收件人、引用与转发附件。
-- 从本机移除不再借用发送队列事件：核心发出 `CoreEvent::SentCopies { accountId }`，宿主以 `mailx://sent-copies` 转发给主窗口，列表据此重新获取，不会再次弹出"已发送"通知。
+- 从本机移除不再借用发送队列事件：核心发出 `CoreEvent::SentCopies { accountId }`，宿主以 `lettai://sent-copies` 转发给主窗口，列表据此重新获取，不会再次弹出"已发送"通知。
 - 界面：已发送列表行的头像随第一个收件人；本机标识是行尾、时间前的淡色电脑图标；"从本机移除"位于阅读区工具栏原归档 / 删除占位处，确认框说明不影响服务器且不可撤销；本机副本隐藏已读与星标按钮。
 
-### 9.10 由 MailX 写入的服务器副本
+### 9.10 由 LettAi 写入的服务器副本
 
 入队时固定目标。使用账号 SMTP 且未指定文件夹的邮件沿用服务商自动保存；使用别名自己的 SMTP 或指定了文件夹时，SMTP 接受后再按账号收信路由登录 IMAP，用 `APPEND` 写入原始 MIME、已读标记和接受时间。Exchange 在提交邮件时用 `SavedItemFolderId` 指定文件夹，默认值为 `sentitems`。
 
@@ -368,8 +368,8 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 
 - **已实现（步骤 4a）。** 新增写信窗口专用的 capability（`desktop/capabilities/composer.json`），匹配 `composer-*` 窗口：只包含窗口控制、草稿 / 发送队列命令、读取设置、列出账号（不含凭证），不含账号修改和邮件正文命令。
 - 宿主的调用方检查按命令的窗口白名单执行。`outbox_queue_send` 接受 `composer-*` 窗口（只能用于窗口自己的草稿）和主窗口（主窗口内写信，见第 17.7 节）。`resolve_unknown` 也对主窗口开放；核心主体 `Caller::MainWindow` 可以入队和处理 `unknown`。MCP 通过宿主授予的工具上下文入队，不借用窗口身份。具体白名单表见[应用 API](../contracts/app-api.md#写信窗口与发送命令发信步骤-4a)。
-- 自定义标题栏的宿主逻辑已改为服务所有应用窗口（`mailx://window-state` 定向到各自窗口）；三个平台的多窗口标题栏需分别验证。
-- 草稿与发送队列的变更事件只发给 main 与受影响草稿的写信窗口（`mailx://outbox`、`mailx://drafts`）；窗口之间不直接共享前端状态，以核心为唯一事实来源。
+- 自定义标题栏的宿主逻辑已改为服务所有应用窗口（`lettai://window-state` 定向到各自窗口）；三个平台的多窗口标题栏需分别验证。
+- 草稿与发送队列的变更事件只发给 main 与受影响草稿的写信窗口（`lettai://outbox`、`lettai://drafts`）；窗口之间不直接共享前端状态，以核心为唯一事实来源。
 
 ## 12. 实施步骤
 
@@ -589,10 +589,10 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 
 取舍结论：
 
-- 有离线队列的客户端都存"能直接发的完整邮件"，重试不重新生成。MailX 保留第 8 节的固定快照。
-- 有离线草稿的客户端都把附件复制进来；只记路径在沙箱、跨重启草稿下会失效。MailX 添加时复制进 blob。
-- 大块字节不进数据库。MailX 的快照改存 blob 文件，这也是存储设计原本的 `mime_blob_id`。
-- 没有客户端把已发送副本永久留在本地。MailX 改为服务器对上后释放快照（第 16.7 节）。
+- 有离线队列的客户端都存"能直接发的完整邮件"，重试不重新生成。LettAi 保留第 8 节的固定快照。
+- 有离线草稿的客户端都把附件复制进来；只记路径在沙箱、跨重启草稿下会失效。LettAi 添加时复制进 blob。
+- 大块字节不进数据库。LettAi 的快照改存 blob 文件，这也是存储设计原本的 `mime_blob_id`。
+- 没有客户端把已发送副本永久留在本地。LettAi 改为服务器对上后释放快照（第 16.7 节）。
 
 ### 16.3 附件进入草稿
 
@@ -645,7 +645,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 **A0–A3 的落地（2026-10-28）**：
 
 - 迁移 v13 `0013_draft_attachments.sql`、v14 `0014_outbox_snapshot_blob.sql`（重建 `outbox`，保留自引用 `superseded_by` 与全部索引）。外迁为 `Storage::migrate_outbox_snapshots`，在 `Storage::open` 里位于迁移之后、启动 GC 与任何 worker 之前；启动 GC 的存活引用现在是 `message_bodies.raw_sha256`、`draft_attachments.blob_hash` 与 `outbox.snapshot_hash` 的并集。
-- 附件核心接口：`MailxCore::add_attachment(request, bytes)`、`remove_attachment(request)`、`attachment_policy(account_id)`；请求类型 `AddAttachmentRequest` / `RemoveAttachmentRequest`，返回完整 `Draft`。文件名的清洗与媒体类型嗅探在 `core/src/drafts/attachments.rs`。
+- 附件核心接口：`LettaiCore::add_attachment(request, bytes)`、`remove_attachment(request)`、`attachment_policy(account_id)`；请求类型 `AddAttachmentRequest` / `RemoveAttachmentRequest`，返回完整 `Draft`。文件名的清洗与媒体类型嗅探在 `core/src/drafts/attachments.rs`。
 - 入队分三段：`AccountService::prepare_send`（持锁读取）→ `SendBuild::freeze`（不持锁：读 blob 并校验哈希、构造 MIME、写快照 blob）→ `commit_send`（一个事务内核对 `revision` 与附件 ID 列表、插入队列项并锁定草稿）。核对不符返回 `conflict`，已写的快照无人引用，留给启动 GC；`Core::queue_send` 按这三段调用。
 - 发送从快照文件读取并校验哈希；缺失或损坏时以 `snapshotMissing` 永久失败，正文未开始，不重新生成。`failed` / 已撤销行的快照在该草稿被重新入队时清空并记 `snapshot_released_at`（同一事务）；草稿删除或发件箱删除失败项时这些行随之删除，快照不再被引用，由下次 GC 回收。
 - 与本节原文的差异：附件 DTO 命名为 `DraftAttachmentSummary`（`mail::AttachmentSummary` 已用于已缓存邮件的附件）；新增错误码 `attachmentTooLarge` 与 `tooManyAttachments`；`AttachmentPolicy` 的强制上限仍是默认值（单封 20 MiB、20 个），按服务商元数据覆盖尚未做；`SIZE` 已在 A4 落地（见第 16.4 节）。
@@ -671,7 +671,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 | 草稿附件 | 草稿删除后引用随之删除，下次启动 GC 回收文件 | 第一批 |
 | `failed` / 已撤销的快照 | 按上一条释放 | 第一批 |
 | 已发送快照 | 服务器副本身份对上后释放；原生 Message-ID 与服务商兼容证据见[兼容层](provider-compatibility.md)，列表与阅读见第 9 节 | 第一批 |
-| 服务商不自动保存已发送 | 为发件地址指定文件夹，接受后由 MailX 写入；目标中的服务器副本同步后对账释放快照 | 见第 9.10 节 |
+| 服务商不自动保存已发送 | 为发件地址指定文件夹，接受后由 LettAi 写入；目标中的服务器副本同步后对账释放快照 | 见第 9.10 节 |
 | 仍对不上的快照 | 设置页单独显示这部分占用，提供手动清理与"N 天后清理"选项，**默认关闭**；开启即放弃"服务器没有时本地一定有"，由用户主动选择 | 后续 |
 | 运行中回收 | 第一批只在启动 GC 回收；之后在释放引用时删除已确认无人引用的文件，须先处理与正在写入的 blob 之间的竞争 | 后续 |
 
@@ -693,7 +693,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 
 - 写信窗口的 capability 增加 `attachments_add`、`attachments_add_dropped`、`attachments_remove`、`attachments_policy` 四条命令（已实现）；前三条只作用于本窗口的草稿，`attachments_policy` 只读返回账号的 `AttachmentPolicy`。主窗口为内嵌写信也获得这四条命令，可指定任意草稿（`window_access` 的 `BOTH`，另有测试）。不单设“列出附件”命令：附件列表随 `Draft.attachments` 返回。
 - 拖放保持 Tauri 默认的拖放处理开启（它只截获操作系统层面的文件拖入，不影响编辑器内的文本拖动；代价是网页自己的 HTML5 放置目标收不到文件，所以高亮由宿主转发的事件驱动）。宿主在 `watch_close` 里匹配 main 与写信窗口的 `WindowEvent::DragDrop`：进入时按窗口记下路径并生成 `dropId`，略过文件夹等非普通文件，按扩展名判断是否全是图片；进入、移动、松手、离开都以 `composer://files-dropped` 通知页面（坐标换算成 CSS 像素，不含路径）。松手时以松手事件给出的路径为准，标记为可认领；新的拖动替换未认领的上一次，窗口销毁时清除。
-- 页面只认写信区域内的拖放：main 里按内嵌写信的区域判断，写信窗口整个窗口都算；不能添加时（草稿只读、正在添加、只有文件夹）不高亮。拖动中区域整体显示“松开以添加附件”；全是图片且落在正文上时改为在落点画插入光标并提示“松开以插入到正文”。松手后用 `attachments_add_dropped { draftId, expectedRevision, dropId, placement }` 认领：宿主先读完全部文件（合计超过上限直接拒绝）。`placement = inline` 时用 `MailxCore::inline_image_supported` 挑出正文能显示的图片，其余文件（含正文拒收的图片）先逐个作为附件加入，图片最后一次批量存为内嵌图片并插在落点（保存期间文档变短时位置截到文档末尾）。图片必须最后加：每次添加都会清掉已保存正文没有引用的内嵌图片，先加的图片还没写进正文。添加中途失败时停在第一个，已加入的保留。失败显示在写信底栏；“已跳过 N 个文件夹”“N 张图片已作为附件添加”这类不影响结果的说明用 Toast。查找落点出错时按附件处理。
+- 页面只认写信区域内的拖放：main 里按内嵌写信的区域判断，写信窗口整个窗口都算；不能添加时（草稿只读、正在添加、只有文件夹）不高亮。拖动中区域整体显示“松开以添加附件”；全是图片且落在正文上时改为在落点画插入光标并提示“松开以插入到正文”。松手后用 `attachments_add_dropped { draftId, expectedRevision, dropId, placement }` 认领：宿主先读完全部文件（合计超过上限直接拒绝）。`placement = inline` 时用 `LettaiCore::inline_image_supported` 挑出正文能显示的图片，其余文件（含正文拒收的图片）先逐个作为附件加入，图片最后一次批量存为内嵌图片并插在落点（保存期间文档变短时位置截到文档末尾）。图片必须最后加：每次添加都会清掉已保存正文没有引用的内嵌图片，先加的图片还没写进正文。添加中途失败时停在第一个，已加入的保留。失败显示在写信底栏；“已跳过 N 个文件夹”“N 张图片已作为附件添加”这类不影响结果的说明用 Toast。查找落点出错时按附件处理。
 - 文件选择对话框由宿主打开，`attachments_add { draftId, expectedRevision }` 不带路径；宿主在阻塞线程读取所选文件（读之前先按总上限拒绝过大的文件），对每个文件各调用一次 `add_attachment`，`expectedRevision` 依次取上一次返回的 revision，返回最后一个 `Draft`，取消对话框返回 `null`；中途失败时已加入的文件保留，页面重新取草稿。前端只拿到 `DraftAttachmentSummary`（附件 ID、文件名、媒体类型、字节数、来源）。
 - 应用 API 的 `Draft` 增加附件列表、`FailureReason` 的 `messageTooLarge` 补充服务器上限，实现时同步[应用 API](../contracts/app-api.md)。
 
@@ -784,7 +784,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
   - `inline_image_preview`：只读，返回预览字节。
 - DTO 不含本机路径；预览命令不返回原始字节，只返回 `validate` 的输出。
 - 主窗口不获得这三条命令，另有测试。
-- 实现细节：`inline_images_add` 与 `inline_images_add_bytes` 返回常规 `ApiResult` 包装的 `{ draft, inserted }`，`inserted` 为按输入顺序排列的 `InlineImage { attachmentId, contentId, fileName }`；选择框多选时整批交给核心 `add_inline_images`，一个事务内先清理一次未引用记录再全部插入，任一文件不合格则整批不存。`inline_images_add_bytes` 的请求头为 `x-mailx-draft-id`、`x-mailx-expected-revision`、`x-mailx-file-name`（百分号编码的 UTF-8），请求体超过合计上限时在进核心前报 `attachmentTooLarge`。`inline_image_preview` 直接返回原始字节响应，失败时以序列化的 `AppError` 拒绝，不走 `ApiResult` 包装。
+- 实现细节：`inline_images_add` 与 `inline_images_add_bytes` 返回常规 `ApiResult` 包装的 `{ draft, inserted }`，`inserted` 为按输入顺序排列的 `InlineImage { attachmentId, contentId, fileName }`；选择框多选时整批交给核心 `add_inline_images`，一个事务内先清理一次未引用记录再全部插入，任一文件不合格则整批不存。`inline_images_add_bytes` 的请求头为 `x-lettai-draft-id`、`x-lettai-expected-revision`、`x-lettai-file-name`（百分号编码的 UTF-8），请求体超过合计上限时在进核心前报 `attachmentTooLarge`。`inline_image_preview` 直接返回原始字节响应，失败时以序列化的 `AppError` 拒绝，不走 `ApiResult` 包装。
 
 #### 16.11.10 安全与隐私
 
@@ -795,7 +795,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 #### 16.11.11 转发保留内嵌图片（已实现，转发部分）
 
 - **转发保留原邮件的内嵌图片**：引用正文时，被原邮件引用的图片留在引用里；创建草稿时把这些段复制为新草稿的内嵌记录（`origin = 'forwarded'`），换用发送域名下的新 Content-ID 并改写引用，计入上限。原邮件里的远程图片地址仍不保留，远程图片照旧按阅读区规则处理，不进草稿。
-- **实现要点**：`mail::render::inline_contents` 一次解析取出全部内嵌段；`drafts::attachments::forwarded_inline_files` 逐个按内嵌图片规则校验（PNG / JPEG / GIF / WebP、尺寸与像素上限），不合格的跳过、由引用的替代文字代替；`drafts::body::quote` 在转发模式下读出缓存正文里的 `data-mailx-cid` 或 `cid:`，按“原 Content-ID → 新 Content-ID”的映射改写成新引用。草稿表里内嵌行由 `insert_draft_with` 写入 `inline = 1` 与 `content_id`。
+- **实现要点**：`mail::render::inline_contents` 一次解析取出全部内嵌段；`drafts::attachments::forwarded_inline_files` 逐个按内嵌图片规则校验（PNG / JPEG / GIF / WebP、尺寸与像素上限），不合格的跳过、由引用的替代文字代替；`drafts::body::quote` 在转发模式下读出缓存正文里的 `data-lettai-cid` 或 `cid:`，按“原 Content-ID → 新 Content-ID”的映射改写成新引用。草稿表里内嵌行由 `insert_draft_with` 写入 `inline = 1` 与 `content_id`。
 - **未做的部分**：回复与回复全部仍不保留图片（引用只留替代文字）；缩放手柄、按服务商上限的裁剪按原计划另行实施。
 - **拖到正文区的图片直接内嵌（已实现）**：按 Tauri `DragDrop` 事件给出的落点坐标判断，落在编辑区且全是可接受的图片时内嵌，否则仍作为附件，流程见 16.9。
 - **缩放手柄**：只写 `width` / `height`，不重新编码图片。
@@ -953,11 +953,11 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 
 **P1**
 
-- 签名：**已实现**。采用全局签名库（`signatures` / `signature_images`，本地 `cid:` 内嵌图片）+ 按账号单默认签名绑定（`account_signatures`，新建与回复 / 转发统一应用，不自动插入 `-- ` 分隔行）。签名有两种编辑方式：可视化（用写信区的白名单）与 HTML 源码（用单独的签名 profile：表格、`font` / `center`、受控内联样式、`cid:` 内嵌图片）；存储的 `editor_mode` 决定保存时用哪套 profile；设置弹窗「邮件 → 发信」页下方统一管理签名与各账号默认绑定（列表 + 专注弹窗 + 编辑器模式切换与确认）。草稿内以受控签名块 `<div data-mailx-signature="UUID" data-mailx-signature-mode="source|visual">` 承载（回复 / 转发固定位于引用之前；可视化签名可编辑，平时零边框，悬停或聚焦时左侧淡竖线轻提示；源码签名只读 atom 节点，整块可删除或替换，不能拆开编辑；发出时剥离全部 `data-mailx-*` 并给源码块包装 `white-space:normal`；空白草稿判断与忘带附件提醒排除签名块）。写信区底栏提供「附件」与「签名」图标加文字按钮，支持临时切换、移除或跳转管理，切换发件账号时在未手动改动签名的前提下自动联动新账号默认签名；MCP 与内置 AI 工具提供只读 `signatures_list` 及创建草稿时的 `includeSignature` / `signatureId` 覆盖。
-  - **源码模式清洗规则**：标签额外放行 `table thead tbody tfoot tr td th caption colgroup col hr small font center big sub sup pre`；`table` / `td` / `th` 额外放行 `border cellpadding cellspacing width height align valign bgcolor colspan rowspan nowrap`，`font` 放行 `color size face`，`img` 只认 `cid:`；`div p h1 h2 h3 span table td th tr` 可用 `style` 属性；属性用 cssparser 单独清洗，只保留被动样式（颜色、字体、间距、边框、表格布局、文字对齐与换行），禁止 `position top right bottom left z-index float visibility opacity content cursor filter transform url() image-set() expression behavior -moz-binding display:none var()`；数值上限防止巨型尺寸，并拒绝布局属性上的负值（`margin` / `padding` / `vertical-align` 等不能取负数，只有字距 / 词距可为负）。禁止所有 `class`、`id`、`name`、`on*` 和 `data-mailx-*`（签名块内不提供变量）。
-  - **草稿保存**：解析后按顶层节点分区：源码签名块（判定：块的 `data-mailx-signature-mode="source"` 或该 UUID 在存储的源码签名 id 集合中）只对其 inner HTML 应用源码 profile、重建包装 div 并保留 mode 标记；其他顶层节点走现有严格 profile；最后拼接。嵌套签名块失去标记与 profile，视为普通内容。签名块删除后 UUID 不在库里时，属性兜底使旧草稿仍保留表格。引用路径继续用严格 profile，不因源码块放宽。
-  - **发信序列化**：源码签名块保留白名单标签、属性和 `style`，剥离全部 `data-mailx-*`，包一层 `<div style="white-space:normal">` 恢复正常空白折叠（邮件外层 `white-space:pre-wrap` 会破坏表格缩进）；`img` 只保留能被已知 `cid:` 解析的，悬空则删除；不注入应用默认样式（`margin:0`、标题字号、空段落 `<br>`、图片 `max-width`）。纯文本：`td` / `th` 之间空格，`tr` 之间换行。
-  - **信任决定**：伪造源码块（MCP / AI 写草稿时自带 `data-mailx-signature-mode="source"` 属性）只影响外观，内容仍经源码 profile 清洗（无脚本、无外链资源、无 `position` / `float` / `display:none`、布局属性不接受负值、无变量 chip），不构成权限提升。
+- 签名：**已实现**。采用全局签名库（`signatures` / `signature_images`，本地 `cid:` 内嵌图片）+ 按账号单默认签名绑定（`account_signatures`，新建与回复 / 转发统一应用，不自动插入 `-- ` 分隔行）。签名有两种编辑方式：可视化（用写信区的白名单）与 HTML 源码（用单独的签名 profile：表格、`font` / `center`、受控内联样式、`cid:` 内嵌图片）；存储的 `editor_mode` 决定保存时用哪套 profile；设置弹窗「邮件 → 发信」页下方统一管理签名与各账号默认绑定（列表 + 专注弹窗 + 编辑器模式切换与确认）。草稿内以受控签名块 `<div data-lettai-signature="UUID" data-lettai-signature-mode="source|visual">` 承载（回复 / 转发固定位于引用之前；可视化签名可编辑，平时零边框，悬停或聚焦时左侧淡竖线轻提示；源码签名只读 atom 节点，整块可删除或替换，不能拆开编辑；发出时剥离全部 `data-lettai-*` 并给源码块包装 `white-space:normal`；空白草稿判断与忘带附件提醒排除签名块）。写信区底栏提供「附件」与「签名」图标加文字按钮，支持临时切换、移除或跳转管理，切换发件账号时在未手动改动签名的前提下自动联动新账号默认签名；MCP 与内置 AI 工具提供只读 `signatures_list` 及创建草稿时的 `includeSignature` / `signatureId` 覆盖。
+  - **源码模式清洗规则**：标签额外放行 `table thead tbody tfoot tr td th caption colgroup col hr small font center big sub sup pre`；`table` / `td` / `th` 额外放行 `border cellpadding cellspacing width height align valign bgcolor colspan rowspan nowrap`，`font` 放行 `color size face`，`img` 只认 `cid:`；`div p h1 h2 h3 span table td th tr` 可用 `style` 属性；属性用 cssparser 单独清洗，只保留被动样式（颜色、字体、间距、边框、表格布局、文字对齐与换行），禁止 `position top right bottom left z-index float visibility opacity content cursor filter transform url() image-set() expression behavior -moz-binding display:none var()`；数值上限防止巨型尺寸，并拒绝布局属性上的负值（`margin` / `padding` / `vertical-align` 等不能取负数，只有字距 / 词距可为负）。禁止所有 `class`、`id`、`name`、`on*` 和 `data-lettai-*`（签名块内不提供变量）。
+  - **草稿保存**：解析后按顶层节点分区：源码签名块（判定：块的 `data-lettai-signature-mode="source"` 或该 UUID 在存储的源码签名 id 集合中）只对其 inner HTML 应用源码 profile、重建包装 div 并保留 mode 标记；其他顶层节点走现有严格 profile；最后拼接。嵌套签名块失去标记与 profile，视为普通内容。签名块删除后 UUID 不在库里时，属性兜底使旧草稿仍保留表格。引用路径继续用严格 profile，不因源码块放宽。
+  - **发信序列化**：源码签名块保留白名单标签、属性和 `style`，剥离全部 `data-lettai-*`，包一层 `<div style="white-space:normal">` 恢复正常空白折叠（邮件外层 `white-space:pre-wrap` 会破坏表格缩进）；`img` 只保留能被已知 `cid:` 解析的，悬空则删除；不注入应用默认样式（`margin:0`、标题字号、空段落 `<br>`、图片 `max-width`）。纯文本：`td` / `th` 之间空格，`tr` 之间换行。
+  - **信任决定**：伪造源码块（MCP / AI 写草稿时自带 `data-lettai-signature-mode="source"` 属性）只影响外观，内容仍经源码 profile 清洗（无脚本、无外链资源、无 `position` / `float` / `display:none`、布局属性不接受负值、无变量 chip），不构成权限提升。
   - **前端处理**：签名弹窗增加「可视化 / HTML 源码」模式切换。源码模式是 textarea，接受原始 HTML，保存前用 `stageSourceSignatureImages` 把 `data:image/...;base64,...` 转为暂存图片（解析 → 校验类型 / 大小 → 去重 → `addSignatureImageBytes` → 替换 `src` 为 `cid:`）；服务端只接受 `cid:`，远端 `http(s)` 图片保存时剥离。限制沿用：10 张、单张 5 MiB、总量 5 MiB。转换后又被剥离的暂存 blob 成为孤儿，直到下次启动 GC。写信区源码签名渲染为只读 atom（`SourceSignatureBlock`，用 `renderHTML` 直接返回构造的 `div` 元素并设置 `innerHTML`；`cid:` 图片复用 `InlineImageController` 预览，否则裂图；节点属性保存 `signatureId`、`mode`、`html`），整块可选、可删除，不能拆开编辑。可视化签名打开源码签名时默认进源码模式；切到可视化时必须确认“可视化编辑会丢弃表格 / 样式，保存后不可恢复”，取消则不切换。保存请求的 `editorMode` 可选：省略时更新保留库中原值、新建 visual，避免旧前端在编辑源码签名时把它降级。
 - 发信模板：**已实现**，见 17.10。
 - 写信区内切换回复类型：回复、全部回复、转发之间直接切换，收件人和引用随之更新，已写的正文保留。
@@ -985,9 +985,9 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 
 ### 17.11 模板变量与模板附件
 
-- **变量**：收件人姓名、收件人邮箱、我的名字、我的邮箱、今天日期、原发件人、原邮件主题、原邮件日期，共 8 个，只认这一固定列表。模板正文里存为 `<span data-mailx-var="key" data-fallback="…">名称</span>`，标签文字只用于显示，值由 key 决定；默认文字最多 100 个字符、一行。主题是纯文本，存为 `{{key}}`，只能用套用时一定知道的值（今天日期、我的名字、我的邮箱），设置里显示为 `{今天日期}`。
-- **取值**：套用时核心把知道的值换成经过转义的文字，外面包 `<span data-mailx-filled>`。写信区用它显示约 1.6 秒的淡色高亮（减少动态效果时不显示），之后去掉这层标记再保存。日期统一为 `YYYY-MM-DD`，原邮件日期为 `YYYY-MM-DD HH:MM`（本机时区）。我的名字和我的邮箱取草稿实际发信用的地址，和 `From` 一致：用别名发信时取别名地址，名字依次取别名的发件人名称、账号的发件人名称、账号名称、邮箱地址（见[发件地址](identities.md)）；别名已被删除时按主地址填。收件人变量只看“收件人”一栏：1 到 3 人时用“、”（名字全是中日韩文字）或“, ”连起来，名字为空时用邮箱 @ 前面的部分；超过 3 人时有默认文字就用默认文字，没有就全部连起来。原邮件变量在新邮件里、或原邮件已不在时，用默认文字，没有就留空。
-- **待填**：还没有收件人时，收件人变量留在草稿里，显示为淡琥珀色的“名称 · 待填”。保存草稿时只要“收件人”一栏有人，核心就把它们填上；如果草稿在这之前没被改过，未改动指纹跟着更新，加收件人本身不算改动。点待填标签或按 `Tab` 会选中它并弹出小框，用户可以直接手动填写。发送前如果还有待填的变量，在底栏上方提示“还有 N 处没填”，可选“去填写”（选中第一个）或“仍要发送”。发出的 HTML 和纯文本里，待填变量换成默认文字，没有默认文字就去掉，不留下任何标记。已填入的值保留出处：`<span data-mailx-var="key" data-mailx-value="值">值</span>`。保存草稿时，核心比较文字与记录值：
+- **变量**：收件人姓名、收件人邮箱、我的名字、我的邮箱、今天日期、原发件人、原邮件主题、原邮件日期，共 8 个，只认这一固定列表。模板正文里存为 `<span data-lettai-var="key" data-fallback="…">名称</span>`，标签文字只用于显示，值由 key 决定；默认文字最多 100 个字符、一行。主题是纯文本，存为 `{{key}}`，只能用套用时一定知道的值（今天日期、我的名字、我的邮箱），设置里显示为 `{今天日期}`。
+- **取值**：套用时核心把知道的值换成经过转义的文字，外面包 `<span data-lettai-filled>`。写信区用它显示约 1.6 秒的淡色高亮（减少动态效果时不显示），之后去掉这层标记再保存。日期统一为 `YYYY-MM-DD`，原邮件日期为 `YYYY-MM-DD HH:MM`（本机时区）。我的名字和我的邮箱取草稿实际发信用的地址，和 `From` 一致：用别名发信时取别名地址，名字依次取别名的发件人名称、账号的发件人名称、账号名称、邮箱地址（见[发件地址](identities.md)）；别名已被删除时按主地址填。收件人变量只看“收件人”一栏：1 到 3 人时用“、”（名字全是中日韩文字）或“, ”连起来，名字为空时用邮箱 @ 前面的部分；超过 3 人时有默认文字就用默认文字，没有就全部连起来。原邮件变量在新邮件里、或原邮件已不在时，用默认文字，没有就留空。
+- **待填**：还没有收件人时，收件人变量留在草稿里，显示为淡琥珀色的“名称 · 待填”。保存草稿时只要“收件人”一栏有人，核心就把它们填上；如果草稿在这之前没被改过，未改动指纹跟着更新，加收件人本身不算改动。点待填标签或按 `Tab` 会选中它并弹出小框，用户可以直接手动填写。发送前如果还有待填的变量，在底栏上方提示“还有 N 处没填”，可选“去填写”（选中第一个）或“仍要发送”。发出的 HTML 和纯文本里，待填变量换成默认文字，没有默认文字就去掉，不留下任何标记。已填入的值保留出处：`<span data-lettai-var="key" data-lettai-value="值">值</span>`。保存草稿时，核心比较文字与记录值：
 - 一致时，会随收件人 / 发件人变化的变量（收件人姓名、收件人邮箱、我的名字、我的邮箱）按新的收件人或发件人重填；收件人清空后，收件人变量退回“待填”，保留默认文字。今天日期和原邮件三个变量不重填，只在下一次套用模板时更新。
 - 不一致（用户改过）时，去掉变量属性，变成普通文字，从此不再自动更新。比较放在规范化里，所有写正文的入口（写信区、MCP、AI）都适用。
 - 未改动指纹对“文字仍等于记录值”的变量不计入，对改过的照常计入，前后端两侧规则一致。

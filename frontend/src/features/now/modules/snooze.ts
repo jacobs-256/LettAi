@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { localDay } from '../greeting'
 
 /** Modules hidden for today: id to the day and the content signature they were hidden at. */
-export const SNOOZED_KEY = 'mailx.now.snoozed'
+export const SNOOZED_KEY = 'lettai.now.snoozed'
 
 export type Snoozed = Record<string, { day: string; signature: string }>
 

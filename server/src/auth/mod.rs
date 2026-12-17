@@ -1,4 +1,4 @@
-//! Central authentication store (`/data/auth/mailx-auth.sqlite3`), pluggable
+//! Central authentication store (`/data/auth/lettai-auth.sqlite3`), pluggable
 //! Local (Argon2id + TOTP + recovery codes + persistent rate-limiting) and OIDC
 //! identity bindings, browser session management, CSRF/Origin validation, and
 //! per-user Remote MCP token management.
@@ -31,8 +31,8 @@ use zeroize::Zeroizing;
 
 use crate::config::AuthMode;
 
-pub const SESSION_COOKIE_NAME: &str = "mailx_web_session";
-pub const OIDC_TX_COOKIE_NAME: &str = "mailx_oidc_tx";
+pub const SESSION_COOKIE_NAME: &str = "lettai_web_session";
+pub const OIDC_TX_COOKIE_NAME: &str = "lettai_oidc_tx";
 const SESSION_TTL_SECS: i64 = 12 * 3600;
 const OIDC_TX_TTL_SECS: i64 = 300;
 const RATE_LIMIT_BASE_SECS: i64 = 2;
@@ -40,7 +40,7 @@ const RATE_LIMIT_MAX_SECS: i64 = 900;
 const RATE_LIMIT_PAIR_THRESHOLD: i64 = 5;
 const RATE_LIMIT_ACCOUNT_THRESHOLD: i64 = 10;
 const TOTP_ENC_PREFIX: &str = "enc:v1:";
-const TOTP_HKDF_INFO: &[u8] = b"mailx-auth-totp-v1";
+const TOTP_HKDF_INFO: &[u8] = b"lettai-auth-totp-v1";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -215,7 +215,7 @@ impl AuthStore {
             use std::os::unix::fs::PermissionsExt;
             let _ = fs::set_permissions(&auth_dir, fs::Permissions::from_mode(0o700));
         }
-        let db_path = auth_dir.join("mailx-auth.sqlite3");
+        let db_path = auth_dir.join("lettai-auth.sqlite3");
         let conn = Connection::open(&db_path)
             .map_err(|e| format!("failed to open auth sqlite '{}': {e}", db_path.display()))?;
         conn.pragma_update(None, "journal_mode", "WAL")
@@ -290,7 +290,7 @@ impl AuthStore {
         let token = random_url_token(32)?;
         write_private_file_atomic(&token_path, format!("{token}\n").as_bytes())?;
         eprintln!(
-            "[mailx-server] Local auth initialized without an admin account. One-time setup token written to {}",
+            "[lettai-server] Local auth initialized without an admin account. One-time setup token written to {}",
             token_path.display()
         );
         Ok(())
@@ -984,7 +984,7 @@ impl AuthStore {
         Ok(Some((token_id, user_id)))
     }
 
-    /// CLI maintenance subcommand: `mailx-server reset-local-admin --data-dir /data --email ...`
+    /// CLI maintenance subcommand: `lettai-server reset-local-admin --data-dir /data --email ...`
     /// Resets the local administrator password + TOTP + recovery codes, revokes all active sessions,
     /// and prints the new temporary credentials to stdout.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1179,7 +1179,7 @@ impl AuthStore {
             return Ok(stored.to_owned());
         };
         let cipher = self.derive_totp_cipher(user_id)?.ok_or_else(|| {
-            AuthError::Internal("encrypted TOTP secret requires MAILX_MASTER_KEY".to_owned())
+            AuthError::Internal("encrypted TOTP secret requires LETTAI_MASTER_KEY".to_owned())
         })?;
         let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(encoded)
@@ -1879,7 +1879,7 @@ mod tests {
                 "admin@example.test",
                 "Admin",
                 "CorrectHorseBattery1!",
-                "MailX",
+                "LettAi",
             )
             .unwrap();
         assert!(!store.setup_token_path().exists());
@@ -1899,7 +1899,7 @@ mod tests {
                     "other@example.test",
                     "Other",
                     "CorrectHorseBattery1!",
-                    "MailX"
+                    "LettAi"
                 )
                 .unwrap_err(),
             AuthError::SetupUnavailable
@@ -1961,7 +1961,7 @@ mod tests {
 
         // CLI reset revokes existing sessions and rotates credentials.
         let (new_pw, new_secret, _, _) =
-            AuthStore::reset_local_admin_cli(dir.path(), "admin@example.test", "MailX").unwrap();
+            AuthStore::reset_local_admin_cli(dir.path(), "admin@example.test", "LettAi").unwrap();
         assert!(
             store
                 .validate_session(&session3.cookie_value)
@@ -1996,7 +1996,7 @@ mod tests {
                 "sec@example.test",
                 "SecAdmin",
                 "CorrectHorseBattery1!",
-                "MailX",
+                "LettAi",
             )
             .unwrap();
 

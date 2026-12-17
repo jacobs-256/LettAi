@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@/test/render'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { createMockClient } from '@/lib/mock-client'
 import { useUpdateLayout } from '@/features/settings/settings-queries'
 import { exampleAccount, testClient } from './test-fixtures'
@@ -29,7 +29,7 @@ describe('account display order', () => {
   })
 })
 
-function AccountMenu({ client, accounts, name }: { client: MailxClient; accounts: { id: string }[]; name: string }) {
+function AccountMenu({ client, accounts, name }: { client: LettaiClient; accounts: { id: string }[]; name: string }) {
   const ordered = useOrderedAccounts(client, accounts)
   const update = useUpdateLayout(client)
   return <>

@@ -1,9 +1,9 @@
-//! `mailx-server` library: the self-hosted, multi-tenant host for MailX.
+//! `lettai-server` library: the self-hosted, multi-tenant host for LettAi.
 //!
 //! One process serves the browser workbench (`/api/v1`), a separate origin for
 //! isolated mail bodies, and an optional Remote Streamable HTTP MCP endpoint.
 //! Mail, storage, search, drafts, the send queue and the tool layer all come
-//! from `mailx-core`; this crate owns instance authentication, tenant runtime
+//! from `lettai-core`; this crate owns instance authentication, tenant runtime
 //! lifecycles, transport and deployment wiring.
 //!
 //! The binary (`src/main.rs`) only parses subcommands, installs signal handling

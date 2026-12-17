@@ -127,7 +127,7 @@ pub(super) fn edit_json(text: &str, path: &[&str], entry: Option<&Value>) -> Res
     }
     let key = path[path.len() - 1];
     if let Some(entry) = entry {
-        // Preserve settings on the MailX entry, including client-specific timeouts.
+        // Preserve settings on the LettAi entry, including client-specific timeouts.
         if let Some(prop) = node.get(key) {
             let target = prop.object_value().ok_or(())?;
             for key in REMOTE_FIELDS {
@@ -164,7 +164,7 @@ pub(super) fn toml_entry(text: &str) -> Result<Option<Value>, ()> {
         return Ok(None);
     };
     let servers = servers.as_table_like().ok_or(())?;
-    let Some(entry) = servers.get("mailx") else {
+    let Some(entry) = servers.get("lettai") else {
         return Ok(None);
     };
     let entry = entry.as_table_like().ok_or(())?;
@@ -211,11 +211,11 @@ pub(super) fn edit_toml(text: &str, entry: Option<&Value>) -> Result<String, ()>
         .and_then(Item::as_table_like_mut)
         .ok_or(())?;
     if let Some(entry) = entry {
-        if servers.get("mailx").is_none() {
-            servers.insert("mailx", Item::Table(Table::new()));
+        if servers.get("lettai").is_none() {
+            servers.insert("lettai", Item::Table(Table::new()));
         }
         let target = servers
-            .get_mut("mailx")
+            .get_mut("lettai")
             .and_then(Item::as_table_like_mut)
             .ok_or(())?;
         for key in REMOTE_FIELDS.iter().copied().chain(["type", "transport"]) {
@@ -232,7 +232,7 @@ pub(super) fn edit_toml(text: &str, entry: Option<&Value>) -> Result<String, ()>
             target.insert("enabled", value(true));
         }
     } else {
-        servers.remove("mailx");
+        servers.remove("lettai");
     }
     Ok(doc.to_string())
 }
@@ -295,7 +295,7 @@ pub(super) fn yaml_entry(text: &str) -> Result<Option<Value>, ()> {
         return Ok(None);
     }
     let servers = servers.as_mapping().ok_or(())?;
-    let Some(entry) = servers.get("mailx") else {
+    let Some(entry) = servers.get("lettai") else {
         return Ok(None);
     };
     plain_yaml_node(entry)?;
@@ -360,14 +360,14 @@ pub(super) fn edit_yaml(text: &str, entry: Option<&Value>) -> Result<String, ()>
             root.insert("mcp_servers", Separator::Auto)
         };
         let mut servers = ensure_block_yaml_mapping(servers_val);
-        let target_val = if let Some(existing) = servers.as_ref().get("mailx") {
+        let target_val = if let Some(existing) = servers.as_ref().get("lettai") {
             plain_yaml_node(existing)?;
             if !existing.is_null() && existing.as_mapping().is_none() {
                 return Err(());
             }
-            servers.get_into_mut("mailx").ok_or(())?
+            servers.get_into_mut("lettai").ok_or(())?
         } else {
-            servers.insert("mailx", Separator::Auto)
+            servers.insert("lettai", Separator::Auto)
         };
         let mut target = ensure_block_yaml_mapping(target_val);
         for key in REMOTE_FIELDS.iter().copied().chain(["type", "transport"]) {
@@ -409,7 +409,7 @@ pub(super) fn edit_yaml(text: &str, entry: Option<&Value>) -> Result<String, ()>
                 .get_into_mut("mcp_servers")
                 .and_then(|v| v.into_mapping_mut())
                 .ok_or(())?;
-            servers.remove("mailx");
+            servers.remove("lettai");
         }
     }
     let mut out = doc.to_string();
@@ -478,7 +478,7 @@ fn write_with_hook(
         builder.create(parent).map_err(|_| ())?;
     }
     let nonce = uuid::Uuid::new_v4();
-    let temporary = parent.join(format!(".mailx-{nonce}.tmp"));
+    let temporary = parent.join(format!(".lettai-{nonce}.tmp"));
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -503,14 +503,14 @@ fn write_with_hook(
         }
         // Refuse filesystems without hard links before displacing an existing
         // configuration; there is then no safe no-clobber restore primitive.
-        let probe = parent.join(format!(".mailx-{nonce}.link"));
+        let probe = parent.join(format!(".lettai-{nonce}.link"));
         fs::hard_link(&temporary, &probe).map_err(|_| ())?;
         fs::remove_file(&probe).map_err(|_| ())?;
         let backup = parent.join(format!(
-            "{}.mailx-{nonce}.bak",
+            "{}.lettai-{nonce}.bak",
             path.file_name().ok_or(())?.to_string_lossy()
         ));
-        // The UUID destination is never shared with another MailX writer.
+        // The UUID destination is never shared with another LettAi writer.
         fs::rename(path, &backup).map_err(|_| ())?;
         let mut restore = RestoreBackup {
             path,
@@ -544,7 +544,7 @@ fn write_with_hook(
 }
 
 fn prune_old_backups(parent: &Path, file_name: &str, keep: usize) {
-    let prefix = format!("{file_name}.mailx-");
+    let prefix = format!("{file_name}.lettai-");
     let Ok(entries) = fs::read_dir(parent) else {
         return;
     };
@@ -579,10 +579,10 @@ mod tests {
     use serde_json::json;
     #[test]
     fn jsonc_preserves_comments_other_servers_and_unknown_settings() {
-        let text = "{\n // important\n \"model\": \"x\",\n \"mcp\": {\"servers\": {\"other\": {\"command\": [\"other\"]}, \"mailx\": {\"timeout\": 123, \"type\": \"local\", \"command\": [\"old\"]}}},\n}\n";
+        let text = "{\n // important\n \"model\": \"x\",\n \"mcp\": {\"servers\": {\"other\": {\"command\": [\"other\"]}, \"lettai\": {\"timeout\": 123, \"type\": \"local\", \"command\": [\"old\"]}}},\n}\n";
         let out = edit_json(
             text,
-            &["mcp", "servers", "mailx"],
+            &["mcp", "servers", "lettai"],
             Some(&json!({"type":"local","command":["new"]})),
         )
         .unwrap();
@@ -592,9 +592,9 @@ mod tests {
             json_entry(&out, &["mcp", "servers", "other"]).unwrap(),
             Some(json!({"command":["other"]}))
         );
-        let removed = edit_json(&out, &["mcp", "servers", "mailx"], None).unwrap();
+        let removed = edit_json(&out, &["mcp", "servers", "lettai"], None).unwrap();
         assert!(
-            json_entry(&removed, &["mcp", "servers", "mailx"])
+            json_entry(&removed, &["mcp", "servers", "lettai"])
                 .unwrap()
                 .is_none()
         );
@@ -608,15 +608,15 @@ mod tests {
             "{\"mcpServers\":{},\"mcpServers\":{}}",
             "{\"mcpServers\": 2}",
         ] {
-            assert!(edit_json(text, &["mcpServers", "mailx"], Some(&json!({}))).is_err());
+            assert!(edit_json(text, &["mcpServers", "lettai"], Some(&json!({}))).is_err());
         }
     }
     #[test]
     fn toml_preserves_comments_credentials_and_other_servers() {
-        let text = "# private user settings\nmodel = \"example\"\n[mcp_servers.other]\ncommand = \"other\"\n[mcp_servers.mailx]\ncommand = \"old\"\nargs = []\ntool_timeout_sec = 120\n";
+        let text = "# private user settings\nmodel = \"example\"\n[mcp_servers.other]\ncommand = \"other\"\n[mcp_servers.lettai]\ncommand = \"old\"\nargs = []\ntool_timeout_sec = 120\n";
         let out = edit_toml(
             text,
-            Some(&json!({"command":"/new path/mailx","args":["--discovery","/数据/data"]})),
+            Some(&json!({"command":"/new path/lettai","args":["--discovery","/数据/data"]})),
         )
         .unwrap();
         assert!(out.contains("# private user settings"));
@@ -628,10 +628,10 @@ mod tests {
     }
     #[test]
     fn yaml_preserves_comments_anchors_outside_mcp_and_other_servers() {
-        let text = "# private user settings\ndefaults: &defaults\n  retries: 2\nprofile:\n  <<: *defaults\nmcp_servers:\n  # keep other\n  other:\n    command: other\n  mailx:\n    command: old\n    args: []\n    timeout: 120\n";
+        let text = "# private user settings\ndefaults: &defaults\n  retries: 2\nprofile:\n  <<: *defaults\nmcp_servers:\n  # keep other\n  other:\n    command: other\n  lettai:\n    command: old\n    args: []\n    timeout: 120\n";
         let out = edit_yaml(
             text,
-            Some(&json!({"command":"C:\\Program Files\\MailX\\mailx-mcp.exe","args":["--discovery","/数据/data"]})),
+            Some(&json!({"command":"C:\\Program Files\\LettAi\\lettai-mcp.exe","args":["--discovery","/数据/data"]})),
         )
         .unwrap();
         assert!(out.contains("# private user settings"));
@@ -639,7 +639,10 @@ mod tests {
         assert!(out.contains("<<: *defaults"));
         assert!(out.contains("timeout: 120"));
         let parsed = yaml_entry(&out).unwrap().unwrap();
-        assert_eq!(parsed["command"], "C:\\Program Files\\MailX\\mailx-mcp.exe");
+        assert_eq!(
+            parsed["command"],
+            "C:\\Program Files\\LettAi\\lettai-mcp.exe"
+        );
         assert_eq!(parsed["args"][1], "/数据/data");
         let removed = edit_yaml(&out, None).unwrap();
         assert!(removed.contains("other:\n    command: other\n"));
@@ -653,12 +656,12 @@ mod tests {
         ] {
             let created = edit_yaml(
                 seed,
-                Some(&json!({"command":"/opt/MailX/mailx-mcp","args":["--discovery","/tmp/mcp.json"]})),
+                Some(&json!({"command":"/opt/LettAi/lettai-mcp","args":["--discovery","/tmp/mcp.json"]})),
             )
             .unwrap();
             assert_eq!(
                 yaml_entry(&created).unwrap().unwrap()["command"],
-                "/opt/MailX/mailx-mcp"
+                "/opt/LettAi/lettai-mcp"
             );
             let cleared = edit_yaml(&created, None).unwrap();
             assert!(yaml_entry(&cleared).unwrap().is_none());
@@ -672,7 +675,7 @@ mod tests {
             "{broken",
             "---\na: 1\n---\nb: 2\n",
             "mcp_servers: {}\nmcp_servers: {}\n",
-            "mcp_servers:\n  mailx: {}\n  'mailx': {}\n",
+            "mcp_servers:\n  lettai: {}\n  'lettai': {}\n",
             "mcp_servers: 2\n",
             "base: &s {}\nmcp_servers: *s\n",
         ] {
@@ -712,7 +715,7 @@ mod tests {
     fn new_configuration_never_overwrites_a_racing_creation() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
-        let result = write_with_hook(&path, None, "mailx", |phase, path, _| {
+        let result = write_with_hook(&path, None, "lettai", |phase, path, _| {
             if phase == WritePhase::Checked {
                 fs::write(path, "created by editor").unwrap();
             }
@@ -729,7 +732,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("config.json");
             fs::write(&path, "before").unwrap();
-            let result = write_with_hook(&path, Some("before"), "mailx", |phase, path, _| {
+            let result = write_with_hook(&path, Some("before"), "lettai", |phase, path, _| {
                 if phase == WritePhase::Checked {
                     if atomic {
                         let pending = dir.path().join("editor.tmp");
@@ -752,7 +755,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
         fs::write(&path, "before").unwrap();
-        let result = write_with_hook(&path, Some("before"), "mailx", |phase, path, _| {
+        let result = write_with_hook(&path, Some("before"), "lettai", |phase, path, _| {
             if phase == WritePhase::Moved {
                 fs::write(path, "created while vacant").unwrap();
             }
@@ -768,7 +771,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
         fs::write(&path, "before").unwrap();
-        let result = write_with_hook(&path, Some("before"), "mailx", |phase, _, _| {
+        let result = write_with_hook(&path, Some("before"), "lettai", |phase, _, _| {
             if phase == WritePhase::Publishing {
                 Err(())
             } else {
@@ -781,10 +784,10 @@ mod tests {
     }
 
     #[test]
-    fn successful_publication_prunes_old_mailx_backups_to_the_latest_three() {
+    fn successful_publication_prunes_old_lettai_backups_to_the_latest_three() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
-        let prefix = "config.json.mailx-";
+        let prefix = "config.json.lettai-";
         let mut expected_latest = Vec::new();
         for (index, name) in [
             "000-old.bak",
@@ -828,7 +831,7 @@ mod tests {
         expected_latest.push(
             remaining
                 .iter()
-                .find(|name| name.contains(".mailx-") && !name.contains("-old.bak"))
+                .find(|name| name.contains(".lettai-") && !name.contains("-old.bak"))
                 .unwrap()
                 .clone(),
         );
@@ -843,7 +846,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
         fs::write(&path, "before").unwrap();
-        let result = write_with_hook(&path, Some("before"), "mailx", |phase, path, _| {
+        let result = write_with_hook(&path, Some("before"), "lettai", |phase, path, _| {
             if phase == WritePhase::Publishing {
                 return Err(());
             }

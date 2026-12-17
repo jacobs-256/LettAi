@@ -4,7 +4,7 @@ import { toast } from '@/components/ui/toast'
 import type { Account, AccountSyncState, BodyFailureCode, EmailDetail, EmailSummary, Folder } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { isGraphAccount } from '@/features/accounts/account-status'
 import type { BodyDownloadQueue } from './body-download-queue'
@@ -80,7 +80,7 @@ export function bodyIdentity(account: Account, state?: AccountSyncState) {
  */
 export type OpenedEmail = Pick<EmailSummary, 'id' | 'accountId'>
 
-export function useEmailBody(client: MailxClient, opened: OpenedEmail | null,
+export function useEmailBody(client: LettaiClient, opened: OpenedEmail | null,
   accounts: Account[], states: Record<string, AccountSyncState>) {
   const queryClient = useQueryClient()
   const [removedAccounts, setRemovedAccounts] = useState(() => new Set<string>())
@@ -216,7 +216,7 @@ export function useConversationCardBody({
   enabled,
   priority,
 }: {
-  client: MailxClient
+  client: LettaiClient
   message: Pick<EmailSummary, 'id' | 'accountId'>
   identity: string
   queue: BodyDownloadQueue

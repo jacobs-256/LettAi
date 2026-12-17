@@ -3,11 +3,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { contactKeys, mailKeys, tagKeys, verificationCodeKeys } from '@/lib/query-client'
 
 /** Agent writes and UI writes share the same committed local state events. */
-export function useMailStateChanges(client: MailxClient) {
+export function useMailStateChanges(client: LettaiClient) {
   const queryClient = useQueryClient()
 
   useEffect(() => client.onMailStateChanged((change) => {

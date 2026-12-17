@@ -14,8 +14,8 @@ describe('the real window trees', () => {
   it('renders no updater UI in a composer window', () => {
     render(<App />)
     expect(screen.queryByRole('button', { name: /检查更新|Check for updates/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /MailX .+ (可用|is available)/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /LettAi .+ (可用|is available)/ })).not.toBeInTheDocument()
     // The provider is not mounted there, so there is no update state at all.
-    expect(document.querySelector('[data-slot="title-bar-trailing"] button[aria-label*="MailX "]')).toBeNull()
+    expect(document.querySelector('[data-slot="title-bar-trailing"] button[aria-label*="LettAi "]')).toBeNull()
   })
 })

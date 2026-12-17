@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { supports } from '@/lib/host'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { SettingsGroup, SettingsLoadError, SettingsPage, SettingsRow, SettingsSaveError, SettingsSegmentedControl } from './settings-layout'
 import {
@@ -67,7 +67,7 @@ function AttachmentDisplayPreview({ mode }: { mode: AttachmentDisplay }) {
 }
 
 /** Settings → Mail → Receiving: inbox organization, sync/offline caching, reading state, and attachments. */
-export function ReceivingPane({ client }: { client: MailxClient }) {
+export function ReceivingPane({ client }: { client: LettaiClient }) {
   useTranslation(['settings', 'mail'])
   const queryClient = useQueryClient()
   const settings = useSettings(client)

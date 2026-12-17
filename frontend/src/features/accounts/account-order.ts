@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useSettings } from '@/features/settings/settings-queries'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 
 const NO_ORDER: readonly string[] = []
 
@@ -14,7 +14,7 @@ export function sortAccountsForDisplay<T extends { id: string }>(accounts: reado
 }
 
 /** Settings events keep every window's account menus in the same display order. */
-export function useOrderedAccounts<T extends { id: string }>(client: MailxClient, accounts: readonly T[]): T[] {
+export function useOrderedAccounts<T extends { id: string }>(client: LettaiClient, accounts: readonly T[]): T[] {
   const settings = useSettings(client)
   const order = settings.data?.settings.layout.accountOrder ?? NO_ORDER
   return useMemo(() => sortAccountsForDisplay(accounts, order), [accounts, order])

@@ -1,9 +1,9 @@
-//! MailxCore facade for L0 `.ics` items, per-item user states, L1 context,
+//! LettaiCore facade for L0 `.ics` items, per-item user states, L1 context,
 //! and validated `.ics` / task text generation.
 use std::collections::HashMap;
 
 use crate::{
-    AppError, ErrorCode, MailxCore,
+    AppError, ErrorCode, LettaiCore,
     mail::{
         action_items::{
             ActionItemExportInput, ActionItemStatus, DetectedActionItem, format_task_text,
@@ -12,7 +12,7 @@ use crate::{
     },
 };
 
-impl MailxCore {
+impl LettaiCore {
     pub async fn email_calendar_items(
         &self,
         email_id: String,

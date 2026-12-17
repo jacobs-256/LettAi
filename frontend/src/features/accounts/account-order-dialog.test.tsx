@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@/test/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AccountsDialog } from './accounts-dialog'
 import { exampleAccount, testClient } from './test-fixtures'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { i18n } from '@/i18n'
 import type { Account } from '@/generated/accounts'
 import { toast } from '@/components/ui/toast'
@@ -102,7 +102,7 @@ describe('account order in the dialog', () => {
 
   it('rolls back the display order and reports a failed save with a toast', async () => {
     const client = testClient(rows)
-    client.updateSettings.mockRejectedValue(new MailxClientError({ code: 'storageUnavailable', field: null, message: '' }))
+    client.updateSettings.mockRejectedValue(new LettaiClientError({ code: 'storageUnavailable', field: null, message: '' }))
     const { handles } = setup(client)
     const handle = handles()[0]
     await lift(handle)

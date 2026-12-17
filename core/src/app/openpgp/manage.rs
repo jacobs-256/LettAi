@@ -3,7 +3,7 @@
 //! the account service lock is taken; only row reads and writes happen under it.
 use pgp::types::Password;
 
-use super::super::{AttachmentFile, AttachmentInfo, MailxCore};
+use super::super::{AttachmentFile, AttachmentInfo, LettaiCore};
 use super::protection_secret_ref;
 use crate::openpgp::lookup::{self, KEYS_OPENPGP_ORG};
 use crate::openpgp::{
@@ -40,7 +40,7 @@ fn user_id(name: &str, address: &str) -> Result<String, AppError> {
     })
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Generates a key for one of the user's own addresses, protects it like
     /// an imported secret key and makes it the address's personal key when
     /// the address has none.
@@ -177,7 +177,7 @@ impl MailxCore {
     }
 
     /// A backup file of a secret key, protected with the passphrase in the
-    /// request. MailX's own protection passphrase never leaves the core; the
+    /// request. LettAi's own protection passphrase never leaves the core; the
     /// hosts write the file where the user chooses.
     pub fn openpgp_export_secret_key(
         &self,

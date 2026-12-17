@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { aiKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 
@@ -17,7 +17,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
  * the mask is a `data:` or bundled URL that the app's img-src allows.
  */
 export function AiProviderIcon({ client, providerId, name, className }: {
-  client: MailxClient
+  client: LettaiClient
   providerId: string
   name: string
   className?: string

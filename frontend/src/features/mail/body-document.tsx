@@ -20,7 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
 import { useDelayedFlag } from '@/hooks/use-delayed-flag'
 import type { DetectedActionItem, RemoteImagePolicy, RemoteImageStatus, SecuritySettings, TranslationComparisonLayout, TranslationComparisonStyle } from '@/generated/accounts'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { mockBackend } from '@/lib/dev-mock'
 import { useUpdateSecurityImmediate } from '@/features/settings/settings-queries'
 import { bodyAutoSizeEnabled, bodyDocumentUrl, bodySandbox, bodyScriptsEnabled } from '@/lib/host'
@@ -69,7 +69,7 @@ export type BodyTranslation = {
 }
 
 export function BodyDocument({ client, emailId, senderAddress = null, hasRemoteImages = false, sparseText = false, reloadVersion = 0, forceBlockRemoteImages = false, forceLight = false, autoHeight = false, immediateSkeleton = false, banner, translated = null, onDocumentActions, onActionItemClick, onHeightChange, onFocus, onMailto }: {
-  client: MailxClient; emailId: string; senderAddress?: string | null; hasRemoteImages?: boolean
+  client: LettaiClient; emailId: string; senderAddress?: string | null; hasRemoteImages?: boolean
   /** True when the message body has no readable plain text (e.g. image-only posters). */
   sparseText?: boolean
   /** Incremented after a manual remote body re-fetch to prepare a fresh document and retry images. */
@@ -115,7 +115,7 @@ export function BodyDocument({ client, emailId, senderAddress = null, hasRemoteI
 }
 
 function Reader({ client, emailId, senderAddress, senderTrusted, securitySettings, policy, dark, forceLight, hasRemoteImages, sparseText, autoHeight, immediateSkeleton, banner, translated, onDocumentActions, onActionItemClick, onHeightChange, onFocus, onMailto, onReload }: {
-  client: MailxClient; emailId: string; senderAddress: string | null; senderTrusted: boolean; securitySettings?: SecuritySettings; policy: RemoteImagePolicy; dark: boolean; forceLight: boolean; hasRemoteImages: boolean; sparseText: boolean; autoHeight: boolean; immediateSkeleton: boolean; banner: ReactNode
+  client: LettaiClient; emailId: string; senderAddress: string | null; senderTrusted: boolean; securitySettings?: SecuritySettings; policy: RemoteImagePolicy; dark: boolean; forceLight: boolean; hasRemoteImages: boolean; sparseText: boolean; autoHeight: boolean; immediateSkeleton: boolean; banner: ReactNode
   translated: BodyTranslation | null
   onDocumentActions?: (items: DetectedActionItem[]) => void
   onActionItemClick?: (item: DetectedActionItem) => void
@@ -308,7 +308,7 @@ function Reader({ client, emailId, senderAddress, senderTrusted, securitySetting
 
 /** The host binds this read-only session to either a saved draft revision or an email. */
 export function BodySession({ client, emailId, allowImages = false, hasRemoteImages = false, sparseText = false, showing = true, dark, autoHeight = false, immediateSkeleton = false, draftRevision, openpgp = false, translation, bilingualStyle, title, onPrepareFailed, onDocumentActions, onActionItemClick, onHeightChange, onFocus, onMailto, onReload }: {
-  client: MailxClient; emailId: string; allowImages?: boolean; hasRemoteImages?: boolean; sparseText?: boolean; dark: boolean; autoHeight?: boolean; immediateSkeleton?: boolean; draftRevision?: number
+  client: LettaiClient; emailId: string; allowImages?: boolean; hasRemoteImages?: boolean; sparseText?: boolean; dark: boolean; autoHeight?: boolean; immediateSkeleton?: boolean; draftRevision?: number
   /** The decrypted HTML of an OpenPGP message, held in memory by the host; never remote images, translation or action items. */
   openpgp?: boolean
   /** Target language of the translated variant of the email body; the original when absent. */

@@ -55,7 +55,7 @@ async fn run_with_timeout(config: &McpClientConfig, timeout: Duration) -> McpDia
     };
     let mut stdout = BufReader::new(stdout);
     let operation = async {
-        let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"mailx-diagnostics","version":env!("CARGO_PKG_VERSION")}}});
+        let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"lettai-diagnostics","version":env!("CARGO_PKG_VERSION")}}});
         send(&mut stdin, &init).await?;
         let response = reply(&mut stdout, 1).await?;
         if response
@@ -86,7 +86,7 @@ async fn run_with_timeout(config: &McpClientConfig, timeout: Duration) -> McpDia
             || !tools.iter().all(|tool| {
                 tool.get("name")
                     .and_then(Value::as_str)
-                    .is_some_and(|name| name.starts_with("mailx_"))
+                    .is_some_and(|name| name.starts_with("lettai_"))
             })
         {
             return Err("protocolError");
@@ -183,7 +183,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25"}
 read -r initialized
 read -r catalog
 case "$catalog" in *'tools/list'*) ;; *) exit 1 ;; esac
-printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"mailx_list_accounts"}]}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"lettai_list_accounts"}]}}'
 read -r never
 "#,
         );

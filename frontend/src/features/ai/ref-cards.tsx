@@ -78,7 +78,7 @@ function FolderRef({ env, id, label, block }: RefProps & { env: ChatEnv }) {
 }
 
 /**
- * A `mailx://` link in a reply (ai-chat-ui.md 4.2): a card when it stands alone on its line, a small chip
+ * A `lettai://` link in a reply (ai-chat-ui.md 4.2): a card when it stands alone on its line, a small chip
  * inside a sentence. The words come from local data, never from the model's label, which is only the
  * fallback when the mail or folder is not here. Outside a chat there is nothing to open, so it is plain text.
  */

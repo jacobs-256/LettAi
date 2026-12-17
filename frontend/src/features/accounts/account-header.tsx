@@ -4,7 +4,7 @@ import type { Account, AccountSyncState } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import { formatFullTime } from '@/features/mail/format'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { SETTINGS_CARD_CLASS } from '@/features/settings/settings-layout'
 import { AccountAvatar } from './account-avatar'
@@ -18,7 +18,7 @@ export type ProfilePreview = { displayName: string; color: string | null; usePro
 
 /** Who the account is and whether it is syncing. The repair actions live in the page's footer. */
 export function AccountHeader({ client, account, profile, sync, issues }: {
-  client: MailxClient
+  client: LettaiClient
   account: Account
   profile: ProfilePreview
   sync: AccountSyncState | undefined

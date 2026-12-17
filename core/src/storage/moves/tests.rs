@@ -99,7 +99,7 @@ fn setup() -> Fixture {
             ],
         )
         .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     let folder_id = |name: &str| -> String {
         db.query_row(
@@ -685,7 +685,7 @@ fn pop3_setup() -> Pop3Fixture {
             now,
         )
         .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     Pop3Fixture {
         service,
@@ -1208,7 +1208,7 @@ fn local_container_mail_moves_between_its_folders_in_place() {
         .unwrap();
     assert!(scheduled.immediate);
 
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     let row: (String, u32, u32, String) = db
         .query_row(
             "SELECT folder_id, uid_validity, uid, sync_link_state FROM messages WHERE id = ?1",

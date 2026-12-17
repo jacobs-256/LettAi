@@ -6,17 +6,17 @@ use url::Url;
 
 use super::{css, images};
 
-const CID_SLOT: &str = "data-mailx-cid";
-const PART_SLOT: &str = "data-mailx-part";
-const BG_CID_SLOT: &str = "data-mailx-bg-cid";
-const BG_PART_SLOT: &str = "data-mailx-bg-part";
-const REL_SLOT: &str = "data-mailx-rel";
-const BG_REL_SLOT: &str = "data-mailx-bg-rel";
-const LINK_SLOT: &str = "data-mailx-link";
-const ACTION_SLOT: &str = "data-mailx-action";
-const REMOTE_SLOT: &str = "data-mailx-remote";
-const DATA_SLOT: &str = "data-mailx-data";
-const BODY_MARK: &str = "data-mailx-body";
+const CID_SLOT: &str = "data-lettai-cid";
+const PART_SLOT: &str = "data-lettai-part";
+const BG_CID_SLOT: &str = "data-lettai-bg-cid";
+const BG_PART_SLOT: &str = "data-lettai-bg-part";
+const REL_SLOT: &str = "data-lettai-rel";
+const BG_REL_SLOT: &str = "data-lettai-bg-rel";
+const LINK_SLOT: &str = "data-lettai-link";
+const ACTION_SLOT: &str = "data-lettai-action";
+const REMOTE_SLOT: &str = "data-lettai-remote";
+const DATA_SLOT: &str = "data-lettai-data";
+const BODY_MARK: &str = "data-lettai-body";
 
 pub(crate) struct Sanitized {
     pub html: String,
@@ -244,7 +244,7 @@ fn bind(
             });
         element
             .attrs
-            .retain(|(name, _)| !name.local.starts_with("data-mailx-"));
+            .retain(|(name, _)| !name.local.starts_with("data-lettai-"));
         if numbered_links && element.name() == "a" {
             element
                 .attrs
@@ -353,8 +353,8 @@ fn valid_resource_url(value: &str, part: bool) -> bool {
     let Ok(url) = Url::parse(value) else {
         return false;
     };
-    let authority = (url.scheme() == "mailx-body" && url.host_str() == Some("localhost"))
-        || (url.scheme() == "http" && url.host_str() == Some("mailx-body.localhost"));
+    let authority = (url.scheme() == "lettai-body" && url.host_str() == Some("localhost"))
+        || (url.scheme() == "http" && url.host_str() == Some("lettai-body.localhost"));
     authority
         && url.username().is_empty()
         && url.password().is_none()
@@ -584,7 +584,7 @@ fn body_as_div(value: &str) -> String {
         }
         let Some(end) = end else { break };
         out.push_str(&value[at..start]);
-        out.push_str("<div data-mailx-body");
+        out.push_str("<div data-lettai-body");
         out.push_str(&value[after..end]);
         out.push('>');
         at = end + 1;
@@ -706,7 +706,7 @@ pub(crate) fn sanitize(value: &str) -> Sanitized {
         let mut is_body = false;
         for (name, value) in attrs {
             let attr = name.local.as_ref();
-            if !name.ns.is_empty() || attr.starts_with("data-mailx-") {
+            if !name.ns.is_empty() || attr.starts_with("data-lettai-") {
                 is_body |= name.local.as_ref() == BODY_MARK;
                 continue;
             }
@@ -768,8 +768,8 @@ pub(crate) fn sanitize(value: &str) -> Sanitized {
         if is_body {
             let class = element
                 .attr("class")
-                .map_or("mailx-body".to_owned(), |class| {
-                    format!("mailx-body {class}")
+                .map_or("lettai-body".to_owned(), |class| {
+                    format!("lettai-body {class}")
                 });
             set_attr(element, "class", &class);
         }

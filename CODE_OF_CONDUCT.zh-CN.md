@@ -2,7 +2,7 @@
 
 [English](CODE_OF_CONDUCT.md) | 简体中文
 
-> 本项目采用[贡献者公约（Contributor Covenant）2.1 版](https://www.contributor-covenant.org/zh-cn/version/2/1/code_of_conduct/)。以下为适用于 MailX 的译文，如与原文有出入，以原文为准。
+> 本项目采用[贡献者公约（Contributor Covenant）2.1 版](https://www.contributor-covenant.org/zh-cn/version/2/1/code_of_conduct/)。以下为适用于 LettAi 的译文，如与原文有出入，以原文为准。
 
 ## 我们的承诺
 
@@ -28,7 +28,7 @@
 - 未经明确许可，发布他人的私人信息，如住址或电子邮件地址；
 - 其他在职业场合中可被合理认为不恰当的行为。
 
-在 MailX 的语境下，请特别注意：不要在 Issue、PR、讨论或日志中公开他人的真实邮箱地址、邮件内容或凭证。
+在 LettAi 的语境下，请特别注意：不要在 Issue、PR、讨论或日志中公开他人的真实邮箱地址、邮件内容或凭证。
 
 ## 责任与执行
 
@@ -40,7 +40,7 @@
 
 ## 报告
 
-如遇骚扰或其他不可接受的行为，请以私密方式联系维护者 [GuqierMcl](https://github.com/GuqierMcl)（通过其 GitHub 主页公开的联系方式）。所有投诉都会得到及时、公正的审查和调查。维护者有义务尊重报告者的隐私与安全。
+如遇骚扰或其他不可接受的行为，请以私密方式联系维护者 [jacobs-256](https://github.com/jacobs-256)（通过其 GitHub 主页公开的联系方式）。所有投诉都会得到及时、公正的审查和调查。维护者有义务尊重报告者的隐私与安全。
 
 安全漏洞不属于本渠道，请按 [SECURITY.md](SECURITY.md) 私下报告。
 

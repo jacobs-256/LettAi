@@ -11,7 +11,7 @@
 
 ## 2. 发版规则：Pre-release 标记就是推送开关
 
-- 应用以 GitHub **Latest Release** 为唯一发布权威，并支持在 **官方源（GitHub）**（`https://github.com/GuqierMcl/MailX/releases/latest/download/latest.json`）与 **国内源（CNB）**（`https://cnb.cool/NIEEX/MailX/-/releases/latest/download/latest.json`）之间切换。CNB 仅作为传输镜像单向同步，不作为发布权威；界面中除更新源选择器外，所有发布页与项目链接均固定指向 GitHub。GitHub 的 Latest 是最近一个非草稿、非 pre-release 的 Release，按 Release 所基于提交的时间排序。
+- 应用以 GitHub **Latest Release** 为唯一发布权威。检查与下载固定先请求 **GitHub**（`https://github.com/jacobs-256/LettAi/releases/latest/download/latest.json`）；连不上时自动改试 **CNB** 镜像（`https://cnb.cool/jacobs-256/LettAi/-/releases/latest/download/latest.json`）。CNB 只是传输镜像，不作为发布权威，关于页也不再提供切换。所有发布页与项目链接均固定指向 GitHub。GitHub 的 Latest 是最近一个非草稿、非 pre-release 的 Release，按 Release 所基于提交的时间排序。
 - 因此规则只有一条：**发布时不勾 Pre-release = 推送给所有用户**，与版本后缀（`alpha`、`beta`、`rc`）无关。想发一个不推送的测试版，就勾上 Pre-release。
 - 发版工作流**不再按后缀自动勾 Pre-release**，草稿默认是普通 Release，由维护者在发布时决定。发布说明开头的“预发布版本”提示仍按后缀显示。
 - 更新器只在远端版本按 SemVer **高于**当前版本时提示，所以不会降级；`0.2.0-rc.1 < 0.2.0`，装了 rc 的用户会正常收到正式版。
@@ -38,7 +38,7 @@
     "notes": "<CHANGELOG.md 中该版本的小节，不含安装说明页脚和预发布提示>",
     "pub_date": "2026-11-01T08:00:00Z",
     "platforms": {
-      "darwin-aarch64": { "signature": "<.sig 文件内容>", "url": "https://github.com/GuqierMcl/MailX/releases/download/v0.2.0/MailX.app.tar.gz" },
+      "darwin-aarch64": { "signature": "<.sig 文件内容>", "url": "https://github.com/jacobs-256/LettAi/releases/download/v0.2.0/LettAi.app.tar.gz" },
       "darwin-x86_64": { "signature": "…", "url": "…" },
       "windows-x86_64": { "signature": "…", "url": "…" },
       "windows-aarch64": { "signature": "…", "url": "…" },
@@ -48,7 +48,7 @@
   }
   ```
 
-  文件名由 `scripts/release-assets.mjs` 统一改为 `MailX_<版本>_<平台><扩展名>`，平台取发布矩阵的名字，`.sig` 跟随同名。`windows-x86_64` 对应 `_windows-x64-setup.exe`，`windows-aarch64` 对应 `_windows-arm64-setup.exe`，`linux-x86_64` 对应 `_linux-x64.AppImage`，`linux-aarch64` 对应 `_linux-arm64.AppImage`。清单按当前版本的完整文件名匹配，每个更新包和签名都必须齐全。
+  文件名由 `scripts/release-assets.mjs` 统一改为 `LettAi_<版本>_<平台><扩展名>`，平台取发布矩阵的名字，`.sig` 跟随同名。`windows-x86_64` 对应 `_windows-x64-setup.exe`，`windows-aarch64` 对应 `_windows-arm64-setup.exe`，`linux-x86_64` 对应 `_linux-x64.AppImage`，`linux-aarch64` 对应 `_linux-arm64.AppImage`。清单按当前版本的完整文件名匹配，每个更新包和签名都必须齐全。
 - 更新说明取自 `notes`：一次请求同时拿到版本与说明，不访问 GitHub API。在网页上修改 Release 正文不会同步到 `notes`，正本仍是 `CHANGELOG.md`。
 
 ## 5. 网络路径
@@ -73,9 +73,8 @@
 
 启动和定时检查始终开启，与“自动更新”无关。自动检查失败静默保留已有状态，等待下一轮；手动检查失败提供原因与重试。发现版本后仍保留定时检查，以便识别被替代或撤回的版本；检查和下载不并发，退出期间不开始新的更新工作。
 
-设置 → 关于提供“更新源”（`general.updateSource`，默认 `github`，可选 `cnb`）与“自动更新”（`general.autoUpdate`，默认 true）：
+设置 → 关于只提供“自动更新”（`general.autoUpdate`，默认 true）。检查与下载固定先走 GitHub，失败时自动改试 CNB；不再读取或展示 `general.updateSource`（旧设置文件里的值保留但不生效）。
 
-- **更新源**：优先请求所选源，失败时自动回退到另一源。该选项对 `canInstall=false` 的安装方式（deb / rpm）同样保持可用。运行期切换更新源时，若当前已有完整下载且验签通过的待安装包则保留不重下；否则取消旧源的在途下载、重置重试退避并立即向新源重新检查。
 - **自动更新**开启：发现可安装的新版本后后台下载并验签；完成后提醒用户重启，或在正常退出时安装。不会自动重启。
 - 关闭：继续检查，只提示可用版本；用户可手动下载。关闭时停止自动发起的在途下载，并取消自动下载包的退出安装安排；已经完整下载的包仍可由用户主动重启安装。
 - 用户主动下载表示同意这次更新；其下载和退出安装安排不随自动更新开关关闭而取消。
@@ -118,7 +117,7 @@
 | 有可用版本，需要手动下载或安装 | 显示版本和更新建议。“立即更新”（不支持应用内安装时为“查看更新”）打开版本说明，不直接下载。 |
 | 已下载 | 提示重启可完成安装；“立即重启”发起安装流程，失败时说明原因。 |
 | 安装未完成 | “查看更新”打开失败详情和重试入口。 |
-| 安装成功 | “MailX 已更新至 {{version}}”显示一次，约 8 秒后消失。“更新说明”在存在本地保存的说明时直接打开应用内「已更新至」弹窗（离线可用、按语言显示），无说明时回退在系统浏览器打开该版本的 GitHub Release。 |
+| 安装成功 | “LettAi 已更新至 {{version}}”显示一次，约 8 秒后消失。“更新说明”在存在本地保存的说明时直接打开应用内「已更新至」弹窗（离线可用、按语言显示），无说明时回退在系统浏览器打开该版本的 GitHub Release。 |
 
 前三种提示不会自动关闭；每次运行，同一版本的每个阶段最多提示一次，更新弹窗打开时不另提示。成功提示等工作台就绪且主窗口在前台才展示，静默启动不消费提示。更新通知不主动抢焦点。
 
@@ -139,7 +138,7 @@
 
   | 阶段 | 外观 | 提示文字 |
   | --- | --- | --- |
-  | 发现 | 天蓝色上箭头圆圈图标（`text-sky-600 dark:text-sky-400`），右上角天蓝色小圆点（`bg-sky-500 dark:bg-sky-400`） | “MailX 0.2.0 可用” |
+  | 发现 | 天蓝色上箭头圆圈图标（`text-sky-600 dark:text-sky-400`），右上角天蓝色小圆点（`bg-sky-500 dark:bg-sky-400`） | “LettAi 0.2.0 可用” |
   | 下载中 | 同尺寸的天蓝色圆形进度环（`stroke-sky-500 dark:stroke-sky-400`，底环 `stroke-sky-500/20`） | “正在下载 0.2.0（45%）” |
   | 就绪 | 翠绿色上箭头圆圈图标（`text-emerald-600 dark:text-emerald-400`），按钮带柔和淡绿底色（`bg-emerald-500/10`） | “重启以更新到 0.2.0” |
   | 下载或安装失败 | 同一图标改为错误色（`text-destructive`） | “更新至 0.2.0 需要处理” |
@@ -160,9 +159,9 @@
 ### 8.5 设置 → 关于
 
 - 品牌与当前版本卡片在存在已安装版本的本地说明时提供“本次更新内容”按钮，可直接回看该版本更新日志。下方的“软件更新”区显示状态行：已是最新 / 正在检查 / 有可用更新 / 正在下载（含实时百分比）/ 已下载就绪 / 失败原因；除常驻的“检查更新”按钮外，按阶段并列提供“立即更新 / 查看更新”“查看进度”“立即重启”或“重试”按钮。手动检查确认已是最新版本时，额外弹出一次成功提示。**不显示上次检查时间**。
-- 提供“更新源”分段切换（简体中文显示“官方源（GitHub）” / “国内源（CNB）”，英文显示“GitHub” / “CNB”），对不支持应用内安装的方式保持可用；不在更新弹窗内重复放置切换器。
+- 不提供更新源切换。检查与下载固定先走 GitHub，失败时自动改试 CNB。
 - 提供“自动更新”开关，说明自动下载、退出安装、不会自动重启与关闭后仍检查的行为；不支持应用内安装时禁用并提示使用发布页或原包管理渠道。
-- 关于页项目链接、更新弹窗“在 GitHub 查看”与更新说明始终固定指向 GitHub，使用通用的 `MailxClient.openExternalLink`（`links_open_external`），由系统浏览器打开，更新器不再提供自己的外链命令；更新说明里哪些链接可点仍按上文只放行 `https:`。界面布局见[界面设计](ui-design.md)。
+- 关于页项目链接、更新弹窗“在 GitHub 查看”与更新说明始终固定指向 GitHub，使用通用的 `LettaiClient.openExternalLink`（`links_open_external`），由系统浏览器打开，更新器不再提供自己的外链命令；更新说明里哪些链接可点仍按上文只放行 `https:`。界面布局见[界面设计](ui-design.md)。
 
 ## 9. 权限与安全
 
@@ -179,7 +178,7 @@
 
 状态：**规划，未实现**。未来服务器 / Web 版只做“提示有新版本并显示更新说明”，不下载、不安装；界面上用 `canInstall: false` 表达这一点。
 
-- **能力开关而不是写死安装**：宿主发给前端的更新状态带 `canInstall`（macOS、Windows、AppImage 为 `true`，deb / rpm 为 `false`）。前端所有更新界面（标题栏图标、弹窗、通知、关于页）都经 `MailxClient` 取状态，并按 `canInstall` 分支：为 `false` 时弹窗只有版本、渲染后的更新说明和“在 GitHub 查看”链接，没有下载 / 重启按钮与进度，标题栏图标只会出现“有新版本”一种状态。前端测试覆盖了 `canInstall: false` 不出现任何下载 / 安装控件。
+- **能力开关而不是写死安装**：宿主发给前端的更新状态带 `canInstall`（macOS、Windows、AppImage 为 `true`，deb / rpm 为 `false`）。前端所有更新界面（标题栏图标、弹窗、通知、关于页）都经 `LettaiClient` 取状态，并按 `canInstall` 分支：为 `false` 时弹窗只有版本、渲染后的更新说明和“在 GitHub 查看”链接，没有下载 / 重启按钮与进度，标题栏图标只会出现“有新版本”一种状态。前端测试覆盖了 `canInstall: false` 不出现任何下载 / 安装控件。
 - **检查由服务端进程发起，浏览器不检查**：避免把访问者的 IP 暴露给 GitHub（隐私），也不需要放宽页面的 CSP。检查沿用标准代理环境变量（`HTTPS_PROXY` / `NO_PROXY` 等），不使用任何邮箱账号的代理。
 - **可由服务端配置关闭自动检查**：离线或自托管部署必须能关掉，不留任何出站请求。
 - **读同一份 `latest.json`**：服务端只读 `version`、`notes`（可选 `pub_date`），不要求 `platforms`；版本比较与清单解析是桌面宿主里不依赖 Tauri 的纯函数（`desktop/src/updater/policy.rs`），日后可原样移到 `core` 供服务端使用，当前**没有**移动。

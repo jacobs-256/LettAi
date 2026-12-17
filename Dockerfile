@@ -23,23 +23,23 @@ COPY mcp-bridge ./mcp-bridge
 COPY mobile-ffi ./mobile-ffi
 COPY server ./server
 COPY locales ./locales
-RUN cargo build --release -p mailx-server --locked
+RUN cargo build --release -p lettai-server --locked
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --gid 10001 mailx \
-    && useradd --uid 10001 --gid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin --no-create-home mailx \
+    && groupadd --gid 10001 lettai \
+    && useradd --uid 10001 --gid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin --no-create-home lettai \
     && mkdir -p /app/static /data \
     && chown -R 10001:10001 /app /data
 
 WORKDIR /app
-COPY --from=rust-builder --chown=10001:10001 /build/target/release/mailx-server ./mailx-server
+COPY --from=rust-builder --chown=10001:10001 /build/target/release/lettai-server ./lettai-server
 COPY --from=frontend-builder --chown=10001:10001 /build/frontend/dist ./static
 
-ENV MAILX_DATA_DIR=/data \
-    MAILX_STATIC_DIR=/app/static
+ENV LETTAI_DATA_DIR=/data \
+    LETTAI_STATIC_DIR=/app/static
 
 VOLUME ["/data"]
 EXPOSE 8080 8081
@@ -47,7 +47,7 @@ EXPOSE 8080 8081
 USER 10001:10001
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["/app/mailx-server", "healthcheck"]
+    CMD ["/app/lettai-server", "healthcheck"]
 
-ENTRYPOINT ["/app/mailx-server"]
+ENTRYPOINT ["/app/lettai-server"]
 CMD ["serve"]

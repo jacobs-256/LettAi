@@ -20,7 +20,7 @@ use super::action_items::{
     MAX_TITLE_CHARS, clean_text,
 };
 
-pub const ACTION_SLOT: &str = "data-mailx-action";
+pub const ACTION_SLOT: &str = "data-lettai-action";
 pub const MAX_SCAN_BYTES: usize = 64 * 1024;
 pub const MAX_DETECTED_ITEMS: usize = 15;
 
@@ -36,7 +36,7 @@ pub struct TextSpanMatch {
 }
 
 /// Annotates safe text nodes in an already-sanitized HTML fragment with
-/// `<a data-mailx-action="<idx>" class="mailx-detected-action" title="...">`
+/// `<a data-lettai-action="<idx>" class="lettai-detected-action" title="...">`
 /// and returns the modified HTML along with the ordered list of detected items.
 ///
 /// Detection is an optional enhancement of reading: should it fail on some
@@ -96,7 +96,7 @@ fn annotate(
             continue;
         }
 
-        // Replace text node with alternating Text and <a data-mailx-action> siblings.
+        // Replace text node with alternating Text and <a data-lettai-action> siblings.
         let mut cursor = 0usize;
         let mut fragments: Vec<Node> = Vec::with_capacity(matches.len() * 2 + 1);
         let mut new_anchors: Vec<(usize, String, String)> = Vec::new();
@@ -121,7 +121,7 @@ fn annotate(
                 },
                 Attribute {
                     name: QualName::new(None, Namespace::from(""), LocalName::from("class")),
-                    value: "mailx-detected-action".into(),
+                    value: "lettai-detected-action".into(),
                 },
                 Attribute {
                     name: QualName::new(None, Namespace::from(""), LocalName::from("title")),
@@ -1017,8 +1017,8 @@ mod tests {
             items[1].start_at.as_deref(),
             Some("2026-12-03T14:30:00+08:00")
         );
-        assert!(html.contains("data-mailx-action=\"0\""));
-        assert!(html.contains("data-mailx-action=\"1\""));
+        assert!(html.contains("data-lettai-action=\"0\""));
+        assert!(html.contains("data-lettai-action=\"1\""));
     }
 
     #[test]
@@ -1031,7 +1031,7 @@ mod tests {
         );
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].matched_text.as_deref(), Some("2026-12-06 15:00"));
-        assert!(html.contains("data-mailx-action=\"0\""));
+        assert!(html.contains("data-lettai-action=\"0\""));
     }
 
     #[test]

@@ -17,7 +17,7 @@ import {
 } from "expo-glass-effect";
 import * as Haptics from "expo-haptics";
 
-import { useMailxTheme } from "@/theme/theme-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 /**
  * True on iOS 26+ where Apple's native UIGlassEffect (Liquid Glass) is available.
@@ -45,7 +45,7 @@ export interface GlassSurfaceProps {
  * Platform-adaptive translucent floating container:
  * - iOS 26+: native UIGlassEffect via expo-glass-effect GlassView
  * - iOS < 26: native UIBlurEffect via expo-blur BlurView
- * - Android: custom frosted translucent surface styled with MailX palette tokens
+ * - Android: custom frosted translucent surface styled with LettAi palette tokens
  */
 export function GlassSurface({
   children,
@@ -55,7 +55,7 @@ export function GlassSurface({
   isInteractive = false,
   borderRadius = 22,
 }: GlassSurfaceProps) {
-  const { palette, isDark } = useMailxTheme();
+  const { palette, isDark } = useLettaiTheme();
 
   if (supportsNativeLiquidGlass()) {
     return (
@@ -165,7 +165,7 @@ export function GlassButton({
   style,
   haptic = true,
 }: GlassButtonProps) {
-  const { palette } = useMailxTheme();
+  const { palette } = useLettaiTheme();
   const isIconOnly = Boolean(icon) && !label;
   const radius = isIconOnly ? 999 : 20;
 

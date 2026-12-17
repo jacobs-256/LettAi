@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AssistantEvent, ConfirmationRequest, ErrorCode, FinishedReason, PendingConfirmation, RunKind, RunSnapshot, RunState, ToolActivity } from '@/generated/accounts'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 
 /** `idle`: nothing started yet. `starting`: waiting for the host to answer `assistantStart`. */
 export type AssistantRunState = 'idle' | 'starting' | RunState
@@ -70,7 +70,7 @@ const closeThoughts = (thoughts: RunThought[]) => thoughts.some((thought) => tho
   : thoughts
 
 const failureCode = (error: unknown): ErrorCode => {
-  const code = error instanceof MailxClientError ? error.failure.code : null
+  const code = error instanceof LettaiClientError ? error.failure.code : null
   return code && code !== 'hostUnavailable' && code !== 'transport' ? code : 'internal'
 }
 
@@ -91,7 +91,7 @@ export type RunApi = {
   snapshot: (runId: string) => Promise<RunSnapshot>
 }
 
-export function useAssistantRun(client: MailxClient, options: { resume?: string; api?: RunApi } = {}): AssistantRun {
+export function useAssistantRun(client: LettaiClient, options: { resume?: string; api?: RunApi } = {}): AssistantRun {
   const given = options.api
   const api = useMemo<RunApi>(() => given ?? {
     start: (kind) => client.assistantStart({ kind }),

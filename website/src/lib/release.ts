@@ -1,11 +1,11 @@
 /**
  * The download page is built from the latest GitHub release. Installers are
- * named `MailX_<version>_<platform><suffix>` by scripts/release-assets.mjs, so
+ * named `LettAi_<version>_<platform><suffix>` by scripts/release-assets.mjs, so
  * each download is found by its platform and suffix, not by version.
  */
 
-export const REPOSITORY = 'GuqierMcl/MailX'
-export const CNB_REPOSITORY = 'NIEEX/MailX'
+export const REPOSITORY = 'jacobs-256/LettAi'
+export const CNB_REPOSITORY = 'jacobs-256/LettAi'
 export const RELEASES_URL = `https://github.com/${REPOSITORY}/releases`
 
 export function cnbDownloadUrl(tag: string, assetName: string): string {
@@ -62,7 +62,7 @@ export function pickDownloads(release: GitHubRelease): LatestRelease {
   const version = release.tag_name.replace(/^v/, '')
   const downloads: LatestRelease['downloads'] = {}
   for (const [id, suffix] of Object.entries(SUFFIXES) as [DownloadId, string][]) {
-    const asset = release.assets.find((item) => item.name === `MailX_${version}${suffix}`)
+    const asset = release.assets.find((item) => item.name === `LettAi_${version}${suffix}`)
     if (asset) downloads[id] = { url: asset.browser_download_url, cnbUrl: cnbDownloadUrl(release.tag_name, asset.name), size: asset.size }
   }
   const checksums = release.assets.find((item) => item.name === 'SHA256SUMS.txt')?.browser_download_url ?? null
@@ -75,7 +75,7 @@ export function pickDownloads(release: GitHubRelease): LatestRelease {
  * Releases page so the site still builds offline.
  */
 export async function latestRelease(): Promise<LatestRelease | null> {
-  const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'User-Agent': 'mailx-website-build' }
+  const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'User-Agent': 'lettai-website-build' }
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
   try {
     const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases/latest`, { headers })

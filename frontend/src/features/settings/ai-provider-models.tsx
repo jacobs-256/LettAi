@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import type { AiConnectionState, AiModel, AiModelConfig, AiState, AiThinkingOverride } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { aiKeys, settingsKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 import { formatTokens } from './ai-models'
@@ -67,7 +67,7 @@ function initialTokenChoice(
  * max output / tool-calling / thinking overrides, and test individual models inline.
  */
 export function ProviderModelsManager({ client, connection, onState }: {
-  client: MailxClient
+  client: LettaiClient
   connection: AiConnectionState
   onState: (state: AiState) => void
 }) {
@@ -242,7 +242,7 @@ export function ProviderModelsManager({ client, connection, onState }: {
 }
 
 function ModelConfigEditor({ client, connection, target, onBack, onSaved }: {
-  client: MailxClient
+  client: LettaiClient
   connection: AiConnectionState
   target: EditorTarget
   onBack: () => void

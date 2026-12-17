@@ -6,7 +6,7 @@ import { Toaster } from '@/components/ui/toast'
 import { testClient } from '@/features/accounts/test-fixtures'
 import type { EmailSummary, Folder } from '@/generated/accounts'
 import { t } from '@/i18n'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { createQueryClient } from '@/lib/query-client'
 import { canArchive, useArchiveEmail } from './use-archive-email'
 
@@ -86,7 +86,7 @@ describe('archiving an email', () => {
 
   it('reports an obsolete receipt and never applies a blind inverse operation', async () => {
     const { client } = setup()
-    client.undoArchive.mockRejectedValueOnce(new MailxClientError({ code: 'notFound', message: '', field: null }))
+    client.undoArchive.mockRejectedValueOnce(new LettaiClientError({ code: 'notFound', message: '', field: null }))
     await userEvent.click(screen.getByRole('button', { name: 'go' }))
     await userEvent.click(await screen.findByRole('button', { name: t('mail:undo') }))
     expect((await screen.findAllByText(t('mail:undoArchiveFailed'))).length).toBeGreaterThan(0)
@@ -96,7 +96,7 @@ describe('archiving an email', () => {
   it('keeps the email and reports a failure', async () => {
     const user = userEvent.setup()
     const { client, onHidden } = setup()
-    client.archiveEmails.mockRejectedValueOnce(new MailxClientError({ code: 'notFound', message: 'gone', field: null }))
+    client.archiveEmails.mockRejectedValueOnce(new LettaiClientError({ code: 'notFound', message: 'gone', field: null }))
     await user.click(screen.getByRole('button', { name: 'go' }))
     expect((await screen.findAllByText(t('mail:archiveFailed'))).length).toBeGreaterThan(0)
     expect(onHidden).not.toHaveBeenCalled()

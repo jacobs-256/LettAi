@@ -25,7 +25,7 @@ import { SentFolderField } from './sent-folder-field'
 import type {
   Account, AccountTemplateMode, DraftKind, IdentitySignature, SavePrimaryIdentityRequest, SenderIdentity,
 } from '@/generated/accounts'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { isGraphAccount } from './account-status'
 import { AliasSmtpFields, AliasSmtpSummary } from './alias-smtp'
 import { aliasSmtpDraft, smtpChange } from './alias-smtp-draft'
@@ -43,9 +43,9 @@ const domainOf = (address: string) => address.slice(address.lastIndexOf('@') + 1
 
 /**
  * The account's sending addresses (identities.md section 7): the primary address first, then the aliases the user
- * added. Aliases must already work at the provider; MailX only sends from them.
+ * added. Aliases must already work at the provider; LettAi only sends from them.
  */
-export function SenderAddresses({ client, account }: { client: MailxClient; account: Account }) {
+export function SenderAddresses({ client, account }: { client: LettaiClient; account: Account }) {
   useTranslation('accounts')
   const identities = useIdentities(client)
   const setDefault = useSetDefaultIdentity(client)
@@ -158,7 +158,7 @@ export function SenderAddresses({ client, account }: { client: MailxClient; acco
 }
 
 function IdentitySuggestions({ client, accountId, onAdd }: {
-  client: MailxClient; accountId: string; onAdd: (address: string) => void
+  client: LettaiClient; accountId: string; onAdd: (address: string) => void
 }) {
   const suggestions = useIdentitySuggestions(client)
   const dismiss = useDismissIdentitySuggestion(client)
@@ -203,7 +203,7 @@ function kindLabel(kind: DraftKind): string {
 }
 
 function IdentityDialog({ client, account, editing, initialAddress, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   account: Account
   editing: SenderIdentity | null
   initialAddress?: string

@@ -1,7 +1,7 @@
 //! Audit sink for tool calls. Records carry identifiers and error codes only;
 //! arguments, search text and mail content are never part of a record.
 
-use mailx_core::tools::{ToolAudit, ToolCallRecord};
+use lettai_core::tools::{ToolAudit, ToolCallRecord};
 
 /// Writes one line per call to standard error, the desktop host's only log
 /// channel. Free-form fields (client name) are sanitized upstream.
@@ -31,7 +31,7 @@ pub(crate) fn format_record(record: &ToolCallRecord) -> String {
         Some(code) => format!("error:{code:?}"),
     };
     format!(
-        "[mailx-mcp] tool={} principal={}:{} client={} request={} resources={} outcome={}",
+        "[lettai-mcp] tool={} principal={}:{} client={} request={} resources={} outcome={}",
         sanitize_label(&record.tool_id, 64),
         record.principal_kind,
         record.principal_id,

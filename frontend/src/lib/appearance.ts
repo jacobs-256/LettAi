@@ -206,9 +206,9 @@ export function applyAppearance(appearance: AppearanceSettings) {
   style.fontSize = px === INTERFACE_FONT_SIZE_DEFAULT ? '' : `${px}px`
 }
 
-const CACHE_KEY = 'mailx.appearance'
+const CACHE_KEY = 'lettai.appearance'
 /** Pre-`settings.json` theme preference, imported once and then removed. */
-const LEGACY_THEME_KEY = 'mailx.theme'
+const LEGACY_THEME_KEY = 'lettai.theme'
 
 const THEMES: readonly string[] = ['system', 'light', 'dark'] satisfies ThemeMode[]
 const MAIL_THEMES: readonly string[] = ['follow', 'light'] satisfies MailTheme[]

@@ -6,7 +6,7 @@
 
 ## 1. 推荐方案与范围
 
-使用 **IMAP + SMTP + 客户端授权码**，复用 MailX 现有账号、SecretStore、账号路由、同步和发送队列。服务商选择器提供“网易 163 邮箱”、“网易 126 邮箱”和“网易 yeah.net 邮箱”三项，分别保存服务商 ID（`netease163` / `netease126` / `neteaseYeah`）。三项共用授权码表单，使用各自的官方 PNG 标识，名称与描述明确区分地址后缀。
+使用 **IMAP + SMTP + 客户端授权码**，复用 LettAi 现有账号、SecretStore、账号路由、同步和发送队列。服务商选择器提供“网易 163 邮箱”、“网易 126 邮箱”和“网易 yeah.net 邮箱”三项，分别保存服务商 ID（`netease163` / `netease126` / `neteaseYeah`）。三项共用授权码表单，使用各自的官方 PNG 标识，名称与描述明确区分地址后缀。
 
 | 入口 | 预设接受的地址域名 | IMAP 默认 | SMTP 默认 |
 | --- | --- | --- | --- |
@@ -28,9 +28,9 @@
 
 ### 服务开通与授权码
 
-网易当前官方说明 [S2][S3] 给出的流程是：网页版邮箱 → 设置 → POP3/SMTP/IMAP → 开启 IMAP/SMTP 服务 → 按页面完成验证 → 获取客户端授权码。是否需要短信由系统根据账号状态决定；MailX 仅提供固定官方帮助入口，不复制短信号码或固定验证步骤。
+网易当前官方说明 [S2][S3] 给出的流程是：网页版邮箱 → 设置 → POP3/SMTP/IMAP → 开启 IMAP/SMTP 服务 → 按页面完成验证 → 获取客户端授权码。是否需要短信由系统根据账号状态决定；LettAi 仅提供固定官方帮助入口，不复制短信号码或固定验证步骤。
 
-官方将生成的通用客户端授权码描述为 **16 位字母数字组合**，仅展示一次；忘记后需要新增，不能找回。官方推荐为额外客户端新增授权码；本方案在 MailX 内让 IMAP/SMTP 共用同一码，不引导用户在多个软件间重复使用。[S2][S3][S4]
+官方将生成的通用客户端授权码描述为 **16 位字母数字组合**，仅展示一次；忘记后需要新增，不能找回。官方推荐为额外客户端新增授权码；本方案在 LettAi 内让 IMAP/SMTP 共用同一码，不引导用户在多个软件间重复使用。[S2][S3][S4]
 
 添加向导继续采用：选择服务商 → 填写连接 → 设置账号资料。
 
@@ -39,11 +39,11 @@
 3. 最后一步沿用“使用服务商图标”，按账号保存、默认开启；关闭后使用首字母和彩色头像。
 4. 保存后表示配置已保存并开始同步；收发连接诊断分别显示认证结果，不把保存或诊断成功称为完整收发通过。
 
-官方帮助还确认存在 Outlook 等客户端使用的 OAuth 2.0 登录 [S7]，公共服务器本轮也公告了 XOAUTH2。因此不能写成“网易不支持 OAuth”。但本轮未取得面向 MailX 的应用注册和授权接入资料，首版不将 OAuth、扫码或网易邮箱大师专有协议作为依赖。
+官方帮助还确认存在 Outlook 等客户端使用的 OAuth 2.0 登录 [S7]，公共服务器本轮也公告了 XOAUTH2。因此不能写成“网易不支持 OAuth”。但本轮未取得面向 LettAi 的应用注册和授权接入资料，首版不将 OAuth、扫码或网易邮箱大师专有协议作为依赖。
 
 ### 收信范围与流量
 
-官方“只能收取部分邮件”帮助配图包含“最近 30 天 / 全部邮件”选项 [S6]。它与 MailX 每个目录/UIDVALIDITY 首次固定的 30 天本地同步窗口不同；两者共同决定能看到的邮件，不能承诺添加后立即下载全部历史。
+官方“只能收取部分邮件”帮助配图包含“最近 30 天 / 全部邮件”选项 [S6]。它与 LettAi 每个目录/UIDVALIDITY 首次固定的 30 天本地同步窗口不同；两者共同决定能看到的邮件，不能承诺添加后立即下载全部历史。
 
 现有成功 SEARCH 对账会隐藏本地窗口内、服务器结果不再包含的旧 UID。应实测网易缩小/恢复收取范围及跨日行为，记录已缓存头部和正文的可见性；不预先承诺永久离线归档，也不把服务器不可见一律解释为用户删除。相关现有机制见 [QQ 方案的范围分析](qq-foxmail-integration.md#服务端收取范围与本地缓存)。
 
@@ -59,7 +59,7 @@
 | 域名错误 | `account-draft.ts::draftToConnection` 对新账号做精确域名校验；`frontend/src/i18n/errors.ts` 使用服务商上下文展示允许域名。编辑已有账号保留当前连接。 |
 | 官方帮助 | `desktop/src/commands.rs::provider_help_url` 接受 `qq`、`netease163`、`netease126`、`neteaseYeah`；三个网易 ID 映射到同一固定官方开通/授权码页面，后端白名单打开，不接受前端任意 URL。浏览器模拟客户端使用相同白名单。 |
 | 凭证与路由 | `core/src/accounts/sync_plan.rs` 已分别解析收发计划，检查保存端点的凭证信任；`core/src/net/mod.rs` 执行账号路由。授权码仍以 password 秘密字符串存储，不创建凭证读取接口，不因 provider ID 绕过代理或信任检查。 |
-| IMAP 身份 | `core/src/imap/mod.rs::authenticate` 已实现 LOGIN → CAPABILITY → 若公告 ID 则发送 MailX name/version。正文、同步、标记写回和诊断共用这套认证流程，见下节。 |
+| IMAP 身份 | `core/src/imap/mod.rs::authenticate` 已实现 LOGIN → CAPABILITY → 若公告 ID 则发送 LettAi name/version。正文、同步、标记写回和诊断共用这套认证流程，见下节。 |
 | 目录与正文 | 已保留原始 modified UTF-7 远端名称，显示时解码；目录角色优先 SPECIAL-USE，其次中文/英文名称。先验证真实 LIST、中文自定义目录及正文字符集，有具体差异再补适配。 |
 | SMTP | `core/src/smtp/mod.rs::authenticate` 已支持 TLS 后 AUTH PLAIN / LOGIN。发件地址与 SMTP 登录名独立，默认保持用户输入地址；必须实测实际投递与发件身份限制。 |
 | 诊断 | `core/src/app/verification.rs::verify_account_connection` 与 `verify_draft_connection` 分别验证已保存版本和未保存输入，均有 45 秒总预算、取消、版本失效与收发分别报告，可共用。IMAP 认证后执行 NOOP，SMTP 仅认证，随后退出；不读取目录、不发邮件。 |
@@ -70,9 +70,9 @@ QQ 的授权码重置规则、主密码变化规则、收取范围文案不直�
 
 ### IMAP ID：已有能力，验证实际接受情况
 
-网易官方明确指出：未表明客户端身份可能得到 `Unsafe Login. Please contact kefu@188.com for help`，并要求发送 IMAP ID [S5]。其 Java 示例先 `store.connect(完整地址, 授权码)`，再 `store.id(...)`，与 MailX 登录后发送的顺序一致，不支持“网易必定要求登录前 ID”的判断。
+网易官方明确指出：未表明客户端身份可能得到 `Unsafe Login. Please contact kefu@188.com for help`，并要求发送 IMAP ID [S5]。其 Java 示例先 `store.connect(完整地址, 授权码)`，再 `store.id(...)`，与 LettAi 登录后发送的顺序一致，不支持“网易必定要求登录前 ID”的判断。
 
-官方列出的 name/version/vendor/support-email 是示例字段，没有明确声明四者全部必需。MailX 已发送真实 name/version，首版先验证其可用性；不冒充 Outlook、Foxmail 或邮箱大师，不填虚构的 vendor 或支持邮箱。如果实测证明还需要字段，再补真实且适用于所有会话的身份元数据与回归。
+官方列出的 name/version/vendor/support-email 是示例字段，没有明确声明四者全部必需。LettAi 已发送真实 name/version，首版先验证其可用性；不冒充 Outlook、Foxmail 或邮箱大师，不填虚构的 vendor 或支持邮箱。如果实测证明还需要字段，再补真实且适用于所有会话的身份元数据与回归。
 
 仍需记录登录后的 CAPABILITY、ID 完成状态，以及实际 LIST / EXAMINE。当前继续忽略普通的完整 ID NO/BAD；明确的 Unsafe Login 策略拒绝会终止会话，超时或断线也会结束会话。这在一般 IMAP 服务上合理，但网易若拒绝 ID 后仍允许 NOOP，当前连接诊断可能通过而目录不可访问。不能用认证/NOOP 成功证明 IMAP ID 已被接受或收信可用。
 
@@ -86,7 +86,7 @@ QQ 的授权码重置规则、主密码变化规则、收取范围文案不直�
 
 ### 已发送副本与持续使用
 
-实际发信验收需核对 SMTP accepted、收件方到达、From/MAIL FROM、Message-ID 与服务器已发送文件夹的副本数量。MailX 当前不做 IMAP APPEND，accepted MIME 与邮件列表的本地副本合并也尚未实现。先观察网易是否自动留存，不为预设直接增加 APPEND，更不能因副本没有显示而重发 SMTP。
+实际发信验收需核对 SMTP accepted、收件方到达、From/MAIL FROM、Message-ID 与服务器已发送文件夹的副本数量。LettAi 当前不做 IMAP APPEND，accepted MIME 与邮件列表的本地副本合并也尚未实现。先观察网易是否自动留存，不为预设直接增加 APPEND，更不能因副本没有显示而重发 SMTP。
 
 SMTP 已支持本轮服务器公告的 LOGIN/PLAIN；本轮 agent 未执行真实 SMTP 认证，用户手测反馈也未逐项记录所用认证方式。现有 PLAIN 初始响应处理和失败后不切换机制的行为不能据能力公告判为网易缺陷；发生可复现差异后再补通用协议兼容，避免在真实账号上试遍认证方式。
 
@@ -139,7 +139,7 @@ A、B 已实现并有自动回归与浏览器预览证据，详见[本轮验证]
 - **[S4] [授权码怎么找回](https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2f4d4bd43fa3aaee0)**：无法找回，需要新增。
 - **[S5] [imap 连接提示 Unsafe Login，被阻止的收信行为](https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2eda07326646e6eb0)**：客户端身份要求、固定报错、连接后 ID 的 Java 示例与字段举例；示例中的明文 143 不是本方案的连接默认值。
 - **[S6] [客户端上只能收取部分邮件](https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac26d941421ac312c82)**：检查网页版及客户端设置；[配图](https://nos.netease.com/help/606d4a1e0ffef7ae630fd2d7100a3e95.jpg)显示最近 30 天/全部选项，具体当前界面以账号页面为准。
-- **[S7] [Oauth2.0 授权码超过限制怎么办？](https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2b0e7da41ebeef5ce)**：确认 Outlook 等客户端存在 OAuth 2.0 路径，不等于已经获得 MailX 应用注册资格。
+- **[S7] [Oauth2.0 授权码超过限制怎么办？](https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2b0e7da41ebeef5ce)**：确认 Outlook 等客户端存在 OAuth 2.0 路径，不等于已经获得 LettAi 应用注册资格。
 - **[S8] [客户端网络连接失败](https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2805b28cd2f014c3c)**：使用完整邮箱账号、客户端授权密码及各产品对应主机。本方案仅引用配置说明，不采用其 ping 延迟阈值作为收发健康判据。
 - **[S9] [邮箱为什么会有流量限制呢？](https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac272bbf40591ec5574)**：存在流量限制、通常最迟 24 小时解除的排查说明，以及会员不能提升第三方客户端流量上限；不据此保证具体账号一定在 24 小时恢复。
 - **[S10] [网易邮箱总入口](https://email.163.com/?from=dashi)**：服务商切换器使用三张独立的圆形 PNG。2026-10-30 起本地标识直接采用这些原图，来源与文件核验信息见[图标说明](../../frontend/src/assets/providers/README.md)。

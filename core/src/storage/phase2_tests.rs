@@ -86,7 +86,7 @@ fn message_record(uid: u32, subject: &str) -> MessageRecord {
 #[test]
 fn v53_upgrade_preserves_root_tables_migrates_ews_seq_and_survives_consecutive_reopens() {
     let directory = TempDir::new().unwrap();
-    let db_path = directory.path().join("mailx.sqlite3");
+    let db_path = directory.path().join("lettai.sqlite3");
     let (account_rowid, message_rowid) = {
         let mut db = Connection::open(&db_path).unwrap();
         db.pragma_update(None, "foreign_keys", true).unwrap();
@@ -225,7 +225,7 @@ fn local_origin_folders_never_enter_sync_or_backfill_and_survive_replace_folders
         )
         .unwrap();
 
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     let local_archive = Uuid::new_v4().to_string();
     let local_sent = Uuid::new_v4().to_string();
@@ -421,7 +421,7 @@ async fn offline_state_truth_table_and_authoritative_corrupt_protection_prevent_
         )
         .unwrap();
 
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     let id_of = |uid: u32| -> String {
         db.query_row(
@@ -727,7 +727,7 @@ fn authoritative_guards_and_migrate_local_folders_preserve_visibility_and_due_de
         )
         .unwrap();
 
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     let remote_inbox: String = db
         .query_row(

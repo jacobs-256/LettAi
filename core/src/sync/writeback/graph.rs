@@ -1,4 +1,4 @@
-//! Microsoft Graph executes MailX's shared flag, move, and deletion queues.
+//! Microsoft Graph executes LettAi's shared flag, move, and deletion queues.
 use chrono::{Duration, Utc};
 
 use super::*;

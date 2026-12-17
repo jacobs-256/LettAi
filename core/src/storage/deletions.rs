@@ -18,6 +18,16 @@ use crate::error::{AppError, ErrorCode};
 /// The most messages one request may delete.
 pub(crate) const MAX_DELETION_BATCH: usize = 500;
 
+/// Emptying Junk or Trash may cover a whole folder, far past one selection.
+const MAX_FOLDER_EMPTY: usize = 100_000;
+
+/// A folder empty: nothing was waiting when `deletion` is `None`.
+#[derive(Debug)]
+pub(crate) struct FolderEmptySchedule {
+    pub(crate) count: u32,
+    pub(crate) deletion: Option<ScheduledDeletion>,
+}
+
 /// What a delete request turned into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ScheduledDeletion {
@@ -115,7 +125,75 @@ impl Storage {
             false,
             now,
             delay,
+            MAX_DELETION_BATCH,
         )
+    }
+
+    /// Hides every visible message in a Junk or Trash folder and schedules the
+    /// same deletion a single message would get. Trash is always permanent.
+    /// Junk moves into Trash when that folder exists. Any other role is refused.
+    /// An already empty folder schedules nothing.
+    pub(crate) fn schedule_folder_empty(
+        &mut self,
+        folder_id: &str,
+        confirmed_permanent: bool,
+        mark_read_on_trash: bool,
+        now: DateTime<Utc>,
+        delay: Duration,
+    ) -> Result<FolderEmptySchedule, AppError> {
+        let role: Option<(String, i64)> = self
+            .db
+            .query_row(
+                "SELECT role, selectable FROM folders WHERE id = ?1",
+                [folder_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((role, selectable)) = role else {
+            return Err(AppError::new(ErrorCode::NotFound));
+        };
+        if selectable == 0 || (role != "junk" && role != "trash") {
+            return Err(AppError::validation("folderId"));
+        }
+        if role == "trash" && !confirmed_permanent {
+            return Err(AppError::new(ErrorCode::ConfirmationRequired));
+        }
+        let ids: Vec<String> = {
+            let mut query = self.db.prepare(
+                "SELECT m.id
+                 FROM messages m
+                 JOIN accounts a ON a.id = m.account_id AND a.mailbox_source_id = m.mailbox_source_id
+                 JOIN folders f ON f.id = m.folder_id AND f.account_id = m.account_id
+                      AND f.mailbox_source_id = m.mailbox_source_id
+                 WHERE m.folder_id = ?1 AND m.remote_state = 'present' AND f.selectable = 1
+                   AND NOT EXISTS (SELECT 1 FROM message_deletions d WHERE d.message_id = m.id)
+                   AND NOT EXISTS (SELECT 1 FROM message_moves v WHERE v.message_id = m.id)",
+            )?;
+            let rows = query
+                .query_map([folder_id], |row| row.get(0))?
+                .collect::<Result<Vec<String>, _>>()?;
+            rows
+        };
+        if ids.is_empty() {
+            return Ok(FolderEmptySchedule {
+                count: 0,
+                deletion: None,
+            });
+        }
+        let deletion = self.schedule_deletion_with_mark_read(
+            &ids,
+            confirmed_permanent,
+            false,
+            mark_read_on_trash,
+            now,
+            delay,
+            MAX_FOLDER_EMPTY,
+        )?;
+        let count = u32::try_from(ids.len() - deletion.skipped_ids.len()).unwrap_or(u32::MAX);
+        Ok(FolderEmptySchedule {
+            count,
+            deletion: Some(deletion),
+        })
     }
 
     /// Like [`Self::schedule_deletion_with`]; when `mark_read_on_trash` is true,
@@ -129,6 +207,7 @@ impl Storage {
         mark_read_on_trash: bool,
         now: DateTime<Utc>,
         delay: Duration,
+        max: usize,
     ) -> Result<ScheduledDeletion, AppError> {
         let mut seen: HashSet<&str> = HashSet::with_capacity(message_ids.len());
         let mut ids: Vec<&str> = Vec::with_capacity(message_ids.len());
@@ -137,7 +216,7 @@ impl Storage {
                 ids.push(id);
             }
         }
-        if ids.is_empty() || ids.len() > MAX_DELETION_BATCH {
+        if ids.is_empty() || ids.len() > max {
             return Err(AppError::new(ErrorCode::Validation));
         }
         let backends = self.account_backend_map()?;
@@ -607,7 +686,7 @@ impl Storage {
                     params![message_id, stamp],
                 )?;
                 if pop3 {
-                    // The row is no longer MailX's copy of a server message:
+                    // The row is no longer LettAi's copy of a server message:
                     // whether the server still holds one is the ledger's
                     // business, not this tombstone's.
                     tx.execute(

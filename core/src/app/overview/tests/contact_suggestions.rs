@@ -293,7 +293,7 @@ fn validates_query_and_limit() {
 /// to 2,000 recipients in account 0 and times a few typical queries. The
 /// rows are copied in SQL from one stored template per folder, since storing
 /// them one batch at a time spends most of the time threading. Run with
-/// `cargo test -p mailx-core --release --lib -- --ignored contact_suggestions_timing --nocapture`.
+/// `cargo test -p lettai-core --release --lib -- --ignored contact_suggestions_timing --nocapture`.
 #[test]
 #[ignore = "timing run, not a correctness test"]
 fn contact_suggestions_timing() {
@@ -364,7 +364,7 @@ fn contact_suggestions_timing() {
         f.db.query_row("SELECT COUNT(*) FROM messages", [], |row| row.get(0))
             .unwrap();
     println!("{total} messages");
-    if let Some(path) = std::env::var_os("MAILX_BENCH_COPY") {
+    if let Some(path) = std::env::var_os("LETTAI_BENCH_COPY") {
         f.db.execute("VACUUM INTO ?1", [path.to_str().unwrap()])
             .unwrap();
     }

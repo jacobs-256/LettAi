@@ -17,7 +17,7 @@ import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
 import type { NowArrangement, NowSettings } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { fixedOrder } from '@/features/now/modules/arrange'
 import { DEFAULT_NOW } from '@/features/now/modules/defaults'
 import { HIDEABLE_MODULES, moduleById } from '@/features/now/modules/registry'
@@ -35,7 +35,7 @@ const controlledSorting: NonNullable<Parameters<typeof useSortable>[0]['plugins'
 const title = (id: string) => moduleById(id as NowModuleId).title()
 
 /** Settings → Now: how the page arranges its modules and which ones it shows. */
-export function NowPane({ client }: { client: MailxClient }) {
+export function NowPane({ client }: { client: LettaiClient }) {
   useTranslation()
   const settings = useSettings(client)
   if (settings.isPending) {
@@ -122,7 +122,7 @@ function AmbientGroup() {
   )
 }
 
-function NowGroup({ client, now }: { client: MailxClient; now: NowSettings }) {
+function NowGroup({ client, now }: { client: LettaiClient; now: NowSettings }) {
   useTranslation()
   const update = useUpdateNow(client)
   const fixed = now.arrangement === 'fixed'

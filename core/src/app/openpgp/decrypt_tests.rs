@@ -6,7 +6,7 @@ use pgp::crypto::sym::SymmetricKeyAlgorithm;
 use pgp::types::Password;
 use tempfile::TempDir;
 
-use super::super::MailxCore;
+use super::super::LettaiCore;
 use crate::openpgp::tests::{armored_secret, generate};
 use crate::openpgp::{
     ImportOpenPgpKeysRequest, OpenPgpEncryptionKind, OpenPgpKeySource, OpenPgpMessageResult,
@@ -30,7 +30,7 @@ const FIXTURE_SENDER: &str = "fixture@example.invalid";
 pub(super) struct Fixture {
     _directory: TempDir,
     pub(super) _runtime: tokio::runtime::Runtime,
-    pub(super) core: MailxCore,
+    pub(super) core: LettaiCore,
     pub(super) ids: Vec<String>,
 }
 
@@ -38,7 +38,7 @@ pub(super) struct Fixture {
 pub(super) fn fixture(raws: &[&[u8]]) -> Fixture {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let directory = TempDir::new().unwrap();
-    let (core, ids) = MailxCore::body_test_fixture_with_secrets(
+    let (core, ids) = LettaiCore::body_test_fixture_with_secrets(
         &directory.path().join("profile"),
         runtime.handle().clone(),
         raws,

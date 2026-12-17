@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use chrono::{SecondsFormat, Utc};
-use mailx_core::diagnostics::{DiagnosticContext, DiagnosticEvent, DiagnosticSink};
+use lettai_core::diagnostics::{DiagnosticContext, DiagnosticEvent, DiagnosticSink};
 use serde::Serialize;
 
 use self::files::LogFiles;
@@ -46,7 +46,7 @@ impl Diagnostics {
         let writer_control = control.clone();
         let data_dir = data_dir.to_owned();
         let _ = std::thread::Builder::new()
-            .name("mailx-diagnostics".into())
+            .name("lettai-diagnostics".into())
             .spawn(move || {
                 let mut writer = Writer::new(&data_dir);
                 writer.run(receiver, &writer_control);
@@ -107,7 +107,7 @@ pub(crate) fn record(app: &tauri::AppHandle, event: DiagnosticEvent) {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct UiFailureArgs {
-    area: mailx_core::diagnostics::UiArea,
+    area: lettai_core::diagnostics::UiArea,
 }
 
 /// The interface reports that one of its areas failed to render and fell back.
@@ -116,7 +116,7 @@ struct UiFailureArgs {
 pub(crate) fn diagnostics_report_ui_failure(
     window: tauri::WebviewWindow,
     request: tauri::ipc::Request<'_>,
-) -> Result<mailx_core::ApiResult<()>, ()> {
+) -> Result<lettai_core::ApiResult<()>, ()> {
     use tauri::Manager;
     Ok(crate::commands::respond(
         crate::commands::authorize(&window, "diagnostics_report_ui_failure")
@@ -130,14 +130,14 @@ pub(crate) fn diagnostics_report_ui_failure(
 }
 
 /// Records every panic's source location, then runs the previous hook. Add-ons
-/// recover from their own panics (`mailx_core::diagnostics::addon`), so this
+/// recover from their own panics (`lettai_core::diagnostics::addon`), so this
 /// is the only trace those leave. The message is never logged: it can quote mail.
 pub(crate) fn record_panics(sink: DiagnosticSink) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if let Some(location) = info.location() {
             sink(DiagnosticEvent::Panic {
-                location: mailx_core::diagnostics::panic_location(
+                location: lettai_core::diagnostics::panic_location(
                     location.file(),
                     location.line(),
                     location.column(),

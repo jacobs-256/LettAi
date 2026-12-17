@@ -4,7 +4,7 @@ import { fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { exampleAccount, testClient } from '@/features/accounts/test-fixtures'
 import type { Account, Draft } from '@/generated/accounts'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import { TitleBarSlotsProvider } from '@/features/window-chrome/title-bar'
 import { ComposerApp } from './composer-app'
 import { AUTOSAVE_DELAY_MS } from './use-draft-editor'
@@ -41,7 +41,7 @@ function setup(initial: Draft = draft(), fresh = false, rows: Account[] = [accou
   client.onAppClosing.mockImplementation((listener) => { handlers.quit = () => listener({ generation: ++generation }); return () => undefined })
   client.onAppCloseCancelled.mockImplementation((listener) => { handlers.cancel = (value) => listener({ generation: value }); return () => undefined })
   client.cancelComposerClose.mockImplementation(async (value) => { handlers.cancel(value) })
-  const removalListeners = new Set<Parameters<MailxClient['onAccountRemoved']>[0]>()
+  const removalListeners = new Set<Parameters<LettaiClient['onAccountRemoved']>[0]>()
   client.onAccountRemoved.mockImplementation((listener) => { removalListeners.add(listener); return () => { removalListeners.delete(listener) } })
   const removeAccount = (draftIds = [DRAFT_ID]) => act(() => {
     removalListeners.forEach((listener) => listener({ accountId: account.id, draftIds, credentialsPending: false }))
@@ -163,7 +163,7 @@ describe('composer window', () => {
   it('asks again with the failure dialog when 保存草稿 fails; cancel keeps the window, confirm closes', async () => {
     const { client, handlers } = setup()
     const text = await body()
-    client.updateDraft.mockRejectedValue(new MailxClientError({ code: 'storageUnavailable', message: 'x', field: null }))
+    client.updateDraft.mockRejectedValue(new LettaiClientError({ code: 'storageUnavailable', message: 'x', field: null }))
     fireEvent.change(text, { target: { value: 'x' } })
     await act(async () => { handlers.close() })
     await userEvent.click(await screen.findByRole('button', { name: '保存草稿' }))
@@ -194,11 +194,11 @@ describe('composer window', () => {
   it('cancels application quit on a failed save and lets the user retry safely', async () => {
     const { client, handlers } = setup()
     const text = await body()
-    client.updateDraft.mockRejectedValue(new MailxClientError({ code: 'storageUnavailable', message: 'x', field: null }))
+    client.updateDraft.mockRejectedValue(new LettaiClientError({ code: 'storageUnavailable', message: 'x', field: null }))
     fireEvent.change(text, { target: { value: 'x' } })
     await act(async () => { handlers.quit() })
     const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent('已取消退出 MailX')
+    expect(dialog).toHaveTextContent('已取消退出 LettAi')
     expect(client.cancelComposerClose).toHaveBeenCalledWith(1)
     expect(client.closeComposer).not.toHaveBeenCalled()
     client.updateDraft.mockResolvedValue(draft({ bodyHtml: 'x', revision: 2 }))
@@ -258,7 +258,7 @@ describe('composer window', () => {
   it('does not delete a draft the queue holds when closing', async () => {
     const { client, handlers } = setup()
     const text = await body()
-    client.updateDraft.mockRejectedValueOnce(new MailxClientError({ code: 'draftLocked', message: 'x', field: null }))
+    client.updateDraft.mockRejectedValueOnce(new LettaiClientError({ code: 'draftLocked', message: 'x', field: null }))
     fireEvent.change(text, { target: { value: 'x' } })
     await act(async () => { handlers.close() })
     await userEvent.click(await screen.findByRole('button', { name: '保存草稿' }))
@@ -296,7 +296,7 @@ describe('composer window', () => {
 
   it('ignores a late queue success after the account removal already closed its composer', async () => {
     const { client, removeAccount } = setup(draft({ to: [{ address: 'li@example.org', name: null }], subject: 'Hello' }))
-    let resolveQueue!: (item: Awaited<ReturnType<MailxClient['queueSend']>>) => void
+    let resolveQueue!: (item: Awaited<ReturnType<LettaiClient['queueSend']>>) => void
     client.queueSend.mockReturnValue(new Promise((resolve) => { resolveQueue = resolve }))
     await body()
     await userEvent.click(screen.getByRole('button', { name: '发送' }))

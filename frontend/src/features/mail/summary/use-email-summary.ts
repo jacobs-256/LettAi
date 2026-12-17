@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { CachedEmailSummary, EmailDetail, ErrorCode, FinishedReason, SummaryLanguage, SummaryStyle } from '@/generated/accounts'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import { useAssistantRun } from '@/features/ai/use-assistant-run'
 import { useAssistantUsable } from '@/features/ai/use-assistant-usable'
 import { DEFAULT_EMAIL_SUMMARY, useSettings, useUpdateAssistant } from '@/features/settings/settings-queries'
@@ -52,7 +52,7 @@ type Request = { style: SummaryStyle; language: SummaryLanguage; fresh: boolean 
 type Kept = { text: string; style: SummaryStyle | null; at: Date | null }
 
 const failureCode = (error: unknown): ErrorCode => {
-  const code = error instanceof MailxClientError ? error.failure.code : null
+  const code = error instanceof LettaiClientError ? error.failure.code : null
   return code && code !== 'hostUnavailable' && code !== 'transport' ? code : 'internal'
 }
 
@@ -62,7 +62,7 @@ const failureCode = (error: unknown): ErrorCode => {
  * at least `AUTO_SUMMARY_MIN_CHARS`) or always summarizes this sender. Everything else waits for the
  * panel. Switching to another email stops a summary still being written.
  */
-export function useEmailSummary(client: MailxClient, email: EmailDetail | null): EmailSummaryState {
+export function useEmailSummary(client: LettaiClient, email: EmailDetail | null): EmailSummaryState {
   const settings = useSettings(client)
   const assistant = settings.data?.settings.assistant
   const preferences = assistant?.summary ?? DEFAULT_EMAIL_SUMMARY

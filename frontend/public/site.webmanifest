@@ -1,12 +1,12 @@
 {
-  "name": "MailX",
-  "short_name": "MailX",
+  "name": "LettAi",
+  "short_name": "LettAi",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#17181c",
+  "theme_color": "#0e3338",
   "icons": [
     {
       "src": "pwa/icon-192.png",

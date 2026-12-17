@@ -1,4 +1,4 @@
-use mailx_core::{
+use lettai_core::{
     Account, ApiResult, AppError, ErrorCode, LocalImportReport, SettingsSnapshot, SystemFont,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -65,8 +65,10 @@ desktop_rpc_commands!(
     accounts_discover_ews_settings,
     // folders
     folders_list,
+    folders_create,
     folders_create_local,
     folders_rename_local,
+    folders_delete,
     folders_delete_local,
     local_import_undo,
     // emails, avatars & cache
@@ -79,6 +81,7 @@ desktop_rpc_commands!(
     emails_request_previews,
     emails_set_flag,
     emails_delete,
+    emails_empty_folder,
     emails_undo_delete,
     emails_move,
     emails_undo_move,
@@ -99,6 +102,12 @@ desktop_rpc_commands!(
     tags_update,
     tags_delete,
     tags_reorder,
+    mail_rules_list,
+    mail_rules_save,
+    mail_rules_delete,
+    mail_rules_set_enabled,
+    mail_rules_reorder,
+    mail_rules_apply,
     avatars_get,
     image_cache_clear,
     // sync
@@ -236,10 +245,10 @@ pub(crate) async fn accounts_oauth_begin(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<ApiResult<mailx_core::OAuthSessionHandle>, ()> {
+) -> Result<ApiResult<lettai_core::OAuthSessionHandle>, ()> {
     use tauri_plugin_opener::OpenerExt;
     let args = authorize(&window, "accounts_oauth_begin")
-        .and_then(|_| parse::<WriteArgs<mailx_core::BeginOAuthAccount>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::BeginOAuthAccount>>(request.body()));
     let result = async {
         let args = args?;
         let core = state.core()?;
@@ -249,12 +258,12 @@ pub(crate) async fn accounts_oauth_begin(
             .open_url(start.authorization_url, None::<&str>)
             .is_err()
         {
-            let _ = core.cancel_oauth_account(mailx_core::OAuthSessionRequest {
+            let _ = core.cancel_oauth_account(lettai_core::OAuthSessionRequest {
                 session_id: start.session_id,
             });
             return Err(AppError::new(ErrorCode::Internal));
         }
-        Ok(mailx_core::OAuthSessionHandle {
+        Ok(lettai_core::OAuthSessionHandle {
             session_id: start.session_id,
         })
     }
@@ -267,10 +276,10 @@ pub(crate) async fn accounts_oauth_reauthorize(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<ApiResult<mailx_core::OAuthSessionHandle>, ()> {
+) -> Result<ApiResult<lettai_core::OAuthSessionHandle>, ()> {
     use tauri_plugin_opener::OpenerExt;
     let args = authorize(&window, "accounts_oauth_reauthorize")
-        .and_then(|_| parse::<WriteArgs<mailx_core::BeginOAuthReauthorization>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::BeginOAuthReauthorization>>(request.body()));
     let result = async {
         let args = args?;
         let core = state.core()?;
@@ -280,12 +289,12 @@ pub(crate) async fn accounts_oauth_reauthorize(
             .open_url(start.authorization_url, None::<&str>)
             .is_err()
         {
-            let _ = core.cancel_oauth_account(mailx_core::OAuthSessionRequest {
+            let _ = core.cancel_oauth_account(lettai_core::OAuthSessionRequest {
                 session_id: start.session_id,
             });
             return Err(AppError::new(ErrorCode::Internal));
         }
-        Ok(mailx_core::OAuthSessionHandle {
+        Ok(lettai_core::OAuthSessionHandle {
             session_id: start.session_id,
         })
     }
@@ -300,9 +309,9 @@ pub(crate) async fn accounts_oauth_finish(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<ApiResult<mailx_core::OAuthSignInResult>, ()> {
+) -> Result<ApiResult<lettai_core::OAuthSignInResult>, ()> {
     let args = authorize(&window, "accounts_oauth_finish")
-        .and_then(|_| parse::<WriteArgs<mailx_core::OAuthSessionRequest>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::OAuthSessionRequest>>(request.body()));
     Ok(respond(match args {
         Ok(args) => match state.core() {
             Ok(core) => Box::pin(core.finish_oauth_account(args.request)).await,
@@ -318,9 +327,9 @@ pub(crate) async fn accounts_oauth_confirm_mailbox(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<ApiResult<mailx_core::OAuthSignInResult>, ()> {
+) -> Result<ApiResult<lettai_core::OAuthSignInResult>, ()> {
     let args = authorize(&window, "accounts_oauth_confirm_mailbox")
-        .and_then(|_| parse::<WriteArgs<mailx_core::ConfirmOAuthMailbox>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::ConfirmOAuthMailbox>>(request.body()));
     Ok(respond(match args {
         Ok(args) => match state.core() {
             Ok(core) => Box::pin(core.confirm_oauth_mailbox(args.request)).await,
@@ -338,7 +347,7 @@ pub(crate) async fn accounts_oauth_create(
     request: tauri::ipc::Request<'_>,
 ) -> Result<ApiResult<Account>, ()> {
     let args = authorize(&window, "accounts_oauth_create")
-        .and_then(|_| parse::<WriteArgs<mailx_core::CreateOAuthAccount>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::CreateOAuthAccount>>(request.body()));
     Ok(respond(match args {
         Ok(args) => match state.core() {
             Ok(core) => Box::pin(core.create_oauth_account(args.request)).await,
@@ -356,7 +365,7 @@ pub(crate) async fn accounts_oauth_reauthorize_finish(
     request: tauri::ipc::Request<'_>,
 ) -> Result<ApiResult<Account>, ()> {
     let args = authorize(&window, "accounts_oauth_reauthorize_finish")
-        .and_then(|_| parse::<WriteArgs<mailx_core::OAuthSessionRequest>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::OAuthSessionRequest>>(request.body()));
     Ok(respond(match args {
         Ok(args) => match state.core() {
             Ok(core) => Box::pin(core.finish_oauth_reauthorization(args.request)).await,
@@ -373,7 +382,7 @@ pub(crate) async fn accounts_oauth_cancel(
     request: tauri::ipc::Request<'_>,
 ) -> Result<ApiResult<()>, ()> {
     let args = authorize(&window, "accounts_oauth_cancel")
-        .and_then(|_| parse::<WriteArgs<mailx_core::OAuthSessionRequest>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::OAuthSessionRequest>>(request.body()));
     Ok(respond(args.and_then(|args| {
         state.core()?.cancel_oauth_account(args.request)
     })))
@@ -397,7 +406,7 @@ pub(crate) async fn accounts_open_provider_help(
         window
             .opener()
             .open_url(
-                mailx_core::provider_help_url(&args.provider_id)?,
+                lettai_core::provider_help_url(&args.provider_id)?,
                 None::<&str>,
             )
             .map_err(|_| AppError::new(ErrorCode::Internal))
@@ -579,16 +588,16 @@ pub(crate) async fn emails_prepare_body(
         let settings = state.settings(|store| store.get()).await?.settings;
         let policy = settings.security.remote_images;
         let allow = match policy {
-            mailx_core::RemoteImagePolicy::Automatic => true,
-            mailx_core::RemoteImagePolicy::Ask => args.load_remote_images,
-            mailx_core::RemoteImagePolicy::Never => false,
+            lettai_core::RemoteImagePolicy::Automatic => true,
+            lettai_core::RemoteImagePolicy::Ask => args.load_remote_images,
+            lettai_core::RemoteImagePolicy::Never => false,
         };
         protocol
             .prepare_with_images(
                 &state.core()?,
                 args.email_id,
                 allow,
-                policy == mailx_core::RemoteImagePolicy::Ask && args.load_remote_images,
+                policy == lettai_core::RemoteImagePolicy::Ask && args.load_remote_images,
                 args.translation
                     .map(|target| (target, settings.translation.include_quotes)),
             )
@@ -632,7 +641,7 @@ pub(crate) async fn emails_image_status(
     state: State<'_, DesktopState>,
     protocol: State<'_, std::sync::Arc<crate::body_protocol::BodyProtocol>>,
     request: tauri::ipc::Request<'_>,
-) -> Result<ApiResult<Vec<mailx_core::RemoteImageStatus>>, ()> {
+) -> Result<ApiResult<Vec<lettai_core::RemoteImageStatus>>, ()> {
     let args = authorize(&window, "emails_image_status")
         .and_then(|_| parse::<BodyLinksArgs>(request.body()));
     Ok(respond(
@@ -992,7 +1001,7 @@ enum AttachmentArgs {
     /// user just chose. Always asks where to save.
     OpenPgpBackup {
         #[serde(rename = "openpgpBackup")]
-        request: mailx_core::openpgp::ExportOpenPgpSecretKeyRequest,
+        request: lettai_core::openpgp::ExportOpenPgpSecretKeyRequest,
     },
     /// The sync recovery phrase, already shown to the user, written to a text
     /// file they pick. Always asks where to save: it is as sensitive as a password.
@@ -1062,7 +1071,7 @@ pub(crate) async fn attachments_save(
                 (file.info.file_name, file.bytes, prompt, false)
             }
             AttachmentArgs::SyncRecoveryKey { text } => (
-                "MailX-sync-recovery-key.txt".to_owned(),
+                "LettAi-sync-recovery-key.txt".to_owned(),
                 text.into_bytes(),
                 true,
                 true,
@@ -1073,7 +1082,7 @@ pub(crate) async fn attachments_save(
                     tokio::task::spawn_blocking(move || core.openpgp_export_secret_key(request))
                         .await
                         .map_err(|_| {
-                            mailx_core::AppError::new(mailx_core::ErrorCode::Internal)
+                            lettai_core::AppError::new(lettai_core::ErrorCode::Internal)
                         })??;
                 (file.info.file_name, file.bytes, true, true)
             }
@@ -1245,7 +1254,7 @@ pub(crate) async fn emails_preview_body_image(
         .settings(|store| store.get())
         .await
         .map(|snapshot| snapshot.settings.security.remote_images)
-        .unwrap_or(mailx_core::RemoteImagePolicy::Never);
+        .unwrap_or(lettai_core::RemoteImagePolicy::Never);
     let image = protocol
         .preview_image(
             &core,
@@ -1379,7 +1388,7 @@ pub(crate) fn emit_settings_changed(app: &tauri::AppHandle, snapshot: &SettingsS
     crate::notifications::settings_changed(app, snapshot);
     crate::tray::settings_changed(app, snapshot);
     crate::badge::refresh(app);
-    let change = mailx_core::SettingsChanged {
+    let change = lettai_core::SettingsChanged {
         revision: snapshot.revision,
     };
     for (label, target) in app.webview_windows() {
@@ -1390,7 +1399,7 @@ pub(crate) fn emit_settings_changed(app: &tauri::AppHandle, snapshot: &SettingsS
         {
             let _ = app.emit_to(
                 EventTarget::webview_window(label),
-                "mailx://settings-changed",
+                "lettai://settings-changed",
                 change,
             );
         }
@@ -1437,8 +1446,8 @@ pub(crate) fn window_set_theme(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mailx_core::{CancelDraftVerification, VerifyAccountConnection, VerifyDraftConnection};
-    use mailx_host_rpc::{
+    use lettai_core::{CancelDraftVerification, VerifyAccountConnection, VerifyDraftConnection};
+    use lettai_host_rpc::{
         AccountIdArgs as GetArgs,
         emails::{
             ArchiveEmailsArgs, DeleteEmailsArgs, EmailListArgs, FlagName, SelectEmailsArgs,
@@ -1450,7 +1459,7 @@ mod tests {
     #[test]
     fn only_plain_web_links_open_externally() {
         for good in [
-            "https://github.com/GuqierMcl/MailX/releases",
+            "https://github.com/jacobs-256/LettAi/releases",
             "http://example.com/a?b=1",
         ] {
             assert!(web_link(good).is_some(), "{good}");
@@ -1574,7 +1583,7 @@ mod tests {
 
     #[test]
     fn verification_and_help_reject_arbitrary_targets_and_secret_arguments() {
-        use mailx_core::provider_help_url;
+        use lettai_core::provider_help_url;
         let args = json!({"request": {"accountId":"account", "expectedRevision":1, "verificationId":"attempt"}});
         assert!(parse::<WriteArgs<VerifyAccountConnection>>(&InvokeBody::Json(args)).is_ok());
         let forged = json!({"request": {"accountId":"account", "expectedRevision":1, "verificationId":"attempt", "password":"secret", "host":"attacker"}});
@@ -1828,10 +1837,10 @@ pub(crate) async fn notifications_test(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SoundArgs {
-    sound: mailx_core::NotificationSound,
+    sound: lettai_core::NotificationSound,
 }
 
-/// Plays one of MailX's own notification sounds; the system sound and "none"
+/// Plays one of LettAi's own notification sounds; the system sound and "none"
 /// play nothing here.
 #[tauri::command]
 pub(crate) async fn notifications_preview_sound(
@@ -1856,7 +1865,7 @@ pub(crate) async fn e2ee_backup_export(
     use tauri_plugin_dialog::DialogExt;
 
     let args = authorize(&window, "e2ee_backup_export")
-        .and_then(|_| parse::<WriteArgs<mailx_core::E2eeBackupExportRequest>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::E2eeBackupExportRequest>>(request.body()));
     let result = async {
         let args = args?;
         let req = args.request;
@@ -1867,14 +1876,14 @@ pub(crate) async fn e2ee_backup_export(
             })
             .await?;
         let default_name = format!(
-            "mailx-backup-{}.mailxbak",
+            "lettai-backup-{}.lettaibak",
             chrono::Utc::now().format("%Y%m%d-%H%M%S")
         );
         let (reply, answer) = std::sync::mpsc::sync_channel(1);
         app.dialog()
             .file()
             .set_parent(&window)
-            .add_filter("MailX Backup", &["mailxbak"])
+            .add_filter("LettAi Backup", &["lettaibak"])
             .set_file_name(default_name)
             .set_can_create_directories(true)
             .save_file(move |path| {
@@ -1889,7 +1898,7 @@ pub(crate) async fn e2ee_backup_export(
         let destination = picked
             .into_path()
             .map_err(|_| AppError::new(ErrorCode::StorageUnavailable))?;
-        let destination = with_extension_if_missing(destination, "mailxbak");
+        let destination = with_extension_if_missing(destination, "lettaibak");
         tauri::async_runtime::spawn_blocking(move || write_atomically(&destination, &bytes))
             .await
             .map_err(|_| AppError::new(ErrorCode::Internal))??;
@@ -1905,7 +1914,7 @@ pub(crate) async fn e2ee_backup_pick(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<ApiResult<Option<mailx_core::E2eePickedBackup>>, ()> {
+) -> Result<ApiResult<Option<lettai_core::E2eePickedBackup>>, ()> {
     use tauri_plugin_dialog::DialogExt;
 
     let args =
@@ -1916,7 +1925,7 @@ pub(crate) async fn e2ee_backup_pick(
         app.dialog()
             .file()
             .set_parent(&window)
-            .add_filter("MailX Backup", &["mailxbak"])
+            .add_filter("LettAi Backup", &["lettaibak"])
             .pick_file(move |path| {
                 let _ = reply.send(path);
             });
@@ -1931,16 +1940,16 @@ pub(crate) async fn e2ee_backup_pick(
             .map_err(|_| AppError::new(ErrorCode::StorageUnavailable))?;
         let meta =
             std::fs::metadata(&path).map_err(|_| AppError::new(ErrorCode::StorageUnavailable))?;
-        if meta.len() > mailx_core::MAX_BACKUP_FILE_BYTES {
+        if meta.len() > lettai_core::MAX_BACKUP_FILE_BYTES {
             return Err(AppError::validation("backup"));
         }
         let file_name = path
             .file_name()
             .and_then(|n| n.to_str())
-            .unwrap_or("backup.mailxbak")
+            .unwrap_or("backup.lettaibak")
             .to_owned();
         let backup_token = state.register_staged_backup(path);
-        Ok(Some(mailx_core::E2eePickedBackup {
+        Ok(Some(lettai_core::E2eePickedBackup {
             backup_token,
             file_name,
             size_bytes: meta.len(),
@@ -1955,9 +1964,9 @@ pub(crate) async fn e2ee_backup_preview(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<ApiResult<mailx_core::E2eeMergePreview>, ()> {
+) -> Result<ApiResult<lettai_core::E2eeMergePreview>, ()> {
     let args = authorize(&window, "e2ee_backup_preview")
-        .and_then(|_| parse::<WriteArgs<mailx_core::E2eeBackupPreviewRequest>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::E2eeBackupPreviewRequest>>(request.body()));
     let result = async {
         let req = args?.request;
         let path = state
@@ -1966,7 +1975,7 @@ pub(crate) async fn e2ee_backup_preview(
         let bytes = tauri::async_runtime::spawn_blocking(move || {
             let meta = std::fs::metadata(&path)
                 .map_err(|_| AppError::new(ErrorCode::StorageUnavailable))?;
-            if meta.len() > mailx_core::MAX_BACKUP_FILE_BYTES {
+            if meta.len() > lettai_core::MAX_BACKUP_FILE_BYTES {
                 return Err(AppError::validation("backup"));
             }
             std::fs::read(&path).map_err(|_| AppError::new(ErrorCode::StorageUnavailable))
@@ -1992,9 +2001,9 @@ pub(crate) async fn e2ee_backup_import(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<ApiResult<mailx_core::E2eeBackupImportOutcome>, ()> {
+) -> Result<ApiResult<lettai_core::E2eeBackupImportOutcome>, ()> {
     let args = authorize(&window, "e2ee_backup_import")
-        .and_then(|_| parse::<WriteArgs<mailx_core::E2eeBackupImportRequest>>(request.body()));
+        .and_then(|_| parse::<WriteArgs<lettai_core::E2eeBackupImportRequest>>(request.body()));
     let result = async {
         let req = args?.request;
         let path = state
@@ -2003,7 +2012,7 @@ pub(crate) async fn e2ee_backup_import(
         let bytes = tauri::async_runtime::spawn_blocking(move || {
             let meta = std::fs::metadata(&path)
                 .map_err(|_| AppError::new(ErrorCode::StorageUnavailable))?;
-            if meta.len() > mailx_core::MAX_BACKUP_FILE_BYTES {
+            if meta.len() > lettai_core::MAX_BACKUP_FILE_BYTES {
                 return Err(AppError::validation("backup"));
             }
             std::fs::read(&path).map_err(|_| AppError::new(ErrorCode::StorageUnavailable))

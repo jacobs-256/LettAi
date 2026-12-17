@@ -186,7 +186,7 @@ async fn send_inner(req: SyncHttpRequest<'_>) -> Result<SyncHttpReply, SyncTrans
         .uri(target)
         .header(header::HOST, authority)
         .header(header::ACCEPT_ENCODING, "identity")
-        .header(header::USER_AGENT, "MailX");
+        .header(header::USER_AGENT, "LettAi");
     let body_bytes = req.body.unwrap_or_default();
     if !body_bytes.is_empty() {
         builder = builder.header(header::CONTENT_LENGTH, body_bytes.len().to_string());

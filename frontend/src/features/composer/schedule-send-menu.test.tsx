@@ -83,7 +83,7 @@ describe('ScheduleSendMenu', () => {
     render(<ScheduleSendMenu value={null} disabled={false} onChange={onChange} />)
 
     await userEvent.click(screen.getByRole('button', { name: '定时发送' }))
-    expect(screen.getByText('到点时需保持 MailX 运行（可最小化到后台）；若已退出，将在下次打开时发出。')).toBeInTheDocument()
+    expect(screen.getByText('到点时需保持 LettAi 运行（可最小化到后台）；若已退出，将在下次打开时发出。')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: '自定义日期与时间…' }))
     const enabledDays = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-day]:not([disabled])'))

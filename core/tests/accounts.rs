@@ -1,4 +1,4 @@
-use mailx_core::{
+use lettai_core::{
     secrets::{SecretStore, SecretStoreError, SecretValue},
     *,
 };
@@ -118,7 +118,7 @@ fn setup() -> (TempDir, Arc<MemorySecrets>, AccountService) {
     (directory, secrets, service)
 }
 fn db(path: &Path) -> Connection {
-    let db = Connection::open(path.join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(path.join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     db
 }
@@ -164,7 +164,7 @@ fn persists_config_across_restart_without_disclosing_secrets() {
             continue;
         }
         // The empty instance lock is held open, and Windows locks are mandatory, so it cannot be read.
-        if path.file_name().is_some_and(|name| name == "mailx.lock") {
+        if path.file_name().is_some_and(|name| name == "lettai.lock") {
             continue;
         }
         let bytes = std::fs::read(path).unwrap();
@@ -709,7 +709,7 @@ fn future_schema_and_checksum_mismatch_preserve_data() {
     let current: i64 = database
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    // A version this build does not know, as written by a newer MailX.
+    // A version this build does not know, as written by a newer LettAi.
     database
         .pragma_update(None, "user_version", current + 1)
         .unwrap();

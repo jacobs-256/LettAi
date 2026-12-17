@@ -13,7 +13,7 @@ import { Field, FieldContent, FieldDescription, FieldLabel, FieldSet } from '@/c
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
 import { SETTINGS_CARD_CLASS, SettingsGroup, SettingsPage } from '@/features/settings/settings-layout'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { changeDraft, changeDraftServer, clearSecrets, draftToConnection, initialDraft, type AccountDraft, type ConnectionDraft, type SecretDraft } from './account-draft'
 import { ConnectionFields, PasswordField, RouteFields, TextField } from './connection-form'
@@ -22,7 +22,7 @@ import { failureText } from './use-connection-verification'
 import type { MailProvider } from './providers'
 
 type Props = {
-  client: MailxClient
+  client: LettaiClient
   account: Account | null
   /** The entry that led here, so a new account's connection keeps its provider id and POP3 shape. */
   provider?: MailProvider

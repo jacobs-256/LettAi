@@ -19,7 +19,7 @@ use serde::Serialize;
 use tokio::sync::{Semaphore, watch};
 use ts_rs::TS;
 
-use super::{MailxCore, bodies::BodyBinding};
+use super::{LettaiCore, bodies::BodyBinding};
 use crate::{
     AppError, ErrorCode,
     accounts::{AccountService, MAX_SECRET_BYTES},
@@ -50,7 +50,7 @@ const TEST_SENTENCE: &str = "Hello, this is a test.";
 const TEST_RESULT_CHARS: usize = 200;
 const MAX_KEY_CHARS: usize = 512;
 /// Cannot collide with the per-service names above.
-pub(crate) const PROXY_PASSWORD_SECRET: &str = "mailx/translation/proxy-password";
+pub(crate) const PROXY_PASSWORD_SECRET: &str = "lettai/translation/proxy-password";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -297,7 +297,7 @@ fn consented(settings: &TranslationSettings, ai: Option<&AiConsent>) -> bool {
 }
 
 fn secret_name(provider: TranslationProviderId) -> String {
-    format!("mailx/translation/{}", provider.as_str())
+    format!("lettai/translation/{}", provider.as_str())
 }
 
 fn empty_secret() -> SecretValue {
@@ -508,10 +508,10 @@ fn read_source(service: &AccountService, email_id: &str) -> Result<Option<Source
     }))
 }
 
-impl MailxCore {
+impl LettaiCore {
     async fn blocking<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&MailxCore) -> Result<T, AppError> + Send + 'static,
+        work: impl FnOnce(&LettaiCore) -> Result<T, AppError> + Send + 'static,
     ) -> Result<T, AppError> {
         let core = self.clone();
         tokio::task::spawn_blocking(move || work(&core))

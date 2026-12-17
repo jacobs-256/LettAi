@@ -34,7 +34,7 @@ export type ContactAggregationChoice = {
 
 /**
  * Prompts the user when grouping a multi-sender or shared notification address so
- * MailX never silently widens a single-author action into a service-wide rule.
+ * LettAi never silently widens a single-author action into a service-wide rule.
  */
 export function ContactAggregationDialog({
   open,

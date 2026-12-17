@@ -1,12 +1,12 @@
 import Foundation
-import MailxMobileFfi
+import LettaiMobileFfi
 import Security
 
 private let keychainService: String = {
   if let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty {
     return "\(bundleId).secrets"
   }
-  return "com.mailxapp.mobile.secrets"
+  return "com.lettai.mobile.secrets"
 }()
 
 private func mapKeychainStatus(_ status: OSStatus) -> Int32 {
@@ -30,7 +30,7 @@ private func baseQuery(for key: String) -> [String: Any] {
   ]
 }
 
-internal let mailxKeychainGet: MailxSecretGetCallback = { keyPtr, outValuePtr in
+internal let lettaiKeychainGet: LettaiSecretGetCallback = { keyPtr, outValuePtr in
   guard let keyPtr, let outValuePtr else { return 3 }
   outValuePtr.pointee = nil
   let key = String(cString: keyPtr)
@@ -57,7 +57,7 @@ internal let mailxKeychainGet: MailxSecretGetCallback = { keyPtr, outValuePtr in
   return 0
 }
 
-internal let mailxKeychainSet: MailxSecretSetCallback = { keyPtr, valuePtr in
+internal let lettaiKeychainSet: LettaiSecretSetCallback = { keyPtr, valuePtr in
   guard let keyPtr, let valuePtr else { return 3 }
   let key = String(cString: keyPtr)
   let value = String(cString: valuePtr)
@@ -84,7 +84,7 @@ internal let mailxKeychainSet: MailxSecretSetCallback = { keyPtr, valuePtr in
   return mapKeychainStatus(addStatus)
 }
 
-internal let mailxKeychainDelete: MailxSecretDeleteCallback = { keyPtr in
+internal let lettaiKeychainDelete: LettaiSecretDeleteCallback = { keyPtr in
   guard let keyPtr else { return 3 }
   let key = String(cString: keyPtr)
   let query = baseQuery(for: key)
@@ -92,7 +92,7 @@ internal let mailxKeychainDelete: MailxSecretDeleteCallback = { keyPtr in
   return mapKeychainStatus(status)
 }
 
-internal let mailxKeychainFreeString: MailxHostStringFreeCallback = { ptr in
+internal let lettaiKeychainFreeString: LettaiHostStringFreeCallback = { ptr in
   if let ptr {
     free(ptr)
   }

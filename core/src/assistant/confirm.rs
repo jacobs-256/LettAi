@@ -10,7 +10,7 @@ use super::types::{
     ConfirmAction, ConfirmAttachment, ConfirmDraftChange, ConfirmWarning, ConfirmationDetails,
     ConfirmationRequest, OrganizeChange,
 };
-use crate::{AppError, DraftOrigin, ErrorCode, MailxCore, tools::Grant};
+use crate::{AppError, DraftOrigin, ErrorCode, LettaiCore, tools::Grant};
 
 /// Characters of the body shown on a send confirmation.
 pub(crate) const BODY_PREVIEW_CHARS: usize = 300;
@@ -32,7 +32,7 @@ fn clip(text: &str, max: usize) -> String {
 
 /// The draft the call names, if it is in the grant's scope.
 fn scoped_draft(
-    core: &MailxCore,
+    core: &LettaiCore,
     grant: &Grant,
     arguments: &Value,
 ) -> Result<crate::Draft, AppError> {
@@ -46,7 +46,7 @@ fn scoped_draft(
 }
 
 fn scoped_outbox(
-    core: &MailxCore,
+    core: &LettaiCore,
     grant: &Grant,
     arguments: &Value,
 ) -> Result<crate::OutboxItem, AppError> {
@@ -62,7 +62,7 @@ fn scoped_outbox(
 /// `seen` holds the lowercased addresses of the mail the assistant read or
 /// searched in this run.
 pub(crate) fn build(
-    core: &MailxCore,
+    core: &LettaiCore,
     grant: &Grant,
     tool: &str,
     arguments: &Value,
@@ -192,7 +192,7 @@ fn outbox_details(item: crate::OutboxItem, retry: bool) -> ConfirmationDetails {
 }
 
 fn send_details(
-    core: &MailxCore,
+    core: &LettaiCore,
     grant: &Grant,
     arguments: &Value,
     seen: &HashSet<String>,
@@ -263,7 +263,7 @@ fn send_details(
 }
 
 fn organize_details(
-    core: &MailxCore,
+    core: &LettaiCore,
     grant: &Grant,
     tool: &str,
     arguments: &Value,

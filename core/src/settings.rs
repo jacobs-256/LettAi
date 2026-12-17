@@ -455,14 +455,14 @@ pub struct NotificationSettings {
     pub enabled: bool,
     /// Include sender and subject. Off, a notification only says how many.
     pub show_preview: bool,
-    /// Also notify while the MailX window is in front.
+    /// Also notify while the LettAi window is in front.
     pub when_focused: bool,
     pub sound: NotificationSound,
     /// Accounts whose new mail never notifies.
     pub muted_accounts: Vec<String>,
     /// Lowercased sender addresses whose new mail never notifies.
     pub muted_senders: Vec<String>,
-    /// Flash the tray icon when new mail arrives while the MailX window is
+    /// Flash the tray icon when new mail arrives while the LettAi window is
     /// not in front, until the window is opened. Only hosts with a tray that
     /// can flash use it (Windows).
     pub tray_flash: bool,
@@ -824,7 +824,7 @@ impl TranslationProviderId {
 }
 
 /// SecretStore key for the global custom proxy password.
-pub const NETWORK_PROXY_PASSWORD_SECRET: &str = "mailx/network/proxy-password";
+pub const NETWORK_PROXY_PASSWORD_SECRET: &str = "lettai/network/proxy-password";
 
 /// Global default outbound route for mail accounts, translation, AI, and
 /// E2EE sync when set to inherit the application default.
@@ -1456,10 +1456,10 @@ pub struct GeneralSettings {
     /// Download new versions automatically and install on a normal application
     /// exit. Update checks always run; the desktop never restarts by itself.
     pub auto_update: bool,
-    /// Preferred host for desktop update checks and downloads (`github` by
-    /// default, or `cnb` mirror); the other source acts as fallback.
+    /// Kept for older settings files. The desktop updater always prefers GitHub
+    /// and falls back to CNB; the About page no longer changes this field.
     pub update_source: UpdateSource,
-    /// Ask until the user chooses whether closing should keep MailX running.
+    /// Ask until the user chooses whether closing should keep LettAi running.
     /// The desktop host applies platform and tray availability constraints.
     pub close_behavior: CloseBehavior,
     /// Destroy the main window WebView when closing to background (or during
@@ -2000,14 +2000,14 @@ const GENERIC_FAMILIES: &[&str] = &[
 /// Pill-like toggle for a folded quote (`render::fold_quotes`). The marker is
 /// hidden for WebKit/Blink and Gecko; hover and keyboard focus are visible.
 const QUOTE_FOLD_CSS: &str = concat!(
-    "details.mailx-quote{margin:12px 0 0}",
-    "details.mailx-quote>summary{display:inline-block;list-style:none;cursor:pointer;user-select:none;",
+    "details.lettai-quote{margin:12px 0 0}",
+    "details.lettai-quote>summary{display:inline-block;list-style:none;cursor:pointer;user-select:none;",
     "padding:0 12px;border-radius:999px;background:#eceff1;color:#5f6368;font-size:12px;line-height:22px}",
-    "details.mailx-quote>summary::-webkit-details-marker{display:none}",
-    "details.mailx-quote>summary::before{content:\"\\00b7\\00b7\\00b7  \"}",
-    "details.mailx-quote>summary:hover{background:#dde1e4;color:#3c4043}",
-    "details.mailx-quote>summary:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}",
-    "details.mailx-quote[open]>summary{margin-bottom:12px}",
+    "details.lettai-quote>summary::-webkit-details-marker{display:none}",
+    "details.lettai-quote>summary::before{content:\"\\00b7\\00b7\\00b7  \"}",
+    "details.lettai-quote>summary:hover{background:#dde1e4;color:#3c4043}",
+    "details.lettai-quote>summary:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}",
+    "details.lettai-quote[open]>summary{margin-bottom:12px}",
 );
 
 /// Passive, layout-preserving placeholders for locally blocked remote images
@@ -2015,32 +2015,32 @@ const QUOTE_FOLD_CSS: &str = concat!(
 /// Uses translucent neutral surfaces so both light mode and `DARK_BODY_CSS`
 /// inversion remain subtle and readable.
 const BLOCKED_IMAGE_CSS: &str = concat!(
-    ".mailx-blocked-pixel{display:none!important}",
-    ".mailx-blocked-spacer{display:inline-block!important;box-sizing:border-box!important;pointer-events:none!important}",
-    ".mailx-blocked-spacer.mailx-blocked-spacer--block{display:block!important}",
-    ".mailx-blocked-image{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;",
+    ".lettai-blocked-pixel{display:none!important}",
+    ".lettai-blocked-spacer{display:inline-block!important;box-sizing:border-box!important;pointer-events:none!important}",
+    ".lettai-blocked-spacer.lettai-blocked-spacer--block{display:block!important}",
+    ".lettai-blocked-image{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;",
     "box-sizing:border-box!important;max-width:100%;max-block-size:360px;min-width:0;min-height:0;",
     "padding:4px 10px!important;vertical-align:middle;overflow:hidden!important;border-radius:8px;",
     "background-color:rgba(100,116,139,0.08)!important;border:1px dashed rgba(100,116,139,0.28)!important;",
     "color:#64748b!important;font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif!important;",
     "font-size:12px!important;line-height:1.35!important;font-weight:400!important;font-style:normal!important;letter-spacing:normal!important;",
     "text-decoration:none!important;text-transform:none!important;text-indent:0!important;white-space:normal!important;user-select:none!important}",
-    ".mailx-blocked-image.mailx-blocked-image--block{display:flex!important}",
-    ".mailx-blocked-image.mailx-blocked-image--unsized{min-width:56px;min-height:36px;padding:8px 12px!important}",
-    ".mailx-blocked-image.mailx-blocked-image--tall{flex-direction:column!important;gap:6px!important;padding:12px 16px!important;text-align:center!important}",
-    ".mailx-blocked-image.mailx-blocked-image--compact{min-width:0;min-height:0;padding:2px!important;gap:0!important;border-radius:6px}",
-    ".mailx-blocked-image.mailx-blocked-image--tiny{padding:0!important;border-radius:3px}",
-    ".mailx-blocked-image>.mailx-blocked-image__icon{display:inline-block!important;flex:0 0 auto!important;width:16px!important;height:16px!important;",
+    ".lettai-blocked-image.lettai-blocked-image--block{display:flex!important}",
+    ".lettai-blocked-image.lettai-blocked-image--unsized{min-width:56px;min-height:36px;padding:8px 12px!important}",
+    ".lettai-blocked-image.lettai-blocked-image--tall{flex-direction:column!important;gap:6px!important;padding:12px 16px!important;text-align:center!important}",
+    ".lettai-blocked-image.lettai-blocked-image--compact{min-width:0;min-height:0;padding:2px!important;gap:0!important;border-radius:6px}",
+    ".lettai-blocked-image.lettai-blocked-image--tiny{padding:0!important;border-radius:3px}",
+    ".lettai-blocked-image>.lettai-blocked-image__icon{display:inline-block!important;flex:0 0 auto!important;width:16px!important;height:16px!important;",
     "max-width:100%!important;max-block-size:100%!important;opacity:0.8!important;background-color:currentColor!important;",
     "-webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='2' y1='2' x2='22' y2='22'/%3E%3Cpath d='M10.41 10.41a2 2 0 1 1-2.83-2.83'/%3E%3Cline x1='13.5' y1='13.5' x2='6' y2='21'/%3E%3Cline x1='18' y1='12' x2='21' y2='15'/%3E%3Cpath d='M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.05-.22 1.41-.59'/%3E%3Cpath d='M21 15V5a2 2 0 0 0-2-2H9'/%3E%3C/svg%3E\") no-repeat center/contain!important;",
     "mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='2' y1='2' x2='22' y2='22'/%3E%3Cpath d='M10.41 10.41a2 2 0 1 1-2.83-2.83'/%3E%3Cline x1='13.5' y1='13.5' x2='6' y2='21'/%3E%3Cline x1='18' y1='12' x2='21' y2='15'/%3E%3Cpath d='M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.05-.22 1.41-.59'/%3E%3Cpath d='M21 15V5a2 2 0 0 0-2-2H9'/%3E%3C/svg%3E\") no-repeat center/contain!important}",
-    ".mailx-blocked-image--tall>.mailx-blocked-image__icon{width:20px!important;height:20px!important}",
-    ".mailx-blocked-image--compact>.mailx-blocked-image__icon{width:14px!important;height:14px!important}",
-    ".mailx-blocked-image--tiny>.mailx-blocked-image__icon{width:10px!important;height:10px!important}",
-    ".mailx-blocked-image>.mailx-blocked-image__alt{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:1!important;",
+    ".lettai-blocked-image--tall>.lettai-blocked-image__icon{width:20px!important;height:20px!important}",
+    ".lettai-blocked-image--compact>.lettai-blocked-image__icon{width:14px!important;height:14px!important}",
+    ".lettai-blocked-image--tiny>.lettai-blocked-image__icon{width:10px!important;height:10px!important}",
+    ".lettai-blocked-image>.lettai-blocked-image__alt{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:1!important;",
     "min-width:0!important;max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;overflow-wrap:break-word!important;",
     "color:inherit!important;font-size:12px!important;line-height:16px!important;text-decoration:none!important}",
-    ".mailx-blocked-image--tall>.mailx-blocked-image__alt,.mailx-blocked-image--unsized>.mailx-blocked-image__alt{-webkit-line-clamp:2!important}",
+    ".lettai-blocked-image--tall>.lettai-blocked-image__alt,.lettai-blocked-image--unsized>.lettai-blocked-image__alt{-webkit-line-clamp:2!important}",
 );
 
 /// Base style for the message document: only what the message itself does not
@@ -2081,7 +2081,7 @@ pub fn mail_body_css(appearance: &AppearanceSettings) -> String {
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "#2563eb".to_owned());
     format!(
-        "html{{background:white;color:black;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}}body{{margin:0;{font};font-size:{size}px;line-height:1.5}}.mailx-page{{box-sizing:border-box;min-height:100vh;padding:16px;overflow-wrap:break-word}}.mailx-body{{box-sizing:border-box;min-height:100vh;margin:-16px;padding:16px}}img{{max-width:100%;height:auto}}img.mailx-zoomable{{cursor:zoom-in}}.mailx-detected-action{{color:inherit;text-decoration:underline dashed 1.5px;text-decoration-color:{accent};text-underline-offset:3px;background-color:color-mix(in srgb,{accent} 7%,transparent);padding:0 2px;border-radius:3px;cursor:pointer}}.mailx-detected-action:hover,.mailx-detected-action:focus-visible{{text-decoration-style:solid;background-color:color-mix(in srgb,{accent} 15%,transparent);outline:none}}.mailx-tr{{display:block;margin:0.35em 0 0.2em}}.mailx-tr--quote{{border-left:2px solid color-mix(in srgb,{accent} 55%,transparent);padding-left:8px}}.mailx-tr--dashed{{text-decoration:underline dashed 1px;text-decoration-color:color-mix(in srgb,{accent} 45%,currentColor 15%);text-underline-offset:3px}}.mailx-tr--dashed a{{text-decoration:underline solid}}.mailx-tr--tint{{background-color:color-mix(in srgb,{accent} 7%,transparent);border-radius:4px;padding:3px 8px}}.mailx-tr--plain{{opacity:0.86}}{QUOTE_FOLD_CSS}{BLOCKED_IMAGE_CSS}"
+        "html{{background:white;color:black;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}}body{{margin:0;{font};font-size:{size}px;line-height:1.5}}.lettai-page{{box-sizing:border-box;min-height:100vh;padding:16px;overflow-wrap:break-word}}.lettai-body{{box-sizing:border-box;min-height:100vh;margin:-16px;padding:16px}}img{{max-width:100%;height:auto}}img.lettai-zoomable{{cursor:zoom-in}}.lettai-detected-action{{color:inherit;text-decoration:underline dashed 1.5px;text-decoration-color:{accent};text-underline-offset:3px;background-color:color-mix(in srgb,{accent} 7%,transparent);padding:0 2px;border-radius:3px;cursor:pointer}}.lettai-detected-action:hover,.lettai-detected-action:focus-visible{{text-decoration-style:solid;background-color:color-mix(in srgb,{accent} 15%,transparent);outline:none}}.lettai-tr{{display:block;margin:0.35em 0 0.2em}}.lettai-tr--quote{{border-left:2px solid color-mix(in srgb,{accent} 55%,transparent);padding-left:8px}}.lettai-tr--dashed{{text-decoration:underline dashed 1px;text-decoration-color:color-mix(in srgb,{accent} 45%,currentColor 15%);text-underline-offset:3px}}.lettai-tr--dashed a{{text-decoration:underline solid}}.lettai-tr--tint{{background-color:color-mix(in srgb,{accent} 7%,transparent);border-radius:4px;padding:3px 8px}}.lettai-tr--plain{{opacity:0.86}}{QUOTE_FOLD_CSS}{BLOCKED_IMAGE_CSS}"
     )
 }
 

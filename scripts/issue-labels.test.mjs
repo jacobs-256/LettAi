@@ -13,7 +13,7 @@ describe("issue-labels", () => {
       "字体在 1x 屏幕下闪动",
       "",
       "## Environment / 环境",
-      "- MailX version (Settings → About) / 版本（设置 → 关于）：0.6.0",
+      "- LettAi version (Settings → About) / 版本（设置 → 关于）：0.6.0",
       "- How it was installed (dmg / exe / AppImage / deb / rpm / source build and commit) / 安装方式：dmg",
       "- OS and version, CPU architecture / 操作系统与版本、CPU 架构：macOS 15 arm64",
       "- Provider type (a generic name is fine; do not write the real address) / 服务商类型（可写通用名称，不要写真实地址）：",
@@ -46,7 +46,7 @@ describe("issue-labels", () => {
   test("infers provider/account bug without adding enhancement when bug already exists", () => {
     const labels = inferIssueLabels({
       title: "不能添加谷歌邮箱、88邮箱",
-      body: "我用 Mac 邮件可以添加，同样的配置 MailX 不行，希望支持弹窗授权",
+      body: "我用 Mac 邮件可以添加，同样的配置 LettAi 不行，希望支持弹窗授权",
       existingLabels: ["bug"],
     });
     expect(labels).toContain("area:accounts");

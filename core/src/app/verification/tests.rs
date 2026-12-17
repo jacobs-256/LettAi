@@ -15,11 +15,11 @@ fn request(account: &crate::Account) -> VerifyAccountConnection {
         verification_id: Uuid::new_v4().to_string(),
     }
 }
-fn setup(port: u16) -> (TempDir, MailxCore, crate::Account) {
+fn setup(port: u16) -> (TempDir, LettaiCore, crate::Account) {
     setup_with_secrets(port, Arc::new(MemorySecrets::default()))
 }
 
-fn alias_request(core: &MailxCore, account: &crate::Account) -> VerifyIdentitySmtp {
+fn alias_request(core: &LettaiCore, account: &crate::Account) -> VerifyIdentitySmtp {
     let identities = core
         .identity_save(
             serde_json::from_value(json!({
@@ -37,7 +37,7 @@ fn alias_request(core: &MailxCore, account: &crate::Account) -> VerifyIdentitySm
 }
 
 fn save_alias_endpoint(
-    core: &MailxCore,
+    core: &LettaiCore,
     attempt: &VerifyIdentitySmtp,
     port: u16,
     tls: &str,
@@ -176,9 +176,9 @@ async fn alias_probe_honours_account_cancel_and_removal_invalidates_a_running_pr
 fn setup_with_secrets(
     port: u16,
     secrets: Arc<dyn SecretStore>,
-) -> (TempDir, MailxCore, crate::Account) {
+) -> (TempDir, LettaiCore, crate::Account) {
     let directory = TempDir::new().unwrap();
-    let core = MailxCore::open(
+    let core = LettaiCore::open(
         directory.path(),
         secrets,
         tokio::runtime::Handle::current(),
@@ -546,7 +546,7 @@ fn provider_policy_diagnostic_is_a_fixed_code_with_no_server_text() {
 async fn saved_exchange_diagnostics_use_one_https_plan_and_report_its_proxy_failure() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let directory = TempDir::new().unwrap();
-    let core = MailxCore::open(
+    let core = LettaiCore::open(
         directory.path(),
         Arc::new(MemorySecrets::default()),
         tokio::runtime::Handle::current(),
@@ -626,20 +626,20 @@ fn diagnostic_and_protocol_futures_stay_small_on_the_stack() {
         imap::open_body_session(r, l)
     });
     let verify_account =
-        future_size::<(&'static MailxCore, VerifyAccountConnection), _>(|(c, r)| {
+        future_size::<(&'static LettaiCore, VerifyAccountConnection), _>(|(c, r)| {
             c.verify_account_connection(r)
         });
-    let verify_draft = future_size::<(&'static MailxCore, VerifyDraftConnection), _>(|(c, r)| {
+    let verify_draft = future_size::<(&'static LettaiCore, VerifyDraftConnection), _>(|(c, r)| {
         c.verify_draft_connection(r)
     });
-    let verify_alias = future_size::<(&'static MailxCore, VerifyIdentitySmtp), _>(|(c, r)| {
+    let verify_alias = future_size::<(&'static LettaiCore, VerifyIdentitySmtp), _>(|(c, r)| {
         c.verify_identity_smtp(r)
     });
-    let verify_code = future_size::<(&'static MailxCore, String, bool), _>(|(c, id, allow)| {
+    let verify_code = future_size::<(&'static LettaiCore, String, bool), _>(|(c, id, allow)| {
         c.verification_code_status(id, allow)
     });
     let discover_ews =
-        future_size::<(&'static MailxCore, crate::DiscoverEwsSettings), _>(|(c, r)| {
+        future_size::<(&'static LettaiCore, crate::DiscoverEwsSettings), _>(|(c, r)| {
             c.discover_ews_settings(r)
         });
 

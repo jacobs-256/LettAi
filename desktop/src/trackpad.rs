@@ -17,6 +17,6 @@ pub(crate) use windows::attach;
 fn notify(window: &WebviewWindow, phase: &str, displacement: Option<f64>) {
     let dx = displacement.map_or_else(|| "undefined".to_owned(), |x| x.to_string());
     let _ = window.eval(format!(
-        "window.dispatchEvent(new CustomEvent('mailx:trackpad-phase',{{detail:{{phase:'{phase}',dx:{dx}}}}}))"
+        "window.dispatchEvent(new CustomEvent('lettai:trackpad-phase',{{detail:{{phase:'{phase}',dx:{dx}}}}}))"
     ));
 }

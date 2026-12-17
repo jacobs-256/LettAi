@@ -206,6 +206,9 @@ pub(super) struct Shared {
     states: Mutex<HashMap<String, AccountSyncState>>,
     global_sync_window: Mutex<SyncWindow>,
     pub(super) events: Events,
+    /// The same signal `SyncManager::changes_waiting` rings, so a sync round
+    /// that queued rule work can wake the writer without holding the manager.
+    write_wakes: Mutex<HashMap<String, Arc<tokio::sync::Notify>>>,
 }
 
 impl Shared {
@@ -213,6 +216,28 @@ impl Shared {
         self.global_sync_window
             .lock()
             .map_or(SyncWindow::Days30, |guard| *guard)
+    }
+
+    pub(super) fn remember_writer(&self, account_id: &str, wake: Arc<tokio::sync::Notify>) {
+        if let Ok(mut wakes) = self.write_wakes.lock() {
+            wakes.insert(account_id.to_owned(), wake);
+        }
+    }
+
+    pub(super) fn changes_waiting(&self, account_id: &str) {
+        if self.states.lock().is_ok_and(|states| {
+            states
+                .get(account_id)
+                .and_then(|state| state.failure.as_ref())
+                .is_some_and(|failure| failure.code == SyncFailureCode::ProviderPolicy)
+        }) {
+            return;
+        }
+        if let Ok(wakes) = self.write_wakes.lock()
+            && let Some(wake) = wakes.get(account_id)
+        {
+            wake.notify_one();
+        }
     }
 
     pub(super) fn set_global_sync_window(&self, window: SyncWindow) {
@@ -539,6 +564,7 @@ impl SyncManager {
                 states: Mutex::new(HashMap::new()),
                 global_sync_window: Mutex::new(SyncWindow::Days30),
                 events,
+                write_wakes: Mutex::new(HashMap::new()),
             }),
             runtime,
             retired: Mutex::new(HashSet::new()),
@@ -611,6 +637,7 @@ impl SyncManager {
         // A change made before the worker existed (or before a restart) is
         // picked up by the first round.
         wake.notify_one();
+        self.shared.remember_writer(account_id, wake.clone());
         let service = self.shared.service.clone();
         let shared = self.shared.clone();
         let sync_wakers = self.wakers.clone();
@@ -1611,6 +1638,9 @@ where
         )
         .await;
         let changed = round.changed;
+        if round.rules_wake {
+            shared.changes_waiting(&token.account_id);
+        }
         // Stored arrivals are announced even if the round failed afterwards:
         // the cursor already moved past them, so they never come up again.
         shared.announce(token, round.arrivals).await;

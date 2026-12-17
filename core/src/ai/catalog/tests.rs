@@ -108,7 +108,7 @@ fn magpie_and_xai_built_ins_have_the_expected_defaults() {
 }
 
 #[test]
-fn trimming_reduces_models_to_the_fields_mailx_uses() {
+fn trimming_reduces_models_to_the_fields_lettai_uses() {
     let providers = trimmed();
     let openai = find(&providers, "openai").unwrap();
     // The model with a `provider` override is skipped.

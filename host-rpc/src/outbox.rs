@@ -1,6 +1,6 @@
 //! Outbox queue, send, retry, cancel, and local Sent copy commands.
 
-use mailx_core::{AppError, QueueSendRequest, ResolveUnknownRequest, UnknownResolution};
+use lettai_core::{AppError, QueueSendRequest, ResolveUnknownRequest, UnknownResolution};
 use serde::Deserialize;
 use serde_json::Value;
 

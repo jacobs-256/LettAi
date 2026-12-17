@@ -19,7 +19,7 @@ const glyph = artwork.match(/<g\b[\s\S]*<\/g>/)?.[0];
 if (!glyph || !/viewBox="0 0 1024 1024"/.test(master) || !glyph.includes('fill="#929BB0"') || !glyph.includes('fill="#F8FAFC"')) {
   throw new Error("branding/logo.svg must retain the 1024-square canvas and the two-tone glyph group.");
 }
-const font = { loadSystemFonts: false, fontFiles: [join(root, "branding/fonts/MailXBrandText.ttf")] };
+const font = { loadSystemFonts: false, fontFiles: [join(root, "branding/fonts/LettAiBrandText.ttf")] };
 const outputs = new Map();
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const put = (path, bytes) => outputs.set(path, Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes));
@@ -28,8 +28,8 @@ const svg = (width, height, body, viewBox = `0 0 ${width} ${height}`) =>
 const nested = (body, x, y, size) => `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1024 1024">${body}</svg>`;
 function scopeIds(fragment, prefix) {
   return fragment
-    .replace(/\bid="(mailx-[^"]+)"/g, `id="${prefix}-$1"`)
-    .replace(/url\(#(mailx-[^)]+)\)/g, `url(#${prefix}-$1)`);
+    .replace(/\bid="(lettai-[^"]+)"/g, `id="${prefix}-$1"`)
+    .replace(/url\(#(lettai-[^)]+)\)/g, `url(#${prefix}-$1)`);
 }
 function recolorGlyph(primary, secondary = primary, secondaryOpacity = 1) {
   const opacityAttr = secondaryOpacity < 1 ? ` fill-opacity="${secondaryOpacity}"` : "";
@@ -42,7 +42,7 @@ const scaledGlyph = (scale = 1, primary = "#fff", secondary = primary, secondary
 const png = (source, size) => new Resvg(source, { font, fitTo: { mode: "width", value: size } }).render().asPng();
 const outline = (source) => new Resvg(source, { font }).toString().trimEnd() + "\n";
 const text = (value, x, y, size, color = "#111") =>
-  `<text x="${x}" y="${y}" font-family="MailX Brand Text" font-size="${size}" fill="${color}">${value}</text>`;
+  `<text x="${x}" y="${y}" font-family="LettAi Brand Text" font-size="${size}" fill="${color}">${value}</text>`;
 
 // iOS assets must have no alpha channel, even when every alpha sample is 255.
 const crcTable = Array.from({ length: 256 }, (_, index) => {
@@ -101,7 +101,7 @@ function canonicalIcns(bytes) {
 
 // Outline the wordmark with the bundled font, so exported SVGs need no fonts.
 function wordmark(color, size = 208) {
-  const rendered = new Resvg(svg(1200, 360, text("MailX", 20, 280, size, color)), { font });
+  const rendered = new Resvg(svg(1200, 360, text("LettAi", 20, 280, size, color)), { font });
   const bbox = rendered.innerBBox();
   if (!bbox || bbox.width < 100) throw new Error("The bundled branding font did not load.");
   const body = rendered.toString().replace(/^<svg\b[^>]*>/, "").replace(/<\/svg>\s*$/, "");
@@ -111,31 +111,31 @@ function wordmark(color, size = 208) {
   };
 }
 
-const darkGraphiteHex = "#17181c";
+const darkGraphiteHex = "#0e3338";
 const fullBleedDarkDefs = (prefix) =>
-  `<defs><linearGradient id="${prefix}-mailx-plate" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">` +
-  `<stop offset="0%" stop-color="#26282E"/><stop offset="45%" stop-color="#17181C"/><stop offset="100%" stop-color="#0E0F12"/>` +
-  `</linearGradient></defs><rect width="1024" height="1024" fill="url(#${prefix}-mailx-plate)"/>`;
+  `<defs><linearGradient id="${prefix}-lettai-plate" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">` +
+  `<stop offset="0%" stop-color="#1A4E52"/><stop offset="45%" stop-color="#0E3338"/><stop offset="100%" stop-color="#082428"/>` +
+  `</linearGradient></defs><rect width="1024" height="1024" fill="url(#${prefix}-lettai-plate)"/>`;
 
 const lightArtworkBase =
   `<defs>\n` +
-  `    <linearGradient id="mailx-plate" x1="512" y1="65" x2="512" y2="959" gradientUnits="userSpaceOnUse">\n` +
-  `      <stop offset="0%" stop-color="#FFFFFF"/>\n` +
-  `      <stop offset="65%" stop-color="#F8F9FB"/>\n` +
-  `      <stop offset="100%" stop-color="#ECEEF3"/>\n` +
+  `    <linearGradient id="lettai-plate" x1="512" y1="65" x2="512" y2="959" gradientUnits="userSpaceOnUse">\n` +
+  `      <stop offset="0%" stop-color="#F4FBFA"/>\n` +
+  `      <stop offset="65%" stop-color="#E7F4F1"/>\n` +
+  `      <stop offset="100%" stop-color="#D5E8E4"/>\n` +
   `    </linearGradient>\n` +
-  `    <linearGradient id="mailx-rim" x1="512" y1="65" x2="512" y2="959" gradientUnits="userSpaceOnUse">\n` +
+  `    <linearGradient id="lettai-rim" x1="512" y1="65" x2="512" y2="959" gradientUnits="userSpaceOnUse">\n` +
   `      <stop offset="0%" stop-color="#0F1115" stop-opacity="0.07"/>\n` +
   `      <stop offset="100%" stop-color="#0F1115" stop-opacity="0.13"/>\n` +
   `    </linearGradient>\n` +
   `  </defs>\n` +
-  `  <rect x="65" y="65" width="894" height="894" rx="207" fill="url(#mailx-plate)"/>\n` +
-  `  <rect x="69" y="69" width="886" height="886" rx="203" fill="none" stroke="url(#mailx-rim)" stroke-width="8"/>\n` +
-  `  ${recolorGlyph("#181A1F", "#7C8496")}`;
+  `  <rect x="65" y="65" width="894" height="894" rx="207" fill="url(#lettai-plate)"/>\n` +
+  `  <rect x="69" y="69" width="886" height="886" rx="203" fill="none" stroke="url(#lettai-rim)" stroke-width="8"/>\n` +
+  `  ${recolorGlyph("#10292C", "#5E8A86")}`;
 const logoLight =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="light-mailx-title light-mailx-description">\n` +
-  `  <title id="light-mailx-title">MailX</title>\n` +
-  `  <desc id="light-mailx-description">A folded origami M ribbon with crisp cutout gaps on a porcelain rounded square.</desc>\n` +
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="light-lettai-title light-lettai-description">\n` +
+  `  <title id="light-lettai-title">LettAi</title>\n` +
+  `  <desc id="light-lettai-description">An open envelope and a four-point spark on a soft mist rounded square.</desc>\n` +
   `  ${scopeIds(lightArtworkBase, "light")}\n` +
   `</svg>\n`;
 
@@ -193,10 +193,10 @@ function ico(source, sizes) {
   return Buffer.concat([header, ...images]);
 }
 
-// The MCP bridge (mailx-mcp) gets its own Windows file icon, so Task Manager and
-// Explorer tell it apart from the app: the brand blue plate, a smaller M and a
+// The MCP bridge (lettai-mcp) gets its own Windows file icon, so Task Manager and
+// Explorer tell it apart from the app: a teal plate, a smaller letter mark and a
 // plug for "connector", all derived from the same master glyph and plate.
-const mcpBlue = "#2563EB";
+const mcpBlue = "#0F766E";
 const mcpPlate = master.match(/<rect\b[^>]*\/>/)?.[0]
   ?.replace(/fill="[^"]*"/, `fill="${mcpBlue}"`);
 if (!mcpPlate) throw new Error("branding/logo.svg must keep its plate <rect> for the MCP icon.");
@@ -207,7 +207,7 @@ const mcpPlug = `<svg x="412" y="684" width="200" height="200" viewBox="0 0 100 
 const mcpIcon = svg(1024, 1024, `${mcpPlate}${mcpRim}<g transform="translate(0 -76)">${scaledGlyph(0.84, "#fff", "#fff", 0.62)}</g>${mcpPlug}`);
 put("branding/variants/mcp-app.svg", mcpIcon);
 for (const size of [64, 256, 1024]) put(`branding/png/mcp-app-${size}.png`, png(mcpIcon, size));
-put("desktop/icons/mcp/mailx-mcp.ico", ico(mcpIcon, [16, 20, 24, 32, 40, 48, 64, 256]));
+put("desktop/icons/mcp/lettai-mcp.ico", ico(mcpIcon, [16, 20, 24, 32, 40, 48, 64, 256]));
 
 put("frontend/public/logo.svg", master);
 put("frontend/public/logo-light.svg", logoLight);
@@ -221,7 +221,7 @@ for (const size of [192, 512]) {
   put(`frontend/public/pwa/maskable-${size}.png`, png(maskable, size));
 }
 put("frontend/public/site.webmanifest", JSON.stringify({
-  name: "MailX", short_name: "MailX", id: "./", start_url: "./", scope: "./",
+  name: "LettAi", short_name: "LettAi", id: "./", start_url: "./", scope: "./",
   display: "standalone", background_color: "#ffffff", theme_color: darkGraphiteHex,
   icons: [192, 512].flatMap((size) => [
     { src: `pwa/icon-${size}.png`, sizes: `${size}x${size}`, type: "image/png", purpose: "any" },
@@ -252,7 +252,7 @@ function shareCard(width, height, light = false, scopePrefix = "og") {
     `<g transform="translate(424 ${center - 110})">${word.body}</g>` +
     text("Fast. Compatible. Local-first.", 426, center + 90, 30, light ? "#62676b" : "#b7bdc2") +
     text("Mail workspace", 72, height - 38, 20, foreground) +
-    text("MailX", width - 140, height - 38, 20, foreground)));
+    text("LettAi", width - 140, height - 38, 20, foreground)));
 }
 for (const [name, width, height, prefix] of [["open-graph", 1200, 630, "og"], ["github-social", 1280, 640, "gh"]]) {
   for (const tone of ["dark", "light"]) {
@@ -268,7 +268,7 @@ for (const size of [400, 1024]) put(`branding/social/avatar-${size}.png`, png(ma
 // Use the installed Tauri CLI directly: `tauri icon` has no --config option.
 const requireFrontend = createRequire(join(root, "frontend/package.json"));
 const cli = join(dirname(requireFrontend.resolve("@tauri-apps/cli/package.json")), "tauri.js");
-const temporary = mkdtempSync(join(tmpdir(), "mailx-icons-"));
+const temporary = mkdtempSync(join(tmpdir(), "lettai-icons-"));
 function files(path) {
   return readdirSync(path, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? files(join(path, entry.name)) : [join(path, entry.name)]);
@@ -309,7 +309,7 @@ try {
     }
   }
 } finally {
-  if (dirname(temporary) !== resolve(tmpdir()) || !temporary.startsWith(join(tmpdir(), "mailx-icons-"))) {
+  if (dirname(temporary) !== resolve(tmpdir()) || !temporary.startsWith(join(tmpdir(), "lettai-icons-"))) {
     throw new Error("Refusing to clean an unexpected temporary directory");
   }
   rmSync(temporary, { recursive: true, force: true });
@@ -317,14 +317,14 @@ try {
 
 // Standalone review sheet: the assets themselves stay transparent where appropriate.
 let preview = `<rect width="1200" height="1140" fill="#eff0f0"/>` +
-  text("MailX", 48, 67, 40) + text("Brand assets / 2026", 50, 100, 18, "#666c72");
+  text("LettAi", 48, 67, 40) + text("Brand assets / 2026", 50, 100, 18, "#666c72");
 preview += `<rect x="32" y="130" width="552" height="364" rx="20" fill="#f6f7f9"/>` +
   `<rect x="616" y="130" width="552" height="364" rx="20" fill="#15181b"/>`;
 preview += text("App icons (Dark default &amp; Light)", 56, 169, 18) +
   nested(scopeIds(artwork, "p-dark"), 68, 206, 212) +
-  text("Dark Graphite", 118, 456, 15, "#666c72") +
+  text("Deep teal", 118, 456, 15, "#666c72") +
   nested(scopeIds(lightArtworkBase, "p-light"), 336, 206, 212) +
-  text("Light Porcelain", 384, 456, 15, "#666c72");
+  text("Soft mist", 384, 456, 15, "#666c72");
 preview += text("Monochrome marks", 640, 169, 18, "#fff") +
   nested(scaledGlyph(1.64, "#fff", "#fff", 0.58), 668, 226, 172) +
   `<rect x="920" y="226" width="172" height="172" rx="12" fill="#fff"/>` + nested(scaledGlyph(1.64, "#000", "#000", 0.58), 920, 226, 172);

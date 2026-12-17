@@ -13,10 +13,10 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 
 #[test]
 fn the_bridge_executable_embeds_the_mcp_icon_and_description() {
-    let exe = std::fs::read(env!("CARGO_BIN_EXE_mailx-mcp-bridge")).expect("built bridge");
+    let exe = std::fs::read(env!("CARGO_BIN_EXE_lettai-mcp-bridge")).expect("built bridge");
 
     // Version strings are stored as UTF-16LE in the resource section.
-    let description: Vec<u8> = "MailX MCP Bridge"
+    let description: Vec<u8> = "LettAi MCP Bridge"
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
         .collect();
@@ -25,7 +25,7 @@ fn the_bridge_executable_embeds_the_mcp_icon_and_description() {
     // An icon resource keeps each image's bytes unchanged: every image in the
     // generated .ico must appear in the executable.
     let ico = std::fs::read(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../desktop/icons/mcp/mailx-mcp.ico"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../desktop/icons/mcp/lettai-mcp.ico"),
     )
     .expect("generated MCP icon");
     let count = u16::from_le_bytes([ico[4], ico[5]]) as usize;

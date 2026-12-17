@@ -1,5 +1,5 @@
 import type { SaveSignatureRequest, SignatureImage } from '@/generated/accounts'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 
 /** The core's limits for a signature's inline images (core/src/drafts/signatures.rs). */
 const MAX_IMAGES = 10
@@ -14,16 +14,16 @@ const EXTENSIONS: Record<string, string> = {
   'image/x-icon': 'ico',
 }
 
-function unsupportedImage(): MailxClientError {
-  return new MailxClientError({ code: 'unsupportedImage', message: '无法作为内嵌图片插入，请改为添加为普通附件。', field: null })
+function unsupportedImage(): LettaiClientError {
+  return new LettaiClientError({ code: 'unsupportedImage', message: '无法作为内嵌图片插入，请改为添加为普通附件。', field: null })
 }
 
-function tooLarge(): MailxClientError {
-  return new MailxClientError({ code: 'attachmentTooLarge', message: '内嵌图片超过大小上限。', field: null })
+function tooLarge(): LettaiClientError {
+  return new LettaiClientError({ code: 'attachmentTooLarge', message: '内嵌图片超过大小上限。', field: null })
 }
 
-function tooMany(): MailxClientError {
-  return new MailxClientError({ code: 'tooManyAttachments', message: '内嵌图片数量超过上限。', field: null })
+function tooMany(): LettaiClientError {
+  return new LettaiClientError({ code: 'tooManyAttachments', message: '内嵌图片数量超过上限。', field: null })
 }
 
 /** The image formats the core accepts, recognized from their bytes, never from the data URI's name. */
@@ -116,7 +116,7 @@ function decodeDataImage(uri: string): Uint8Array {
  * checked before the first upload, so a refused save leaves no orphan blobs behind.
  */
 export async function stageSourceSignatureImages(
-  client: MailxClient,
+  client: LettaiClient,
   request: SaveSignatureRequest,
   existingImages: SignatureImage[] = [],
 ): Promise<SaveSignatureRequest> {

@@ -22,20 +22,20 @@
 | mode | 语义 | 失败行为 |
 | --- | --- | --- |
 | `direct` | 不读取系统或环境代理，直接连接目标（操作系统级 TUN / 虚拟网卡仍在系统层生效） | 返回网络错误 |
-| `inherit` | 解析 MailX 应用默认路由（`AppSettings.network.route`，默认为 `system`） | 代理失败则返回错误，不回退直连 |
+| `inherit` | 解析 LettAi 应用默认路由（`AppSettings.network.route`，默认为 `system`） | 代理失败则返回错误，不回退直连 |
 | `custom` | 指定 SOCKS5 或 HTTP CONNECT、凭证引用、DNS 策略 | 不得自动回退 direct |
 
 应用默认网络路由（`AppSettings.network.route`）在 **设置 → 应用 → 网络** 中管理，支持三种模式：
 
 - **`system`（默认）**：桌面端动态读取操作系统静态代理配置与绕过列表（Windows `HKCU\...\Internet Settings` 的 `ProxyEnable` / `ProxyServer` / `ProxyOverride`；macOS `/usr/sbin/scutil --proxy`，带 2 秒短缓存；Linux `ALL_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` 环境变量及 GNOME `gsettings`，带 2 秒短缓存）。**不执行 PAC / WPAD 自动配置脚本**；自托管 Web 宿主（`OutboundPolicy::Hosted`）忽略宿主机桌面代理而按直连解析；回环目标（`localhost`、`*.localhost`、`127.0.0.0/8`、`::1`）始终自动绕过代理直连（确保本机模型服务与回环端点不受影响）。未启用系统静态代理或命中绕过列表时直连；启用静态代理且代理不可达时返回代理错误，**绝不静默回退直连**。
 - **`direct`（保持直连）**：忽略操作系统静态代理并直接建立 TCP 连接；系统级 TUN / 虚拟网卡仍在操作系统网络栈接管流量。
-- **`custom`（自定义代理）**：全局指定 `SOCKS5` 或 `HTTP CONNECT` 代理（主机、端口、可选用户名与保存在 `SecretStore` `mailx/network/proxy-password` 的密码，以及 `imageProxyDns` 远程图片开关）。
+- **`custom`（自定义代理）**：全局指定 `SOCKS5` 或 `HTTP CONNECT` 代理（主机、端口、可选用户名与保存在 `SecretStore` `lettai/network/proxy-password` 的密码，以及 `imageProxyDns` 远程图片开关）。
 
 全局默认网络路由或密码变更立即生效：递增 `defaultRouteRevision`、清除系统代理缓存、撤销当前阅读区的远程图片绑定，并立刻重启所有处于 `inherit` 模式的账号后台任务（IMAP/EWS 同步、POP3 同步、发件箱与正文下载）。
 
 翻译、AI 与同步与备份共享 `ServiceRoute`（`inherit` 跟随应用默认、`direct` 保持直连、`proxy` 专用代理）。邮箱账号（含 OAuth2、IMAP/SMTP、POP3 与 Exchange）可在账号设置底部折叠的 **高级** 中通过 `accounts_update_route` 单独修改路由而不改动邮箱凭证。跨设备 E2EE 同步通过默认关闭的 `E2eeSyncCategories.networkRoutes` 开关决定是否同步全局路由与各功能/账号代理路由；代理密码仅在同时开启 `secrets` 开关时才同步；**同步与备份自身的远端传输路由永不写入远端库，也不会被远端覆盖**，避免同步锁定。
 
-当前账号路由覆盖 IMAP 同步 / 标记写回 / 删除、正文与附件获取、IMAP IDLE、SMTP 连接测试与队列发送、POP3 收信与连接验证、OAuth token 交换 / 刷新、草稿连接验证、Exchange 自动发现以及允许加载的远程邮件图片。OAuth 打开的系统浏览器仍遵循浏览器 / 系统网络设置，MailX 不能承诺控制它的代理。SOCKS5 默认将目标域名交给代理解析；HTTP CONNECT 使用目标域名，不在本地预先查询目标 IP。直连时才由本机解析。应用内更新使用宿主自己的 HTTP 客户端，不读取账号代理，见[更新器网络路径](updater.md#5-网络路径)。
+当前账号路由覆盖 IMAP 同步 / 标记写回 / 删除、正文与附件获取、IMAP IDLE、SMTP 连接测试与队列发送、POP3 收信与连接验证、OAuth token 交换 / 刷新、草稿连接验证、Exchange 自动发现以及允许加载的远程邮件图片。OAuth 打开的系统浏览器仍遵循浏览器 / 系统网络设置，LettAi 不能承诺控制它的代理。SOCKS5 默认将目标域名交给代理解析；HTTP CONNECT 使用目标域名，不在本地预先查询目标 IP。直连时才由本机解析。应用内更新使用宿主自己的 HTTP 客户端，不读取账号代理，见[更新器网络路径](updater.md#5-网络路径)。
 
 协议连接按账号、路由配置版本、TLS / 认证配置隔离，不跨账号混用；SMTP 每次发送使用独立连接，不借用 IMAP 连接。更改路由时禁止旧连接接受新任务并重建连接；继承路由还依赖默认路由版本。在途结果按同步、刷新和发送分类收尾，不能一律丢弃，见[账号操作契约](account-configuration.md#6-操作与后台任务契约)。日志可记录账号内部 ID、路由类别、耗时和脱敏错误，禁止记录代理密码与认证头。
 
@@ -45,7 +45,7 @@ SMTP 当前使用手写会话（`core/src/smtp/`），`lettre` 仅用于 MIME �
 
 ### 用户自定义服务器的危险选项
 
-通用 IMAP / SMTP、POP3、自建 Exchange 的服务器由用户自己选择，风险主要落在用户自己身上。对这些连接，MailX 尽量提供选项，包括不加密和信任系统拒绝的证书；不以“不安全”为由剥夺选择，而用最醒目的警告或强制确认把关：
+通用 IMAP / SMTP、POP3、自建 Exchange 的服务器由用户自己选择，风险主要落在用户自己身上。对这些连接，LettAi 尽量提供选项，包括不加密和信任系统拒绝的证书；不以“不安全”为由剥夺选择，而用最醒目的警告或强制确认把关：
 
 - 只能由用户在界面上亲手开启。MCP、自动发现、服务商预设、导入以及任何失败后的回退都不能设置或触发危险选项。
 - 不悄悄生效：没有自动降级，也没有“能加密就加密”的机会性模式；用户选的是什么，连接就是什么。
@@ -77,23 +77,23 @@ OAuth 通用基础采用授权码 + PKCE，检查一次性 `state`、回调来�
 
 Web 宿主从独立源提供正文，使用禁止脚本的 CSP 和固定高度沙箱。详见[独立邮件正文源](web-server.md#独立邮件正文源)。
 
-Tauri 的信任边界和能力机制要求限制 WebView 对原生能力的访问；MailX 将正文视作独立不可信资源，不让它获得应用权限。[Tauri 安全文档](https://v2.tauri.app/security/)。
+Tauri 的信任边界和能力机制要求限制 WebView 对原生能力的访问；LettAi 将正文视作独立不可信资源，不让它获得应用权限。[Tauri 安全文档](https://v2.tauri.app/security/)。
 
-桌面处理链：原始 MIME → 有界解码 → 纯文本提取 → `ammonia` 白名单 HTML → 资源 URL 重写 → opaque sandbox iframe。单封阅读、草稿预览与多轮对话卡片流统一使用 `sandbox="allow-scripts"`（仍禁止 `allow-same-origin`、表单、弹窗、顶层导航与下载），并在响应 CSP 中下发 `sandbox allow-scripts` 与静态宿主脚本的 `'sha256-...'` 白名单（无 `'unsafe-inline'` / `'unsafe-eval'`），将静态脚本置于 `<head>` 邮件正文之前并先缓存原生原型引用以防 DOM Clobbering：普通正文与草稿预览只下发链接右键拦截脚本（用于拦截绑定 `/link/` 与 `/action/` 锚点的 `contextmenu`，通知父窗口弹出可信菜单并由后端复制或打开真实 URL，避免 WebView 原生“复制链接”暴露内部 `mailx-body` 地址与文档令牌）；多轮对话卡片流的自适应高度文档（`/document/{id}?token=...&autosize=1`）在此基础上追加静态宿主测高脚本。父窗口仅接受 `event.origin === 'null'` 且 `event.source` 匹配对应 iframe 的数值高度消息（`mailx:body-height`，不含 `documentToken`）、无载荷焦点通知（`mailx:body-focus`，用于点击正文时切换当前选中卡片）及链接菜单通知（`mailx:body-link-menu` / `mailx:body-dismiss-menu`，不含 `documentToken`）。未超限且未超时期间父窗口对 iframe 设 `scrolling="no"` 并由子帧在收到父窗口确认（`mailx:body-height-ack`）后切为 `overflow: hidden`；若 1.5 秒内未收到测高回报（脚本失效等情况）、内容超过 16,000px 上限或熔断锁定，父窗口会撤销 `scrolling="no"` 并恢复内部可滚动（超时回退 400px 固定高度），同时可通过编译期或本地开关回退至非自适应的固定高度滚动。
+桌面处理链：原始 MIME → 有界解码 → 纯文本提取 → `ammonia` 白名单 HTML → 资源 URL 重写 → opaque sandbox iframe。单封阅读、草稿预览与多轮对话卡片流统一使用 `sandbox="allow-scripts"`（仍禁止 `allow-same-origin`、表单、弹窗、顶层导航与下载），并在响应 CSP 中下发 `sandbox allow-scripts` 与静态宿主脚本的 `'sha256-...'` 白名单（无 `'unsafe-inline'` / `'unsafe-eval'`），将静态脚本置于 `<head>` 邮件正文之前并先缓存原生原型引用以防 DOM Clobbering：普通正文与草稿预览只下发链接右键拦截脚本（用于拦截绑定 `/link/` 与 `/action/` 锚点的 `contextmenu`，通知父窗口弹出可信菜单并由后端复制或打开真实 URL，避免 WebView 原生“复制链接”暴露内部 `lettai-body` 地址与文档令牌）；多轮对话卡片流的自适应高度文档（`/document/{id}?token=...&autosize=1`）在此基础上追加静态宿主测高脚本。父窗口仅接受 `event.origin === 'null'` 且 `event.source` 匹配对应 iframe 的数值高度消息（`lettai:body-height`，不含 `documentToken`）、无载荷焦点通知（`lettai:body-focus`，用于点击正文时切换当前选中卡片）及链接菜单通知（`lettai:body-link-menu` / `lettai:body-dismiss-menu`，不含 `documentToken`）。未超限且未超时期间父窗口对 iframe 设 `scrolling="no"` 并由子帧在收到父窗口确认（`lettai:body-height-ack`）后切为 `overflow: hidden`；若 1.5 秒内未收到测高回报（脚本失效等情况）、内容超过 16,000px 上限或熔断锁定，父窗口会撤销 `scrolling="no"` 并恢复内部可滚动（超时回退 400px 固定高度），同时可通过编译期或本地开关回退至非自适应的固定高度滚动。
 
 由于宿主命令鉴权 `window_access` 检查的是主帧 URL 与窗口名、无法区分调用来自主帧还是子帧，正文子帧开启 `allow-scripts` 后的防线依赖 `ammonia` 净化、静态 `sha256` 脚本白名单、`sandbox="allow-scripts"`（opaque origin）与 `subframe_guard.js` 冻结子帧 `__TAURI_INTERNALS__`。WebView2 会在启用脚本的子帧中注入 Tauri 初始化脚本并可能保留冻结的 internals 中 `plugins` / `postMessage` 底层成员；不能将其描述为对象完全不存在，开启 `allow-scripts` 后的跨平台权限隔离须在真实 WKWebView、WebView2 与 WebKitGTK 中专项核查。应用 CSP 与正文 CSP 分开维护。
 
 - 删除 script、事件属性、`name` 属性、form、object、embed、meta refresh、远程字体、CSS `url()` / `@import`、SVG 和其他主动内容。CSS 属性与样式块结构化清理，处理转义和注释，保留安全排版；不能以危险子串过滤替代。`autosize=1` 展示路径额外剥离视口高度相关单位（`vh`/`dvh`/`svh`/`lvh`/`vmin`/`vmax`/`vb` 等变体）、`position: fixed/sticky` 及依赖高度/方向/宽高比的 `@media` 规则，避免自适应高度反馈死循环。净化器是其中一层，不能替代沙箱。
 - 默认 CSP `default-src 'none'`（正文文档只追加宿主静态脚本的 `script-src 'sha256-...'` 白名单，旧编号兼容模式保持零脚本 `sandbox;`），仅允许处理后样式与由父应用生成的安全图片资源。禁止正文自行发起 fetch、加载原始外部 URL 或自动下载。
 - 当前按需正文：`cid:` 仅解析当前可见邮件的 MIME 部分；协议资源绑定当前文档，改为其它邮件 id / CID 时拒绝。图片完全按真实字节识别格式，忽略发件端声明类型；浏览器原生格式（PNG/APNG、JPEG、GIF、WebP、AVIF、BMP、ICO）经结构与尺寸边界检查后按原格式返回并自动裁剪尾部多余字节（如微信 MD5 尾块或末尾填充），非浏览器原生光栅格式（TIFF、PNM、QOI、DDS、HDR、Farbfeld、TGA）与有效 SVG 经后端安全转换为静态 PNG；HEIC/HEIF（Windows WebView2 与 Linux WebKitGTK 无法渲染）及 HTML 等非图片内容一律拒绝。Content-ID 比较不区分 ASCII 大小写，被正文引用、但标成附件的段同样可以读取。正文用文件名或 `Content-Location` 引用同一邮件内的 MIME 段时，渲染阶段按名称匹配并转成普通图片资源，每封最多解析 128 处；匹配不到就丢弃，不会成为外部请求。内嵌资源最多 50 MiB，单边最多 32,768、总像素最多 3,600 万（非原生格式软件转码上限 1,600 万像素 / 64 MiB 解码预算）。有限 `data:` 图片也先验证（兼容常见参数与折行 base64），完整地址不超过 4 MiB，单封最多 128 张且其中需转码（SVG / 非原生格式）的不超过 16 张，统一规范化为安全图片 `data:` URL，不开放通用 data URL。
-- 外链保留正文中的文字和按钮，悬停 title 显示真实地址。左键点击时原生导航回调在提交前取消 `/link` 跳转，产生绑定邮件 / 文档 / 索引的一次性事件；可信主窗口检查当前已加载可见文档后立即调用 Rust opener。右键点击绑定链接时，宿主静态脚本阻止 WebView 原生菜单并通知主窗口弹出“打开链接 / 复制链接”（有选区时附带“复制”），由后端按活跃文档令牌解析并校验真实地址后写入剪贴板或打开，防止剪贴板泄露内部 `mailx-body` URL 与文档令牌；右键命中 L1 识别高亮（`/action/`）时不提供链接项。仅允许 http / https / mailto；邮件脚本仍被禁止，无法自行调用 opener。去掉编号列表和逐次确认不改变 iframe / IPC 隔离。
+- 外链保留正文中的文字和按钮，悬停 title 显示真实地址。左键点击时原生导航回调在提交前取消 `/link` 跳转，产生绑定邮件 / 文档 / 索引的一次性事件；可信主窗口检查当前已加载可见文档后立即调用 Rust opener。右键点击绑定链接时，宿主静态脚本阻止 WebView 原生菜单并通知主窗口弹出“打开链接 / 复制链接”（有选区时附带“复制”），由后端按活跃文档令牌解析并校验真实地址后写入剪贴板或打开，防止剪贴板泄露内部 `lettai-body` URL 与文档令牌；右键命中 L1 识别高亮（`/action/`）时不提供链接项。仅允许 http / https / mailto；邮件脚本仍被禁止，无法自行调用 opener。去掉编号列表和逐次确认不改变 iframe / IPC 隔离。
 - 安全性设置支持“每次询问”（默认）、“自动加载”、“永不加载”。单行提示支持本次加载、勾选后保存自动加载、关闭本次提示；保存失败不放行。CID / data 图片独立显示。重新打开重新询问；策略收紧撤销放行，图片协议每次还检查最新设置。
 - Rust 加载器只接受净化器保留的 `<img src>` http/https 索引，不接受任意前端 URL。按账号路由下载，无邮箱凭证、Cookie、Referer；每次重定向复检，HTTPS 不降级。响应输入最多 8 MiB、最多 3 次跳转、含排队的请求总等待最多 30 秒；下载和阻塞解码各最多 4 个并发，取消异步等待不提前释放仍在运行的解码槽。每封最多 32 个图片槽，当前阅读成功图片的保留总量最多 64 MiB，超出则报告限额错误。成功图片同时进入账号 / 来源 / 连接版本隔离的磁盘缓存，TTL 30 天，命中仍检查当前身份与授权。关闭或收紧策略撤销绑定并取消排队/网络等待，已启动的有界阻塞解码可以收尾但不能恢复可读结果。
 - 远程图片按实际内容识别，不依赖响应 Content-Type 或 URL 扩展名；兼容缺失、通用或误标类型，并支持有界 `gzip` / `deflate` 传输解压。支持 PNG/APNG、JPEG、GIF、WebP、AVIF、BMP、ICO 以及非浏览器原生格式（TIFF、PNM、QOI、DDS 的 DXT 变体、Radiance HDR、Farbfeld、带 v2 尾签名的 TGA）；HEIC/HEIF 因 Windows WebView2 与 Linux WebKitGTK 无法渲染而返回不支持类型。浏览器原生格式经头部结构与尺寸检查后保留原格式字节（支持动图并自动剥离尾部多余字节），非浏览器原生格式转静态 PNG。原生栅格单边最多 32,768、总像素最多 3,600 万（兼容长截图与 8K 图，仍拦截超大像素炸弹），非原生格式软件解码上限 1,600 万像素 / 64 MiB 解码预算，转码输出最多 16 MiB。HTML 错误页、损坏或超预算输入拒绝。CID / data 与远程图片共用同一识别与兜底解码链，区别仅在输入上限（内嵌 50 MiB、data URL 完整地址 4 MiB）。
 - SVG（含远程、内嵌 `cid:` 与 `data:`）从实际 XML 识别，必须具有 SVG 根元素和标准命名空间，统一经 Rust `resvg` 栅格化为静态 PNG；绝不向 WebView 输出原 SVG，不加载文件、网络/data 图片、嵌套图片或字体，不执行脚本。输入最多 1 MiB（`data:` 内联 SVG 最多 256 KiB 且单封需转码的 `data:` 图最多 16 张），禁止 DTD，源 XML 与展开后的 `usvg::Tree`（含 `<use>` 展开、`<pattern>`、`<clipPath>`、`<mask>` 与文本展开）均受 20,000 节点（`data:` 为 4,000 节点）和 32 层深度上限约束；限制 `<pattern>` 引用次数（最多 32 次）与变换后瓦片尺寸（单边 ≤ 2048、面积 ≤ 1M 像素）；全树（含 `<pattern>` 内）仅放行受限安全滤镜白名单（上限 8 个滤镜、16 个图元、缩放后模糊半径 ≤ 32，拒绝 `feMorphology`/`feConvolveMatrix`/`feTurbulence` 等高耗时图元），输出边长最多 4096、最多 4M 像素及 16 MiB（`data:` SVG 输出边长最多 1024、最多 1M 像素）。CSS URL / srcset / 正文内联 `<svg>` / 远程字体继续移除。
 - 可信主窗口可读取绑定文档的固定图片状态（加载中 / 成功 / 固定错误分类），不向 iframe 暴露 URL 或底层诊断。手动重试复用成功图片的内存，只重新准入失败资源，换发文档令牌并撤销旧令牌，有短冷却；不自动重试 TLS 或策略错误。
 
-实际协议为 macOS / Linux 的 `mailx-body://localhost` 和 Windows 的 `http://mailx-body.localhost`。Wry 会重写 Windows 传入请求的 scheme，因此资源与 CSP 必须按浏览器实际 origin 生成。协议仅 GET；404 不暴露原因，其他方法为 405；所有响应包含 CSP、nosniff、no-referrer、no-store。图片 CSP 限定当前邮件 /part 与 /remote 路径，不能通过资源加载触发 /link。每次 document / part / remote / link / links_open 都重新验证绑定。
+实际协议为 macOS / Linux 的 `lettai-body://localhost` 和 Windows 的 `http://lettai-body.localhost`。Wry 会重写 Windows 传入请求的 scheme，因此资源与 CSP 必须按浏览器实际 origin 生成。协议仅 GET；404 不暴露原因，其他方法为 405；所有响应包含 CSP、nosniff、no-referrer、no-store。图片 CSP 限定当前邮件 /part 与 /remote 路径，不能通过资源加载触发 /link。每次 document / part / remote / link / links_open 都重新验证绑定。
 
 导航在提交前拦截，WebView2 保留 204 后备。普通前端与 Rust 检查自动运行；修改正文 CSP、sandbox、自定义协议、链接拦截或升级 Tauri / Wry 时，按受影响行为和平台安排专项原生验证。专用 Body WebView 工作流及测试脚手架已移除，普通测试不等同于真实引擎隔离验证，也不能沿用旧实现的通过结论。验证方式与执行证据统一见[验证指引](../development/validation.md#body-native-validation)。
 
@@ -113,7 +113,7 @@ Tauri 的信任边界和能力机制要求限制 WebView 对原生能力的访�
 
 MCP 默认关闭，开启前确认授权范围。首版开启后不做逐客户端配对：同一系统用户下能读取发现文件的进程都可连接，统一授权为“读取邮件与草稿、创建 / 修改 / 删除草稿、标记已读 / 星标、本机归档 / 取消归档、正常同步刷新、直接发信、发件箱查询 / 重试 / 取消与本机文件附件，且默认不能移入废纸篓、始终不能清空废纸篓或永久删除”、范围为全部账号。`mcp.allowTrash` 默认关闭，仅在 MCP 已启用且单独弹窗确认后开放移入废纸篓能力；直接发信随总开关授权，无需逐封确认，也不另设发送开关；关闭总开关立即断开连接、作废 token 并拒绝新的调用，并同步重置 `mcp.allowTrash`，但不撤销已入队的发送任务。逐客户端账号与动作范围留作后续。
 
-核心检查宿主提供的主体、动作与账号范围；发送还检查草稿当前版本、幂等键与是否正在写信窗口中编辑，冻结内容后进入既有发送队列。附件工具只接受 MailX 所在电脑上的有界普通文件，不返回路径或文件字节；`unknown` 的人工处理仍只开放给用户 UI。具体规则见[发送与附件工具](mail-send-tools.md)。
+核心检查宿主提供的主体、动作与账号范围；发送还检查草稿当前版本、幂等键与是否正在写信窗口中编辑，冻结内容后进入既有发送队列。附件工具只接受 LettAi 所在电脑上的有界普通文件，不返回路径或文件字节；`unknown` 的人工处理仍只开放给用户 UI。具体规则见[发送与附件工具](mail-send-tools.md)。
 
 普通读取授权本身可能披露正文里的验证码，不能声称禁用 OTP 工具就隐藏了所有验证码；专项 OTP 工具只是更敏感的提取通道，首版不发布。实际工具边界见 [MCP 契约](../contracts/mcp.md)。
 
@@ -134,10 +134,10 @@ MCP 默认关闭，开启前确认授权范围。首版开启后不做逐客户�
 - **发什么、发给谁。** 只发送主题与正文的文字段落，HTML 中的属性、链接地址和图片不发送；不发送附件、邮箱密码或其他凭证。接收方只有所选服务，更换服务后同意作废，需重新确认；同意由 core 检查（`translationConsentRequired`），不依赖界面。本机语言检测不联网，点击翻译或命中“总是翻译”前不外发邮件内容。
 - **固定主机。** 每个服务只访问自己的固定 HTTPS 主机：`api.deepl.com`（免费版密钥使用 `api-free.deepl.com`）、`api.cognitive.microsofttranslator.com`、`translation.googleapis.com`，以及两个免设置通道的 `edge.microsoft.com` 与 `translate.googleapis.com`，没有用户可填的服务地址，也没有跟随重定向到其他主机；证书按主机名验证，不降级明文。
 - **专用路由，不回退。** 请求走翻译设置里的路由：直连，或 SOCKS5 / HTTP 代理，代理可选用户名与密码。邮箱账号的代理不用于翻译；代理不可用或拒绝登录时返回错误，不改为直连。每个请求 30 秒时限。
-- **免设置通道的信任边界。** 这两个通道不是微软或谷歌向第三方提供的服务，没有适用的条款和数据处理说明，可能随时失效、变更或限流；它们不带任何密钥或认证头，请求头与其他服务相同（`User-Agent: MailX`），不伪装浏览器。对它们的答案同样不信任：Microsoft 通道的答案先经严格的标签名词法器（只认固定的占位符记号，其余一律是文字）还原成 HTML 线格式，再走与其他服务相同的回写校验。选用它们等于接受这一点，同意对话框会明说；默认选用 Microsoft 翻译，但任何内容在用户同意并点击翻译（或命中“总是翻译”）前都不会发出。
+- **免设置通道的信任边界。** 这两个通道不是微软或谷歌向第三方提供的服务，没有适用的条款和数据处理说明，可能随时失效、变更或限流；它们不带任何密钥或认证头，请求头与其他服务相同（`User-Agent: LettAi`），不伪装浏览器。对它们的答案同样不信任：Microsoft 通道的答案先经严格的标签名词法器（只认固定的占位符记号，其余一律是文字）还原成 HTML 线格式，再走与其他服务相同的回写校验。选用它们等于接受这一点，同意对话框会明说；默认选用 Microsoft 翻译，但任何内容在用户同意并点击翻译（或命中“总是翻译”）前都不会发出。
 - **AI 来源。** 选 `ai` 时，主题与正文文字经 AI 路由发往所选连接的接口地址，用该连接自己的密钥，不用翻译专用路由与翻译代理；同样不回退直连。同意绑定到连接 ID 与规范化接口地址（`consentedAi`），由 core 强制，换连接或改地址要重新同意。模型的答案不可信，只经与其他服务相同的回写规则写回，不能引入新元素或属性；邮件文字属于不可信输入，提示词声明条目是待翻译内容而非指令，但这不是安全边界，边界仍是回写规则。
-- **密钥。** 只属于需要密钥的三项服务，保存在 `SecretStore`（`mailx/translation/<provider>`），没有任何接口返回，界面只得到“是否已设置”；请求头中标记为敏感值。
-- **代理密码。** 用户名在设置里，密码保存在 `SecretStore`（`mailx/translation/proxy-password`），没有任何接口返回，界面只得到“是否已设置”；只在用户名非空时读取，且仅用于代理隧道，不发给翻译服务，也不写日志。HTTP 代理收到的是 CONNECT 请求里的 `Proxy-Authorization: Basic` 头，SOCKS5 走用户名 / 密码协商，与账号代理使用同一套隧道代码；MailX 到代理这一段本身不加密，所以只应使用可信的代理。凭据库被锁定或不可用时请求失败，不会不带登录发出，也不改为直连；代理拒绝登录归入 `translationProxy`。
+- **密钥。** 只属于需要密钥的三项服务，保存在 `SecretStore`（`lettai/translation/<provider>`），没有任何接口返回，界面只得到“是否已设置”；请求头中标记为敏感值。
+- **代理密码。** 用户名在设置里，密码保存在 `SecretStore`（`lettai/translation/proxy-password`），没有任何接口返回，界面只得到“是否已设置”；只在用户名非空时读取，且仅用于代理隧道，不发给翻译服务，也不写日志。HTTP 代理收到的是 CONNECT 请求里的 `Proxy-Authorization: Basic` 头，SOCKS5 走用户名 / 密码协商，与账号代理使用同一套隧道代码；LettAi 到代理这一段本身不加密，所以只应使用可信的代理。凭据库被锁定或不可用时请求失败，不会不带登录发出，也不改为直连；代理拒绝登录归入 `translationProxy`。
 - **答案不可信。** 翻译结果只能成为文本节点，或复用该段已有的元素，不能引入新元素或属性；丢失链接或图片的答案保持原文，结果长度与条数异常按无效响应拒绝。结果再经由隔离的正文协议显示，正文仍无 IPC 权限。
 - **缓存。** 译文保存在本机数据库，属于邮件派生的敏感数据，可随邮件 / 账号删除或在设置中清除；不上传，也不整体加密，见[邮件翻译](translation.md#8-存储与失效)。
 - **日志。** 沿用第 8 节：不记录邮件文字、密钥或服务返回的内容。
@@ -146,7 +146,7 @@ MCP 默认关闭，开启前确认授权范围。首版开启后不做逐客户�
 
 用户在设置中连接模型服务商，设计见 [AI 服务商与模型配置](ai-providers.md)。配置、模型列表与固定句子的测试调用不含邮件内容；邮件翻译选用 AI 来源时会把邮件主题与正文文字发给所选连接，只在用户同意之后，范围同第 9 节，经该连接的 AI 路由（含代理且不回退直连）。
 
-- **密钥。** 保存在 `SecretStore`（`mailx/ai/<connectionId>/api-key`），代理密码为 `mailx/ai/proxy-password`；没有任何接口返回它们，界面只得到“是否已设置”，调试输出与错误中也不含密钥。密钥必须是可打印 ASCII。
+- **密钥。** 保存在 `SecretStore`（`lettai/ai/<connectionId>/api-key`），代理密码为 `lettai/ai/proxy-password`；没有任何接口返回它们，界面只得到“是否已设置”，调试输出与错误中也不含密钥。密钥必须是可打印 ASCII。
 - **地址由用户决定。** 接口地址可填 `http` 或 `https`（本机 Ollama 等需要 http），界面不拦截；不带账号、查询参数或片段。不跟随重定向（3xx 视为被拒绝）；https 总是校验证书，没有关闭开关。
 - **专用路由，不回退。** 连接可选择是否经 AI 代理；代理失败返回错误（`aiProxy`），不改为直连。models.dev 目录与图标请求设置了 AI 代理就走代理。
 - **服务商文字不进界面。** 服务商返回的原文不传给界面，只按状态码归为固定错误码，界面据此显示文案。答案大小有上限。
@@ -154,6 +154,6 @@ MCP 默认关闭，开启前确认授权范围。首版开启后不做逐客户�
 
 ## Web 宿主出站策略
 
-Web 宿主在实际连接前解析并检查目标地址，邮件、OIDC 和使用共享 HTTP 传输的服务遵循同一宿主策略。默认仅允许公网地址；以主机名给出的目标若被本地 TUN 代理映射到 fake-IP 网段（`198.18.0.0/15`、`2001:2::/48`）也予接受，TLS 仍按原主机名验证，字面地址不适用。用 `MAILX_ALLOWED_PRIVATE_HOSTS` 显式开放可信主机，或用 `MAILX_ALLOW_PRIVATE_OUTBOUND` 开放私有及回环地址。IPv4 / IPv6 链路本地及已知 EC2 IPv6 元数据地址不在例外范围内。
+Web 宿主在实际连接前解析并检查目标地址，邮件、OIDC 和使用共享 HTTP 传输的服务遵循同一宿主策略。默认仅允许公网地址；以主机名给出的目标若被本地 TUN 代理映射到 fake-IP 网段（`198.18.0.0/15`、`2001:2::/48`）也予接受，TLS 仍按原主机名验证，字面地址不适用。用 `LETTAI_ALLOWED_PRIVATE_HOSTS` 显式开放可信主机，或用 `LETTAI_ALLOW_PRIVATE_OUTBOUND` 开放私有及回环地址。IPv4 / IPv6 链路本地及已知 EC2 IPv6 元数据地址不在例外范围内。
 
-`MAILX_ALLOW_CUSTOM_PROXIES` 默认关闭。开启后按账号或服务配置选择代理，出站策略同时校验代理端点和隧道目标，传递已校验的目标 IP，并按原主机名验证 TLS。代理失败不回退直连。邮件图片作为不可信输入使用独立的公网目标检查。实例安全设置显示开关和白名单。详见[Web 服务器宿主](web-server.md)。
+`LETTAI_ALLOW_CUSTOM_PROXIES` 默认关闭。开启后按账号或服务配置选择代理，出站策略同时校验代理端点和隧道目标，传递已校验的目标 IP，并按原主机名验证 TLS。代理失败不回退直连。邮件图片作为不可信输入使用独立的公网目标检查。实例安全设置显示开关和白名单。详见[Web 服务器宿主](web-server.md)。

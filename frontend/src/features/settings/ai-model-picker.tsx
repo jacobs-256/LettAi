@@ -8,7 +8,7 @@ import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AiModel, AiModelRef } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { formatTokens, modelRef } from './ai-models'
 import { AiProviderIcon } from './ai-provider-icon'
@@ -31,7 +31,7 @@ function groupByOwner(models: AiModel[] | null | undefined) {
  * without blocking on network requests; users can click Refresh (`↻`) anytime.
  */
 export function ModelList({ client, connections, onPick, leading, selectedModelId }: {
-  client: MailxClient
+  client: LettaiClient
   connections: ModelPickerConnection[]
   onPick: (model: AiModelRef) => void
   leading?: ReactNode

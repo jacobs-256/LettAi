@@ -13,7 +13,7 @@ import { relativeTime } from '@/features/now/relative-time'
 import { requestSettings } from '@/features/settings/settings-requests'
 import { useSettings } from '@/features/settings/settings-queries'
 import type { ConversationSummary } from '@/generated/accounts'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import { assistantKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 import type { AssistantChat } from './use-assistant-chat'
@@ -111,7 +111,7 @@ function Row({ item, current, asking, language, onOpen, onAsk, onCancel, onDelet
 }
 
 function HistoryList({ client, chat, saveHistory, close, onStartOver, onOpened }: {
-  client: MailxClient
+  client: LettaiClient
   chat: AssistantChat
   saveHistory: boolean
   close: () => void
@@ -170,7 +170,7 @@ function HistoryList({ client, chat, saveHistory, close, onStartOver, onOpened }
       await client.assistantDeleteConversation(id)
     } catch (error) {
       // Already gone is what was wanted.
-      if (!(error instanceof MailxClientError && error.failure.code === 'notFound')) {
+      if (!(error instanceof LettaiClientError && error.failure.code === 'notFound')) {
         focusNext.current = null
         toast.error(`${t('ai:history.deleteFailed')} ${errorText(error)}`)
         return
@@ -263,7 +263,7 @@ function HistoryList({ client, chat, saveHistory, close, onStartOver, onOpened }
  * The list is only mounted (and only fetched) while the panel is open.
  */
 export function ChatHistory({ client, chat, onStartOver, onOpened, className }: {
-  client: MailxClient
+  client: LettaiClient
   chat: AssistantChat
   /** What 新对话 does; also what happens when the conversation on screen is deleted. */
   onStartOver: () => void

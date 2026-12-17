@@ -2,16 +2,16 @@ import * as Localization from "expo-localization";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
-import enAccounts from "@mailx/locales/en/accounts.json";
-import enCommon from "@mailx/locales/en/common.json";
-import enErrors from "@mailx/locales/en/errors.json";
-import enMail from "@mailx/locales/en/mail.json";
-import enSettings from "@mailx/locales/en/settings.json";
-import zhAccounts from "@mailx/locales/zh-CN/accounts.json";
-import zhCommon from "@mailx/locales/zh-CN/common.json";
-import zhErrors from "@mailx/locales/zh-CN/errors.json";
-import zhMail from "@mailx/locales/zh-CN/mail.json";
-import zhSettings from "@mailx/locales/zh-CN/settings.json";
+import enAccounts from "@lettai/locales/en/accounts.json";
+import enCommon from "@lettai/locales/en/common.json";
+import enErrors from "@lettai/locales/en/errors.json";
+import enMail from "@lettai/locales/en/mail.json";
+import enSettings from "@lettai/locales/en/settings.json";
+import zhAccounts from "@lettai/locales/zh-CN/accounts.json";
+import zhCommon from "@lettai/locales/zh-CN/common.json";
+import zhErrors from "@lettai/locales/zh-CN/errors.json";
+import zhMail from "@lettai/locales/zh-CN/mail.json";
+import zhSettings from "@lettai/locales/zh-CN/settings.json";
 
 import { mobileCatalogEn, mobileCatalogZh } from "./mobile-catalog";
 

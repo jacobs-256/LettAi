@@ -4,7 +4,7 @@ const TARGET: &str = "zh-Hans";
 
 async fn serve_document(
     protocol: &BodyProtocol,
-    core: &MailxCore,
+    core: &LettaiCore,
     id: &str,
     token: &str,
 ) -> (StatusCode, String) {
@@ -81,7 +81,7 @@ async fn translated_variant_serves_translated_text_with_bound_slots_and_lang() {
     let bilingual_html = String::from_utf8(bilingual_reply.into_body()).unwrap();
     assert!(!bilingual_html.starts_with("<!doctype html><html lang="));
     assert!(bilingual_html.contains("Synthetic protocol fixture"));
-    assert!(bilingual_html.contains("class=\"mailx-tr mailx-tr--dashed\""));
+    assert!(bilingual_html.contains("class=\"lettai-tr lettai-tr--dashed\""));
     assert!(bilingual_html.contains("lang=\"zh-Hans\""));
     assert!(bilingual_html.contains("[zh-Hans] Synthetic protocol fixture"));
     // Invalid bilingual style is rejected with 404.
@@ -161,11 +161,11 @@ async fn a_cleared_translation_is_a_404_for_an_issued_token() {
 
 #[tokio::test]
 async fn the_variant_survives_retry_images_with_the_same_image_rules() {
-    use mailx_core::RemoteImagePolicy::Ask;
+    use lettai_core::RemoteImagePolicy::Ask;
     let raw = b"Content-Type: text/html\r\n\r\n<p>Hello there</p><img src=\"https://example.invalid/image\">";
     let directory = TempDir::new().unwrap();
     let (core, ids) =
-        MailxCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[raw])
+        LettaiCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[raw])
             .unwrap();
     let (protocol, id) = (BodyProtocol::default(), &ids[0]);
     core.body_test_translation(id, TARGET, true).unwrap();
@@ -210,7 +210,7 @@ async fn drafts_never_carry_a_variant() {
     let protocol = BodyProtocol::default();
     let draft = core
         .draft_create(
-            mailx_core::CreateDraftRequest {
+            lettai_core::CreateDraftRequest {
                 sender_address: None,
                 account_id: None,
                 to: vec![],
@@ -237,14 +237,14 @@ async fn drafts_never_carry_a_variant() {
 
 #[tokio::test]
 async fn blocked_sender_denies_remote_images_even_when_allowed() {
-    use mailx_core::{RemoteImagePolicy::Automatic, SenderRuleState};
+    use lettai_core::{RemoteImagePolicy::Automatic, SenderRuleState};
 
     let raw = b"Content-Type: text/html\r\n\r\n<p>Hello there</p><img src=\"https://example.invalid/image\">";
     let directory = TempDir::new().unwrap();
     let (core, ids) =
-        MailxCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[raw])
+        LettaiCore::body_test_fixture(directory.path(), tokio::runtime::Handle::current(), &[raw])
             .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     let (protocol, id) = (BodyProtocol::default(), &ids[0]);
     db.execute(
         "UPDATE messages SET from_address = 'blocked@example.invalid' WHERE id = ?1",
@@ -259,7 +259,7 @@ async fn blocked_sender_denies_remote_images_even_when_allowed() {
     let (_, open_html) = serve_document(&protocol, &core, id, &open.document_token).await;
     assert!(open_html.contains("/remote/"));
     let open_body = &open_html[open_html.find("<body>").expect("body")..];
-    assert!(!open_body.contains("mailx-blocked-image"));
+    assert!(!open_body.contains("lettai-blocked-image"));
 
     core.set_sender_rule(
         "blocked@example.invalid",
@@ -276,7 +276,7 @@ async fn blocked_sender_denies_remote_images_even_when_allowed() {
     let (_, revoked_html) = serve_document(&protocol, &core, id, &open.document_token).await;
     assert!(!revoked_html.contains("/remote/"));
     let revoked_body = &revoked_html[revoked_html.find("<body>").expect("body")..];
-    assert!(revoked_body.contains("mailx-blocked-image"));
+    assert!(revoked_body.contains("lettai-blocked-image"));
     assert!(!revoked_body.contains("<img"));
     assert!(
         protocol
@@ -292,7 +292,7 @@ async fn blocked_sender_denies_remote_images_even_when_allowed() {
     let (_, fresh_html) = serve_document(&protocol, &core, id, &fresh.document_token).await;
     assert!(!fresh_html.contains("/remote/"));
     let fresh_body = &fresh_html[fresh_html.find("<body>").expect("body")..];
-    assert!(fresh_body.contains("mailx-blocked-image"));
+    assert!(fresh_body.contains("lettai-blocked-image"));
     assert!(!fresh_body.contains("<img"));
     assert!(
         protocol

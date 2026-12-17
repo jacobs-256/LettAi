@@ -5,7 +5,7 @@ import { chooseLocale, localizedPath } from './language'
  * addresses without a language (`run_worker_first` in wrangler.jsonc), such as
  * `/` or `/docs/privacy/`, and sends the visitor to their language:
  *
- * - the `mailx-lang` cookie first: every page sets it to its own language;
+ * - the `lettai-lang` cookie first: every page sets it to its own language;
  * - then the browser's preferred language: Chinese gets `/zh-CN/`, others `/en/`;
  * - neither (most crawlers) gets the default language.
  *

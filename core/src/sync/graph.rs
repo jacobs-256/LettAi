@@ -1,4 +1,4 @@
-//! Microsoft Graph metadata & delta sync sharing MailX's worker, local cache,
+//! Microsoft Graph metadata & delta sync sharing LettAi's worker, local cache,
 //! backfill queue, and revision events. Bodies remain on demand via `$value`.
 use std::{
     collections::{HashMap, HashSet},
@@ -115,6 +115,9 @@ async fn round(shared: &Arc<Shared>, token: &WorkerToken) -> Result<Outcome, Syn
         )
         .await;
         shared.announce(token, round.arrivals).await;
+        if round.rules_wake {
+            shared.changes_waiting(&token.account_id);
+        }
         match result {
             Ok(()) => shared.folder_update(token, &folder_id, |folder| {
                 folder.phase = manager::FolderSyncPhase::Idle;
@@ -379,6 +382,16 @@ fn store_delta(
     checked(service.begin_backfill(target, capped)?)?;
     if !new_records.is_empty() {
         round.changed |= checked(service.store_message_batch(target, &new_records, highest)?)? > 0;
+        if previous_highest > 0 {
+            let arrived: Vec<u32> = new_records
+                .iter()
+                .map(|record| record.uid)
+                .filter(|uid| *uid > previous_highest)
+                .collect();
+            round.rules_wake |= service
+                .apply_arrived_rules(target, &arrived)
+                .unwrap_or(false);
+        }
     }
     if !flags_updates.is_empty() {
         round.changed |= checked(service.apply_flags(target, &flags_updates)?)? > 0;

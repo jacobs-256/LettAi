@@ -79,7 +79,7 @@ const BROWSER: Record<Capability, CapabilityState> = {
 /**
  * A development browser on synthetic data stands in for the desktop core: that
  * is how the desktop-only settings are previewed without the Tauri host. A
- * build talking to `mailx-server` offers none of it, and neither does a
+ * build talking to `lettai-server` offers none of it, and neither does a
  * packaged desktop app running without the host.
  */
 function table(): Record<Capability, CapabilityState> {

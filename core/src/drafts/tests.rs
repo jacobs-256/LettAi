@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::{compose::prefixed_subject, types::*};
 use crate::{
-    AddAttachmentRequest, AppError, AttachmentOrigin, ErrorCode, MailAddress, MailxCore,
+    AddAttachmentRequest, AppError, AttachmentOrigin, ErrorCode, LettaiCore, MailAddress,
     RemoveAttachmentRequest,
 };
 
@@ -27,7 +27,7 @@ fn plain(raw: &str) -> Vec<u8> {
 
 struct Fixture {
     _directory: TempDir,
-    core: MailxCore,
+    core: LettaiCore,
     db: Connection,
     emails: Vec<String>,
     account: String,
@@ -40,7 +40,7 @@ fn fixture(raws: &[Vec<u8>]) -> Fixture {
     let refs: Vec<&[u8]> = raws.iter().map(Vec::as_slice).collect();
     let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let sink = events.clone();
-    let (core, emails) = MailxCore::body_test_fixture_with_events(
+    let (core, emails) = LettaiCore::body_test_fixture_with_events(
         directory.path(),
         tokio::runtime::Handle::current(),
         &refs,
@@ -49,7 +49,7 @@ fn fixture(raws: &[Vec<u8>]) -> Fixture {
         }),
     )
     .unwrap();
-    let db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+    let db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();
     let account = db
         .query_row("SELECT id FROM accounts", [], |row| row.get(0))
@@ -2509,7 +2509,7 @@ async fn signatures_crud_defaults_blank_detection_and_switching() {
     assert!(
         draft
             .body_html
-            .contains(&format!("data-mailx-signature=\"{sig_work}\""))
+            .contains(&format!("data-lettai-signature=\"{sig_work}\""))
     );
     assert!(draft.body_html.contains("<strong>Alice</strong>"));
     assert!(
@@ -2528,7 +2528,7 @@ async fn signatures_crud_defaults_blank_detection_and_switching() {
         .unwrap();
     assert_eq!(state.account_defaults.len(), 1);
     let muted = f.core.draft_create(f.blank(Some(&acc1)), "").unwrap();
-    assert!(!muted.body_html.contains("data-mailx-signature"));
+    assert!(!muted.body_html.contains("data-lettai-signature"));
 
     // Restore acc1 to explicit specific signature sig_work for remaining checks.
     let state = f
@@ -2542,9 +2542,9 @@ async fn signatures_crud_defaults_blank_detection_and_switching() {
         .unwrap();
     assert_eq!(state.account_defaults.len(), 1);
 
-    // 3. Outgoing email_document strips internal data-mailx-signature attribute.
+    // 3. Outgoing email_document strips internal data-lettai-signature attribute.
     let email_html = crate::drafts::body::email_document(&draft.body_html);
-    assert!(!email_html.contains("data-mailx-signature"));
+    assert!(!email_html.contains("data-lettai-signature"));
     assert!(email_html.contains("<strong>Alice</strong>"));
 
     // 4. Reply draft inserts signature above the quoted original.
@@ -2561,7 +2561,7 @@ async fn signatures_crud_defaults_blank_detection_and_switching() {
         .unwrap();
     let sig_pos = reply
         .body_html
-        .find(&format!("data-mailx-signature=\"{sig_work}\""))
+        .find(&format!("data-lettai-signature=\"{sig_work}\""))
         .expect("reply should include default signature");
     let quote_pos = reply
         .body_html
@@ -2584,7 +2584,7 @@ async fn signatures_crud_defaults_blank_detection_and_switching() {
     assert!(
         switched
             .body_html
-            .contains(&format!("data-mailx-signature=\"{sig_personal}\""))
+            .contains(&format!("data-lettai-signature=\"{sig_personal}\""))
     );
     assert!(switched.body_html.contains("Best, Alice"));
     assert!(!switched.body_html.contains("Product Design"));
@@ -2597,14 +2597,14 @@ async fn signatures_crud_defaults_blank_detection_and_switching() {
             signature_id: None,
         })
         .unwrap();
-    assert!(!cleared.body_html.contains("data-mailx-signature"));
+    assert!(!cleared.body_html.contains("data-lettai-signature"));
     assert!(!cleared.body_html.contains("Best, Alice"));
 
     // 6. Explicit DraftSignatureSelection::None omits default signature on creation.
     let mut no_sig_req = f.blank(Some(&acc1));
     no_sig_req.signature = Some(crate::DraftSignatureSelection::None);
     let no_sig = f.core.draft_create(no_sig_req, "").unwrap();
-    assert!(!no_sig.body_html.contains("data-mailx-signature"));
+    assert!(!no_sig.body_html.contains("data-lettai-signature"));
 
     // 7. Explicit DraftSignatureSelection::Specific overrides the account default.
     let mut explicit_req = f.blank(Some(&acc1));
@@ -2615,7 +2615,7 @@ async fn signatures_crud_defaults_blank_detection_and_switching() {
     assert!(
         explicit
             .body_html
-            .contains(&format!("data-mailx-signature=\"{sig_personal}\""))
+            .contains(&format!("data-lettai-signature=\"{sig_personal}\""))
     );
 
     // 8. Deleting a signature clears any account default pointing to it.
@@ -2722,7 +2722,7 @@ async fn a_source_signature_keeps_its_table_through_draft_round_trips() {
     assert!(
         draft
             .body_html
-            .contains("data-mailx-signature-mode=\"source\"")
+            .contains("data-lettai-signature-mode=\"source\"")
     );
     assert!(draft.body_html.contains("<table"));
     assert_eq!(draft.body_text, "\n\nAlice Example");
@@ -2770,7 +2770,7 @@ async fn a_source_signature_keeps_its_table_through_draft_round_trips() {
     // source signature: the saved editor mode restores the profile and marker.
     let without_mode = updated
         .body_html
-        .replace(" data-mailx-signature-mode=\"source\"", "");
+        .replace(" data-lettai-signature-mode=\"source\"", "");
     let restored = f
         .core
         .draft_update(crate::UpdateDraftRequest {
@@ -2793,12 +2793,12 @@ async fn a_source_signature_keeps_its_table_through_draft_round_trips() {
     assert!(
         restored
             .body_html
-            .contains("data-mailx-signature-mode=\"source\"")
+            .contains("data-lettai-signature-mode=\"source\"")
     );
 
     // The message drops every application attribute but keeps the layout.
     let email = crate::drafts::body::email_document(&restored.body_html);
-    assert!(!email.contains("data-mailx"), "{email}");
+    assert!(!email.contains("data-lettai"), "{email}");
     assert!(email.contains("<table"), "{email}");
     assert!(email.contains("white-space:normal"), "{email}");
 }
@@ -3660,11 +3660,11 @@ async fn an_alias_can_start_with_its_own_signature() {
         request.sender_address = Some(sender.into());
         f.core.draft_create(request, "").unwrap().body_html
     };
-    assert!(body("sales@example.invalid").contains(&format!("data-mailx-signature=\"{sales}\"")));
-    assert!(!body("quiet@example.invalid").contains("data-mailx-signature"));
-    assert!(body("plain@example.invalid").contains(&format!("data-mailx-signature=\"{work}\"")));
-    assert!(!body("derived@example.invalid").contains("data-mailx-signature"));
-    assert!(body("fixture@example.invalid").contains(&format!("data-mailx-signature=\"{work}\"")));
+    assert!(body("sales@example.invalid").contains(&format!("data-lettai-signature=\"{sales}\"")));
+    assert!(!body("quiet@example.invalid").contains("data-lettai-signature"));
+    assert!(body("plain@example.invalid").contains(&format!("data-lettai-signature=\"{work}\"")));
+    assert!(!body("derived@example.invalid").contains("data-lettai-signature"));
+    assert!(body("fixture@example.invalid").contains(&format!("data-lettai-signature=\"{work}\"")));
 
     // Deleting the signature puts the alias back on the account's.
     f.core.delete_signature(&sales).unwrap();
@@ -3832,7 +3832,7 @@ Content-Type: multipart/mixed; boundary=b\r\n\r\n\
 --b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhello\r\n\
 --b\r\nContent-Type: application/pdf; name=\"report.pdf\"\r\n\
 Content-Disposition: attachment; filename=\"report.pdf\"\r\n\
-X-MailX-Deferred-Attachment: 25000\r\n\r\n\
+X-LettAi-Deferred-Attachment: 25000\r\n\r\n\
 --b--\r\n"
         .to_vec();
     let f = fixture(&[raw]);
@@ -3852,7 +3852,7 @@ X-MailX-Deferred-Attachment: 25000\r\n\r\n\
     let forward_err = f.derive(0, DraftKind::Forward).unwrap_err();
     assert_eq!(forward_err.code, ErrorCode::BodyNotCached);
 
-    // Exporting as .eml via MailxCore::export_local_message must likewise fail cleanly.
+    // Exporting as .eml via LettaiCore::export_local_message must likewise fail cleanly.
     let export_err = f.core.export_local_message(&f.emails[0]).unwrap_err();
     assert_eq!(export_err.code, ErrorCode::BodyNotCached);
 }

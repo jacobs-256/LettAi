@@ -138,7 +138,7 @@ fn excluded(element: &Element) -> bool {
         "protonmail_quote",
         "tutanota_quote",
         "zmail_extra",
-        "mailx-quote",
+        "lettai-quote",
     ];
     if element.attr("class").is_some_and(|value| {
         value

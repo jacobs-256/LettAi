@@ -5,7 +5,7 @@
 //! lock is taken; only the row reads and writes happen under it.
 use std::collections::HashSet;
 
-use super::MailxCore;
+use super::LettaiCore;
 use crate::AppError;
 use crate::openpgp::{
     self, DeleteOpenPgpKeyRequest, ImportOpenPgpKeysRequest, OpenPgpComposeStatus,
@@ -16,10 +16,10 @@ use crate::openpgp::{
 
 /// Secret store entry names for the passphrases protecting stored secret keys.
 fn protection_secret_ref() -> String {
-    format!("mailx/openpgp/{}", uuid::Uuid::new_v4())
+    format!("lettai/openpgp/{}", uuid::Uuid::new_v4())
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Every stored key, the user's own addresses and their personal keys.
     pub fn openpgp_state(&self) -> Result<OpenPgpState, AppError> {
         self.accounts()?.openpgp_state()

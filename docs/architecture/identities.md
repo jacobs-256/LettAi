@@ -1,8 +1,8 @@
 # 邮箱别名（发件地址）
 
-状态：**第一至三期已实现（仅自动测试）**（[#263](https://github.com/GuqierMcl/MailX/issues/263)），真实服务商发信待验，见[验证指引](../development/validation.md#发件地址)。第二期 [#264](https://github.com/GuqierMcl/MailX/issues/264) 包括核心、桌面设置与写信和阅读界面、本地 MCP 接口。第三期 [#265](https://github.com/GuqierMcl/MailX/issues/265) 已实现（见第 10 节）。代码位于 `core/src/identities/`（类型与回复匹配）、`core/src/accounts/identities.rs`、`core/src/storage/identities.rs`、`desktop/src/identities.rs`、`frontend/src/features/accounts/sender-addresses.tsx` 与 `frontend/src/features/composer/sender-picker.tsx`。
+状态：**第一至三期已实现（仅自动测试）**（[#263](https://github.com/jacobs-256/LettAi/issues/263)），真实服务商发信待验，见[验证指引](../development/validation.md#发件地址)。第二期 [#264](https://github.com/jacobs-256/LettAi/issues/264) 包括核心、桌面设置与写信和阅读界面、本地 MCP 接口。第三期 [#265](https://github.com/jacobs-256/LettAi/issues/265) 已实现（见第 10 节）。代码位于 `core/src/identities/`（类型与回复匹配）、`core/src/accounts/identities.rs`、`core/src/storage/identities.rs`、`desktop/src/identities.rs`、`frontend/src/features/accounts/sender-addresses.tsx` 与 `frontend/src/features/composer/sender-picker.tsx`。
 
-同一个邮箱往往有多个可以收发的地址：服务商提供的别名（iCloud、Outlook.com、QQ 英文 / Foxmail 地址）、自有域名的其他地址、Gmail 已验证的“用此地址发信”。MailX 把它们称为账号的**发件地址**：主地址就是账号的邮箱地址，其余是用户添加的别名。
+同一个邮箱往往有多个可以收发的地址：服务商提供的别名（iCloud、Outlook.com、QQ 英文 / Foxmail 地址）、自有域名的其他地址、Gmail 已验证的“用此地址发信”。LettAi 把它们称为账号的**发件地址**：主地址就是账号的邮箱地址，其余是用户添加的别名。
 
 ## 1. 调研（2026-12-02）
 
@@ -25,7 +25,7 @@
 | 第二期 | `*@域名` 通配；自动密送；阅读区显示“发给：某别名”；从已发送邮件发现用过的地址并建议添加（见第 9 节） |
 | 第三期 | 别名单独的发信服务器（含写入服务器的已发送副本）；每个地址选择已发送副本的文件夹（见第 10 节）。从服务商导入别名不做 |
 
-不做：按别名筛选收件箱；在 MailX 里替用户到服务商开通别名。
+不做：按别名筛选收件箱；在 LettAi 里替用户到服务商开通别名。
 
 ## 3. 数据（迁移 v46、v48）
 
@@ -71,13 +71,13 @@
 应用接口（详见[应用契约](../contracts/app-api.md#发件地址)）：
 
 - `identities_list` → 全部账号的发件地址（`SenderIdentity[]`，主地址 `id` 为 `null`、`isPrimary = true`）。
-- `identities_save_primary { request: { accountId, replyTo?, bcc? } }`：仅主窗口可修改主地址的回复地址与自动密送。省略某项会保留原值；`replyTo` 传 `null` 或空白字符串可清除，`bcc` 传 `[]` 可清除。成功后返回全部发件地址并广播 `mailx://identities-changed`。
+- `identities_save_primary { request: { accountId, replyTo?, bcc? } }`：仅主窗口可修改主地址的回复地址与自动密送。省略某项会保留原值；`replyTo` 传 `null` 或空白字符串可清除，`bcc` 传 `[]` 可清除。成功后返回全部发件地址并广播 `lettai://identities-changed`。
 - `identities_save`：新增（不带 `id`）或修改别名；`identities_delete`；`identities_set_default`（`identityId = null` 设回主地址）。均返回最新列表。
 - 草稿：`Draft.senderAddress`（`null` 为主地址）；`CreateDraftRequest` / `CreateDraftFromRequest` 可选 `senderAddress`，省略时按第 5 节选择；`accountId` 为空而多个账号都有该地址时返回 `validation`（字段 `senderAddress`），需指定账号；幂等比较时地址不分大小写、忽略首尾空白；`UpdateDraftRequest.senderAddress` 省略时保持（更换账号时改用新账号默认地址），`null` 或传主地址本身都表示主地址。
 
 MCP 与内置 AI：`accounts_list` 返回每个账号的 `senderAddresses` 与 `defaultSenderAddress`；`draft_create`、`draft_reply`、`draft_update` 可带 `senderAddress`，必须属于授权范围内账号的发件地址。不提供新增或修改别名的工具：任意设置发件地址等于可冒充任何地址发信，只能由用户在界面上操作。
 
-## 9. 第二期（[#264](https://github.com/GuqierMcl/MailX/issues/264)，已实现，仅自动测试；真实服务商待验）
+## 9. 第二期（[#264](https://github.com/jacobs-256/LettAi/issues/264)，已实现，仅自动测试；真实服务商待验）
 
 ### 9.1 通配地址
 
@@ -116,7 +116,7 @@ MCP 与内置 AI：`accounts_list` 返回每个账号的 `senderAddresses` 与 `
 - `SenderIdentity` 增加 `bcc: string[]`、`isWildcard: boolean`；`SaveIdentityRequest` 增加可选 `bcc`。主地址的 `replyTo` 和 `bcc` 返回账号上保存的值，使用 `SavePrimaryIdentityRequest` 经 `identities_save_primary` 修改（见第 8 节）。`identities_suggestions`（主窗口）、`identities_dismiss_suggestion`（主窗口，返回最新建议列表）。
 - MCP：`accounts_list.senderAddresses` 原样列出 `*@domain`，并说明可用该域名下任意地址作为 `senderAddress`；不暴露自动密送地址列表（`draft_read.autoBcc` 返回当前所选发件地址的自动密送个数，包括主地址）。工具不能修改主地址设置，也不能新增或修改别名、建议或忽略记录。
 
-## 10. 第三期（[#265](https://github.com/GuqierMcl/MailX/issues/265)，已实现，仅自动测试）
+## 10. 第三期（[#265](https://github.com/jacobs-256/LettAi/issues/265)，已实现，仅自动测试）
 
 ### 10.1 调研（2026-12-02）
 
@@ -150,7 +150,7 @@ MCP 与内置 AI：`accounts_list` 返回每个账号的 `senderAddresses` 与 `
 
 ### 10.4 接口与数据（迁移 v49–v51）
 
-- 主窗口用 `identities_save_smtp` 保存、`identities_remove_smtp` 移除、`identities_verify_smtp` 测试已保存的别名服务器。保存与移除后广播 `mailx://identities-changed`。请求与返回值见[应用契约](../contracts/app-api.md#发件地址)。
+- 主窗口用 `identities_save_smtp` 保存、`identities_remove_smtp` 移除、`identities_verify_smtp` 测试已保存的别名服务器。保存与移除后广播 `lettai://identities-changed`。请求与返回值见[应用契约](../contracts/app-api.md#发件地址)。
 - `SenderIdentity.smtp` 在主地址和未单独设置的别名上为 `null`。有配置时返回主机、端口、加密方式、用户名、可选的证书指纹，以及 `passwordConfigured` 和密码的端点信任状态 `trust`。MCP 只列出可用的发件地址，不能读取、修改或验证别名服务器。
 - v49 保存别名的 SMTP 端点及其认证配置引用。v50 保存地址的 `sentFolder` 与每封邮件的目标、写入状态及重试进度，见[数据库迁移](database-migrations.md)。发件箱返回 `copyStatus` 和 `copyError`；主窗口可用 `outbox_retry_sent_copy` 重试失败的副本。MCP 只读这些状态。
 - v51 为 IMAP 副本固定目标文件夹的远端名称和 UIDVALIDITY。写入前会再次核对；同名文件夹重建后报告 `folderUnavailable`。待写和失败的副本由写入任务处理，同标识的来信不能提前释放快照。

@@ -1,4 +1,4 @@
--- Some servers report UIDVALIDITY 0 for a folder. MailX treats it as an
+-- Some servers report UIDVALIDITY 0 for a folder. LettAi treats it as an
 -- ordinary generation, so pending deletions in such folders must be storable.
 -- Rebuild message_deletions with the generation check relaxed to >= 0.
 CREATE TABLE message_deletions_next (

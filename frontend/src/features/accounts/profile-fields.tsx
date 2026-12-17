@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { ACCOUNT_COLORS } from './account-color'
 import { AccountAvatar } from './account-avatar'
 import { providerOf } from './providers'
-import type { ClientFailure } from '@/lib/mailx-client'
+import type { ClientFailure } from '@/lib/lettai-client'
 import { errorText } from '@/i18n/errors'
 
 type ProfileFieldsProps = {
@@ -47,7 +47,7 @@ type ProfileFieldsProps = {
 const SYNC_WINDOWS: SyncWindow[] = ['days30', 'days90', 'year1', 'all']
 const FOLLOW_GLOBAL = 'follow'
 
-/** Name and identification color: how the account looks in MailX, nothing more. */
+/** Name and identification color: how the account looks in LettAi, nothing more. */
 export function ProfileFields({ layout = 'form', displayName, color, providerId, useProviderIcon = true, onUseProviderIconChange, nameError, senderName, senderNameError, onSenderNameChange, onSenderNameCommit, onDisplayNameChange, onDisplayNameCommit, onColorChange, onColorPreview, syncWindow, globalSyncWindow, onSyncWindowChange, disabled }: ProfileFieldsProps) {
   useTranslation()
   const customColor = color !== null && !ACCOUNT_COLORS.some((preset) => preset.value === color)

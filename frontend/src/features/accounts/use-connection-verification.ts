@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Account, AccountConnectionVerification } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 
 export type VerificationState =
   | { kind: 'idle' | 'checking' | 'cancelled' }
@@ -34,7 +34,7 @@ export type ConnectionVerificationHandle = {
  * when the owner goes away. The buttons and the results can live in different
  * places because both read this one handle.
  */
-export function useConnectionVerification(account: Account, client: MailxClient): ConnectionVerificationHandle {
+export function useConnectionVerification(account: Account, client: LettaiClient): ConnectionVerificationHandle {
   const scope = `${account.id}:${account.revision}`
   const [stored, setStored] = useState<{ scope: string; state: VerificationState }>({ scope, state: IDLE })
   const state = stored.scope === scope ? stored.state : IDLE

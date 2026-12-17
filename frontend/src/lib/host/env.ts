@@ -11,13 +11,13 @@ export type HostOs = 'macos' | 'windows' | 'linux'
 const tauri = isTauri()
 
 /**
- * The browser build talks to `mailx-server`. During `vite dev` a plain browser
+ * The browser build talks to `lettai-server`. During `vite dev` a plain browser
  * gets synthetic data unless it asked for the real backend.
  */
-export const webTransport = !tauri && (!import.meta.env.DEV || import.meta.env.VITE_MAILX_BACKEND === 'http')
+export const webTransport = !tauri && (!import.meta.env.DEV || import.meta.env.VITE_LETTAI_BACKEND === 'http')
 
-/** Synthetic data: every dev browser without `VITE_MAILX_BACKEND=http`, and a seeded desktop dev app. */
-export const mockTransport = import.meta.env.DEV && !webTransport && (!tauri || Boolean(import.meta.env.VITE_MAILX_SEED))
+/** Synthetic data: every dev browser without `VITE_LETTAI_BACKEND=http`, and a seeded desktop dev app. */
+export const mockTransport = import.meta.env.DEV && !webTransport && (!tauri || Boolean(import.meta.env.VITE_LETTAI_SEED))
 
 export const transport: TransportKind = webTransport ? 'http' : mockTransport ? 'mock' : 'ipc'
 export const host: HostKind = tauri ? 'desktop' : 'browser'
@@ -42,8 +42,8 @@ export function onDesktopShell(): boolean {
 }
 
 export function currentTransport(): TransportKind {
-  if (isTauri()) return import.meta.env.DEV && import.meta.env.VITE_MAILX_SEED ? 'mock' : 'ipc'
-  if (!import.meta.env.DEV || import.meta.env.VITE_MAILX_BACKEND === 'http') return 'http'
+  if (isTauri()) return import.meta.env.DEV && import.meta.env.VITE_LETTAI_SEED ? 'mock' : 'ipc'
+  if (!import.meta.env.DEV || import.meta.env.VITE_LETTAI_BACKEND === 'http') return 'http'
   return 'mock'
 }
 
@@ -61,7 +61,7 @@ function detectOs(): HostOs {
 export const os: HostOs = detectOs()
 export const isMac = os === 'macos'
 
-/** Which synthetic dataset: `?seed=` in a browser, `VITE_MAILX_SEED` in the desktop dev app. */
+/** Which synthetic dataset: `?seed=` in a browser, `VITE_LETTAI_SEED` in the desktop dev app. */
 export function mockSeed(search = window.location.search): string | null {
-  return tauri ? import.meta.env.VITE_MAILX_SEED || null : new URLSearchParams(search).get('seed')
+  return tauri ? import.meta.env.VITE_LETTAI_SEED || null : new URLSearchParams(search).get('seed')
 }

@@ -44,7 +44,7 @@ impl ProviderCompatibility for QqCompatibility {
         let value = value.trim_matches(' ');
         let inner = value.strip_prefix('<')?.strip_suffix('>')?;
         let (left, right) = inner.split_once('@')?;
-        // MailX creates dot-atom Message-IDs. Restrict reconciliation to that
+        // LettAi creates dot-atom Message-IDs. Restrict reconciliation to that
         // unambiguous form instead of accepting obsolete or quoted syntax.
         if !dot_atom(left) || !dot_atom(right) {
             return None;

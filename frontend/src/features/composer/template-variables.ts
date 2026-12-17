@@ -74,8 +74,8 @@ export function subjectForStorage(display: string): string {
 export function templatePreviewText(html: string): string {
   const template = document.createElement('template')
   template.innerHTML = html
-  template.content.querySelectorAll('span[data-mailx-var]').forEach((node) => {
-    const key = node.getAttribute('data-mailx-var')
+  template.content.querySelectorAll('span[data-lettai-var]').forEach((node) => {
+    const key = node.getAttribute('data-lettai-var')
     node.replaceWith(`[${isTemplateVariable(key) ? variableLabel(key) : node.textContent ?? ''}]`)
   })
   template.content.querySelectorAll('p,li,h1,h2,h3,br').forEach((node) => node.after(' '))
@@ -86,6 +86,6 @@ export function templatePreviewText(html: string): string {
 export function pendingVariableCount(html: string): number {
   const template = document.createElement('template')
   template.innerHTML = html
-  return Array.from(template.content.querySelectorAll('span[data-mailx-var]'))
-    .filter((node) => !node.hasAttribute('data-mailx-value') && !node.closest('div[data-mailx-signature], blockquote')).length
+  return Array.from(template.content.querySelectorAll('span[data-lettai-var]'))
+    .filter((node) => !node.hasAttribute('data-lettai-value') && !node.closest('div[data-lettai-signature], blockquote')).length
 }

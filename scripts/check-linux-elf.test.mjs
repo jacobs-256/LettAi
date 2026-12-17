@@ -44,7 +44,7 @@ Version needs section '.gnu.version_r' contains 1 entry:
   0x0030:   Name: GLIBC_2.35  Flags: none  Version: 5
 """
 machine, has_needs, versions = mod.parse_version_info(sample)
-highest, errors = mod.check_glibc_versions("usr/bin/mailx-desktop", versions)
+highest, errors = mod.check_glibc_versions("usr/bin/lettai-desktop", versions)
 print(json.dumps({"machine": machine, "has_needs": has_needs, "versions": sorted(versions), "highest": highest, "errors": errors}))
 `);
     expect(report).toEqual({
@@ -62,13 +62,13 @@ import importlib.util, json
 spec = importlib.util.spec_from_file_location("check_linux_elf", "check-linux-elf.py")
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-highest, errors = mod.check_glibc_versions("usr/bin/mailx-desktop", {"GLIBC_2.35", "GLIBC_2.39", "GLIBC_PRIVATE"})
+highest, errors = mod.check_glibc_versions("usr/bin/lettai-desktop", {"GLIBC_2.35", "GLIBC_2.39", "GLIBC_PRIVATE"})
 print(json.dumps({"highest": highest, "errors": errors}))
 `);
     expect(report.highest).toEqual([2, 39]);
     expect(report.errors).toEqual([
-      { file: "usr/bin/mailx-desktop", error: "Above Ubuntu 22.04 baseline: GLIBC_2.39" },
-      { file: "usr/bin/mailx-desktop", error: "Unknown glibc requirement: GLIBC_PRIVATE" },
+      { file: "usr/bin/lettai-desktop", error: "Above Ubuntu 22.04 baseline: GLIBC_2.39" },
+      { file: "usr/bin/lettai-desktop", error: "Unknown glibc requirement: GLIBC_PRIVATE" },
     ]);
   });
 });

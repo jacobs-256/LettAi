@@ -1,4 +1,4 @@
-export interface MailxPalette {
+export interface LettaiPalette {
   isDark: boolean;
   /** Outer canvas & drawer background (ui-design.md: --sidebar) */
   canvas: string;
@@ -42,7 +42,7 @@ export interface MailxPalette {
   glassFallbackBorder: string;
 }
 
-export const LIGHT_PALETTE: MailxPalette = {
+export const LIGHT_PALETTE: LettaiPalette = {
   isDark: false,
   canvas: "#F3F4F6",
   surface: "#FFFFFF",
@@ -70,7 +70,7 @@ export const LIGHT_PALETTE: MailxPalette = {
   glassFallbackBorder: "rgba(17, 24, 39, 0.1)",
 };
 
-export const DARK_PALETTE: MailxPalette = {
+export const DARK_PALETTE: LettaiPalette = {
   isDark: true,
   canvas: "#0B0C0E",
   surface: "#171717",

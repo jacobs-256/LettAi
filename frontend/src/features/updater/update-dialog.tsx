@@ -4,7 +4,7 @@ import { t } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatSize } from '@/features/mail/format'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { failureText, releaseDate, releaseUrl, restartBlockedText, retry as retryUpdate } from './details'
 import { UpdateNotes } from './update-notes'
 import { downloadPercent, updateVersion, type InstalledUpdateInfo, type UpdateSnapshot } from './types'
@@ -28,7 +28,7 @@ function downloadStatusLabel(snapshot: Extract<UpdateSnapshot, { phase: 'downloa
  * false (a notify-only edition) it only explains how to get the release.
  */
 export function UpdateDialog({ client, snapshot, open, onOpenChange }: {
-  client: MailxClient
+  client: LettaiClient
   snapshot: UpdateSnapshot
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -120,7 +120,7 @@ export function UpdateDialog({ client, snapshot, open, onOpenChange }: {
 }
 
 function Actions({ client, snapshot, onRestartRefusal, onClose }: {
-  client: MailxClient
+  client: LettaiClient
   snapshot: UpdateSnapshot
   onRestartRefusal: (message: string | null) => void
   onClose: () => void
@@ -169,7 +169,7 @@ function Actions({ client, snapshot, onRestartRefusal, onClose }: {
 
 /** Offline in-app "What's new" dialog for a version that was just installed. */
 export function InstalledNotesDialog({ client, installed, open, onOpenChange }: {
-  client: MailxClient
+  client: LettaiClient
   installed: InstalledUpdateInfo | null
   open: boolean
   onOpenChange: (open: boolean) => void

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // mailxapp.com: the official site and documentation, built by Astro into ./dist.
-  "name": "mailx-website",
+  // github.com/jacobs-256/LettAi: the official site and documentation, built by Astro into ./dist.
+  "name": "lettai-website",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-20",
   "assets": {
@@ -13,6 +13,6 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
-  "routes": [{ "pattern": "mailxapp.com", "custom_domain": true }],
+  "routes": [{ "pattern": "github.com/jacobs-256/LettAi", "custom_domain": true }],
   "observability": { "enabled": true }
 }

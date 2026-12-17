@@ -16,7 +16,7 @@ use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use super::{DELETE_UNDO_WINDOW, MailxCore};
+use super::{DELETE_UNDO_WINDOW, LettaiCore};
 use crate::{
     AppError, EmailDeletion, ErrorCode,
     accounts::{AccountService, sync_plan::SyncPlan},
@@ -232,7 +232,7 @@ enum Prepared {
     Read(Box<(BodyIdentity, Input)>),
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Status for a visible server message, independent of notification
     /// settings, unread flags, folder role and age. Cached complete MIME may
     /// be checked with any subject; missing bodies are fetched only when the

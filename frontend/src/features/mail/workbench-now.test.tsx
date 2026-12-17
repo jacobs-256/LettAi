@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockClient } from '@/lib/mock-client'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { withTitleBar } from '@/test/title-bar'
 import { searchFor } from '@/test/search'
 import { Toaster } from '@/components/ui/toast'
@@ -64,7 +64,7 @@ describe('Now page in the workbench', () => {
     const settings = await client.getSettings()
     let release!: () => void
     const held = new Promise<void>((resolve) => { release = resolve })
-    const slow: MailxClient = { ...client, getSettings: vi.fn(async () => { await held; return settings }) }
+    const slow: LettaiClient = { ...client, getSettings: vi.fn(async () => { await held; return settings }) }
     render(withTitleBar(<Workbench client={slow} />))
     await userEvent.click(await nav().findByRole('button', { name: '星标' }))
     await act(async () => release())
@@ -135,7 +135,7 @@ describe('Now page in the workbench', () => {
     const writeText = vi.fn()
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const base = await startOnNow()
-    const client: MailxClient = { ...base, getVerificationCode: vi.fn(base.getVerificationCode), copyVerificationCode: vi.fn(base.copyVerificationCode) }
+    const client: LettaiClient = { ...base, getVerificationCode: vi.fn(base.getVerificationCode), copyVerificationCode: vi.fn(base.copyVerificationCode) }
     render(<>{withTitleBar(<Workbench client={client} />)}<Toaster /></>)
     const section = await screen.findByRole('region', { name: '验证码' })
     await userEvent.click(await within(section).findByRole('button', { name: '复制验证码 482913' }))

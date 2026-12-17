@@ -11,7 +11,7 @@ int main(int argc, char **argv) {
     SecKeychainRef keychain = NULL;
     if (SecKeychainOpen(argv[1], &keychain) != errSecSuccess) return 2;
 
-    const char *service = "com.mailxapp.tests.development-signing";
+    const char *service = "com.lettai.tests.development-signing";
     const char *account = "synthetic-probe";
     const char *expected = "synthetic-value-only";
     UInt32 length = 0;
@@ -30,6 +30,6 @@ int main(int argc, char **argv) {
         SecKeychainItemFreeContent(NULL, password);
     }
     CFRelease(keychain);
-    printf("build=%d status=%d\n", MAILX_PROBE_VERSION, (int)status);
+    printf("build=%d status=%d\n", LETTAI_PROBE_VERSION, (int)status);
     return status == errSecSuccess ? 0 : 3;
 }

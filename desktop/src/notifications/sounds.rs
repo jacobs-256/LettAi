@@ -1,4 +1,4 @@
-//! MailX's own notification sounds, synthesized at play time: a few short sine
+//! LettAi's own notification sounds, synthesized at play time: a few short sine
 //! tones with soft envelopes. No audio files ship with the app, so there is no
 //! licensing to track and nothing to decode.
 //!
@@ -6,7 +6,7 @@
 //! so the two never play together.
 use std::{f32::consts::TAU, num::NonZero, time::Duration};
 
-use mailx_core::NotificationSound;
+use lettai_core::NotificationSound;
 
 const RATE: u32 = 44_100;
 /// Well below full scale: these play over whatever the user is listening to.

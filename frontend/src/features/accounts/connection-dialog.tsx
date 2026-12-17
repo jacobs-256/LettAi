@@ -5,7 +5,7 @@ import { Delayed } from '@/components/ui/delayed'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsLoadError, SettingsPage } from '@/features/settings/settings-layout'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { ConnectionForm } from './connection-form'
 import { EwsConnectionForm } from './ews-connection-form'
 import { Pop3ConnectionForm } from './pop3-connection-form'
@@ -14,7 +14,7 @@ import { ProviderBadge } from './provider-badge'
 import { useAccount } from './use-account'
 
 type ConnectionDialogProps = {
-  client: MailxClient
+  client: LettaiClient
   /** The account whose connection is edited; `null` keeps the dialog closed. */
   accountId: string | null
   onClose: () => void

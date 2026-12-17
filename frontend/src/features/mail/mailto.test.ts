@@ -3,7 +3,7 @@ import { isValidDraftAddress, parseMailtoUrl, sanitizeDraftRecipient, type Compo
 import sharedVectors from './__fixtures__/mailto-vectors.json'
 
 describe('mailto parsing and draft recipient sanitization', () => {
-  it('matches the shared mailto vector fixture used by mailx-core', () => {
+  it('matches the shared mailto vector fixture used by lettai-core', () => {
     for (const vector of sharedVectors as { name: string; input: string; expected: ComposePrefill | null }[]) {
       expect(parseMailtoUrl(vector.input), vector.name).toEqual(vector.expected)
     }

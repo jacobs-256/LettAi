@@ -3,7 +3,7 @@ title: Using the AI assistant
 description: Connect an AI provider or local model to ask about your mail, summarize long messages and help you write.
 ---
 
-AI in MailX is completely optional. If you don't add a provider, AI stays off and everything else works as usual. Before MailX sends any mail content to an AI provider for the first time, it asks for your consent, which you can revoke anytime in Settings.
+AI in LettAi is completely optional. If you don't add a provider, AI stays off and everything else works as usual. Before LettAi sends any mail content to an AI provider for the first time, it asks for your consent, which you can revoke anytime in Settings.
 
 ## Step 1: Connect an AI provider
 

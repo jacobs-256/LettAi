@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Account, ConnectionInput, Pop3Connection } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { Pop3PolicyFields } from './pop3-policy'
 import { testClient } from './test-fixtures'
 
@@ -27,13 +27,13 @@ function pop3Account(pop3: Partial<Pop3Connection> = {}): Extract<Account, { bac
   }
 }
 
-function renderFields(account: Extract<Account, { backend: 'pop3' }>, client: MailxClient) {
+function renderFields(account: Extract<Account, { backend: 'pop3' }>, client: LettaiClient) {
   const onSaved = vi.fn()
   render(<Pop3PolicyFields client={client} account={account} disabled={false} onSaved={onSaved} />)
   return { onSaved, client }
 }
 
-function sentConnection(client: MailxClient) {
+function sentConnection(client: LettaiClient) {
   const request = vi.mocked(client.updateConnection).mock.calls[0][0]
   return request.connection as ConnectionInput & { backend: string; pop3: Record<string, unknown> }
 }

@@ -23,30 +23,30 @@ describe('AppearanceSync', () => {
 
     await waitFor(() => expect(document.documentElement).toHaveClass('dark'))
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#16a34a')
-    expect(JSON.parse(localStorage.getItem('mailx.appearance') ?? 'null')).toEqual(appearance)
+    expect(JSON.parse(localStorage.getItem('lettai.appearance') ?? 'null')).toEqual(appearance)
   })
 
   it('imports the legacy theme once when no settings file exists yet', async () => {
-    localStorage.setItem('mailx.theme', 'dark')
+    localStorage.setItem('lettai.theme', 'dark')
     const client = testClient()
     vi.mocked(client.getSettings).mockResolvedValue({ effectiveLocale: 'zh-CN', revision: 0, settings: { profiles: { profiles: [], activeProfileId: null, shortcutSlots: [] }, general: { language: 'zh-CN', autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: false, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: DEFAULT_APPEARANCE, security: { remoteImages: 'ask', senderAvatars: false }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: false, senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false } }, translation: { provider: null, microsoftRegion: '', route: { kind: 'direct' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } }, stored: false, recovered: false })
     render(<AppearanceSync client={client} />)
 
-    await waitFor(() => expect(localStorage.getItem('mailx.theme')).toBeNull())
+    await waitFor(() => expect(localStorage.getItem('lettai.theme')).toBeNull())
     expect(client.updateSettings).toHaveBeenCalledOnce()
     expect(client.updateSettings).toHaveBeenCalledWith({ appearance: { ...DEFAULT_APPEARANCE, theme: 'dark' } })
     expect(document.documentElement).toHaveClass('dark')
   })
 
   it('leaves the legacy theme alone once settings are stored', async () => {
-    localStorage.setItem('mailx.theme', 'dark')
+    localStorage.setItem('lettai.theme', 'dark')
     const client = testClient()
     render(<AppearanceSync client={client} />)
 
     await waitFor(() => expect(client.getSettings).toHaveBeenCalled())
-    await waitFor(() => expect(localStorage.getItem('mailx.appearance')).not.toBeNull())
+    await waitFor(() => expect(localStorage.getItem('lettai.appearance')).not.toBeNull())
     expect(client.updateSettings).not.toHaveBeenCalled()
-    expect(localStorage.getItem('mailx.theme')).toBe('dark')
+    expect(localStorage.getItem('lettai.theme')).toBe('dark')
   })
 })
 

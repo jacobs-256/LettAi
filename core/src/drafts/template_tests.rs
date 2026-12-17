@@ -99,7 +99,7 @@ async fn template_names_subjects_and_bodies_are_validated() {
             id: Some(template.id.clone()),
             name: "Weekly".into(),
             subject: String::new(),
-            body_html: r#"<div data-mailx-signature="">Sig</div><p>Body</p>"#.into(),
+            body_html: r#"<div data-lettai-signature="">Sig</div><p>Body</p>"#.into(),
             staged_images: vec![],
             kept_attachments: None,
             staged_attachments: vec![],
@@ -108,7 +108,7 @@ async fn template_names_subjects_and_bodies_are_validated() {
     assert!(
         !state.templates[0]
             .body_html
-            .contains("data-mailx-signature")
+            .contains("data-lettai-signature")
     );
     assert_eq!(
         code(f.core.set_default_template(SetDefaultTemplateRequest {
@@ -506,17 +506,17 @@ async fn only_app_made_new_mail_counts_as_untouched_blank() {
 #[test]
 fn user_region_and_fingerprint_rules() {
     use super::super::body::{replace_user_region, untouched_fingerprint, user_region_html};
-    let reply = r#"<p>Mine</p><p></p><div data-mailx-signature="">Sig</div><p></p><p>On Monday, Bo wrote:</p><blockquote><p>Quoted</p></blockquote>"#;
+    let reply = r#"<p>Mine</p><p></p><div data-lettai-signature="">Sig</div><p></p><p>On Monday, Bo wrote:</p><blockquote><p>Quoted</p></blockquote>"#;
     assert_eq!(user_region_html(reply, DraftKind::Reply), "<p>Mine</p>");
     let replaced = replace_user_region(reply, Some("<p>T</p>"), DraftKind::Reply);
     assert!(
-        replaced.starts_with("<p>T</p><p></p><div data-mailx-signature"),
+        replaced.starts_with("<p>T</p><p></p><div data-lettai-signature"),
         "{replaced}"
     );
     assert!(replaced.ends_with("<blockquote><p>Quoted</p></blockquote>"));
     let cleared = replace_user_region(reply, None, DraftKind::Reply);
     assert!(
-        cleared.starts_with("<p></p><p></p><div data-mailx-signature"),
+        cleared.starts_with("<p></p><p></p><div data-lettai-signature"),
         "{cleared}"
     );
 
@@ -540,7 +540,7 @@ fn user_region_and_fingerprint_rules() {
         base,
         untouched_fingerprint(
             "Subject",
-            r#"<p>Hello world</p><div data-mailx-signature="x"><p>Sig</p></div>"#,
+            r#"<p>Hello world</p><div data-lettai-signature="x"><p>Sig</p></div>"#,
             0
         )
     );
@@ -562,14 +562,14 @@ fn user_region_and_fingerprint_rules() {
     // one counts (sending.md 17.11).
     let filled = untouched_fingerprint(
         "",
-        r#"<p><span data-mailx-var="recipientName" data-mailx-value="张三">张三</span>，您好</p>"#,
+        r#"<p><span data-lettai-var="recipientName" data-lettai-value="张三">张三</span>，您好</p>"#,
         0,
     );
     assert_eq!(
         filled,
         untouched_fingerprint(
             "",
-            r#"<p><span data-mailx-var="recipientName" data-mailx-value="李四">李四</span>，您好</p>"#,
+            r#"<p><span data-lettai-var="recipientName" data-lettai-value="李四">李四</span>，您好</p>"#,
             0
         )
     );
@@ -577,7 +577,7 @@ fn user_region_and_fingerprint_rules() {
         filled,
         untouched_fingerprint(
             "",
-            r#"<p><span data-mailx-var="recipientName" data-mailx-value="张三">张总</span>，您好</p>"#,
+            r#"<p><span data-lettai-var="recipientName" data-lettai-value="张三">张总</span>，您好</p>"#,
             0
         )
     );
@@ -586,7 +586,7 @@ fn user_region_and_fingerprint_rules() {
     assert_eq!(
         untouched_fingerprint(
             "周报 Weekly",
-            r#"<p>Hello <strong>世界</strong></p><p><img src="cid:a@b"></p><div data-mailx-signature=""><p>Sig</p></div>"#,
+            r#"<p>Hello <strong>世界</strong></p><p><img src="cid:a@b"></p><div data-lettai-signature=""><p>Sig</p></div>"#,
             0
         ),
         "5952ed82c2d206d6"
@@ -595,12 +595,12 @@ fn user_region_and_fingerprint_rules() {
     assert_eq!(
         untouched_fingerprint(
             "",
-            r#"<p><span data-mailx-var="today">今天日期</span>好</p>"#,
+            r#"<p><span data-lettai-var="today">今天日期</span>好</p>"#,
             0
         ),
         untouched_fingerprint(
             "",
-            r#"<p><span data-mailx-var="today">Today's date</span>好</p>"#,
+            r#"<p><span data-lettai-var="today">Today's date</span>好</p>"#,
             0
         )
     );

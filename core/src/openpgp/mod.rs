@@ -1,7 +1,7 @@
 //! OpenPGP key handling for the key manager (docs/architecture/openpgp.md):
 //! reading key files, keeping only verified self-signatures, merging updates
 //! into stored keys, and re-protecting imported secret keys with a passphrase
-//! MailX generates and keeps in the system secret store.
+//! LettAi generates and keeps in the system secret store.
 //!
 //! Nothing here touches storage or the secret store; `app/openpgp.rs` does.
 pub(crate) mod compose;
@@ -446,7 +446,7 @@ pub(crate) fn new_protection_passphrase() -> SecretValue {
 }
 
 /// Unlocks every secret packet with the user's `passphrase` (when protected)
-/// and locks them again with MailX's `protection` passphrase.
+/// and locks them again with LettAi's `protection` passphrase.
 pub(crate) fn reprotect(
     mut key: SignedSecretKey,
     passphrase: Option<&SecretValue>,

@@ -9,7 +9,6 @@ import type { Account, AccountRemoval, AccountSyncState, DefaultNetworkRoute } f
 import { Button } from '@/components/ui/button'
 import { Delayed } from '@/components/ui/delayed'
 import { toast } from '@/components/ui/toast'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import {
   Sidebar,
@@ -26,7 +25,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { SETTINGS_CARD_CLASS, SettingsDisclosure, SettingsGroup, SettingsLoadError, SettingsPage, SettingsRow } from '@/features/settings/settings-layout'
 import { useSettings, useUpdateLayout } from '@/features/settings/settings-queries'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { networkKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 import { sortAccountsForDisplay } from './account-order'
@@ -50,12 +49,12 @@ import { SenderAddresses } from './sender-addresses'
 import { useAccount } from './use-account'
 import { RemoveAccountDialog } from './remove-account-dialog'
 
-/** Where the dialog opens; without `accountId` it selects the first account. */
+/** Where the account page opens; without `accountId` it selects the first account. */
 export type AccountsTarget = { accountId?: string; section?: 'profiles' }
 
 type AccountsDialogProps = {
-  client: MailxClient
-  /** `null` keeps the dialog closed. */
+  client: LettaiClient
+  /** `null` keeps the page closed. */
   target: AccountsTarget | null
   accounts: Account[]
   /** Latest sync state by account id, to surface a stopped sync. */
@@ -67,9 +66,9 @@ type AccountsDialogProps = {
 }
 
 /**
- * Account management: the account list on the left, the selected account on
- * the right. The profile saves as it is edited; the connection is shown as a
- * summary and changed in its own dialog.
+ * Account management in the content island: the account list on the left, the
+ * selected account on the right. The profile saves as it is edited; the
+ * connection is shown as a summary and changed in its own dialog.
  */
 export function AccountsDialog({ client, target, accounts, syncStates, onClose, onAccountsChanged, onAddAccount, profiles }: AccountsDialogProps) {
   useTranslation()
@@ -116,22 +115,31 @@ export function AccountsDialog({ client, target, accounts, syncStates, onClose, 
     onAccountsChanged()
   }, [orderedAccounts, removedIds, implicitId, onAccountsChanged])
   useEffect(() => client.onAccountRemoved(removed), [client, removed])
+  useEffect(() => {
+    if (!target || removing) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const node = event.target
+      if (node instanceof Element && node.closest('[role="dialog"], [role="listbox"], [role="menu"]')) return
+      event.preventDefault()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [target, removing, onClose])
+
+  if (!target) return null
 
   return (
     <>
-      <Dialog open={target !== null} onOpenChange={(open, details) => {
-        // dnd-kit's keyboard sensor consumes the first Escape to cancel a drag.
-        if (details.reason === 'escape-key' && details.event.defaultPrevented) return
-        if (!open && !removing) onClose()
-      }}>
-        <DialogContent showCloseButton={!removing} className="flex h-[min(680px,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden rounded-2xl p-0 md:max-w-[780px] lg:max-w-[900px]">
-          <DialogDescription className="sr-only">{t('accounts:accountsDescription')}</DialogDescription>
-          {/* Narrow windows turn the account list into a top strip instead of hiding it. */}
-          <SidebarProvider className="settings-sidebar min-h-0 flex-1 flex-col md:flex-row">
-            <Sidebar collapsible="none"
-              className="h-auto w-full shrink-0 border-b pr-12 md:h-full md:w-(--sidebar-width) md:border-b-0 md:pr-0">
-              <SidebarHeader className="shrink-0 flex-row items-center justify-between gap-2 px-4 py-3 md:pt-5">
-                <DialogTitle className="min-w-0 text-base font-semibold">{t('accounts:emailAccounts')}</DialogTitle>
+      <div role="region" aria-labelledby="accounts-title" data-slot="accounts-pane" className="flex h-full min-h-0 w-full flex-col bg-background">
+        <p className="sr-only">{t('accounts:accountsDescription')}</p>
+        {/* Narrow windows turn the account list into a top strip instead of hiding it. */}
+        <SidebarProvider className="settings-sidebar min-h-0 flex-1 flex-col md:flex-row">
+          <Sidebar collapsible="none"
+            className="h-auto w-full shrink-0 border-b md:h-full md:w-(--sidebar-width) md:border-b-0">
+            <SidebarHeader className="shrink-0 flex-row items-center justify-between gap-2 px-4 py-3 md:pt-5">
+              <h2 id="accounts-title" className="min-w-0 text-base font-semibold">{t('accounts:emailAccounts')}</h2>
                 <Button variant="ghost" size="sm" disabled={removing} onClick={onAddAccount} className="text-primary hover:bg-sidebar-accent hover:text-primary">
                   <HugeiconsIcon icon={Add01Icon} aria-hidden />
                   {t('accounts:addAccountShort')}
@@ -175,7 +183,6 @@ export function AccountsDialog({ client, target, accounts, syncStates, onClose, 
               )}
             </Sidebar>
             <main className="flex min-h-0 min-w-0 flex-1 transform-gpu flex-col overflow-hidden bg-(--settings-canvas)">
-              <div aria-hidden className="hidden h-11 shrink-0 md:block" />
               <div data-slot="accounts-detail-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 md:pt-0">
                 {showProfiles && profiles ? (
                   <MailProfilesPage accounts={visibleAccounts} manager={profiles} />
@@ -214,8 +221,7 @@ export function AccountsDialog({ client, target, accounts, syncStates, onClose, 
               </div>
             </main>
           </SidebarProvider>
-        </DialogContent>
-      </Dialog>
+      </div>
       <ConnectionDialog
         client={client}
         accountId={editingConnection}
@@ -232,7 +238,7 @@ export function AccountsDialog({ client, target, accounts, syncStates, onClose, 
 }
 
 type AccountDetailProps = {
-  client: MailxClient
+  client: LettaiClient
   accountId: string
   sync: AccountSyncState | undefined
   profiles?: MailProfilesManager
@@ -425,7 +431,7 @@ function LoadedAccount({ client, account, sync, profiles, edits, holdEdits, drop
 }
 
 type ProfileEditorProps = {
-  client: MailxClient
+  client: LettaiClient
   account: Account
   profiles?: MailProfilesManager
   onSaved: (account: Account) => void
@@ -628,7 +634,7 @@ function AccountProfileMembership({ accountId, profiles }: { accountId: string; 
 }
 
 function AccountRouteDisclosure({ client, account, defaultNetworkRoute, disabled, onSaved }: {
-  client: MailxClient
+  client: LettaiClient
   account: Account
   defaultNetworkRoute?: DefaultNetworkRoute
   disabled: boolean

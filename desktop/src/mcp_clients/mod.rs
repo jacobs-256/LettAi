@@ -9,7 +9,7 @@ use crate::{
     state::DesktopState,
 };
 use base64::Engine;
-use mailx_core::{ApiResult, AppError, ErrorCode};
+use lettai_core::{ApiResult, AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Mutex};
@@ -238,10 +238,10 @@ fn entry(config: &McpClientConfig, id: McpAgentId) -> Value {
 
 fn json_path(id: McpAgentId, text: &str) -> Result<Vec<&'static str>, ()> {
     if id == McpAgentId::Zcode {
-        return Ok(vec!["mcp", "servers", "mailx"]);
+        return Ok(vec!["mcp", "servers", "lettai"]);
     }
     if id != McpAgentId::OpenCode {
-        return Ok(vec!["mcpServers", "mailx"]);
+        return Ok(vec!["mcpServers", "lettai"]);
     }
     let mcp = config_edit::json_entry(text, &["mcp"])?;
     // V1 stores server names directly under mcp. Keep an existing V1 layout.
@@ -255,9 +255,9 @@ fn json_path(id: McpAgentId, text: &str) -> Result<Vec<&'static str>, ()> {
             })
     });
     Ok(if legacy {
-        vec!["mcp", "mailx"]
+        vec!["mcp", "lettai"]
     } else {
-        vec!["mcp", "servers", "mailx"]
+        vec!["mcp", "servers", "lettai"]
     })
 }
 
@@ -311,7 +311,7 @@ fn snippet(id: McpAgentId, config: &McpClientConfig, text: Option<&str>) -> Stri
         // A dedicated overlay, documented by the official MCP client example.
         // This is not the mcpServers format used by Claude/Cursor.
         return format!(
-            "- insert:\n    - id: mailx-mcp\n      name: \"@deepseek-ai/dsh-mcp-client\"\n      config:\n        serverName: mailx\n        transport: stdio\n        command: {}\n        args: {}\n",
+            "- insert:\n    - id: lettai-mcp\n      name: \"@deepseek-ai/dsh-mcp-client\"\n      config:\n        serverName: lettai\n        transport: stdio\n        command: {}\n        args: {}\n",
             serde_json::to_string(&config.command).unwrap_or_default(),
             serde_json::to_string(&config.args).unwrap_or_default()
         );
@@ -322,12 +322,12 @@ fn snippet(id: McpAgentId, config: &McpClientConfig, text: Option<&str>) -> Stri
                 .and_then(|t| json_path(id, t).ok())
                 .is_some_and(|p| p.len() == 2)
         {
-            json!({"mcp":{"mailx":value}})
+            json!({"mcp":{"lettai":value}})
         } else {
-            json!({"mcp":{"servers":{"mailx":value}}})
+            json!({"mcp":{"servers":{"lettai":value}}})
         }
     } else {
-        json!({"mcpServers":{"mailx":value}})
+        json!({"mcpServers":{"lettai":value}})
     };
     serde_json::to_string_pretty(&wrapped).unwrap_or_default()
 }
@@ -428,10 +428,10 @@ fn import_url(id: McpAgentId, config: &McpClientConfig) -> Option<String> {
         percent_encoding::utf8_percent_encode(&encoded, percent_encoding::NON_ALPHANUMERIC);
     match id {
         McpAgentId::Cursor => Some(format!(
-            "cursor://anysphere.cursor-deeplink/mcp/install?name=mailx&config={encoded}"
+            "cursor://anysphere.cursor-deeplink/mcp/install?name=lettai&config={encoded}"
         )),
         McpAgentId::Trae => Some(format!(
-            "trae://trae.ai-ide/mcp-import?type=stdio&name=mailx&config={encoded}"
+            "trae://trae.ai-ide/mcp-import?type=stdio&name=lettai&config={encoded}"
         )),
         _ => None,
     }
@@ -657,7 +657,7 @@ mod tests {
     use std::path::Path;
     fn config() -> McpClientConfig {
         McpClientConfig {
-            command: "/Applications/邮件 Work/mailx-mcp".into(),
+            command: "/Applications/邮件 Work/lettai-mcp".into(),
             args: vec!["--discovery".into(), "/data/用户/mcp.json".into()],
             display: crate::mcp_sidecar::McpClientDisplay {
                 command: "bridge".into(),
@@ -712,7 +712,7 @@ mod tests {
         let snippet = snippet(McpAgentId::Zcode, &config(), None);
         assert_eq!(
             serde_json::from_str::<Value>(&snippet).unwrap(),
-            json!({"mcp":{"servers":{"mailx":entry(&config(), McpAgentId::Zcode)}}})
+            json!({"mcp":{"servers":{"lettai":entry(&config(), McpAgentId::Zcode)}}})
         );
         assert_eq!(
             modify(McpAgentId::Zcode, &config(), &locations, false, true),
@@ -730,7 +730,7 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(
             &path,
-            "{\"mcp\":{\"servers\":{\"mailx\":{\"type\":\"http\",\"url\":\"https://old.example/mcp\",\"enabled\":false,\"timeoutMs\":60000}}}}\n",
+            "{\"mcp\":{\"servers\":{\"lettai\":{\"type\":\"http\",\"url\":\"https://old.example/mcp\",\"enabled\":false,\"timeoutMs\":60000}}}}\n",
         )
         .unwrap();
         assert_eq!(
@@ -749,10 +749,10 @@ mod tests {
         assert!(!out.contains("https://old.example/mcp"));
         let repaired: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(
-            repaired["mcp"]["servers"]["mailx"]["enabled"],
+            repaired["mcp"]["servers"]["lettai"]["enabled"],
             Value::Bool(true)
         );
-        assert_eq!(repaired["mcp"]["servers"]["mailx"]["timeoutMs"], 60000);
+        assert_eq!(repaired["mcp"]["servers"]["lettai"]["timeoutMs"], 60000);
         assert_eq!(
             describe(McpAgentId::Zcode, &config(), Some(&locations)).configuration,
             "configured"
@@ -792,7 +792,7 @@ mod tests {
         );
     }
     #[test]
-    fn preserves_existing_config_repeats_and_removes_only_mailx() {
+    fn preserves_existing_config_repeats_and_removes_only_lettai() {
         let dir = tempfile::tempdir().unwrap();
         let locations = locations(dir.path());
         let path = locations.codex.join("config.toml");
@@ -829,7 +829,7 @@ mod tests {
         let locations = locations(dir.path());
         let path = locations.codex.join("config.toml");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path,"[mcp_servers.mailx]\nurl = \"https://old.example/mcp\"\nbearer_token_env_var = \"TOKEN\"\ntool_timeout_sec = 120\n").unwrap();
+        std::fs::write(&path,"[mcp_servers.lettai]\nurl = \"https://old.example/mcp\"\nbearer_token_env_var = \"TOKEN\"\ntool_timeout_sec = 120\n").unwrap();
         assert_eq!(
             describe(McpAgentId::Codex, &config(), Some(&locations)).configuration,
             "conflict"
@@ -860,7 +860,7 @@ mod tests {
         let path = locations.opencode.join("opencode.jsonc");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path,r#"{ // keep
-            "mcp":{"servers":{"mailx":{"type":"remote","url":"https://old.example/mcp","headers":{"Authorization":"secret"},"timeout":{"execution":120000}}}}
+            "mcp":{"servers":{"lettai":{"type":"remote","url":"https://old.example/mcp","headers":{"Authorization":"secret"},"timeout":{"execution":120000}}}}
         }"#).unwrap();
         assert_eq!(
             modify(McpAgentId::OpenCode, &config(), &locations, true, false),
@@ -910,15 +910,15 @@ mod tests {
                 "{\"mcp\":{\"other\":{\"type\":\"local\"}}}"
             )
             .unwrap(),
-            vec!["mcp", "mailx"]
+            vec!["mcp", "lettai"]
         );
         assert_eq!(
             json_path(McpAgentId::OpenCode, "{\"mcp\":{\"servers\":{}}}").unwrap(),
-            vec!["mcp", "servers", "mailx"]
+            vec!["mcp", "servers", "lettai"]
         );
         assert_eq!(
             json_path(McpAgentId::OpenCode, "{}").unwrap(),
-            vec!["mcp", "servers", "mailx"]
+            vec!["mcp", "servers", "lettai"]
         );
     }
     #[test]
@@ -996,7 +996,7 @@ mod tests {
 
         std::fs::write(
             &path,
-            "mcp_servers:\n  mailx:\n    url: \"https://old.example/mcp\"\n    ssl_verify: false\n    enabled: false\n    timeout: 180\n    tools:\n      exclude: [mailx_outbox_send]\n",
+            "mcp_servers:\n  lettai:\n    url: \"https://old.example/mcp\"\n    ssl_verify: false\n    enabled: false\n    timeout: 180\n    tools:\n      exclude: [lettai_outbox_send]\n",
         )
         .unwrap();
         assert_eq!(
@@ -1016,7 +1016,7 @@ mod tests {
         assert!(!repaired.contains("ssl_verify"));
         assert!(repaired.contains("enabled: true"));
         assert!(repaired.contains("timeout: 180"));
-        assert!(repaired.contains("mailx_outbox_send"));
+        assert!(repaired.contains("lettai_outbox_send"));
         assert_eq!(
             describe(McpAgentId::Hermes, &config(), Some(&locations)).configuration,
             "configured"
@@ -1092,7 +1092,7 @@ mod tests {
         assert!(resolve_hermes_path(home, false, |_| None).is_err());
     }
     #[test]
-    fn kimi_code_writes_user_level_mcp_json_and_removes_only_mailx() {
+    fn kimi_code_writes_user_level_mcp_json_and_removes_only_lettai() {
         let dir = tempfile::tempdir().unwrap();
         let locations = locations(dir.path());
         let path = locations.path(McpAgentId::KimiCode).unwrap().unwrap();
@@ -1113,7 +1113,7 @@ mod tests {
         assert_eq!(
             agent.snippet,
             serde_json::to_string_pretty(
-                &json!({"mcpServers":{"mailx":entry(&config(), McpAgentId::KimiCode)}})
+                &json!({"mcpServers":{"lettai":entry(&config(), McpAgentId::KimiCode)}})
             )
             .unwrap()
         );
@@ -1151,7 +1151,7 @@ mod tests {
         let locations = locations(dir.path());
         let path = locations.path(McpAgentId::KimiCode).unwrap().unwrap();
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, "{\"mcpServers\":{\"mailx\":{\"command\":\"old\",\"args\":[],\"url\":\"https://old.example/mcp\",\"bearerTokenEnvVar\":\"KIMI_TOKEN\",\"environment_id\":\"remote-box\",\"enabled\":false,\"enabledTools\":[\"mailx_mail_search\"]}}}").unwrap();
+        std::fs::write(&path, "{\"mcpServers\":{\"lettai\":{\"command\":\"old\",\"args\":[],\"url\":\"https://old.example/mcp\",\"bearerTokenEnvVar\":\"KIMI_TOKEN\",\"environment_id\":\"remote-box\",\"enabled\":false,\"enabledTools\":[\"lettai_mail_search\"]}}}").unwrap();
         assert_eq!(
             describe(McpAgentId::KimiCode, &config(), Some(&locations)).configuration,
             "conflict"
@@ -1170,7 +1170,7 @@ mod tests {
         assert!(saved.get("bearerTokenEnvVar").is_none());
         assert!(saved.get("environment_id").is_none());
         assert_eq!(saved["enabled"], Value::Bool(true));
-        assert_eq!(saved["enabledTools"], json!(["mailx_mail_search"]));
+        assert_eq!(saved["enabledTools"], json!(["lettai_mail_search"]));
         assert_eq!(saved["command"], config().command);
         assert_eq!(saved["args"], json!(config().args));
         assert_eq!(

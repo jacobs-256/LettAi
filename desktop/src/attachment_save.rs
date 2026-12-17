@@ -10,7 +10,7 @@ use std::{
     sync::Mutex,
 };
 
-use mailx_core::{AppError, ErrorCode};
+use lettai_core::{AppError, ErrorCode};
 use uuid::Uuid;
 
 const MAX_REVEAL_TOKENS: usize = 64;

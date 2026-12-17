@@ -4,13 +4,13 @@
 
 ## 1. 所有权与目录
 
-桌面使用以产品名命名的 `MailX` user-data-dir（Tauri `app_data_dir()` 的同级目录，不含 identifier）；路径由宿主注入，不在仓库或当前工作目录存生产数据。未来 Web 使用容器 `/data`。每个目录加实例锁，桌面、server 和 MCP bridge 不得各自打开独立写入核心。SQLite 位于本地磁盘，不能把运行中的数据库放在 NFS / SMB 共享目录。
+桌面使用以产品名命名的 `LettAi` user-data-dir（Tauri `app_data_dir()` 的同级目录，不含 identifier）；路径由宿主注入，不在仓库或当前工作目录存生产数据。未来 Web 使用容器 `/data`。每个目录加实例锁，桌面、server 和 MCP bridge 不得各自打开独立写入核心。SQLite 位于本地磁盘，不能把运行中的数据库放在 NFS / SMB 共享目录。
 
 ```text
 user-data-dir/
-  mailx.sqlite3             # 账号、邮件缓存、草稿、发送队列、整理状态与全文索引
-  mailx.sqlite3-wal / -shm  # SQLite 管理的运行文件
-  mailx.lock                # 核心实例持有的文件锁
+  lettai.sqlite3             # 账号、邮件缓存、草稿、发送队列、整理状态与全文索引
+  lettai.sqlite3-wal / -shm  # SQLite 管理的运行文件
+  lettai.lock                # 核心实例持有的文件锁
   blobs/<前两位>/<SHA-256>  # 原始 MIME、草稿附件与发送快照
   image-cache/              # 已验证的远程图片与头像，可清理
   settings.json             # 应用偏好，不存邮箱凭证
@@ -111,7 +111,7 @@ Web 在 M5 增加单管理员认证、Session 与 TOTP 恢复码表；不为未�
 
 - 当前连接设置外键校验和 `busy_timeout`，启用 WAL 与默认 `synchronous=NORMAL` 以降低高频同步、标记和索引更新的落盘写放大；待执行 schema 迁移及涉及不可逆外部副作用的持久屏障（SMTP `DATA` 发送前的 `outbox.data_started_at` 与 `250 OK` 后的 `accept` 提交、IMAP 已发送副本 `APPEND` 前的 `copy_attempts` 认领、POP3 `DELE`/`QUIT` 删信账本认领与标记、保存至本机文件夹权威副本、IMAP 首次移动锚点，以及跨 `SecretStore` 的 `credential_journal` / `secret_gc` / 别名发信 / OpenPGP 密钥 / 端到端同步凭据提交）均通过顶层 RAII 守卫临时提升至 `synchronous=FULL` 后恢复原级别（见 [ADR 0002](../adr/0002-stack-and-storage.md)）。
 - 网络、MIME 大文件解析和模型请求不能占用数据库事务；主写连接与只读快照连接池（`ReadServicePool`）的 `rusqlite` 调用均隔离到宿主阻塞执行器，避免阻塞异步任务。
-- 当前 blob 先写临时文件、同步并原子重命名，文件持久化后短事务写入正文、parts、preview 与 ready；已存在哈希复用。正常业务删除（移除账号、删除目录、本地永久删除、草稿/模板/签名与已发送快照释放）在同一事务内将待回收哈希记入 `blob_retirements`（v54）。启动持目录独占锁、后台任务开始前执行 `recover_bodies()`：清理 `.mailx-blob-*.tmp` 临时文件；对未引用且命中 `blob_retirements` 的哈希直接删除并清除退役票据（容忍文件已不存在，并同步结算仍被其他记录共享引用的退役票据）；对未登记退役记录的孤儿哈希文件不直接删除，而是原子移入 `blobs/orphans/<YYYYMMDD>/` 隔离区并记录诊断事件，满 30 天后再清理（若 `message_bodies` 与分片目录同时为空则跳过隔离区清理）；全程不跟随符号链接。运行期自动淘汰、配额与 LRU 仍保持关闭。
+- 当前 blob 先写临时文件、同步并原子重命名，文件持久化后短事务写入正文、parts、preview 与 ready；已存在哈希复用。正常业务删除（移除账号、删除目录、本地永久删除、草稿/模板/签名与已发送快照释放）在同一事务内将待回收哈希记入 `blob_retirements`（v54）。启动持目录独占锁、后台任务开始前执行 `recover_bodies()`：清理 `.lettai-blob-*.tmp` 临时文件；对未引用且命中 `blob_retirements` 的哈希直接删除并清除退役票据（容忍文件已不存在，并同步结算仍被其他记录共享引用的退役票据）；对未登记退役记录的孤儿哈希文件不直接删除，而是原子移入 `blobs/orphans/<YYYYMMDD>/` 隔离区并记录诊断事件，满 30 天后再清理（若 `message_bodies` 与分片目录同时为空则跳过隔离区清理）；全程不跟随符号链接。运行期自动淘汰、配额与 LRU 仍保持关闭。
 - 正文提交与对应全文索引在同一事务更新；已有数据的索引由后台分批补建。索引是派生数据，可以重建。
 - 后续 GC 不删除被草稿、outbox 或备份引用的 blob；写信附件落地后，启动 GC 把 `draft_attachments` 与尚未释放的 outbox 快照算作存活引用（内嵌图片的记录同样算，包括暂未被正文引用、尚待清理的）。已发送快照在服务器对上后只清空引用，文件由下次启动 GC 回收。磁盘满时不清理用户未发送草稿来给邮件缓存腾空间。
 
@@ -209,7 +209,7 @@ Web 在 M5 增加单管理员认证、Session 与 TOTP 恢复码表；不为未�
 
 ## 7. 备份协议（后续）
 
-备份方案优先采用停机路径：暂停并等待任务退出 → 关闭所有数据库连接 → 复制完整数据目录 → 输出版本、文件清单与校验和。不能只复制运行中的 `mailx.sqlite3`，也不能把备份目录直接放回当前运行目录覆盖。
+备份方案优先采用停机路径：暂停并等待任务退出 → 关闭所有数据库连接 → 复制完整数据目录 → 输出版本、文件清单与校验和。不能只复制运行中的 `lettai.sqlite3`，也不能把备份目录直接放回当前运行目录覆盖。
 
 后续在线备份采用 SQLite Backup API 生成数据库快照，同时冻结 blob 删除并复制快照引用的不可变文件；两者都完成后才能标记备份成功。[SQLite Backup API](https://www.sqlite.org/backup.html)。
 

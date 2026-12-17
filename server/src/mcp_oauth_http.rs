@@ -1,4 +1,4 @@
-//! HTTP handlers for MailX's built-in MCP OAuth 2.1 Authorization Server,
+//! HTTP handlers for LettAi's built-in MCP OAuth 2.1 Authorization Server,
 //! RFC 7591 Dynamic Client Registration (DCR), interactive consent endpoints,
 //! RFC 7009 token revocation, and user self-service OAuth client APIs.
 
@@ -28,7 +28,7 @@ use crate::auth::mcp_oauth::{
 use crate::auth::{AuthError, SESSION_COOKIE_NAME, extract_cookie};
 use crate::config::McpOAuthMode;
 use crate::state::AppState;
-use mailx_core::{AppError, ErrorCode};
+use lettai_core::{AppError, ErrorCode};
 
 const MAX_OAUTH_FORM_BYTES: usize = 16 * 1024;
 const MAX_DCR_BODY_BYTES: usize = 16 * 1024;
@@ -178,7 +178,7 @@ fn oauth_token_err_response(status: StatusCode, err: &str, description: &str) ->
     if status == StatusCode::UNAUTHORIZED {
         resp.headers_mut().insert(
             header::WWW_AUTHENTICATE,
-            header::HeaderValue::from_static("Basic realm=\"mailx-mcp-oauth\""),
+            header::HeaderValue::from_static("Basic realm=\"lettai-mcp-oauth\""),
         );
     }
     resp
@@ -273,7 +273,7 @@ pub async fn handle_dcr_register(
         &state.config,
     );
     if let Err(retry_after) = state.dcr_rate_limiter.check_and_record(&ip) {
-        eprintln!("[mailx-mcp-oauth] register status=429 reason=rate_limited");
+        eprintln!("[lettai-mcp-oauth] register status=429 reason=rate_limited");
         let mut resp = oauth_token_err_response(
             StatusCode::TOO_MANY_REQUESTS,
             "invalid_request",
@@ -331,7 +331,7 @@ pub async fn handle_dcr_register(
     {
         Ok(reg) => {
             eprintln!(
-                "[mailx-mcp-oauth] register status=201 client_id={} host={} auth={}",
+                "[lettai-mcp-oauth] register status=201 client_id={} host={} auth={}",
                 reg.client_id, host_summary, reg.token_endpoint_auth_method
             );
             cors_json_response(
@@ -342,13 +342,13 @@ pub async fn handle_dcr_register(
         }
         Err(AuthError::Validation(msg)) => {
             eprintln!(
-                "[mailx-mcp-oauth] register status=400 host={} reason={}",
+                "[lettai-mcp-oauth] register status=400 host={} reason={}",
                 host_summary, msg
             );
             oauth_token_err_response(StatusCode::BAD_REQUEST, "invalid_redirect_uri", &msg)
         }
         Err(AuthError::RateLimited { retry_after_secs }) => {
-            eprintln!("[mailx-mcp-oauth] register status=429 reason=dcr_pool_full");
+            eprintln!("[lettai-mcp-oauth] register status=429 reason=dcr_pool_full");
             let mut resp = oauth_token_err_response(
                 StatusCode::TOO_MANY_REQUESTS,
                 "invalid_request",
@@ -361,7 +361,7 @@ pub async fn handle_dcr_register(
         }
         Err(err) => {
             eprintln!(
-                "[mailx-mcp-oauth] register status=500 reason={}",
+                "[lettai-mcp-oauth] register status=500 reason={}",
                 err.message()
             );
             oauth_token_err_response(
@@ -417,7 +417,7 @@ async fn validate_authorize_request(
 
     if client.registration_source == "manual" && client.owner_user_id.as_deref() != Some(user_id) {
         return Err(AuthError::Validation(
-            "This OAuth client belongs to another MailX account".to_owned(),
+            "This OAuth client belongs to another LettAi account".to_owned(),
         ));
     }
 
@@ -577,7 +577,7 @@ pub async fn handle_authorize_context(
         })),
         Err(err) => {
             eprintln!(
-                "[mailx-mcp-oauth] authorize_context status=400 reason={}",
+                "[lettai-mcp-oauth] authorize_context status=400 reason={}",
                 err.message()
             );
             auth_err_response(err)
@@ -650,7 +650,7 @@ pub async fn handle_authorize_decision(
             pairs.push(("state", st));
         }
         eprintln!(
-            "[mailx-mcp-oauth] authorize_decision approved=false client_id={} host={}",
+            "[lettai-mcp-oauth] authorize_decision approved=false client_id={} host={}",
             valid.client.client_id, valid.redirect_host
         );
         return match append_redirect_query(&valid.redirect_uri, &pairs) {
@@ -665,17 +665,17 @@ pub async fn handle_authorize_decision(
             .await
         {
             Ok(snap) => {
-                if let Ok(val) = serde_json::to_value(mailx_core::SettingsChanged {
+                if let Ok(val) = serde_json::to_value(lettai_core::SettingsChanged {
                     revision: snap.revision,
                 }) {
-                    runtime.emit_sse("mailx://settings-changed", val);
+                    runtime.emit_sse("lettai://settings-changed", val);
                 }
                 let mcp_status = if state.config.remote_mcp_enabled && snap.settings.mcp.enabled {
                     json!({ "state": "running", "clients": [] })
                 } else {
                     json!({ "state": "off" })
                 };
-                runtime.emit_sse("mailx://mcp-status-changed", mcp_status);
+                runtime.emit_sse("lettai://mcp-status-changed", mcp_status);
             }
             Err(err) => return api_err(StatusCode::INTERNAL_SERVER_ERROR, err),
         }
@@ -718,7 +718,7 @@ pub async fn handle_authorize_decision(
         pairs.push(("state", st));
     }
     eprintln!(
-        "[mailx-mcp-oauth] authorize_decision approved=true client_id={} host={} pkce={}",
+        "[lettai-mcp-oauth] authorize_decision approved=true client_id={} host={} pkce={}",
         client_id, redirect_host, has_pkce
     );
     match append_redirect_query(&redirect_uri, &pairs) {
@@ -890,7 +890,7 @@ pub async fn handle_token(
     let grant_type = form.remove("grant_type").unwrap_or_default();
     if !matches!(grant_type.as_str(), "authorization_code" | "refresh_token") {
         eprintln!(
-            "[mailx-mcp-oauth] token grant={grant_type} status=400 reason=unsupported_grant_type"
+            "[lettai-mcp-oauth] token grant={grant_type} status=400 reason=unsupported_grant_type"
         );
         return oauth_token_err_response(
             StatusCode::BAD_REQUEST,
@@ -909,7 +909,7 @@ pub async fn handle_token(
         Ok(c) => c,
         Err(err) => {
             eprintln!(
-                "[mailx-mcp-oauth] token grant={grant_type} client_id={} status=401 reason=invalid_client",
+                "[lettai-mcp-oauth] token grant={grant_type} client_id={} status=401 reason=invalid_client",
                 client_id
             );
             return map_oauth_token_error(err);
@@ -979,7 +979,7 @@ pub async fn handle_token(
     match res {
         Ok(issued) => {
             eprintln!(
-                "[mailx-mcp-oauth] token grant={grant_type} client_id={} status=200 user_id={}",
+                "[lettai-mcp-oauth] token grant={grant_type} client_id={} status=200 user_id={}",
                 client.client_id, issued.user_id
             );
             let mut body = json!({
@@ -999,7 +999,7 @@ pub async fn handle_token(
         }
         Err(err) => {
             eprintln!(
-                "[mailx-mcp-oauth] token grant={grant_type} client_id={} status=400 err={err:?}",
+                "[lettai-mcp-oauth] token grant={grant_type} client_id={} status=400 err={err:?}",
                 client.client_id
             );
             map_oauth_token_error(err)
@@ -1070,7 +1070,7 @@ pub async fn handle_revoke(
         client.client_id
     };
 
-    eprintln!("[mailx-mcp-oauth] revoke client_id={client_id} status=200");
+    eprintln!("[lettai-mcp-oauth] revoke client_id={client_id} status=200");
     cors_json_response(StatusCode::OK, "no-store", json!({}))
 }
 
@@ -1170,12 +1170,12 @@ mod tests {
     fn builtin_state(data_dir: &std::path::Path) -> Arc<AppState> {
         let dir = data_dir.to_string_lossy().into_owned();
         let cfg = ServerConfig::from_lookup(move |k| match k {
-            "MAILX_DATA_DIR" => Some(dir.clone()),
-            "MAILX_MASTER_KEY" => Some("ab".repeat(32)),
-            "MAILX_PUBLIC_ORIGIN" => Some(PUBLIC_ORIGIN.to_owned()),
-            "MAILX_REMOTE_MCP_ENABLED" | "MAILX_MCP_OAUTH_DCR_ENABLED" => Some("true".to_owned()),
-            "MAILX_MCP_OAUTH_MODE" => Some("builtin".to_owned()),
-            "MAILX_MCP_OAUTH_DCR_ALLOWED_HOSTS" => {
+            "LETTAI_DATA_DIR" => Some(dir.clone()),
+            "LETTAI_MASTER_KEY" => Some("ab".repeat(32)),
+            "LETTAI_PUBLIC_ORIGIN" => Some(PUBLIC_ORIGIN.to_owned()),
+            "LETTAI_REMOTE_MCP_ENABLED" | "LETTAI_MCP_OAUTH_DCR_ENABLED" => Some("true".to_owned()),
+            "LETTAI_MCP_OAUTH_MODE" => Some("builtin".to_owned()),
+            "LETTAI_MCP_OAUTH_DCR_ALLOWED_HOSTS" => {
                 Some("oauth-redirect.googleusercontent.com".to_owned())
             }
             _ => None,
@@ -1907,12 +1907,12 @@ mod tests {
         let static_str = static_dir.to_string_lossy().into_owned();
         let config = |remote_enabled| {
             ServerConfig::from_lookup(|k| match k {
-                "MAILX_DATA_DIR" => Some(data_str.clone()),
-                "MAILX_STATIC_DIR" => Some(static_str.clone()),
-                "MAILX_MASTER_KEY" => Some("ab".repeat(32)),
-                "MAILX_PUBLIC_ORIGIN" => Some(PUBLIC_ORIGIN.to_owned()),
-                "MAILX_REMOTE_MCP_ENABLED" if remote_enabled => Some("true".to_owned()),
-                "MAILX_MCP_OAUTH_MODE" if remote_enabled => Some("builtin".to_owned()),
+                "LETTAI_DATA_DIR" => Some(data_str.clone()),
+                "LETTAI_STATIC_DIR" => Some(static_str.clone()),
+                "LETTAI_MASTER_KEY" => Some("ab".repeat(32)),
+                "LETTAI_PUBLIC_ORIGIN" => Some(PUBLIC_ORIGIN.to_owned()),
+                "LETTAI_REMOTE_MCP_ENABLED" if remote_enabled => Some("true".to_owned()),
+                "LETTAI_MCP_OAUTH_MODE" if remote_enabled => Some("builtin".to_owned()),
                 _ => None,
             })
             .unwrap()

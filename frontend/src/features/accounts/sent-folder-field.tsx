@@ -6,7 +6,7 @@ import { folderLabel } from '@/features/mail/mailbox'
 import type { Account, Folder } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 
 const DEFAULT = '__default__'
@@ -17,7 +17,7 @@ function optionLabel(folder: Folder) {
 }
 
 export function SentFolderField({ client, account, value, onChange, error }: {
-  client: MailxClient; account: Account; value: string | null; onChange: (id: string | null) => void; error: string | null
+  client: LettaiClient; account: Account; value: string | null; onChange: (id: string | null) => void; error: string | null
 }) {
   const query = useQuery({
     queryKey: [...mailKeys.tree(), account.id, account.mailboxSourceId],

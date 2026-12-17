@@ -32,8 +32,8 @@ pub struct ShowDraftInput {
 pub(super) fn register(tools: &mut Tools) {
     let show = ToolSpec::new::<ShowInAppInput, ShowEmailOutput>(
         "show_in_app",
-        "Show a message or draft in MailX",
-        "Bring MailX to the front and open one message (emailId) or one draft's editor (draftId) for the \
+        "Show a message or draft in LettAi",
+        "Bring LettAi to the front and open one message (emailId) or one draft's editor (draftId) for the \
          user. It changes nothing and never sends, but it moves the user's focus, so call it only when \
          they asked to see it. Unknown and out-of-scope ids are both notFound. Details: help.",
         Annotations::READ_ONLY,

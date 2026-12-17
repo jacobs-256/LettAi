@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/toast'
 import type { ActionItemExportInput, ActionItemKind, DetectedActionItem, EmailSummary } from '@/generated/accounts'
-import { clientFailure, type ClientFailure, type MailxClient, type NativeCalendarCapabilities } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient, type NativeCalendarCapabilities } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 
 function toDatetimeLocalValue(iso: string | null, allDay: boolean): string {
@@ -48,7 +48,7 @@ export function ActionItemDialog({
   onClose,
   onAdded,
 }: {
-  client: MailxClient
+  client: LettaiClient
   emailSummary: EmailSummary
   item: DetectedActionItem | null
   onClose: () => void
@@ -74,7 +74,7 @@ function ActionItemDialogBody({
   onClose,
   onAdded,
 }: {
-  client: MailxClient
+  client: LettaiClient
   emailSummary: EmailSummary
   item: DetectedActionItem
   onClose: () => void

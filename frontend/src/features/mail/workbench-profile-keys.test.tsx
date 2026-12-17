@@ -73,7 +73,7 @@ async function setup(os: HostOs, desktop: boolean) {
   if (os === 'macos') {
     vi.mocked(desktopMenu.listMenuWindows).mockResolvedValue([])
     vi.mocked(desktopMenu.listenToMenuEvent).mockImplementation((name, run, subscribed) => {
-      if (name === 'mailx://app-menu-action') {
+      if (name === 'lettai://app-menu-action') {
         dispatchMacMenu = run as (id: string) => void
         subscribed?.()
       }

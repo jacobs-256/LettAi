@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use mailx_core::SupportedLocale;
+use lettai_core::SupportedLocale;
 use serde::Deserialize;
 use tauri::{
     AppHandle, Manager,
@@ -17,7 +17,7 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{background, foreground, unread};
 
-const ID: &str = "mailx-tray";
+const ID: &str = "lettai-tray";
 
 #[derive(Default)]
 pub(crate) struct TrayState {
@@ -208,7 +208,7 @@ fn create(app: &AppHandle, labels: &Labels) -> tauri::Result<TrayMenu> {
     TrayIconBuilder::with_id(ID)
         .icon(image)
         .icon_as_template(cfg!(target_os = "macos"))
-        .tooltip("MailX")
+        .tooltip("LettAi")
         .menu(&menu)
         .show_menu_on_left_click(!cfg!(target_os = "windows"))
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -331,7 +331,7 @@ pub(crate) async fn repaint(app: &AppHandle) -> crate::badge::Painted {
 /// Starts flashing the tray icon for new mail when the setting is on, the
 /// mail would be announced (notifications on, account not muted) and the
 /// main window is not in front. Windows only; elsewhere it does nothing.
-pub(crate) fn new_mail(app: &AppHandle, mail: &mailx_core::NewMail) {
+pub(crate) fn new_mail(app: &AppHandle, mail: &lettai_core::NewMail) {
     #[cfg(target_os = "windows")]
     {
         let app = app.clone();
@@ -372,7 +372,7 @@ pub(crate) fn stop_flashing(app: &AppHandle) {
 }
 
 /// Turning the flash (or notifications) off also stops a flash in progress.
-pub(crate) fn settings_changed(app: &AppHandle, snapshot: &mailx_core::SettingsSnapshot) {
+pub(crate) fn settings_changed(app: &AppHandle, snapshot: &lettai_core::SettingsSnapshot) {
     let notifications = &snapshot.settings.notifications;
     if !notifications.enabled || !notifications.tray_flash {
         stop_flashing(app);
@@ -411,7 +411,7 @@ mod windows_icon {
     }
 
     /// The notification area's icon size in pixels: 16 at 100% scaling,
-    /// 20 at 125%, 24 at 150%, 32 at 200%. Read once, at the scaling MailX
+    /// 20 at 125%, 24 at 150%, 32 at 200%. Read once, at the scaling LettAi
     /// started with.
     #[allow(unsafe_code)]
     fn tray_size() -> usize {
@@ -490,7 +490,7 @@ mod windows_icon {
             return Painted::Absent;
         };
         let tooltip = if unread == 0 {
-            "MailX".to_owned()
+            "LettAi".to_owned()
         } else {
             labels.unread.replace("{count}", &unread.to_string())
         };

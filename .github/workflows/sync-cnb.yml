@@ -1,10 +1,10 @@
 # Mirrors this repository's branches and tags to CNB
-# (https://cnb.cool/NIEEX/MailX), which serves code and release binaries for
+# (https://cnb.cool/jacobs-256/LettAi), which serves code and release binaries for
 # users in mainland China. GitHub stays the source of record, so every ref is
 # force-pushed and the mirror is never ahead.
 #
 # Needs CNB_TOKEN in the `cnb-mirror` environment (scoped to `main` and `v*`
-# tags) with write access to NIEEX/MailX. The destination is fixed to the
+# tags) with write access to jacobs-256/LettAi. The destination is fixed to the
 # upstream repository so forks never publish there.
 name: Sync CNB
 
@@ -29,7 +29,7 @@ permissions:
 jobs:
   mirror:
     name: Push refs to CNB
-    if: github.repository == 'GuqierMcl/MailX'
+    if: github.repository == 'jacobs-256/LettAi'
     runs-on: ubuntu-24.04
     environment: cnb-mirror
     timeout-minutes: 15
@@ -49,7 +49,7 @@ jobs:
             exit 0
           fi
 
-          git remote add cnb "https://cnb:${CNB_TOKEN}@cnb.cool/NIEEX/MailX.git"
+          git remote add cnb "https://cnb:${CNB_TOKEN}@cnb.cool/jacobs-256/LettAi.git"
 
           # A push never removes a ref, so a deleted branch or tag has to be
           # deleted on the mirror explicitly. Ignore failures when the deleted

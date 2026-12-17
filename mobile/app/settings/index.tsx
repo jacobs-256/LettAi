@@ -16,24 +16,24 @@ import type {
   RemoteImagePolicy,
   SwipeAction,
   ThemeMode,
-} from "@mailx/generated/accounts";
+} from "@lettai/generated/accounts";
 
 import {
   GlassButton,
   GlassPillGroup,
 } from "@/components/glass/GlassPrimitives";
 import { formatMobileError } from "@/lib/errors";
-import { useMailxApp } from "@/state/app-context";
-import { useMailxTheme } from "@/theme/theme-context";
+import { useLettaiApp } from "@/state/app-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 const SWIPE_OPTIONS: SwipeAction[] = ["archive", "read", "star", "delete", "none"];
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
-  const { palette } = useMailxTheme();
+  const { palette } = useLettaiTheme();
   const { settings, patchSettings, hostStatus, accounts, showToast } =
-    useMailxApp();
+    useLettaiApp();
   const isZh = i18n.language.startsWith("zh");
 
   const current = settings?.settings;
@@ -344,7 +344,7 @@ export default function SettingsScreen() {
         {/* Version footer */}
         <View style={styles.footer}>
           <Text style={[styles.footerText, { color: palette.textSubtle }]}>
-            MailX Mobile 0.1.0 · Core {hostStatus?.coreVersion ?? "—"}
+            LettAi Mobile 0.1.0 · Core {hostStatus?.coreVersion ?? "—"}
           </Text>
         </View>
       </ScrollView>

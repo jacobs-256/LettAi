@@ -1,6 +1,6 @@
 import { host } from '@/lib/host'
 
-export const ONBOARDING_COMPLETED_KEY = 'mailx.onboarding.completed'
+export const ONBOARDING_COMPLETED_KEY = 'lettai.onboarding.completed'
 
 export function isOnboardingCompleted(): boolean {
   try {

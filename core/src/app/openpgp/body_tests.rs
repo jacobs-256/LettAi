@@ -81,8 +81,8 @@ fn decrypted_html_and_its_images_reach_the_isolated_reader() {
         .unwrap();
     assert!(html.contains("<b>plan</b>"));
     // Links and images are slots the host binds.
-    assert!(html.contains("data-mailx-link"), "{html}");
-    assert!(html.contains("data-mailx-cid"), "{html}");
+    assert!(html.contains("data-lettai-link"), "{html}");
+    assert!(html.contains("data-lettai-cid"), "{html}");
     let links = fx
         ._runtime
         .block_on(fx.core.openpgp_body_links(binding.clone()))

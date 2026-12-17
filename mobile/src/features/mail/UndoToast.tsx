@@ -4,12 +4,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 
 import { GlassButton, GlassSurface } from "@/components/glass/GlassPrimitives";
-import { useMailxApp } from "@/state/app-context";
-import { useMailxTheme } from "@/theme/theme-context";
+import { useLettaiApp } from "@/state/app-context";
+import { useLettaiTheme } from "@/theme/theme-context";
 
 export function UndoToast({ bottomOffset = 16 }: { bottomOffset?: number }) {
-  const { undoToast, dismissToast } = useMailxApp();
-  const { palette } = useMailxTheme();
+  const { undoToast, dismissToast } = useLettaiApp();
+  const { palette } = useLettaiTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);

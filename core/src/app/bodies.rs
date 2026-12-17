@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::MailxCore;
+use super::LettaiCore;
 use crate::net::images::ImageFetchError;
 use crate::{
     AppError, ErrorCode,
@@ -150,7 +150,7 @@ impl BodyBinding {
         }
     }
 
-    fn remote_slots(&self, core: &MailxCore) -> Result<&[RemoteImageSlot], AppError> {
+    fn remote_slots(&self, core: &LettaiCore) -> Result<&[RemoteImageSlot], AppError> {
         // Recheck identity even on a cached lookup. Parsing happens once per
         // document, outside the account-service lock, only after an image request.
         let html = {
@@ -261,7 +261,7 @@ fn read_links(
     }))
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Enumerate already-cached links for a trusted host without loading HTML.
     /// An unbound outdated cache may rebuild locally; a supplied document binding
     /// must still be current and is never silently rebound. Missing bodies never download.

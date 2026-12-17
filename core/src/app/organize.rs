@@ -2,7 +2,7 @@
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
-use super::{FlagChange, MailxCore, MessageFlag};
+use super::{FlagChange, LettaiCore, MessageFlag};
 use crate::events::{CoreEvent, MailChangeSource, MailStateChangeKind, MailStateChanged};
 use crate::storage::archives::{ArchiveEffects, ArchiveEntry, ArchiveKey};
 use crate::{AppError, ErrorCode};
@@ -106,7 +106,7 @@ impl From<crate::storage::LocalChange> for FlagChange {
     }
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Each field is committed independently, with bounded per-item results.
     /// The account service lock is held for the batch; notifications and
     /// background write-back wakeups occur only after it is released.

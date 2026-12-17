@@ -1,7 +1,7 @@
 //! Settings retrieval and patch commands with synchronized core/host side effects.
 
-use mailx_core::secrets::SecretValue;
-use mailx_core::{AccountAuthenticationSummary, AppError, SettingsPatch, SettingsSnapshot};
+use lettai_core::secrets::SecretValue;
+use lettai_core::{AccountAuthenticationSummary, AppError, SettingsPatch, SettingsSnapshot};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -148,7 +148,7 @@ pub(crate) async fn dispatch<C: HostRpcContext>(
         ),
         "network_test_route" => Some(
             async {
-                let args: WriteArgs<mailx_core::NetworkRouteTestInput> = parse_args(payload)?;
+                let args: WriteArgs<lettai_core::NetworkRouteTestInput> = parse_args(payload)?;
                 let core = ctx.core()?;
                 to_json(core.test_network_route(args.request).await?)
             }
@@ -164,8 +164,8 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use mailx_core::{
-        AiService, AppError, ErrorCode, MailxCore, RemoteImagePolicy, SecuritySettings,
+    use lettai_core::{
+        AiService, AppError, ErrorCode, LettaiCore, RemoteImagePolicy, SecuritySettings,
         SettingsPatch, SettingsStore, assistant::Assistant,
     };
 
@@ -176,7 +176,7 @@ mod tests {
     impl TempDir {
         fn new() -> Self {
             let path = std::env::temp_dir()
-                .join(format!("mailx-host-rpc-settings-{}", uuid::Uuid::new_v4()));
+                .join(format!("lettai-host-rpc-settings-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&path).unwrap();
             Self(path)
         }
@@ -194,14 +194,14 @@ mod tests {
     }
 
     impl HostRpcContext for SettingsOnlyCtx {
-        fn core(&self) -> Result<MailxCore, AppError> {
+        fn core(&self) -> Result<LettaiCore, AppError> {
             Err(AppError::new(ErrorCode::StorageUnavailable))
         }
 
         async fn run_core<T, F>(&self, _op: F) -> Result<T, AppError>
         where
             T: Send + 'static,
-            F: FnOnce(&MailxCore) -> Result<T, AppError> + Send + 'static,
+            F: FnOnce(&LettaiCore) -> Result<T, AppError> + Send + 'static,
         {
             Err(AppError::new(ErrorCode::StorageUnavailable))
         }

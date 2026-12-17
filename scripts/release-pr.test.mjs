@@ -13,7 +13,7 @@ describe("classifyReleaseChange", () => {
 
   /** A git repository holding a small two-member project at 0.1.0, on `main`. */
   function repository() {
-    const dir = mkdtempSync(join(tmpdir(), "mailx-release-pr-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "lettai-release-pr-test-"));
     dirs.push(dir);
     const git = gitIn(dir);
     const write = (file, text) => {
@@ -29,11 +29,11 @@ describe("classifyReleaseChange", () => {
     write("package.json", `{\n  "name": "root",\n  "version": "0.1.0",\n  "repository": "https://example.test/o/r.git",\n  "workspaces": ["frontend"]\n}\n`);
     write("frontend/package.json", `{\n  "name": "fe",\n  "version": "0.1.0",\n  "dependencies": { "x": "1.0.0" }\n}\n`);
     write("Cargo.toml", `[workspace]\nmembers = ["core", "desktop"]\n\n[workspace.package]\nversion = "0.1.0"\n`);
-    write("core/Cargo.toml", `[package]\nname = "mailx-core"\nversion.workspace = true\n`);
-    write("desktop/Cargo.toml", `[package]\nname = "mailx-desktop"\nversion.workspace = true\n`);
+    write("core/Cargo.toml", `[package]\nname = "lettai-core"\nversion.workspace = true\n`);
+    write("desktop/Cargo.toml", `[package]\nname = "lettai-desktop"\nversion.workspace = true\n`);
     write(
       "Cargo.lock",
-      `version = 4\n\n[[package]]\nname = "mailx-core"\nversion = "0.1.0"\n\n[[package]]\nname = "mailx-desktop"\nversion = "0.1.0"\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n`,
+      `version = 4\n\n[[package]]\nname = "lettai-core"\nversion = "0.1.0"\n\n[[package]]\nname = "lettai-desktop"\nversion = "0.1.0"\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n`,
     );
     write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n- A change.\n");
     write("src/main.rs", "fn main() {}\n");
@@ -71,7 +71,7 @@ describe("classifyReleaseChange", () => {
   test("changing a member manifest is not", () => {
     const repo = repository();
     repo.bump("0.2.0");
-    repo.write("core/Cargo.toml", `[package]\nname = "mailx-core"\nversion.workspace = true\n\n[dependencies]\nevil = "1"\n`);
+    repo.write("core/Cargo.toml", `[package]\nname = "lettai-core"\nversion.workspace = true\n\n[dependencies]\nevil = "1"\n`);
     expect(classifyReleaseChange(repo.git, repo.base, repo.commit("x")).release).toBe(false);
   });
 

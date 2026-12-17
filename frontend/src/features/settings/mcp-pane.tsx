@@ -14,7 +14,7 @@ import { useMcpStatus } from '@/features/mcp/use-mcp-status'
 import { WebInstanceSecuritySummary, WebRemoteMcpOAuthClients, WebRemoteMcpTokens } from '@/features/web-auth/web-account-security'
 import { WebInstanceSecurityContext } from '@/features/web-auth/web-instance-security-context'
 import { supports } from '@/lib/host'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { settingsKeys } from '@/lib/query-client'
 import { mcpClientSnippet } from '@/features/mcp/client-snippet'
 import { errorText } from '@/i18n/errors'
@@ -23,7 +23,7 @@ import { useSettings } from './settings-queries'
 import { McpAgentSetup } from './mcp-agent-setup'
 import { McpFeedback } from './mcp-feedback'
 
-export function McpPane({ client }: { client: MailxClient }) {
+export function McpPane({ client }: { client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const security = useContext(WebInstanceSecurityContext)

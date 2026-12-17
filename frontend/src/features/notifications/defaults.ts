@@ -9,7 +9,7 @@ export function effectiveNotificationScope(
   return notifications.priorityOnly ? 'priorityOnly' : 'all'
 }
 
-/** Same as the core's defaults: on, with previews, quiet while MailX is in front, no tray flash. */
+/** Same as the core's defaults: on, with previews, quiet while LettAi is in front, no tray flash. */
 export const DEFAULT_NOTIFICATIONS: NotificationSettings = {
   enabled: true,
   showPreview: true,

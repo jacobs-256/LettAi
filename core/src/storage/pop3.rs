@@ -350,7 +350,7 @@ impl Storage {
     }
 }
 
-/// One row of the UIDL ledger: what the server has offered and what MailX did
+/// One row of the UIDL ledger: what the server has offered and what LettAi did
 /// with it. `state` moves only along the transitions in the architecture note.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pop3LedgerRow {
@@ -421,7 +421,7 @@ pub(crate) struct Pop3DueDeletion {
 
 /// The outcome of one reconciliation: how many issued deletions the server
 /// confirmed, how many it rolled back, and how many messages left the server
-/// without MailX deleting them.
+/// without LettAi deleting them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Pop3DeletionConfirmation {
     pub confirmed: u32,
@@ -664,14 +664,14 @@ impl Storage {
     /// message is detached from the server; one the server still lists was
     /// rolled back by a failed `QUIT` and returns to `delete_pending`. Any
     /// other row that was present before and is gone now was removed by
-    /// something other than MailX: it becomes `gone` and its local copy is
+    /// something other than LettAi: it becomes `gone` and its local copy is
     /// detached, so it is neither fetched back nor treated as still on the
     /// server.
     ///
     /// A row the user deleted locally is not "gone" when it disappears — its
     /// copy lives in a local folder and the server's copy may simply have been
     /// deleted there too. A `delete_issued` row still takes part in the
-    /// confirmation, because MailX issued that deletion itself.
+    /// confirmation, because LettAi issued that deletion itself.
     ///
     /// Only rows of the same identity kind take part: a `UIDL` listing says
     /// nothing about rows keyed by a fingerprint, and vice versa.
@@ -1170,7 +1170,7 @@ mod tests {
     /// server deletion, which only a UIDL-capable server may keep.
     fn database() -> (TempDir, Connection) {
         let directory = TempDir::new().unwrap();
-        let mut db = Connection::open(directory.path().join("mailx.sqlite3")).unwrap();
+        let mut db = Connection::open(directory.path().join("lettai.sqlite3")).unwrap();
         migrations::apply(&mut db, MIGRATIONS).unwrap();
         db.pragma_update(None, "foreign_keys", true).unwrap();
         db.execute(

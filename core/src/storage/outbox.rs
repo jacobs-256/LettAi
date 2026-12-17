@@ -528,7 +528,7 @@ impl Storage {
             .ok_or_else(|| AppError::new(ErrorCode::NotFound))
     }
 
-    /// The name the user gave an account in MailX.
+    /// The name the user gave an account in LettAi.
     pub(crate) fn account_display_name(
         &self,
         account_id: &str,
@@ -1474,7 +1474,7 @@ impl Storage {
             });
         }
         // Shift active retry windows forward by offline downtime so closing
-        // MailX across days does not burn the 24-hour active retry budget.
+        // LettAi across days does not burn the 24-hour active retry budget.
         let retrying: Vec<(String, String, String)> = {
             let mut stmt = tx.prepare(
                 "SELECT id, retry_started_at, updated_at FROM outbox

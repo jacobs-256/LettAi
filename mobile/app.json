@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "MailX",
-    "slug": "mailx",
-    "scheme": "mailx",
+    "name": "LettAi",
+    "slug": "lettai",
+    "scheme": "lettai",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -14,13 +14,13 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.mailxapp.mobile",
+      "bundleIdentifier": "com.lettai.mobile",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.mailxapp.mobile",
+      "package": "com.lettai.mobile",
       "adaptiveIcon": {
         "foregroundImage": "../branding/mobile/ios/AppIcon-512@2x.png",
         "backgroundColor": "#ffffff"

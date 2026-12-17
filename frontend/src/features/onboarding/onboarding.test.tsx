@@ -64,7 +64,7 @@ describe('Welcome Island onboarding', () => {
     expect(screen.queryByRole('list', { name: '邮件列表' })).not.toBeInTheDocument()
 
     await act(async () => { resolveAccounts([]) })
-    expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 MailX' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 LettAi' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: '邮箱导航' })).not.toBeInTheDocument()
   })
 
@@ -80,7 +80,7 @@ describe('Welcome Island onboarding', () => {
     renderWorkbench(client)
 
     // Act 1: Welcome prologue
-    expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 MailX' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 LettAi' })).toBeInTheDocument()
     expect(screen.getByText('本地存储')).toBeInTheDocument()
     expect(screen.getByText('钥匙串加密')).toBeInTheDocument()
     expect(screen.getByText('AI 原生协同')).toBeInTheDocument()
@@ -91,8 +91,8 @@ describe('Welcome Island onboarding', () => {
     await addManualAccountInline('hello@example.com', '工作主箱')
 
     // Act 3: Automatically advances to AI step without opening AccountsDialog, showing live sync pill
-    expect(await screen.findByRole('heading', { level: 2, name: '点亮 MailX 的 AI 能力' })).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: '邮箱账号' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 2, name: '点亮 LettAi 的 AI 能力' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '邮箱账号' })).not.toBeInTheDocument()
     expect(screen.getByText(/已连接 hello@example\.com/)).toBeInTheDocument()
 
     // Connect a built-in AI provider (preset collapses name & URL, exposes API key upfront)
@@ -107,14 +107,14 @@ describe('Welcome Island onboarding', () => {
     await userEvent.click(translateCheckbox)
     expect(translateCheckbox).toBeChecked()
 
-    await userEvent.click(screen.getByRole('button', { name: '启用 AI 并进入 MailX' }))
+    await userEvent.click(screen.getByRole('button', { name: '启用 AI 并进入 LettAi' }))
     await waitFor(() => expect(grantConsent).toHaveBeenCalledOnce())
 
     // Curtain-call finale echoes the connected mailbox and AI assistant and waits for user entry
     expect(await screen.findByRole('heading', { level: 1, name: '一切就绪，祝你使用愉快' })).toBeInTheDocument()
     expect(screen.getByText('hello@example.com 已连接')).toBeInTheDocument()
     expect(screen.getByText('OpenAI 助手已就绪')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '轻点任意处，进入 MailX' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '轻点任意处，进入 LettAi' })).toBeInTheDocument()
     expect(localStorage.getItem(ONBOARDING_COMPLETED_KEY)).toBe('1')
 
     // Pressing Enter glides smoothly into the workbench on Now page
@@ -132,7 +132,7 @@ describe('Welcome Island onboarding', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: '开始使用' }))
     await addManualAccountInline('skip@example.com', '日常邮箱')
-    await screen.findByRole('heading', { level: 2, name: '点亮 MailX 的 AI 能力' })
+    await screen.findByRole('heading', { level: 2, name: '点亮 LettAi 的 AI 能力' })
     await userEvent.click(screen.getByRole('button', { name: '稍后配置，先看邮件' }))
 
     // Mail-only curtain-call finale waits for clicking anywhere on screen
@@ -170,11 +170,11 @@ describe('Welcome Island onboarding', () => {
     await screen.findByRole('list', { name: '邮件列表' })
 
     await userEvent.click(screen.getByRole('button', { name: '设置' }))
-    const dialog = await screen.findByRole('dialog', { name: '设置' })
+    const dialog = await screen.findByRole('region', { name: '设置' })
     await userEvent.click(within(dialog).getByRole('button', { name: '关于' }))
     await userEvent.click(await within(dialog).findByRole('button', { name: /重新体验欢迎引导/ }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 MailX' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 LettAi' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '开始使用' }))
     expect(await screen.findByText('已连接 2 个邮箱')).toBeInTheDocument()
 
@@ -199,7 +199,7 @@ describe('Welcome Island onboarding', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: '开始使用' }))
     await addManualAccountInline('calm@example.com', '静音邮箱')
-    await screen.findByRole('heading', { level: 2, name: '点亮 MailX 的 AI 能力' })
+    await screen.findByRole('heading', { level: 2, name: '点亮 LettAi 的 AI 能力' })
     await userEvent.click(screen.getByRole('button', { name: '稍后配置，先看邮件' }))
 
     expect(await screen.findByRole('navigation', { name: '邮箱导航' })).toBeInTheDocument()

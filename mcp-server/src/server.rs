@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use mailx_core::tools::Tools;
+use lettai_core::tools::Tools;
 use rmcp::RoleServer;
 use rmcp::ServiceExt as _;
 use rmcp::service::Peer;
@@ -14,7 +14,7 @@ use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
 
 use crate::discovery::{self, DISCOVERY_VERSION, Discovery};
-use crate::handler::MailxMcp;
+use crate::handler::LettaiMcp;
 use crate::handshake::{HandshakeError, server_handshake};
 use crate::ipc::{Listener, Stream};
 use crate::limited::{LimitedRead, MAX_MESSAGE_BYTES};
@@ -44,7 +44,7 @@ pub struct McpConfig {
     pub data_dir: PathBuf,
     /// The shared tool layer; the server serves `Audience::Mcp`.
     pub tools: Arc<Tools>,
-    /// Whether connected clients may use `mailx_mail_trash`.
+    /// Whether connected clients may use `lettai_mail_trash`.
     pub allow_trash: bool,
 }
 
@@ -131,7 +131,7 @@ impl McpHandle {
         }
     }
 
-    /// Updates whether connected clients may list and call `mailx_mail_trash`.
+    /// Updates whether connected clients may list and call `lettai_mail_trash`.
     /// Live sessions get `notifications/tools/list_changed` when the value
     /// actually changes, so a client that cached `tools/list` refreshes itself.
     pub async fn set_allow_trash(&self, allow_trash: bool) {
@@ -349,18 +349,18 @@ async fn run_connection(mut stream: Stream, token: String, tools: Arc<Tools>, sh
     {
         Ok(guard) => guard,
         Err(HandshakeError::Busy | HandshakeError::BadToken) => {
-            eprintln!("[mailx-mcp] connection refused");
+            eprintln!("[lettai-mcp] connection refused");
             return;
         }
         Err(_) => return,
     };
     let connection_id = uuid::Uuid::new_v4().simple().to_string();
-    let handler = MailxMcp::new(tools, shared, connection_id, guard.id);
+    let handler = LettaiMcp::new(tools, shared, connection_id, guard.id);
     serve_stream(handler, stream).await;
     drop(guard);
 }
 
-async fn serve_stream<S>(handler: MailxMcp, stream: S)
+async fn serve_stream<S>(handler: LettaiMcp, stream: S)
 where
     S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
 {

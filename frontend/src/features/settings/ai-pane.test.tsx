@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { render, screen, waitFor, within } from '@/test/render'
 import { testClient } from '@/features/accounts/test-fixtures'
 import type { AiCatalog, AiConnectionState, AiModel, AiState, SaveAiConnection } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { AiPane } from './ai-pane'
 import { QuickAiSetupDialog } from './ai-provider-dialog'
 import { AiProviderIcon } from './ai-provider-icon'
@@ -23,7 +23,7 @@ const CATALOG: AiCatalog = {
   ],
   updatedAt: null, stale: false, refreshError: null,
 }
-const failure = (code: 'aiKeyRejected' | 'aiModelNotFound' | 'aiNetwork') => new MailxClientError({ code, message: 'x', field: null })
+const failure = (code: 'aiKeyRejected' | 'aiModelNotFound' | 'aiNetwork') => new LettaiClientError({ code, message: 'x', field: null })
 const connection = (over: Partial<AiConnectionState> = {}): AiConnectionState => ({
   id: 'c1', providerId: 'openai', name: 'OpenAI', protocol: 'openaiCompatible', baseUrl: 'https://api.openai.com/v1', useProxy: false, hasKey: true, ...over,
 })

@@ -40,7 +40,7 @@ AiModelRef {
 
 - 删除连接时同时删除它的密钥；默认模型或翻译模型指向它时分别清空。读取设置时，指向不存在连接的默认模型或翻译模型同样清空。
 - AI 服务（`AiService`）由设置、`SecretStore` 和数据目录构建，**不依赖邮件库**，邮件库打开失败时仍可使用。
-- 密钥存 `SecretStore`：`mailx/ai/<connectionId>/api-key`；自定义请求头值：`mailx/ai/<connectionId>/headers`（JSON 键值表，整体加密存储，不返回给界面）；AI 代理密码：`mailx/ai/proxy-password`。没有任何接口返回密钥或请求头明文值，只返回是否已设置及请求头名称。密钥必须是可打印 ASCII（它要放进 HTTP 头），最长 4096 字节；密钥可以为空（本机的 Ollama、LM Studio、Magpie 不需要）。自定义请求头拒绝 `Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`Accept-Encoding` 等传输头，并在标准认证头之后附加。
+- 密钥存 `SecretStore`：`lettai/ai/<connectionId>/api-key`；自定义请求头值：`lettai/ai/<connectionId>/headers`（JSON 键值表，整体加密存储，不返回给界面）；AI 代理密码：`lettai/ai/proxy-password`。没有任何接口返回密钥或请求头明文值，只返回是否已设置及请求头名称。密钥必须是可打印 ASCII（它要放进 HTTP 头），最长 4096 字节；密钥可以为空（本机的 Ollama、LM Studio、Magpie 不需要）。自定义请求头拒绝 `Host`、`Content-Length`、`Transfer-Encoding`、`Connection`、`Accept-Encoding` 等传输头，并在标准认证头之后附加。
 - macOS 上所有密钥都在同一个钥匙串条目里（[凭据保险库](secret-vault.md)），增加连接不会增加授权弹窗。
 
 ## 3. 接口地址与网络

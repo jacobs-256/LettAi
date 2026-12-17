@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockClient } from '@/lib/mock-client'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { SyncBackupPane } from './sync-backup-pane'
 
 const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
@@ -75,11 +75,11 @@ describe('SyncBackupPane', () => {
     await userEvent.click(screen.getByRole('button', { name: 'CNB' }))
     expect(await screen.findByText('CNB 仓库')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('访问令牌（Token）'), 'cnb_secret_tok')
-    await userEvent.type(screen.getByLabelText('仓库'), 'alice/mailx-backup')
+    await userEvent.type(screen.getByLabelText('仓库'), 'alice/lettai-backup')
     await userEvent.type(screen.getByLabelText('同步密码'), 'cnb-vault-pass')
     await userEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(screen.getByText(/备份保存在 CNB/)).toBeInTheDocument())
-    expect(screen.getByText('alice/mailx-backup (mailx/mailx-sync.v1.json)')).toBeInTheDocument()
+    expect(screen.getByText('alice/lettai-backup (lettai/lettai-sync.v1.json)')).toBeInTheDocument()
   })
 
   it('requires explicit confirmation before enabling unencrypted HTTP inside WebDAV setup modal', async () => {
@@ -103,7 +103,7 @@ describe('SyncBackupPane', () => {
     expect(screen.getByTestId('e2ee-dangerous-badge')).toBeInTheDocument()
   })
 
-  it('completes one-step provider setup, runs sync now and restore from remote, and handles local .mailxbak backup', async () => {
+  it('completes one-step provider setup, runs sync now and restore from remote, and handles local .lettaibak backup', async () => {
     const client = createMockClient()
     const restoreSpy = vi.spyOn(client, 'e2eeSyncRestoreFromRemote')
     render(<SyncBackupPane client={client} />)
@@ -131,7 +131,7 @@ describe('SyncBackupPane', () => {
     await waitFor(() => expect(restoreSpy).toHaveBeenCalledOnce())
     expect(await screen.findByText(/已从云端同步库恢复本机配置/)).toBeInTheDocument()
 
-    // Top-card local `.mailxbak` export dialog
+    // Top-card local `.lettaibak` export dialog
     await userEvent.click(screen.getByRole('button', { name: '导出' }))
     const passInput = await screen.findByPlaceholderText('输入备份加密密码')
     const confirmInput = screen.getByPlaceholderText('再次输入以确认')
@@ -140,13 +140,13 @@ describe('SyncBackupPane', () => {
     await userEvent.click(screen.getByRole('button', { name: '导出备份…' }))
     expect(await screen.findByText('加密备份文件已导出。')).toBeInTheDocument()
 
-    // Top-card local `.mailxbak` restore dialog shows decoupled source appVersion, source kind & device ID
+    // Top-card local `.lettaibak` restore dialog shows decoupled source appVersion, source kind & device ID
     await userEvent.click(screen.getByRole('button', { name: '恢复' }))
     const restorePass = await screen.findByPlaceholderText('输入备份加密密码')
     await userEvent.type(restorePass, 'backup-secret-1')
     await userEvent.click(screen.getByRole('button', { name: '解密并预览' }))
     const previewMeta = await screen.findByTestId('e2ee-preview-meta')
-    expect(previewMeta).toHaveTextContent('MailX v0.8.0')
+    expect(previewMeta).toHaveTextContent('LettAi v0.8.0')
     expect(previewMeta).toHaveTextContent('手动加密备份')
     expect(previewMeta).toHaveTextContent('dev_mock0001')
     await userEvent.click(screen.getByRole('button', { name: '确认恢复' }))
@@ -192,7 +192,7 @@ describe('SyncBackupPane', () => {
     // Saving writes the same phrase with its explanation.
     await userEvent.click(screen.getByRole('button', { name: '保存为文件' }))
     await waitFor(() => expect(saveSpy).toHaveBeenCalledOnce())
-    expect(saveSpy.mock.calls[0][0]).toContain('MailX 同步恢复密钥')
+    expect(saveSpy.mock.calls[0][0]).toContain('LettAi 同步恢复密钥')
     expect(saveSpy.mock.calls[0][0]).toContain('actual')
     expect(await screen.findByText('恢复密钥已保存到你选择的位置。')).toBeInTheDocument()
     const recoveryDialog = screen.getByTestId('e2ee-recovery-words').closest<HTMLElement>('[role="dialog"]')
@@ -218,7 +218,7 @@ describe('SyncBackupPane', () => {
     expect(await screen.findByText('同步密码已重设，本机保持解锁。')).toBeInTheDocument()
   })
 
-  it('opens a .mailxbak archive with its recovery key instead of the passphrase', async () => {
+  it('opens a .lettaibak archive with its recovery key instead of the passphrase', async () => {
     const client = createMockClient()
     const previewSpy = vi.spyOn(client, 'e2eeBackupPreview')
     render(<SyncBackupPane client={client} />)
@@ -239,7 +239,7 @@ describe('SyncBackupPane', () => {
     const client = createMockClient()
     const disconnectSpy = vi.spyOn(client, 'e2eeSyncDisconnect')
     vi.spyOn(client, 'e2eeSyncSetupOrUnlock').mockRejectedValueOnce(
-      new MailxClientError({
+      new LettaiClientError({
         code: 'syncDirectoryMissing',
         message: '远端父目录不存在且服务端不允许自动创建，请先在网盘网页或客户端中手动创建该文件夹。',
         field: null,
@@ -276,7 +276,7 @@ describe('SyncBackupPane', () => {
     expect(screen.getByRole('switch', { name: /Path-Style/ })).toHaveAttribute('aria-checked', 'true')
 
     await userEvent.type(screen.getByLabelText('Endpoint 地址'), 'https://s3.example.com')
-    await userEvent.type(screen.getByLabelText('Bucket'), 'mailx-vault')
+    await userEvent.type(screen.getByLabelText('Bucket'), 'lettai-vault')
     await userEvent.type(screen.getByLabelText('Access Key ID'), 'ak_123')
 
     // Probing an empty remote switches passphrase field to new-vault creation with confirmation.

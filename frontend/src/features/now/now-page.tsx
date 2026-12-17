@@ -12,7 +12,7 @@ import { toast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
 import { errorDetail } from '@/i18n/errors'
 import { latestSettingsSnapshot } from '@/lib/settings-cache'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
 import { useSettings, useUpdateNow } from '@/features/settings/settings-queries'
@@ -52,11 +52,49 @@ import { useModuleOrder } from './modules/use-module-order'
 const UNREAD_QUERY = emailQuery({ folderRole: 'inbox', archive: 'exclude', unread: true, limit: UNREAD_ROWS })
 /** Unread priority mail in the unified inbox, surfaced ahead of general unread mail. */
 const PRIORITY_UNREAD_QUERY = emailQuery({ folderRole: 'inbox', archive: 'exclude', unread: true, priority: true, limit: UNREAD_ROWS })
-/** Compact secondary modules that can pair side-by-side on wide screens when adjacent. */
-const PAIRABLE_MODULES = new Set<NowModuleId>(['drafts', 'attachments'])
+/** How many of 12 columns a module wants. Alerts stay a full row; the rest share a row in pairs. */
+const PREFERRED_SPAN: Record<NowModuleId, number> = {
+  attention: 12,
+  codes: 6,
+  drafts: 6,
+  away: 6,
+  inbox: 6,
+  cleanup: 6,
+  activity: 12,
+  attachments: 6,
+}
+
+const SPAN_CLASS: Record<number, string> = {
+  6: 'xl:col-span-6',
+  12: 'xl:col-span-12',
+}
+
+/** Packs modules into full-width rows, stretching a short last row so nothing sits in a hole. */
+function moduleSpans(modules: NowModule[]): Map<NowModuleId, string> {
+  const placed: { id: NowModuleId; span: number }[] = []
+  let row: { id: NowModuleId; span: number }[] = []
+  let used = 0
+  const flush = () => {
+    if (row.length === 0) return
+    const slack = 12 - used
+    if (slack > 0) row[row.length - 1] = { ...row[row.length - 1], span: row[row.length - 1].span + slack }
+    placed.push(...row)
+    row = []
+    used = 0
+  }
+  for (const module of modules) {
+    const span = PREFERRED_SPAN[module.id]
+    if (used > 0 && used + span > 12) flush()
+    row.push({ id: module.id, span })
+    used += span
+    if (used === 12) flush()
+  }
+  flush()
+  return new Map(placed.map((item) => [item.id, SPAN_CLASS[item.span]]))
+}
 
 export type NowPageProps = {
-  client: MailxClient
+  client: LettaiClient
   /** In the user's display order. */
   accounts: Account[]
   accountIds?: string[] | null
@@ -95,7 +133,7 @@ export type NowPageProps = {
  * column, vertically centred while it is shorter than the island and
  * scrolling when taller. Sections appear only with content.
  */
-export const NOW_AI_PROMPT_DISMISSED_KEY = 'mailx.now.aiPromptDismissed'
+export const NOW_AI_PROMPT_DISMISSED_KEY = 'lettai.now.aiPromptDismissed'
 
 function readAiPromptDismissed(): boolean {
   try { return localStorage.getItem(NOW_AI_PROMPT_DISMISSED_KEY) === '1' } catch { return false }
@@ -295,24 +333,17 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
     }
     if (module.hasContent(moduleData)) visibleModules.push(module)
   }
-  // Adjacent compact modules pair into two columns on wide screens without changing order.
-  const paired = new Set<NowModuleId>()
-  for (let i = 0; i < visibleModules.length - 1; i += 1) {
-    const current = visibleModules[i]
-    const following = visibleModules[i + 1]
-    if (PAIRABLE_MODULES.has(current.id) && PAIRABLE_MODULES.has(following.id)) {
-      paired.add(current.id)
-      paired.add(following.id)
-      i += 1
-    }
-  }
+  // Activity sits under the greeting at full width, outside the paired rows.
+  const activity = visibleModules.find((module) => module.id === 'activity')
+  const layoutModules = visibleModules.filter((module) => module.id !== 'activity')
+  const spans = moduleSpans(layoutModules)
   const blocks: ReactNode[] = []
   let errorRendered = false
-  for (const module of visibleModules) {
+  const renderModule = (module: NowModule, className: string | undefined) => {
     if (errorAt.has(module.id)) {
       errorRendered = true
       blocks.push(
-        <div key="overview-error" {...motionProps(mode, next(), 'px-3 lg:col-span-2')}>
+        <div key="overview-error" {...motionProps(mode, next(), 'px-3 xl:col-span-12')}>
           <ErrorNotice message={t('now:overviewFailed')} detail={errorDetail(overview.error)} actionLabel={t('now:retry')} onAction={() => void overview.refetch()} actionDisabled={overview.isFetching} />
         </div>,
       )
@@ -324,16 +355,18 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
         compact={module.compact}
         mode={mode}
         index={next()}
-        className={paired.has(module.id) ? 'lg:col-span-1' : 'lg:col-span-2'}
+        className={className}
         menu={module.hideable ? { onHideToday: () => hideToday(module), onHideForever: () => hideForever(module) } : undefined}
       >
         {module.render(env)}
       </ModuleSection>,
     )
   }
+  if (activity) renderModule(activity, 'xl:col-span-12')
+  for (const module of layoutModules) renderModule(module, spans.get(module.id))
   if (overviewReported && !errorRendered) {
     blocks.push(
-      <div key="overview-error" {...motionProps(mode, next(), 'px-3 lg:col-span-2')}>
+      <div key="overview-error" {...motionProps(mode, next(), 'px-3 xl:col-span-12')}>
         <ErrorNotice message={t('now:overviewFailed')} detail={errorDetail(overview.error)} actionLabel={t('now:retry')} onAction={() => void overview.refetch()} actionDisabled={overview.isFetching} />
       </div>,
     )
@@ -369,13 +402,15 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
         <div className="flex min-h-full flex-col px-5 sm:px-10">
           <div aria-hidden className="min-h-10 flex-[2] sm:min-h-14" />
           {shown && (
-            <div data-slot="now-content" className="mx-auto grid w-full max-w-210 shrink-0 grid-cols-1 gap-x-6 gap-y-8 lg:grid-cols-2">
-              <header {...motionProps(mode, 0, 'px-3 lg:col-span-2')}>
-                <p className="text-sm text-muted-foreground">{date}</p>
-                <h1 className="mt-1 text-3xl font-semibold tracking-tight text-balance"><GreetingIcon segment={segment} mode={mode} />{greeting}</h1>
-                <SummaryLine client={client} preset={data ? summaryLine(now, context) : null} summary={summary} mode={mode} />
+            <div data-slot="now-content" className="grid w-full shrink-0 grid-cols-1 items-start gap-x-8 gap-y-8 xl:grid-cols-12">
+              <header className="flex flex-col gap-4 px-3 xl:col-span-12 xl:flex-row xl:items-end xl:justify-between">
+                <div {...motionProps(mode, 0, 'min-w-0 max-w-3xl')}>
+                  <p className="text-sm text-muted-foreground">{date}</p>
+                  <h1 className="mt-1 text-3xl font-semibold tracking-tight text-balance"><GreetingIcon segment={segment} mode={mode} />{greeting}</h1>
+                  <SummaryLine client={client} preset={data ? summaryLine(now, context) : null} summary={summary} mode={mode} />
+                </div>
                 {nothingPending && (
-                  <div data-slot="now-quiet-badge" className="mt-4 inline-flex items-center gap-2 rounded-full bg-muted/55 px-3.5 py-1.5 text-sm text-muted-foreground">
+                  <div data-slot="now-quiet-badge" className="inline-flex w-fit items-center gap-2 rounded-full bg-muted/55 px-3.5 py-1.5 text-sm text-muted-foreground">
                     <HugeiconsIcon aria-hidden icon={SparklesIcon} className="size-3.5 shrink-0 text-primary/70" />
                     <span>{context.kind !== 'clear' ? t('now:allClear') : t('now:quietMoment')}</span>
                   </div>
@@ -387,7 +422,7 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
               {showAiPrompt && (
                 <div
                   data-slot="now-ai-prompt"
-                  {...motionProps(mode, next(), 'flex flex-wrap items-center gap-2.5 rounded-2xl bg-muted/45 px-4 py-2.5 text-xs text-muted-foreground lg:col-span-2')}
+                  {...motionProps(mode, next(), 'flex flex-wrap items-center gap-2.5 rounded-2xl bg-muted/45 px-4 py-2.5 text-xs text-muted-foreground xl:col-span-12')}
                 >
                   <AiMark className="size-3.5 shrink-0" />
                   <span className="min-w-0 flex-1 leading-relaxed">{t('now:aiPrompt')}</span>
@@ -403,7 +438,7 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
               )}
 
               {sync && (
-                <p data-slot="now-sync" {...motionProps(mode, next(), 'flex items-center gap-1.5 px-3 text-xs text-muted-foreground lg:col-span-2')}>
+                <p data-slot="now-sync" {...motionProps(mode, next(), 'flex items-center gap-1.5 px-3 text-xs text-muted-foreground xl:col-span-12')}>
                   {sync.kind === 'synced' ? (
                     <>
                       {t('now:syncedAt', { time: relativeTime(sync.at, language, minute) })}

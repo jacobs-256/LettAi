@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::error::AppError;
 use crate::imap::{FolderStatus, RemoteFolder, utf7};
 use crate::mail::FolderRole;
 
@@ -187,9 +188,59 @@ pub(crate) fn interpret(remote: &[RemoteFolder]) -> Vec<FolderRecord> {
         .collect()
 }
 
+/// The IMAP mailbox path for a new folder. `parent` is the stored server name
+/// and that folder's delimiter. The leaf is one level: `/`, `\`, and `.` are
+/// rejected so a single create cannot sneak in another level on the common
+/// delimiters before the server has confirmed which one it uses.
+pub(crate) fn mailbox_name(
+    parent: Option<(&str, &str)>,
+    display: &str,
+) -> Result<String, AppError> {
+    let name = display.trim();
+    let invalid = name.is_empty()
+        || name.chars().count() > 200
+        || name.chars().any(|character| {
+            matches!(character, '\0' | '\r' | '\n' | '/' | '\\' | '.') || character.is_control()
+        });
+    if invalid || (parent.is_none() && name.eq_ignore_ascii_case("INBOX")) {
+        return Err(AppError::validation("folder.name"));
+    }
+    if let Some((_, delimiter)) = parent {
+        if delimiter.chars().count() != 1 || name.contains(delimiter) {
+            return Err(AppError::validation("folder.parent"));
+        }
+    }
+    let encoded = utf7::encode(name);
+    if encoded.is_empty() {
+        return Err(AppError::validation("folder.name"));
+    }
+    Ok(match parent {
+        Some((remote, delimiter)) => format!("{remote}{delimiter}{encoded}"),
+        None => encoded,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mailbox_name_nests_one_level_and_encodes_the_leaf() {
+        assert_eq!(mailbox_name(None, " 发票 ").unwrap(), utf7::encode("发票"));
+        assert_eq!(
+            mailbox_name(Some(("INBOX", "/")), "发票").unwrap(),
+            format!("INBOX/{}", utf7::encode("发票"))
+        );
+        assert_eq!(
+            mailbox_name(Some(("Clients", "/")), "华东").unwrap(),
+            format!("Clients/{}", utf7::encode("华东"))
+        );
+        assert!(mailbox_name(None, "INBOX").is_err());
+        assert!(mailbox_name(None, "a/b").is_err());
+        assert!(mailbox_name(None, "a.b").is_err());
+        assert!(mailbox_name(Some(("INBOX", "")), "Child").is_err());
+        assert!(mailbox_name(Some(("INBOX", "/")), "a/b").is_err());
+    }
 
     fn folder(name: &str, delimiter: &str, attributes: &[&str]) -> RemoteFolder {
         RemoteFolder {

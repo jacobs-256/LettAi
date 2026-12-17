@@ -238,7 +238,7 @@ describe('single-key mail shortcuts', () => {
     const { user } = await setup([email('a')])
     await user.keyboard('?')
     await user.click(await screen.findByRole('button', { name: '快捷键设置' }))
-    const settings = within(await screen.findByRole('dialog', { name: '设置' }))
+    const settings = within(await screen.findByRole('region', { name: '设置' }))
     expect(await settings.findByRole('switch', { name: '单键快捷键' })).toBeInTheDocument()
   })
 

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "mailx",
+      "name": "lettai",
       "devDependencies": {
         "@resvg/resvg-js": "2.6.2",
       },
@@ -67,7 +67,7 @@
       },
     },
     "website": {
-      "name": "mailx-website",
+      "name": "lettai-website",
       "dependencies": {
         "@astrojs/starlight": "^0.43.1",
         "astro": "^7.4.13",
@@ -1457,7 +1457,7 @@
 
     "magicast": ["magicast@0.5.5", "", { "dependencies": { "@babel/parser": "^7.29.7", "@babel/types": "^7.29.7", "source-map-js": "^1.2.1" } }, "sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA=="],
 
-    "mailx-website": ["mailx-website@workspace:website"],
+    "lettai-website": ["lettai-website@workspace:website"],
 
     "marked": ["marked@17.0.6", "", { "bin": { "marked": "bin/marked.js" } }, "sha512-gB0gkNafnonOw0obSTEGZTT86IuhILt2Wfx0mWH/1Au83kybTayroZ/V6nS25mN7u8ASy+5fMhgB3XPNrOZdmA=="],
 

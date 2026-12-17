@@ -1,4 +1,4 @@
-//! Cryptographic primitives for MailX E2EE sync & `.mailxbak` archives.
+//! Cryptographic primitives for LettAi E2EE sync & `.lettaibak` archives.
 //!
 //! Two-tier key hierarchy:
 //!   Sync Passphrase + salt --(Argon2id)--> Slot KEK --(XChaCha20-Poly1305)--> Vault DEK (32B)
@@ -20,7 +20,7 @@ use zeroize::Zeroizing;
 
 use super::model::{E2eeDocumentSource, SyncRecordEnvelope};
 
-pub const FORMAT_NAME: &str = "mailx-sync";
+pub const FORMAT_NAME: &str = "lettai-sync";
 pub const SUPPORTED_FORMAT_VERSION: u16 = 1;
 pub const BLOB_MAGIC: &[u8; 4] = b"MXB1";
 pub const NONCE_LEN: usize = 24;
@@ -38,9 +38,9 @@ const MAX_T_COST: u32 = 10;
 const MIN_P_COST: u32 = 1;
 const MAX_P_COST: u32 = 8;
 
-const HKDF_INFO_REC: &[u8] = b"mailx-e2ee-sync-rec-v1";
-const HKDF_INFO_BLOB: &[u8] = b"mailx-e2ee-sync-blob-v1";
-const HKDF_INFO_META: &[u8] = b"mailx-e2ee-sync-meta-v1";
+const HKDF_INFO_REC: &[u8] = b"lettai-e2ee-sync-rec-v1";
+const HKDF_INFO_BLOB: &[u8] = b"lettai-e2ee-sync-blob-v1";
+const HKDF_INFO_META: &[u8] = b"lettai-e2ee-sync-meta-v1";
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -167,7 +167,7 @@ impl std::fmt::Debug for VaultDek {
 }
 
 fn slot_aad(vault_id: &str, slot_id: &str, kind: &str, format_version: u16) -> Vec<u8> {
-    format!("mailx-sync-slot-v1\0{vault_id}\0{slot_id}\0{kind}\0{format_version}").into_bytes()
+    format!("lettai-sync-slot-v1\0{vault_id}\0{slot_id}\0{kind}\0{format_version}").into_bytes()
 }
 
 pub fn wrap_dek_with_passphrase(
@@ -288,7 +288,7 @@ fn record_aad(
     schema_version: u16,
 ) -> Vec<u8> {
     let deleted_str = if deleted { "1" } else { "0" };
-    format!("mailx-sync-rec-v1\0{vault_id}\0{kind}\0{id}\0{hlc}\0{deleted_str}\0{schema_version}")
+    format!("lettai-sync-rec-v1\0{vault_id}\0{kind}\0{id}\0{hlc}\0{deleted_str}\0{schema_version}")
         .into_bytes()
 }
 
@@ -359,7 +359,7 @@ pub fn decrypt_record(
 }
 
 fn blob_aad(vault_id: &str, blob_id: &str) -> Vec<u8> {
-    format!("mailx-sync-blob-v1\0{vault_id}\0{blob_id}").into_bytes()
+    format!("lettai-sync-blob-v1\0{vault_id}\0{blob_id}").into_bytes()
 }
 
 pub fn encrypt_blob(
@@ -441,7 +441,7 @@ pub fn compute_document_mac(
     let meta_key = derive_meta_key(dek, vault_id)?;
     let mut mac =
         <HmacSha256 as Mac>::new_from_slice(&*meta_key).expect("HMAC accepts 32-byte key");
-    mac.update(b"mailx-sync-doc-v1\0");
+    mac.update(b"lettai-sync-doc-v1\0");
     mac.update(&format_version.to_be_bytes());
     mac.update(&[0]);
     mac.update(vault_id.as_bytes());

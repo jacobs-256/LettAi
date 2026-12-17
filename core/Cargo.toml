@@ -1,6 +1,6 @@
 [package]
-name = "mailx-core"
-description = "Host-independent mail engine for MailX"
+name = "lettai-core"
+description = "Host-independent mail engine for LettAi"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

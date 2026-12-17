@@ -18,7 +18,7 @@ import type {
   AttachmentSummary,
   Folder,
   MailAddress,
-} from "@mailx/generated/accounts";
+} from "@lettai/generated/accounts";
 
 import { FailureBoundary } from "@/components/FailureBoundary";
 import { GlassButton, GlassPillGroup } from "@/components/glass/GlassPrimitives";
@@ -28,13 +28,13 @@ import { UndoToast } from "@/features/mail/UndoToast";
 import { formatBytes } from "@/lib/date-groups";
 import { formatMobileError } from "@/lib/errors";
 import {
-  MailxApiError,
+  LettaiApiError,
   mobileClient,
   type PreparedMobileBody,
 } from "@/lib/mobile-client";
-import { useMailxApp } from "@/state/app-context";
-import { useMailxTheme } from "@/theme/theme-context";
-import { MailxBodyView } from "../../modules/mailx-core-bridge";
+import { useLettaiApp } from "@/state/app-context";
+import { useLettaiTheme } from "@/theme/theme-context";
+import { LettaiBodyView } from "../../modules/lettai-core-bridge";
 
 function formatAddress(addr: MailAddress): string {
   return addr.name?.trim() ? `${addr.name.trim()} <${addr.address}>` : addr.address;
@@ -46,8 +46,8 @@ export default function EmailReaderScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation();
-  const { palette, mailBodyDark } = useMailxTheme();
-  const { settings, showToast } = useMailxApp();
+  const { palette, mailBodyDark } = useLettaiTheme();
+  const { settings, showToast } = useLettaiApp();
   const queryClient = useQueryClient();
 
   const [activeEmailId, setActiveEmailId] = useState(initialId);
@@ -94,7 +94,7 @@ export default function EmailReaderScreen() {
       .catch(() => undefined);
   }, [summary?.id, summary?.isRead, summary?.localOnly, queryClient]);
 
-  // Fetch body if needed and prepare isolated mailx-body:// document token
+  // Fetch body if needed and prepare isolated lettai-body:// document token
   useEffect(() => {
     if (!activeEmailId) return;
     let cancelled = false;
@@ -218,7 +218,7 @@ export default function EmailReaderScreen() {
       router.back();
     } catch (error: unknown) {
       if (
-        error instanceof MailxApiError &&
+        error instanceof LettaiApiError &&
         error.code === "confirmationRequired"
       ) {
         Alert.alert(
@@ -564,7 +564,7 @@ export default function EmailReaderScreen() {
             />
           </View>
         ) : (
-          <MailxBodyView
+          <LettaiBodyView
             style={styles.webView}
             bodyUrl={prepared?.bodyUrl ?? null}
             darkMode={mailBodyDark}

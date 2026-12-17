@@ -97,7 +97,7 @@ fn explicit_target_reconciles_only_in_that_folder_and_retains_hidden_snapshot_un
         )
         .unwrap();
         // A provider can file its own copy in Sent even when the user chose another folder.
-        put_sent(&mut f, &[sent_copy("local-1@mailx.test", 1)]);
+        put_sent(&mut f, &[sent_copy("local-1@lettai.test", 1)]);
         assert!(!matched(&f, 1));
         if status != "written" {
             f.service
@@ -105,7 +105,7 @@ fn explicit_target_reconciles_only_in_that_folder_and_retains_hidden_snapshot_un
                 .unwrap();
             assert!(snapshot_of(&f, &local_id(1)).0.is_some());
         }
-        put(&mut f, &[sent_copy("local-1@mailx.test", 2)]);
+        put(&mut f, &[sent_copy("local-1@lettai.test", 2)]);
         if status != "written" {
             // Delivery back to this Inbox cannot confirm the requested APPEND.
             assert!(!matched(&f, 1));
@@ -171,7 +171,7 @@ fn provider_original_id_replaces_the_local_copy_and_removes_its_search_entry() {
     let mut f = setup();
     qq_account(&f);
     let local = copy(&f, 1);
-    put_sent(&mut f, &[rewritten(1, "local-1@mailx.test")]);
+    put_sent(&mut f, &[rewritten(1, "local-1@lettai.test")]);
 
     assert!(matched(&f, 1));
     let page = f.service.list_emails(&sent_query(&f)).unwrap();
@@ -206,9 +206,9 @@ fn server_copy_arriving_before_smtp_acceptance_is_reconciled_on_acceptance() {
         }
         awaiting(&f, 1, "sending");
         let remote = if provider_alias {
-            rewritten(1, "local-1@mailx.test")
+            rewritten(1, "local-1@lettai.test")
         } else {
-            sent_copy("local-1@mailx.test", 1)
+            sent_copy("local-1@lettai.test", 1)
         };
         put_sent(&mut f, &[remote]);
         assert!(!matched(&f, 1));
@@ -223,7 +223,7 @@ fn unknown_keeps_its_snapshot_until_the_user_marks_it_sent_then_reconciles() {
     let mut f = setup();
     qq_account(&f);
     awaiting(&f, 1, "unknown");
-    put_sent(&mut f, &[rewritten(1, "local-1@mailx.test")]);
+    put_sent(&mut f, &[rewritten(1, "local-1@lettai.test")]);
     assert!(!matched(&f, 1));
     let held: bool =
         f.db.query_row(
@@ -254,8 +254,8 @@ fn native_message_id_takes_precedence_over_a_conflicting_provider_alias() {
     qq_account(&f);
     copy(&f, 1);
     copy(&f, 2);
-    let mut remote = rewritten(1, "local-2@mailx.test");
-    remote.message_id_header = Some("local-1@mailx.test".into());
+    let mut remote = rewritten(1, "local-2@lettai.test");
+    remote.message_id_header = Some("local-1@lettai.test".into());
     put_sent(&mut f, &[remote]);
     assert!(matched(&f, 1));
     assert!(!matched(&f, 2));
@@ -270,7 +270,7 @@ fn aliases_require_the_current_provider_policy_and_the_frozen_sender() {
             qq_account(&f);
         }
         copy(&f, 1);
-        let mut remote = rewritten(1, "local-1@mailx.test");
+        let mut remote = rewritten(1, "local-1@lettai.test");
         if bad == "old-policy" {
             remote.sent_identity_policy = "obsolete-policy";
         }
@@ -296,7 +296,7 @@ fn late_acceptance_does_not_match_an_invisible_or_unrelated_server_copy() {
         let mut f = setup();
         qq_account(&f);
         awaiting(&f, 1, "sending");
-        let remote = rewritten(1, "local-1@mailx.test");
+        let remote = rewritten(1, "local-1@lettai.test");
         if hidden == "inbox" {
             put(&mut f, &[remote]);
         } else {
@@ -368,7 +368,7 @@ fn identity_backfill_preserves_flags_body_and_existing_message_identity() {
         .unwrap();
     assert_eq!(pending(&f, &target), [1]);
 
-    let mut remote = rewritten(1, "local-1@mailx.test");
+    let mut remote = rewritten(1, "local-1@lettai.test");
     remote.subject = "Must not replace cached metadata".into();
     f.service
         .store_sent_identity_batch(&target, &[remote], &[1], qq_policy())
@@ -478,7 +478,7 @@ fn a_late_identity_fetch_cannot_update_a_replaced_uid_generation() {
         f.service
             .store_sent_identity_batch(
                 &old,
-                &[rewritten(1, "local-1@mailx.test")],
+                &[rewritten(1, "local-1@lettai.test")],
                 &[1],
                 qq_policy()
             )
@@ -496,7 +496,7 @@ fn a_late_identity_fetch_cannot_update_a_replaced_uid_generation() {
 #[test]
 fn reopening_reconciles_accepted_copies_against_headers_cached_by_older_builds() {
     let mut f = setup();
-    put_sent(&mut f, &[sent_copy("local-1@mailx.test", 1)]);
+    put_sent(&mut f, &[sent_copy("local-1@lettai.test", 1)]);
     let local = copy(&f, 1);
     assert_eq!(listed(&f, &sent_query(&f)).len(), 2);
     let directory = f.directory.path().to_owned();
@@ -545,7 +545,7 @@ fn undoing_a_deletion_reconciles_identity_that_finished_refreshing_while_hidden(
     f.service
         .store_sent_identity_batch(
             &target,
-            &[rewritten(1, "local-1@mailx.test")],
+            &[rewritten(1, "local-1@lettai.test")],
             &[1],
             qq_policy(),
         )
@@ -582,7 +582,7 @@ fn a_folder_newly_recognized_as_sent_reconciles_its_already_current_headers() {
             &folders(FolderRole::Other),
         )
         .unwrap();
-    put_sent(&mut f, &[rewritten(1, "local-1@mailx.test")]);
+    put_sent(&mut f, &[rewritten(1, "local-1@lettai.test")]);
     assert!(!matched(&f, 1));
     f.service
         .store_folders(
@@ -624,7 +624,7 @@ fn a_sent_folder_round_does_not_reconcile_another_folders_cached_copy() {
     let other = target_for(&f, "Other Sent", 10);
     f.service.ensure_generation(&other, "2026-09-20").unwrap();
     f.service
-        .store_message_batch(&other, &[rewritten(99, "local-1@mailx.test")], 99)
+        .store_message_batch(&other, &[rewritten(99, "local-1@lettai.test")], 99)
         .unwrap();
     copy(&f, 1);
     assert!(!matched(&f, 1));

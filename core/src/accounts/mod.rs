@@ -13,6 +13,7 @@ mod drafts;
 pub(crate) mod ews;
 pub(crate) mod graph;
 mod identities;
+mod mail_rules;
 mod moves;
 pub(crate) mod oauth;
 pub(crate) mod oauth_sessions;
@@ -1059,7 +1060,7 @@ fn next_version(current: u32) -> Result<u32, AppError> {
         .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))
 }
 fn secret_key(account_id: &str) -> String {
-    format!("mailx/{account_id}/{}", new_id())
+    format!("lettai/{account_id}/{}", new_id())
 }
 fn same_mailbox_source(a: &MailConnection, b: &MailConnection) -> bool {
     match (a, b) {

@@ -7,23 +7,23 @@ fn main() {
         cc::Build::new()
             .file(source)
             // The whole backend is deprecated by macOS but still the one the
-            // dependency uses; MailX only adds a callback to its delegate.
+            // dependency uses; LettAi only adds a callback to its delegate.
             .flag("-Wno-deprecated-declarations")
-            .compile("mailx_foreground");
+            .compile("lettai_foreground");
         println!("cargo:rustc-link-lib=framework=Foundation");
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let source = "src/trackpad/contacts.c";
         println!("cargo:rerun-if-changed={source}");
-        cc::Build::new().file(source).compile("mailx_touchpad");
+        cc::Build::new().file(source).compile("lettai_touchpad");
         for lib in ["hid", "comctl32", "user32"] {
             println!("cargo:rustc-link-lib={lib}");
         }
         // Match macOS and Linux (8 MB) so the main UI thread never runs on
         // Windows's 1 MB default stack reserve.
         match std::env::var("CARGO_CFG_TARGET_ENV").as_deref() {
-            Ok("msvc") => println!("cargo:rustc-link-arg-bin=mailx-desktop=/STACK:8388608"),
-            Ok("gnu") => println!("cargo:rustc-link-arg-bin=mailx-desktop=-Wl,--stack,8388608"),
+            Ok("msvc") => println!("cargo:rustc-link-arg-bin=lettai-desktop=/STACK:8388608"),
+            Ok("gnu") => println!("cargo:rustc-link-arg-bin=lettai-desktop=-Wl,--stack,8388608"),
             _ => {}
         }
     }
@@ -64,8 +64,10 @@ fn main() {
             "accounts_cancel_draft_verification",
             "accounts_open_provider_help",
             "folders_list",
+            "folders_create",
             "folders_create_local",
             "folders_rename_local",
+            "folders_delete",
             "folders_delete_local",
             "local_import",
             "local_import_undo",
@@ -100,6 +102,7 @@ fn main() {
             "sync_control_backfill",
             "emails_set_flag",
             "emails_delete",
+            "emails_empty_folder",
             "emails_undo_delete",
             "emails_move",
             "emails_undo_move",
@@ -120,6 +123,12 @@ fn main() {
             "tags_update",
             "tags_delete",
             "tags_reorder",
+            "mail_rules_list",
+            "mail_rules_save",
+            "mail_rules_delete",
+            "mail_rules_set_enabled",
+            "mail_rules_reorder",
+            "mail_rules_apply",
             "contacts_list_aggregations",
             "contacts_set_aggregation",
             "contacts_rename_aggregation",
@@ -310,5 +319,5 @@ fn main() {
             "e2ee_backup_import",
         ]),
     ))
-    .expect("failed to prepare the MailX desktop host");
+    .expect("failed to prepare the LettAi desktop host");
 }

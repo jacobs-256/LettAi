@@ -2,9 +2,9 @@
 //!
 //! Supports two host-selected origin modes without exposing untrusted email HTML
 //! or image bytes across JSON IPC:
-//! - Custom scheme (iOS `WKURLSchemeHandler`): `mailx-body://localhost/{route}/{id}[/{tail}]?token={token}`
+//! - Custom scheme (iOS `WKURLSchemeHandler`): `lettai-body://localhost/{route}/{id}[/{tail}]?token={token}`
 //! - HTTP(S) virtual origin prefix (Android `WebViewAssetLoader`):
-//!   `https://appassets.androidplatform.net/mailx-body/{token}/{route}/{id}[/{tail}]`
+//!   `https://appassets.androidplatform.net/lettai-body/{token}/{route}/{id}[/{tail}]`
 //!
 //! Every served document carries a strict CSP with `script-src 'none'`.
 
@@ -14,22 +14,22 @@ use std::ptr;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use mailx_core::mail::render::{self, ResourceBinding};
-use mailx_core::mail::{BODY_TOKEN_LIFETIME, BodySource, body_dark_css, prune_body_tokens};
-use mailx_core::settings::RemoteImagePolicy;
-use mailx_core::{AppError, ErrorCode, MailxCore, SettingsStore};
+use lettai_core::mail::render::{self, ResourceBinding};
+use lettai_core::mail::{BODY_TOKEN_LIFETIME, BodySource, body_dark_css, prune_body_tokens};
+use lettai_core::settings::RemoteImagePolicy;
+use lettai_core::{AppError, ErrorCode, LettaiCore, SettingsStore};
 use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use url::Url;
 use uuid::Uuid;
 
-pub(crate) const DEFAULT_BODY_ORIGIN: &str = "mailx-body://localhost";
+pub(crate) const DEFAULT_BODY_ORIGIN: &str = "lettai-body://localhost";
 const MAX_DOCUMENTS: usize = 64;
 
 const RESOURCE_CSP: &str = "default-src 'none'; form-action 'none'; base-uri 'none'";
 
 #[repr(C)]
-pub struct MailxBodyResponse {
+pub struct LettaiBodyResponse {
     pub status: u16,
     pub mime_type: *mut c_char,
     pub csp: *mut c_char,
@@ -37,7 +37,7 @@ pub struct MailxBodyResponse {
     pub body_len: usize,
 }
 
-impl MailxBodyResponse {
+impl LettaiBodyResponse {
     pub(crate) fn from_parts(status: u16, mime: &str, csp: &str, bytes: Vec<u8>) -> Self {
         let mime_c = CString::new(mime)
             .unwrap_or_else(|_| CString::new("application/octet-stream").unwrap())
@@ -67,7 +67,7 @@ impl MailxBodyResponse {
     }
 }
 
-pub(crate) unsafe fn free_body_response(response: MailxBodyResponse) {
+pub(crate) unsafe fn free_body_response(response: LettaiBodyResponse) {
     if !response.mime_type.is_null() {
         unsafe { drop(CString::from_raw(response.mime_type)) };
     }
@@ -95,7 +95,7 @@ enum OriginMode {
     CustomScheme,
     HttpPrefix {
         /// Normalized HTTP(S) prefix without trailing slash, e.g.
-        /// `https://appassets.androidplatform.net/mailx-body`.
+        /// `https://appassets.androidplatform.net/lettai-body`.
         base_prefix: String,
         /// Serialized origin for CSP `img-src`, e.g.
         /// `https://appassets.androidplatform.net`.
@@ -109,7 +109,7 @@ impl OriginMode {
             return Ok(Self::CustomScheme);
         };
         if raw.eq_ignore_ascii_case(DEFAULT_BODY_ORIGIN)
-            || raw.eq_ignore_ascii_case("mailx-body://localhost/")
+            || raw.eq_ignore_ascii_case("lettai-body://localhost/")
         {
             return Ok(Self::CustomScheme);
         }
@@ -247,7 +247,7 @@ fn parse_route(raw_url: &str) -> Option<Route> {
         return None;
     }
 
-    if url.scheme() == "mailx-body" {
+    if url.scheme() == "lettai-body" {
         if url.host_str() != Some("localhost") || url.port().is_some() {
             return None;
         }
@@ -393,7 +393,7 @@ fn effective_remote_images(policy: RemoteImagePolicy, requested: bool) -> bool {
 impl MobileBodyProtocol {
     pub(crate) async fn prepare(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         settings: &SettingsStore,
         email_id: String,
         load_remote_images: bool,
@@ -524,7 +524,7 @@ impl MobileBodyProtocol {
 
     pub(crate) async fn resolve_link(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: &str,
         token: &str,
         index: usize,
@@ -557,12 +557,12 @@ impl MobileBodyProtocol {
 
     pub(crate) async fn fetch(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         settings: &SettingsStore,
         raw_url: &str,
-    ) -> MailxBodyResponse {
+    ) -> LettaiBodyResponse {
         let Some(route) = parse_route(raw_url) else {
-            return MailxBodyResponse::not_found();
+            return LettaiBodyResponse::not_found();
         };
         match route {
             Route::Document {
@@ -571,10 +571,10 @@ impl MobileBodyProtocol {
                 http_prefix_url,
             } => {
                 let Some(doc) = self.lookup(&id, &token, http_prefix_url.as_deref()) else {
-                    return MailxBodyResponse::not_found();
+                    return LettaiBodyResponse::not_found();
                 };
                 let Ok(body_html) = doc.binding.document(core).await else {
-                    return MailxBodyResponse::not_found();
+                    return LettaiBodyResponse::not_found();
                 };
                 let snapshot = settings.get().ok();
                 let policy = snapshot
@@ -610,11 +610,11 @@ impl MobileBodyProtocol {
                 };
                 let base_css = snapshot
                     .as_ref()
-                    .map(|snap| mailx_core::mail_body_css(&snap.settings.appearance))
-                    .unwrap_or_else(|| mailx_core::mail_body_css(&Default::default()));
+                    .map(|snap| lettai_core::mail_body_css(&snap.settings.appearance))
+                    .unwrap_or_else(|| lettai_core::mail_body_css(&Default::default()));
                 let full_html = wrap_mobile_document(&bound, &base_css, doc.dark_mode);
                 let csp = doc.origin_mode.document_csp();
-                MailxBodyResponse::from_parts(
+                LettaiBodyResponse::from_parts(
                     200,
                     "text/html; charset=utf-8",
                     &csp,
@@ -628,16 +628,16 @@ impl MobileBodyProtocol {
                 http_prefix_url,
             } => {
                 let Some(doc) = self.lookup(&id, &token, http_prefix_url.as_deref()) else {
-                    return MailxBodyResponse::not_found();
+                    return LettaiBodyResponse::not_found();
                 };
                 match doc.binding.part(core, cid).await {
-                    Ok(image) => MailxBodyResponse::from_parts(
+                    Ok(image) => LettaiBodyResponse::from_parts(
                         200,
                         &image.mime_type,
                         RESOURCE_CSP,
                         image.bytes,
                     ),
-                    Err(_) => MailxBodyResponse::not_found(),
+                    Err(_) => LettaiBodyResponse::not_found(),
                 }
             }
             Route::PartIndex {
@@ -647,16 +647,16 @@ impl MobileBodyProtocol {
                 http_prefix_url,
             } => {
                 let Some(doc) = self.lookup(&id, &token, http_prefix_url.as_deref()) else {
-                    return MailxBodyResponse::not_found();
+                    return LettaiBodyResponse::not_found();
                 };
                 match doc.binding.part_index(core, index).await {
-                    Ok(image) => MailxBodyResponse::from_parts(
+                    Ok(image) => LettaiBodyResponse::from_parts(
                         200,
                         &image.mime_type,
                         RESOURCE_CSP,
                         image.bytes,
                     ),
-                    Err(_) => MailxBodyResponse::not_found(),
+                    Err(_) => LettaiBodyResponse::not_found(),
                 }
             }
             Route::Remote {
@@ -666,26 +666,26 @@ impl MobileBodyProtocol {
                 http_prefix_url,
             } => {
                 let Some(doc) = self.lookup(&id, &token, http_prefix_url.as_deref()) else {
-                    return MailxBodyResponse::not_found();
+                    return LettaiBodyResponse::not_found();
                 };
                 let policy = settings
                     .get()
                     .map(|snap| snap.settings.security.remote_images)
                     .unwrap_or_default();
                 if policy == RemoteImagePolicy::Never || !doc.load_remote_images {
-                    return MailxBodyResponse::not_found();
+                    return LettaiBodyResponse::not_found();
                 }
                 let Ok(email_binding) = doc.binding.email() else {
-                    return MailxBodyResponse::not_found();
+                    return LettaiBodyResponse::not_found();
                 };
                 match core.body_remote_image(email_binding, index).await {
-                    Ok(image) => MailxBodyResponse::from_parts(
+                    Ok(image) => LettaiBodyResponse::from_parts(
                         200,
                         &image.mime_type,
                         RESOURCE_CSP,
                         image.bytes,
                     ),
-                    Err(_) => MailxBodyResponse::not_found(),
+                    Err(_) => LettaiBodyResponse::not_found(),
                 }
             }
         }

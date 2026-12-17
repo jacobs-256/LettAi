@@ -61,7 +61,7 @@ fn pop3_account_stores_the_receive_endpoint_and_the_optional_smtp_row() {
     let account = create_value(&mut service, with_smtp());
     assert_eq!(
         account.connection.backend(),
-        mailx_core::accounts::backend::MailBackend::Pop3
+        lettai_core::accounts::backend::MailBackend::Pop3
     );
     let pop3 = account.connection.pop3().unwrap();
     assert_eq!(pop3.host, "pop3.example.com");

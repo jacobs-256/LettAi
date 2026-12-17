@@ -1,6 +1,6 @@
 //! Built-in assistant run, consent, conversation history, and email summary commands.
 
-use mailx_core::{AppError, AssistantPurpose, ErrorCode, StartRun};
+use lettai_core::{AppError, AssistantPurpose, ErrorCode, StartRun};
 use serde::Deserialize;
 use serde_json::Value;
 

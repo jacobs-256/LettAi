@@ -4,7 +4,7 @@ import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import { toast } from '@/components/ui/toast'
 import type { MailCategory, SenderRule, SenderRuleState } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { contactKeys, mailKeys, verificationCodeKeys } from '@/lib/query-client'
 
 export function normalizeSenderAddress(address: string) {
@@ -34,7 +34,7 @@ export function isExactSenderAddress(value: string) {
   return domain.includes('.') && !domain.startsWith('.') && !domain.endsWith('.') && !domain.includes('..')
 }
 
-export function useSenderRules(client: MailxClient) {
+export function useSenderRules(client: LettaiClient) {
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: contactKeys.senderRules(),

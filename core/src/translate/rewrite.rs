@@ -253,7 +253,7 @@ fn splice_bilingual(
     let mut wrapper_el = Element::new(qual("span"), vec![]);
     wrapper_el.attrs.push((
         QualName::new(None, "".into(), "class".into()),
-        format!("mailx-tr mailx-tr--{}", style.as_str()).into(),
+        format!("lettai-tr lettai-tr--{}", style.as_str()).into(),
     ));
     if let Some(lang) = target_lang.filter(|lang| {
         !lang.is_empty()

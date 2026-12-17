@@ -63,15 +63,15 @@ jobs:
           for image in ubuntu:22.04 debian:12 ubuntu:24.04; do
             echo "::group::DEB install check on $image"
             docker run --rm --env DEBIAN_FRONTEND=noninteractive \
-              --mount "type=bind,src=$(realpath "$DEB"),dst=/tmp/MailX.deb,readonly" \
+              --mount "type=bind,src=$(realpath "$DEB"),dst=/tmp/LettAi.deb,readonly" \
               "$image" bash -ec '
                 apt-get -o Acquire::Retries=3 update --error-on=any
-                apt-get -o Acquire::Retries=3 install -y --no-install-recommends /tmp/MailX.deb
-                pkg_name=$(dpkg-deb -f /tmp/MailX.deb Package)
+                apt-get -o Acquire::Retries=3 install -y --no-install-recommends /tmp/LettAi.deb
+                pkg_name=$(dpkg-deb -f /tmp/LettAi.deb Package)
                 test "$(dpkg-query -W -f="\${db:Status-Status}\n" "$pkg_name")" = "installed"
-                test -x /usr/bin/mailx-desktop
-                test -x /usr/bin/mailx-mcp
-                dependencies=$(ldd /usr/bin/mailx-desktop /usr/bin/mailx-mcp)
+                test -x /usr/bin/lettai-desktop
+                test -x /usr/bin/lettai-mcp
+                dependencies=$(ldd /usr/bin/lettai-desktop /usr/bin/lettai-mcp)
                 printf "%s\n" "$dependencies"
                 if grep -q "not found" <<< "$dependencies"; then
                   exit 1
@@ -85,14 +85,14 @@ jobs:
           RPM: ${{ steps.installers.outputs.rpm }}
         run: |
           docker run --rm \
-            --mount "type=bind,src=$(realpath "$RPM"),dst=/tmp/MailX.rpm,readonly" \
+            --mount "type=bind,src=$(realpath "$RPM"),dst=/tmp/LettAi.rpm,readonly" \
             fedora:41 bash -ec '
-              dnf -y --setopt=retries=3 install /tmp/MailX.rpm || dnf -y install /tmp/MailX.rpm
-              pkg_name=$(rpm -qp --qf "%{NAME}" /tmp/MailX.rpm)
+              dnf -y --setopt=retries=3 install /tmp/LettAi.rpm || dnf -y install /tmp/LettAi.rpm
+              pkg_name=$(rpm -qp --qf "%{NAME}" /tmp/LettAi.rpm)
               rpm -q "$pkg_name"
-              test -x /usr/bin/mailx-desktop
-              test -x /usr/bin/mailx-mcp
-              dependencies=$(ldd /usr/bin/mailx-desktop /usr/bin/mailx-mcp)
+              test -x /usr/bin/lettai-desktop
+              test -x /usr/bin/lettai-mcp
+              dependencies=$(ldd /usr/bin/lettai-desktop /usr/bin/lettai-mcp)
               printf "%s\n" "$dependencies"
               if grep -q "not found" <<< "$dependencies"; then
                 exit 1

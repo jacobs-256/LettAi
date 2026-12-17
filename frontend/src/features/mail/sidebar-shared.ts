@@ -3,7 +3,7 @@ import { Delete02Icon, Folder01Icon, InboxIcon, SentIcon, SpamIcon } from '@huge
 import type { Account, AccountSyncState, CreateMailTagRequest, Folder, FolderRole, MailTag, UpdateMailTagRequest } from '@/generated/accounts'
 import { isMac } from '@/lib/host'
 import type { OpenIntent } from '@/features/outbox/use-compose'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import type { Mailbox } from './mailbox'
 import type { MarkScopeReadRequest } from './use-mark-scope-read'
 
@@ -12,7 +12,7 @@ export const COMPOSE_SHORTCUT = isMac ? '⌘N' : 'Ctrl N'
 
 /**
  * Icons of the folders under an account. Server drafts and archive folders look
- * like any other folder there: the top's 草稿 and 归档 are MailX's local views.
+ * like any other folder there: the top's 草稿 and 归档 are LettAi's local views.
  */
 export const ROLE_ICONS: Record<FolderRole, IconSvgElement> = {
   inbox: InboxIcon,
@@ -35,6 +35,10 @@ export type MailSidebarProps = {
   onSelect: (mailbox: Mailbox) => void
   onOpenAccounts: (accountId?: string) => void
   onOpenSettings: () => void
+  /** The settings page is showing in the content island, so the mailbox highlight moves to Settings. */
+  settingsOpen?: boolean
+  /** The account page is showing in the content island, so the mailbox highlight moves to Accounts. */
+  accountsOpen?: boolean
   /** Shift-click passes `{ flip: true }`: this once, the other open mode. */
   onCompose: (intent?: OpenIntent) => void
   /** Unfinished drafts; the entry is always there. */
@@ -52,11 +56,13 @@ export type MailSidebarProps = {
   /** Updates the account's identification color directly from the sidebar menu. */
   onChangeAccountColor?: (account: Account, color: string | null) => Promise<void>
   /** Local folder management; omitted leaves the group read-only. */
-  client?: MailxClient
+  client?: LettaiClient
   /** Re-reads accounts and folders after a local folder changes. */
   onFoldersChanged?: () => void
   /** Marks all unread mail in a folder subtree, account, archived view, or unified role as read. */
   onMarkScopeRead?: (request: MarkScopeReadRequest) => void
+  /** Empties one Junk or Trash folder. Omitted hides the menu item. */
+  onEmptyFolder?: (folder: Folder) => void
   /** Local user tags; the sidebar group stays hidden until at least one tag exists. */
   tags?: MailTag[]
   onCreateTag?: (request: CreateMailTagRequest) => Promise<MailTag>

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mailxapp.com/sitemap-index.xml
+Sitemap: https://github.com/jacobs-256/LettAi/sitemap-index.xml

@@ -70,7 +70,7 @@ Gmail 入口以 `gmail` 保存服务商标识，新建时接受 `@gmail.com`、`
 
 ## 4. SQLite 与凭据库的一致性
 
-桌面使用以产品名命名的 `MailX` user-data-dir（位于 Tauri `app_data_dir()` 的同级，见 `desktop/src/storage_location.rs`），核心接受宿主注入的目录。系统凭据 service 固定为 `MailX`。两者都不依赖应用 identifier，所以更换标识不需要迁移数据或凭据；`0.1.0-alpha.2` 之前的开发构建曾使用 `dev.mailx.desktop` 目录和同名凭据，没有自动迁移。生产数据不存仓库或当前工作目录；测试使用独立临时目录。目录内当前有 `mailx.sqlite3`、SQLite 自己管理的 WAL/SHM 文件、`mailx.lock`，以及应用偏好 `settings.json`（无法读取时保留为 `settings.json.bak`），偏好不含秘密。一个目录只由一个 `AccountService` 持有独占锁。
+桌面使用以产品名命名的 `LettAi` user-data-dir（位于 Tauri `app_data_dir()` 的同级，见 `desktop/src/storage_location.rs`），核心接受宿主注入的目录。系统凭据 service 固定为 `LettAi`。两者都不依赖应用 identifier，所以更换标识不需要迁移数据或凭据；`0.1.0-alpha.2` 之前的开发构建曾使用 `dev.lettai.desktop` 目录和同名凭据，没有自动迁移。生产数据不存仓库或当前工作目录；测试使用独立临时目录。目录内当前有 `lettai.sqlite3`、SQLite 自己管理的 WAL/SHM 文件、`lettai.lock`，以及应用偏好 `settings.json`（无法读取时保留为 `settings.json.bak`），偏好不含秘密。一个目录只由一个 `AccountService` 持有独占锁。
 
 当前使用 `rusqlite` 单写入连接（配合有界只读 WAL 快照池 `ReadServicePool`）、外键、WAL、默认 `synchronous=NORMAL`（待执行 schema 迁移以及跨 `SecretStore` / OpenPGP 密钥、SMTP 发信、IMAP 已发送副本与 POP3 删信等不可逆外部副作用屏障临时提升至 `FULL`）和带 SHA-256 校验的版本化 schema。打开较新版本、校验不符或非空无版本数据库时拒绝继续，保留原数据。核心接口是同步的，宿主在阻塞工作线程执行。
 
@@ -97,7 +97,7 @@ SQLite 与系统凭据库不能共用事务，因此使用不含秘密的 `crede
 
 - **固定回调路径。** 服务商只忽略回环地址重定向的端口，所以注册项带 `redirectPath`（空表示无路径）。`redirect_uri` 由核心拼成一次文本（空路径时为 `http://127.0.0.1:{port}`，无结尾斜杠），授权请求与 token 请求逐字节复用。空路径时浏览器请求 `/`（或 `/?…`）即被接受。CSRF 防护仍由 `state` + PKCE 承担，监听器仍是一次性、仅回环、有大小与时间上限。
 - **授权请求附加项。** 注册项可声明静态附加参数（如 `prompt`），不得覆盖流程自己设置的参数；也可声明使用 `login_hint`，值只来自已校验的账号邮箱。调用方的输入不会进入授权地址。申请 `openid` scope 时，每个会话生成新的 `nonce`。
-- **回调页面。** 浏览器看到的是无脚本、严格 CSP 的最小 HTML 页，同一页用英文和中文说明登录已完成、可返回 MailX；回调带 `error` 时显示另一段“未能完成登录”的文字，不回显任何回调参数。
+- **回调页面。** 浏览器看到的是无脚本、严格 CSP 的最小 HTML 页，同一页用英文和中文说明登录已完成、可返回 LettAi；回调带 `error` 时显示另一段“未能完成登录”的文字，不回显任何回调参数。
 - **身份验证拿到完整 token 响应。** 部分服务商签发的 access token 客户端不应解析，身份来自 OIDC `id_token`。`IdentityVerifier` 分成两步：`check` 收到 `IdentityEvidence`（access token、可选 `id_token`、请求所用 `nonce` 与客户端 ID），返回 issuer、主体和一个**邮箱提示**（`CheckedIdentity.mailbox_hint`，来自声明、必须长得像邮箱地址，只是猜测）；`prove_mailbox` 用 bearer 向受信邮件服务器求证某个邮箱。`id_token` 只在验证期间持有，不保存、不记录。通用辅助函数解码 JWT 载荷并核对 `aud`（多受众时要求 `azp`）、`exp`（允许 2 分钟时钟偏差）、`nonce`、`iss` 与 `sub`。不验证签名：该 token 由本客户端直接经 TLS 从 token 端点取得，OIDC Core 3.1.3.7 允许以此代替签名校验；任何其他来源的 `id_token` 都不得交给该函数。
 - **issuer 不是常量。** 多租户端点下 `iss` 因租户而异，所以 issuer 由验证器返回并保存在 grant 绑定中，`OAuth2Configuration.issuer` 展示的是这个已验证值。注册项匹配只比较提供商、注册标识、客户端 ID、resource 与 scopes；重新授权要求已验证的 `(issuer, subject)` 与原绑定一致。同一客户端 ID 可对应多个注册项（例如个人账号与工作账号端点不同），注册项由自己的标识区分。
 
@@ -126,7 +126,7 @@ token 端点的 `invalid_grant`、`interaction_required`、`consent_required`、
 
 求证由中立函数 `imap::prove_mailbox_access` 完成：用刚取得的 bearer 沿授权路由以 XOAUTH2 登录受信 IMAP 端点后退出，登录被拒映射为 `OAuthError::MailboxRefused`，网络、代理、TLS 与超时沿用既有 OAuth 网络错误。
 
-服务商开放仍需审核注册、公开客户端资格、授权端点、scope / 资源、身份验证适配器和真实收发证据；受控测试不能替代公开分发验证。系统浏览器使用自身网络设置，MailX 只控制 token、身份查询和邮件连接的账号路由。
+服务商开放仍需审核注册、公开客户端资格、授权端点、scope / 资源、身份验证适配器和真实收发证据；受控测试不能替代公开分发验证。系统浏览器使用自身网络设置，LettAi 只控制 token、身份查询和邮件连接的账号路由。
 
 ## 6. 操作与后台任务契约
 
@@ -142,11 +142,11 @@ token 端点的 `invalid_grant`、`interaction_required`、`consent_required`、
 | 停用（后续） | 禁止新任务，保留配置和凭证；不等于撤销授权 | 缓存可读；停止连接，但仍保存已发生的刷新或发送结果 |
 | 移除（当前） | 主窗口交互确认，核对连接 revision；同事务记录删除收据、创建请求墓碑和凭证清理意图，再删除配置 | 有 `sending` 项返回 `alreadySending` 且零删除；否则清理所有来源的缓存记录、草稿与发件记录，退休后台任务并撤销阅读权限，不删除服务端邮件 |
 
-移除接口为 `MailxCore::remove_account` → `AccountService::remove`，输入 `accountId` 与 `expectedRevision`。重复相同移除返回同一收据；旧版本冲突，未知账号且无收据为 `notFound`。v11 的 `account_removals` 保存账号 ID、连接版本与实际删除的草稿 ID；`removed_create_requests` 保留已消费的创建请求 ID，防止迟到的创建重放重新生成账号。删除事务收集当前配置及全部待恢复 journal 的凭证引用，删除旧 journal；不能先恢复待应用的创建/连接快照。
+移除接口为 `LettaiCore::remove_account` → `AccountService::remove`，输入 `accountId` 与 `expectedRevision`。重复相同移除返回同一收据；旧版本冲突，未知账号且无收据为 `notFound`。v11 的 `account_removals` 保存账号 ID、连接版本与实际删除的草稿 ID；`removed_create_requests` 保留已消费的创建请求 ID，防止迟到的创建重放重新生成账号。删除事务收集当前配置及全部待恢复 journal 的凭证引用，删除旧 journal；不能先恢复待应用的创建/连接快照。
 
 `secret_gc` 只保存不透明凭证引用，提交后经 `SecretStore::delete` 幂等清理；凭据库不可用时本机移除仍成功并返回 `credentialsPending=true`。启动、后续账号创建/修改和移除重试会继续清理；清理前检查引用仍未被有效配置使用，已提交删除不因后续清理失败而回滚。
 
-移除后停止账号的同步、标记写回、正文下载、空闲发信 worker 和连接诊断；账号退休记录阻止先前提交的 create/update 在延迟启动时重新注册任务。SMTP 正在执行时拒绝移除，保留原发送尝试；`unknown` 可经明确提示后移除，本地记录清除不表示消息未送达。主窗口与写信窗口收到 `mailx://account-removed`；仅实际删除的 `draftIds` 对应窗口停止自动保存并直接关闭，其它账号窗口刷新发件账号列表。
+移除后停止账号的同步、标记写回、正文下载、空闲发信 worker 和连接诊断；账号退休记录阻止先前提交的 create/update 在延迟启动时重新注册任务。SMTP 正在执行时拒绝移除，保留原发送尝试；`unknown` 可经明确提示后移除，本地记录清除不表示消息未送达。主窗口与写信窗口收到 `lettai://account-removed`；仅实际删除的 `draftIds` 对应窗口停止自动保存并直接关闭，其它账号窗口刷新发件账号列表。
 
 数据库中的邮件与正文引用立即不可读。原始 MIME 按内容哈希跨账号共用，仍通过下次启动的引用 GC 回收孤立文件；不在运行中调用启动 GC。共享图片缓存沿用现有淘汰策略；本操作不承诺对磁盘或备份安全擦除。应用偏好中的默认发件账号失效时按“自动”处理（上次发信的账号，没有则首个可用账号），静音列表残留 ID 不授予权限。
 

@@ -21,7 +21,7 @@ pub enum AttachmentOrigin {
     Forwarded,
     /// Added by an external MCP client.
     Mcp,
-    /// Added by MailX's built-in agent.
+    /// Added by LettAi's built-in agent.
     Ai,
 }
 

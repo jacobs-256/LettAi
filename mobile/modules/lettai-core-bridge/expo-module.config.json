@@ -1,6 +1,6 @@
 {
   "platforms": ["ios"],
   "ios": {
-    "modules": ["MailxCoreBridgeModule"]
+    "modules": ["LettaiCoreBridgeModule"]
   }
 }

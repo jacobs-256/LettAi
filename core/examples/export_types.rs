@@ -1,10 +1,10 @@
 //! Print the public TypeScript contract. The caller decides the output path.
-use mailx_core::*;
+use lettai_core::*;
 use ts_rs::TS;
 
 fn main() {
     println!(
-        "// Generated from Rust by `cargo run -p mailx-core --example export_types`. Do not edit.\n"
+        "// Generated from Rust by `cargo run -p lettai-core --example export_types`. Do not edit.\n"
     );
     macro_rules! export { ($($ty:ty),* $(,)?) => { $(println!("export {}\n", <$ty>::decl());)* }; }
     export!(
@@ -101,6 +101,14 @@ fn main() {
         CategoryUnreadCounts,
         ArchiveInboxCategoryRequest,
         MailTag,
+        MailRule,
+        SaveMailRuleRequest,
+        MailRuleRun,
+        RuleCondition,
+        RuleAction,
+        RuleMatch,
+        RuleField,
+        RuleOperator,
         CreateMailTagRequest,
         UpdateMailTagRequest,
         ReorderMailTagsRequest,
@@ -153,7 +161,7 @@ fn main() {
         SystemFont,
         RemoteImagePolicy,
         ImageFetchError,
-        mailx_core::mail::render::RemoteImageRole,
+        lettai_core::mail::render::RemoteImageRole,
         RemoteImageStatus,
         SecuritySettings,
         ReadingMode,
@@ -207,7 +215,9 @@ fn main() {
         BodyDownloadProgress,
         MessagesDeleted,
         EmailDeletion,
+        FolderEmpty,
         LocalFolderDeletion,
+        ServerFolderRemoval,
         LocalFolderSave,
         LocalImportReport,
         MessagesMoved,

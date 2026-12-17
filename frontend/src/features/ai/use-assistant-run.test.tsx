@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@/test/render'
 import { testClient } from '@/features/accounts/test-fixtures'
 import type { AssistantEvent, AssistantEventKind, RunKind, RunSnapshot } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { useAssistantRun } from './use-assistant-run'
 
 const KIND: RunKind = { type: 'nowSummary', since: null, fresh: false }
@@ -163,14 +163,14 @@ describe('useAssistantRun', () => {
 
   it('treats a run the host no longer knows as failed', async () => {
     const client = testClient()
-    client.assistantSnapshot.mockRejectedValue(new MailxClientError({ code: 'notFound', message: '', field: null }))
+    client.assistantSnapshot.mockRejectedValue(new LettaiClientError({ code: 'notFound', message: '', field: null }))
     const { result } = renderHook(() => useAssistantRun(client, { resume: 'gone' }))
     await waitFor(() => expect(result.current.state).toBe('failed'))
   })
 
   it('reports a refused start as failed with the host\'s code', async () => {
     const { client, result } = setup()
-    client.assistantStart.mockRejectedValue(new MailxClientError({ code: 'assistantDisabled', message: '', field: null }))
+    client.assistantStart.mockRejectedValue(new LettaiClientError({ code: 'assistantDisabled', message: '', field: null }))
     await act(async () => { await expect(result.current.start(KIND)).resolves.toBeNull() })
     expect(result.current).toMatchObject({ state: 'failed', error: 'assistantDisabled', active: false })
   })

@@ -3,7 +3,7 @@ import type { AccountConnectionVerification } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import { Button } from '@/components/ui/button'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { ProviderAuthHelp } from './provider-auth-help'
 import { CertificateAction } from './connection-security'
 import type { MailProtocol } from './connection-trust'
@@ -15,7 +15,7 @@ type ProtocolResult = AccountConnectionVerification['imap']
 /** The check and cancel buttons; `onStart` runs before a new check begins. */
 export function ConnectionVerificationActions({ verification, client, onStart, isEws = false }: {
   verification: ConnectionVerificationHandle
-  client: MailxClient
+  client: LettaiClient
   onStart?: () => void
   isEws?: boolean
 }) {
@@ -81,7 +81,7 @@ export function ProtocolOutcome({ state, protocol, host, onTrustCertificate }: {
 /** Reviewed provider guidance for a rejected login or a provider refusal; nothing otherwise. */
 export function VerificationHelp({ report, client, providerId }: {
   report: Pick<AccountConnectionVerification, 'imap' | 'smtp' | 'ews' | 'graph'> | null
-  client: MailxClient
+  client: LettaiClient
   providerId: string | null
 }) {
   if (!report) return null
@@ -95,7 +95,7 @@ export function VerificationHelp({ report, client, providerId }: {
 /** Saved and unsaved connections share the same protocol results and reviewed help. */
 export function ConnectionVerificationReport({ report, client, providerId, hosts, onTrustCertificate }: {
   report: Pick<AccountConnectionVerification, 'imap' | 'smtp' | 'ews' | 'graph'>
-  client: MailxClient
+  client: LettaiClient
   providerId: string | null
   /** The servers checked, to explain a certificate issued for another name. */
   hosts?: Partial<Record<MailProtocol, string>>

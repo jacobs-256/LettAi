@@ -19,23 +19,23 @@ import {
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
 function sampleManifest(version = "0.7.1") {
-  const base = `https://github.com/GuqierMcl/MailX/releases/download/v${version}`;
+  const base = `https://github.com/jacobs-256/LettAi/releases/download/v${version}`;
   return {
     version,
-    notes: "### 🚀 Feature\n\n- Example / 示例 ([#1](https://github.com/GuqierMcl/MailX/pull/1))",
+    notes: "### 🚀 Feature\n\n- Example / 示例 ([#1](https://github.com/jacobs-256/LettAi/pull/1))",
     pub_date: "2026-12-06T14:59:00Z",
     platforms: {
       "darwin-aarch64": {
         signature: "sig-darwin-arm64",
-        url: `${base}/MailX_${version}_macos-arm64.app.tar.gz`,
+        url: `${base}/LettAi_${version}_macos-arm64.app.tar.gz`,
       },
       "windows-x86_64": {
         signature: "sig-windows-x64",
-        url: `${base}/MailX_${version}_windows-x64-setup.exe`,
+        url: `${base}/LettAi_${version}_windows-x64-setup.exe`,
       },
       "linux-x86_64": {
         signature: "sig-linux-x64",
-        url: `${base}/MailX_${version}_linux-x64.AppImage`,
+        url: `${base}/LettAi_${version}_linux-x64.AppImage`,
       },
     },
   };
@@ -107,7 +107,7 @@ function createFakeCnbServer({
       expect(request.headers.get("accept")).toBe("application/vnd.cnb.api+json");
       expect(request.headers.get("authorization")).toBe("Bearer secret-token");
 
-      const tagMatch = /^\/NIEEX\/MailX\/-\/releases\/tags\/(.+)$/.exec(pathname);
+      const tagMatch = /^\/NIEEX\/LettAi\/-\/releases\/tags\/(.+)$/.exec(pathname);
       if (tagMatch && request.method === "GET") {
         const tag = decodeURIComponent(tagMatch[1]);
         const found = releasesByTag.get(tag);
@@ -115,7 +115,7 @@ function createFakeCnbServer({
         return Response.json(found);
       }
 
-      if (pathname === "/NIEEX/MailX/-/releases" && request.method === "POST") {
+      if (pathname === "/jacobs-256/LettAi/-/releases" && request.method === "POST") {
         const payload = await request.json();
         events.push({ type: "create_release", payload });
         const record = {
@@ -132,7 +132,7 @@ function createFakeCnbServer({
         return Response.json(record, { status: 201 });
       }
 
-      const patchMatch = /^\/NIEEX\/MailX\/-\/releases\/([^/]+)$/.exec(pathname);
+      const patchMatch = /^\/NIEEX\/LettAi\/-\/releases\/([^/]+)$/.exec(pathname);
       if (patchMatch && request.method === "PATCH") {
         const release = releasesById.get(patchMatch[1]);
         if (!release) return new Response("not found", { status: 404 });
@@ -145,7 +145,7 @@ function createFakeCnbServer({
         return new Response("", { status: 200 });
       }
 
-      const uploadUrlMatch = /^\/NIEEX\/MailX\/-\/releases\/([^/]+)\/asset-upload-url$/.exec(pathname);
+      const uploadUrlMatch = /^\/NIEEX\/LettAi\/-\/releases\/([^/]+)\/asset-upload-url$/.exec(pathname);
       if (uploadUrlMatch && request.method === "POST") {
         const releaseId = uploadUrlMatch[1];
         const payload = await request.json();
@@ -164,7 +164,7 @@ function createFakeCnbServer({
         });
       }
 
-      if (pathname === "/NIEEX/MailX/-/build/start" && request.method === "POST") {
+      if (pathname === "/jacobs-256/LettAi/-/build/start" && request.method === "POST") {
         const payload = await request.json();
         events.push({ type: "build_start", payload });
         if (rejectBuildStartStatus) {
@@ -173,11 +173,11 @@ function createFakeCnbServer({
         return Response.json({
           sn: "cnb-sn-001",
           success: true,
-          buildLogUrl: "https://cnb.cool/NIEEX/MailX/-/build/logs/cnb-sn-001",
+          buildLogUrl: "https://cnb.cool/jacobs-256/LettAi/-/build/logs/cnb-sn-001",
         });
       }
 
-      if (pathname === "/NIEEX/MailX/-/build/status/cnb-sn-001" && request.method === "GET") {
+      if (pathname === "/jacobs-256/LettAi/-/build/status/cnb-sn-001" && request.method === "GET") {
         const status = buildStatuses[Math.min(buildPollIndex++, buildStatuses.length - 1)];
         events.push({ type: "build_status", status });
         return Response.json({
@@ -192,7 +192,7 @@ function createFakeCnbServer({
         });
       }
 
-      if (pathname === "/NIEEX/MailX/-/build/logs/stage/cnb-sn-001/cnb-sn-001-001/stage-0" && request.method === "GET") {
+      if (pathname === "/jacobs-256/LettAi/-/build/logs/stage/cnb-sn-001/cnb-sn-001-001/stage-0" && request.method === "GET") {
         events.push({ type: "build_stage_log", stageId: "stage-0" });
         return Response.json({
           id: "stage-0",
@@ -224,9 +224,9 @@ describe("rewriteManifestForCnb", () => {
       repository: DEFAULT_REPOSITORY,
       tag: "v0.7.1",
       presentFiles: [
-        "MailX_0.7.1_macos-arm64.app.tar.gz",
-        "MailX_0.7.1_windows-x64-setup.exe",
-        "MailX_0.7.1_linux-x64.AppImage",
+        "LettAi_0.7.1_macos-arm64.app.tar.gz",
+        "LettAi_0.7.1_windows-x64-setup.exe",
+        "LettAi_0.7.1_linux-x64.AppImage",
       ],
     });
     expect(rewritten.version).toBe("0.7.1");
@@ -234,10 +234,10 @@ describe("rewriteManifestForCnb", () => {
     expect(rewritten.pub_date).toBe(manifest.pub_date);
     expect(rewritten.platforms["darwin-aarch64"]).toEqual({
       signature: "sig-darwin-arm64",
-      url: "https://cnb.cool/NIEEX/MailX/-/releases/download/v0.7.1/MailX_0.7.1_macos-arm64.app.tar.gz",
+      url: "https://cnb.cool/jacobs-256/LettAi/-/releases/download/v0.7.1/LettAi_0.7.1_macos-arm64.app.tar.gz",
     });
     expect(rewritten.platforms["windows-x86_64"].url).toBe(
-      `${cnbDownloadBaseUrl("https://cnb.cool", "NIEEX/MailX", "v0.7.1")}/MailX_0.7.1_windows-x64-setup.exe`,
+      `${cnbDownloadBaseUrl("https://cnb.cool", "jacobs-256/LettAi", "v0.7.1")}/LettAi_0.7.1_windows-x64-setup.exe`,
     );
   });
 
@@ -247,23 +247,23 @@ describe("rewriteManifestForCnb", () => {
         webBase: "https://cnb.cool",
         repository: DEFAULT_REPOSITORY,
         tag: "v0.7.1",
-        presentFiles: ["MailX_0.7.1_macos-arm64.app.tar.gz"],
+        presentFiles: ["LettAi_0.7.1_macos-arm64.app.tar.gz"],
       }),
     ).toThrow(/missing asset/);
   });
 
   test("rejects non-https platform URLs", () => {
     const manifest = sampleManifest("0.7.1");
-    manifest.platforms["linux-x86_64"].url = "http://example.com/MailX_0.7.1_linux-x64.AppImage";
+    manifest.platforms["linux-x86_64"].url = "http://example.com/LettAi_0.7.1_linux-x64.AppImage";
     expect(() =>
       rewriteManifestForCnb(manifest, {
         webBase: "https://cnb.cool",
         repository: DEFAULT_REPOSITORY,
         tag: "v0.7.1",
         presentFiles: [
-          "MailX_0.7.1_macos-arm64.app.tar.gz",
-          "MailX_0.7.1_windows-x64-setup.exe",
-          "MailX_0.7.1_linux-x64.AppImage",
+          "LettAi_0.7.1_macos-arm64.app.tar.gz",
+          "LettAi_0.7.1_windows-x64-setup.exe",
+          "LettAi_0.7.1_linux-x64.AppImage",
         ],
       }),
     ).toThrow(/must use https/);
@@ -275,7 +275,7 @@ describe("updateAndVerifyChecksums", () => {
   afterEach(() => directory && rmSync(directory, { recursive: true, force: true }));
 
   test("verifies binary checksums and updates only the latest.json entry", () => {
-    directory = mkdtempSync(join(tmpdir(), "mailx-cnb-sums-"));
+    directory = mkdtempSync(join(tmpdir(), "lettai-cnb-sums-"));
     writeFileSync(join(directory, "app.dmg"), "dmg-bytes");
     writeFileSync(join(directory, "latest.json"), "new-manifest");
 
@@ -294,7 +294,7 @@ describe("updateAndVerifyChecksums", () => {
   });
 
   test("throws on checksum mismatch for downloaded binaries", () => {
-    directory = mkdtempSync(join(tmpdir(), "mailx-cnb-sums-"));
+    directory = mkdtempSync(join(tmpdir(), "lettai-cnb-sums-"));
     writeFileSync(join(directory, "app.dmg"), "corrupted-bytes");
     const original = `${sha256("expected-bytes")}  app.dmg\n`;
     expect(() => updateAndVerifyChecksums(original, directory, null)).toThrow(/SHA-256 mismatch/);
@@ -316,13 +316,13 @@ describe("syncReleaseToCnb end-to-end", () => {
   });
 
   function writeFixtureRelease(version, releaseMeta) {
-    directory = mkdtempSync(join(tmpdir(), "mailx-cnb-e2e-"));
+    directory = mkdtempSync(join(tmpdir(), "lettai-cnb-e2e-"));
     const assetsDir = join(directory, "assets");
     const files = {
-      [`MailX_${version}_macos-arm64.app.tar.gz`]: "A".repeat(400),
-      [`MailX_${version}_windows-x64-setup.exe`]: "B".repeat(200),
-      [`MailX_${version}_linux-x64.AppImage`]: "C".repeat(300),
-      [`MailX_${version}_macos-arm64.dmg`]: "D".repeat(500),
+      [`LettAi_${version}_macos-arm64.app.tar.gz`]: "A".repeat(400),
+      [`LettAi_${version}_windows-x64-setup.exe`]: "B".repeat(200),
+      [`LettAi_${version}_linux-x64.AppImage`]: "C".repeat(300),
+      [`LettAi_${version}_macos-arm64.dmg`]: "D".repeat(500),
     };
     const manifestJson = `${JSON.stringify(sampleManifest(version), null, 2)}\n`;
     const checksumLines = [
@@ -342,7 +342,7 @@ describe("syncReleaseToCnb end-to-end", () => {
       releasePath,
       JSON.stringify({
         tagName: `v${version}`,
-        name: `MailX ${version}`,
+        name: `LettAi ${version}`,
         body: "Release notes",
         targetCommitish: "main",
         isDraft: false,
@@ -354,7 +354,7 @@ describe("syncReleaseToCnb end-to-end", () => {
   }
 
   test("uploads primary assets largest-first, then SHA256SUMS.txt, then latest.json, and marks latest last", async () => {
-    server = createFakeCnbServer({ failFirstUploadFor: new Set(["MailX_0.7.1_windows-x64-setup.exe"]) });
+    server = createFakeCnbServer({ failFirstUploadFor: new Set(["LettAi_0.7.1_windows-x64-setup.exe"]) });
     const { assetsDir, releasePath } = writeFixtureRelease("0.7.1");
 
     const args = parseArgs(
@@ -376,10 +376,10 @@ describe("syncReleaseToCnb end-to-end", () => {
       .filter((event) => event.type === "upload_verify")
       .map((event) => event.assetName);
     expect(verifiedOrder).toEqual([
-      "MailX_0.7.1_macos-arm64.dmg",
-      "MailX_0.7.1_macos-arm64.app.tar.gz",
-      "MailX_0.7.1_linux-x64.AppImage",
-      "MailX_0.7.1_windows-x64-setup.exe",
+      "LettAi_0.7.1_macos-arm64.dmg",
+      "LettAi_0.7.1_macos-arm64.app.tar.gz",
+      "LettAi_0.7.1_linux-x64.AppImage",
+      "LettAi_0.7.1_windows-x64-setup.exe",
       "SHA256SUMS.txt",
       "latest.json",
     ]);
@@ -395,7 +395,7 @@ describe("syncReleaseToCnb end-to-end", () => {
     const uploadedManifest = server.uploadedBodies.get("v0.7.1:latest.json");
     const parsedManifest = JSON.parse(uploadedManifest);
     expect(parsedManifest.platforms["darwin-aarch64"].url).toBe(
-      "https://cnb.cool/NIEEX/MailX/-/releases/download/v0.7.1/MailX_0.7.1_macos-arm64.app.tar.gz",
+      "https://cnb.cool/jacobs-256/LettAi/-/releases/download/v0.7.1/LettAi_0.7.1_macos-arm64.app.tar.gz",
     );
     const uploadedSums = server.uploadedBodies.get("v0.7.1:SHA256SUMS.txt");
     expect(uploadedSums).toContain(`${sha256(uploadedManifest)}  latest.json`);
@@ -406,8 +406,8 @@ describe("syncReleaseToCnb end-to-end", () => {
       initialReleases: {
         "v0.7.1": {
           assets: [
-            { name: "MailX_0.7.1_macos-arm64.dmg" },
-            { name: "MailX_0.7.1_macos-arm64.app.tar.gz" },
+            { name: "LettAi_0.7.1_macos-arm64.dmg" },
+            { name: "LettAi_0.7.1_macos-arm64.app.tar.gz" },
             { name: "latest.json" },
             { name: "SHA256SUMS.txt" },
           ],
@@ -427,8 +427,8 @@ describe("syncReleaseToCnb end-to-end", () => {
       .filter((event) => event.type === "upload_verify")
       .map((event) => ({ name: event.assetName, overwrite: event.overwrite }));
     expect(uploaded).toEqual([
-      { name: "MailX_0.7.1_linux-x64.AppImage", overwrite: false },
-      { name: "MailX_0.7.1_windows-x64-setup.exe", overwrite: false },
+      { name: "LettAi_0.7.1_linux-x64.AppImage", overwrite: false },
+      { name: "LettAi_0.7.1_windows-x64-setup.exe", overwrite: false },
       { name: "SHA256SUMS.txt", overwrite: true },
       { name: "latest.json", overwrite: true },
     ]);
@@ -471,15 +471,15 @@ describe("syncReleaseToCnb end-to-end", () => {
 
     expect(server.releasesByTag.get("v0.7.1").prerelease).toBe(true);
     expect(server.releasesByTag.get("v0.7.0").make_latest).toBe("true");
-    expect(readFileSync(join(assetsDir, "latest.json"), "utf8")).toContain("https://cnb.cool/NIEEX/MailX");
+    expect(readFileSync(join(assetsDir, "latest.json"), "utf8")).toContain("https://github.com/jacobs-256/LettAi");
   });
 
   test("remote pull mode downloads only missing binaries plus checksums and manifest", async () => {
     const version = "0.7.1";
     const files = {
-      [`MailX_${version}_macos-arm64.app.tar.gz`]: "A".repeat(400),
-      [`MailX_${version}_windows-x64-setup.exe`]: "B".repeat(200),
-      [`MailX_${version}_linux-x64.AppImage`]: "C".repeat(300),
+      [`LettAi_${version}_macos-arm64.app.tar.gz`]: "A".repeat(400),
+      [`LettAi_${version}_windows-x64-setup.exe`]: "B".repeat(200),
+      [`LettAi_${version}_linux-x64.AppImage`]: "C".repeat(300),
     };
     const manifestJson = `${JSON.stringify(sampleManifest(version), null, 2)}\n`;
     const checksumsText = `${[
@@ -497,11 +497,11 @@ describe("syncReleaseToCnb end-to-end", () => {
       port: 0,
       fetch(request) {
         const { pathname } = new URL(request.url);
-        if (pathname === "/repos/GuqierMcl/MailX/releases/tags/v0.7.1") {
+        if (pathname === "/repos/jacobs-256/LettAi/releases/tags/v0.7.1") {
           const origin = `http://127.0.0.1:${ghServer.port}`;
           return Response.json({
             tag_name: "v0.7.1",
-            name: "MailX 0.7.1",
+            name: "LettAi 0.7.1",
             body: "Notes",
             target_commitish: "main",
             draft: false,
@@ -526,11 +526,11 @@ describe("syncReleaseToCnb end-to-end", () => {
       server = createFakeCnbServer({
         initialReleases: {
           "v0.7.1": {
-            assets: [{ name: "MailX_0.7.1_macos-arm64.app.tar.gz" }],
+            assets: [{ name: "LettAi_0.7.1_macos-arm64.app.tar.gz" }],
           },
         },
       });
-      const args = parseArgs(["--github-repo", "GuqierMcl/MailX", "--tag", "v0.7.1", "--make-latest"], {
+      const args = parseArgs(["--github-repo", "jacobs-256/LettAi", "--tag", "v0.7.1", "--make-latest"], {
         CNB_TOKEN: "secret-token",
         CNB_API_BASE: server.baseUrl,
         GITHUB_API_BASE: `http://127.0.0.1:${ghServer.port}`,
@@ -541,22 +541,22 @@ describe("syncReleaseToCnb end-to-end", () => {
       await syncReleaseToCnb(args);
 
       // Already-mirrored macOS archive was neither re-downloaded nor re-uploaded.
-      expect(downloadedNames).not.toContain("MailX_0.7.1_macos-arm64.app.tar.gz");
+      expect(downloadedNames).not.toContain("LettAi_0.7.1_macos-arm64.app.tar.gz");
       expect(downloadedNames.sort()).toEqual([
-        "MailX_0.7.1_linux-x64.AppImage",
-        "MailX_0.7.1_windows-x64-setup.exe",
+        "LettAi_0.7.1_linux-x64.AppImage",
+        "LettAi_0.7.1_windows-x64-setup.exe",
         "SHA256SUMS.txt",
         "latest.json",
       ]);
       expect(server.releasesByTag.get("v0.7.1").make_latest).toBe("true");
       const uploadedManifest = JSON.parse(server.uploadedBodies.get("v0.7.1:latest.json"));
       expect(uploadedManifest.platforms["darwin-aarch64"].url).toBe(
-        "https://cnb.cool/NIEEX/MailX/-/releases/download/v0.7.1/MailX_0.7.1_macos-arm64.app.tar.gz",
+        "https://cnb.cool/jacobs-256/LettAi/-/releases/download/v0.7.1/LettAi_0.7.1_macos-arm64.app.tar.gz",
       );
-      // Also verify MAILX_RELEASE_B64 handoff mode (zero api.github.com calls).
+      // Also verify LETTAI_RELEASE_B64 handoff mode (zero api.github.com calls).
       const payloadB64 = encodeReleasePayload({
         tagName: "v0.7.1",
-        name: "MailX 0.7.1",
+        name: "LettAi 0.7.1",
         body: "Notes",
         targetCommitish: "main",
         isDraft: false,
@@ -575,9 +575,9 @@ describe("syncReleaseToCnb end-to-end", () => {
         CNB_TOKEN: "secret-token",
         CNB_API_BASE: server.baseUrl,
         GITHUB_API_BASE: "http://127.0.0.1:1", // unreachable on purpose: must not call api.github.com
-        MAILX_TAG: "v0.7.1",
-        MAILX_MAKE_LATEST: "true",
-        MAILX_RELEASE_B64: payloadB64,
+        LETTAI_TAG: "v0.7.1",
+        LETTAI_MAKE_LATEST: "true",
+        LETTAI_RELEASE_B64: payloadB64,
       });
       await syncReleaseToCnb(handoffArgs);
       expect(server.releasesByTag.get("v0.7.1").make_latest).toBe("true");
@@ -609,11 +609,11 @@ describe("triggerCnbMirrorBuild", () => {
 
     const envParsed = parseArgs(["--from-env"], {
       CNB_TOKEN: "secret-token",
-      MAILX_TAG: "v0.7.1",
-      MAILX_MAKE_LATEST: "true",
-      MAILX_OVERWRITE: "false",
+      LETTAI_TAG: "v0.7.1",
+      LETTAI_MAKE_LATEST: "true",
+      LETTAI_OVERWRITE: "false",
     });
-    expect(envParsed.githubRepo).toBe("GuqierMcl/MailX");
+    expect(envParsed.githubRepo).toBe("jacobs-256/LettAi");
     expect(envParsed.tag).toBe("v0.7.1");
     expect(envParsed.makeLatest).toBe(true);
     expect(envParsed.overwrite).toBe(false);
@@ -625,10 +625,10 @@ describe("triggerCnbMirrorBuild", () => {
       title: "Mirror release v0.7.1",
       sync: "false",
       env: {
-        MAILX_TAG: "v0.7.1",
-        MAILX_MAKE_LATEST: "true",
-        MAILX_PROMOTE_LATEST_TAG: "",
-        MAILX_OVERWRITE: "false",
+        LETTAI_TAG: "v0.7.1",
+        LETTAI_MAKE_LATEST: "true",
+        LETTAI_PROMOTE_LATEST_TAG: "",
+        LETTAI_OVERWRITE: "false",
       },
     });
   });
@@ -665,7 +665,7 @@ describe("triggerCnbMirrorBuild", () => {
     expect(server.events.filter((event) => event.type === "build_start")).toHaveLength(2);
   });
 
-  test("passes MAILX_WITHDRAW when triggering a withdrawal rollback build and respects --skip-if-missing", async () => {
+  test("passes LETTAI_WITHDRAW when triggering a withdrawal rollback build and respects --skip-if-missing", async () => {
     expect(() =>
       parseArgs(["--trigger-build", "--withdraw", "--make-latest", "--tag", "v0.8.1"], {
         CNB_TOKEN: "secret-token",
@@ -702,11 +702,11 @@ describe("triggerCnbMirrorBuild", () => {
       title: "Withdraw release v0.8.1",
       sync: "false",
       env: {
-        MAILX_TAG: "v0.8.1",
-        MAILX_MAKE_LATEST: "false",
-        MAILX_PROMOTE_LATEST_TAG: "v0.8.0",
-        MAILX_OVERWRITE: "false",
-        MAILX_WITHDRAW: "true",
+        LETTAI_TAG: "v0.8.1",
+        LETTAI_MAKE_LATEST: "false",
+        LETTAI_PROMOTE_LATEST_TAG: "v0.8.0",
+        LETTAI_OVERWRITE: "false",
+        LETTAI_WITHDRAW: "true",
       },
     });
   });
@@ -731,9 +731,9 @@ describe("withdrawReleaseOnCnb", () => {
     const args = parseArgs(["--from-env"], {
       CNB_TOKEN: "secret-token",
       CNB_API_BASE: server.baseUrl,
-      MAILX_TAG: "v0.8.1",
-      MAILX_PROMOTE_LATEST_TAG: "v0.8.0",
-      MAILX_WITHDRAW: "true",
+      LETTAI_TAG: "v0.8.1",
+      LETTAI_PROMOTE_LATEST_TAG: "v0.8.0",
+      LETTAI_WITHDRAW: "true",
     });
     expect(args.withdraw).toBe(true);
     await withdrawReleaseOnCnb(args);

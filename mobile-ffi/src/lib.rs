@@ -1,7 +1,7 @@
-//! C-ABI bridge exposing `mailx-core` to mobile host modules (Swift / Kotlin).
+//! C-ABI bridge exposing `lettai-core` to mobile host modules (Swift / Kotlin).
 //!
 //! All exported symbols are panic-safe (`catch_unwind`), enforce fail-closed
-//! platform `SecretStore` registration before opening `MailxCore`, clone host
+//! platform `SecretStore` registration before opening `LettaiCore`, clone host
 //! handles before executing blocking or async work, and serve untrusted email
 //! HTML strictly through the isolated binary body protocol.
 
@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 use std::slice;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use mailx_core::secrets::SecretStore;
-use mailx_core::tools::Tools;
-use mailx_core::{
-    AiService, ApiResult, AppError, Assistant, CoreEvent, ErrorCode, EventSink, Events, MailxCore,
+use lettai_core::secrets::SecretStore;
+use lettai_core::tools::Tools;
+use lettai_core::{
+    AiService, ApiResult, AppError, Assistant, CoreEvent, ErrorCode, EventSink, Events, LettaiCore,
     SettingsStore, SupportedLocale,
 };
 use serde::Serialize;
@@ -27,16 +27,16 @@ use serde_json::json;
 use tokio::runtime::{Builder as RuntimeBuilder, Handle, Runtime};
 use uuid::Uuid;
 
-pub use body_protocol::MailxBodyResponse;
+pub use body_protocol::LettaiBodyResponse;
 pub use secrets::{
-    MailxHostStringFreeCallback, MailxSecretDeleteCallback, MailxSecretGetCallback,
-    MailxSecretSetCallback, SECRET_STATUS_LOCKED, SECRET_STATUS_OK, SECRET_STATUS_UNAVAILABLE,
+    LettaiHostStringFreeCallback, LettaiSecretDeleteCallback, LettaiSecretGetCallback,
+    LettaiSecretSetCallback, SECRET_STATUS_LOCKED, SECRET_STATUS_OK, SECRET_STATUS_UNAVAILABLE,
 };
 
 use body_protocol::MobileBodyProtocol;
 use secrets::{PlatformSecretStore, SecretCallbacks};
 
-pub type MailxEventCallback = extern "C" fn(*const c_char);
+pub type LettaiEventCallback = extern "C" fn(*const c_char);
 
 struct FfiEventSink;
 
@@ -51,7 +51,7 @@ impl EventSink for FfiEventSink {
     }
 }
 
-fn build_mobile_tools(core: MailxCore, settings: Arc<SettingsStore>) -> Tools {
+fn build_mobile_tools(core: LettaiCore, settings: Arc<SettingsStore>) -> Tools {
     let settings_for_default = Arc::clone(&settings);
     let settings_for_undo = Arc::clone(&settings);
     let settings_for_locale = Arc::clone(&settings);
@@ -89,9 +89,9 @@ struct MobileHost {
     assistant: Arc<Mutex<Option<Assistant>>>,
     events: Events,
     body_protocol: Arc<MobileBodyProtocol>,
-    // Declared before `runtime` so `MailxCore`'s `Closing::drop` runs while the
+    // Declared before `runtime` so `LettaiCore`'s `Closing::drop` runs while the
     // Tokio runtime is still alive to abort and await background workers.
-    core: MailxCore,
+    core: LettaiCore,
     runtime: Runtime,
 }
 
@@ -110,7 +110,7 @@ pub(crate) struct HostHandles {
     pub(crate) assistant: Arc<Mutex<Option<Assistant>>>,
     pub(crate) events: Events,
     pub(crate) body_protocol: Arc<MobileBodyProtocol>,
-    pub(crate) core: MailxCore,
+    pub(crate) core: LettaiCore,
     pub(crate) runtime: Handle,
 }
 
@@ -163,8 +163,8 @@ pub(crate) struct MobileHostStatus {
     pub(crate) locale: String,
 }
 
-fn event_listener_slot() -> &'static Mutex<Option<MailxEventCallback>> {
-    static LISTENER: OnceLock<Mutex<Option<MailxEventCallback>>> = OnceLock::new();
+fn event_listener_slot() -> &'static Mutex<Option<LettaiEventCallback>> {
+    static LISTENER: OnceLock<Mutex<Option<LettaiEventCallback>>> = OnceLock::new();
     LISTENER.get_or_init(|| Mutex::new(None))
 }
 
@@ -243,16 +243,16 @@ fn canonicalize_data_dir(raw_dir: &str) -> Result<PathBuf, AppError> {
 pub(crate) fn build_host_status(
     data_dir: &Path,
     settings: &SettingsStore,
-    core: &MailxCore,
+    core: &LettaiCore,
 ) -> Result<MobileHostStatus, AppError> {
-    let sqlite_path = data_dir.join("mailx.sqlite3");
+    let sqlite_path = data_dir.join("lettai.sqlite3");
     let metadata = fs::metadata(&sqlite_path).ok();
     let sqlite_exists = metadata.is_some();
     let sqlite_size_bytes = metadata.map(|m| m.len()).unwrap_or(0);
     let account_count = core.accounts_list()?.len();
     let locale = settings.get()?.effective_locale;
     Ok(MobileHostStatus {
-        core_version: mailx_core::VERSION,
+        core_version: lettai_core::VERSION,
         data_dir: data_dir.to_string_lossy().into_owned(),
         sqlite_path: sqlite_path.to_string_lossy().into_owned(),
         sqlite_exists,
@@ -295,7 +295,7 @@ fn init_inner(data_dir: &str) -> Result<MobileHostStatus, AppError> {
         &canonical_dir,
     ));
     let events: Events = Arc::new(FfiEventSink);
-    let core = MailxCore::open(
+    let core = LettaiCore::open(
         &canonical_dir,
         secret_store,
         runtime.handle().clone(),
@@ -345,7 +345,7 @@ fn invoke_inner(command: &str, payload_json: Option<&str>) -> Result<serde_json:
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn mailx_set_event_listener(callback: Option<MailxEventCallback>) {
+pub extern "C" fn lettai_set_event_listener(callback: Option<LettaiEventCallback>) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         let mut guard = event_listener_slot()
             .lock()
@@ -355,11 +355,11 @@ pub extern "C" fn mailx_set_event_listener(callback: Option<MailxEventCallback>)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn mailx_set_secret_store(
-    get_cb: Option<MailxSecretGetCallback>,
-    set_cb: Option<MailxSecretSetCallback>,
-    delete_cb: Option<MailxSecretDeleteCallback>,
-    free_cb: Option<MailxHostStringFreeCallback>,
+pub extern "C" fn lettai_set_secret_store(
+    get_cb: Option<LettaiSecretGetCallback>,
+    set_cb: Option<LettaiSecretSetCallback>,
+    delete_cb: Option<LettaiSecretDeleteCallback>,
+    free_cb: Option<LettaiHostStringFreeCallback>,
 ) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         match (get_cb, set_cb, delete_cb, free_cb) {
@@ -381,14 +381,14 @@ pub extern "C" fn mailx_set_secret_store(
 /// must point to `count` corresponding byte lengths; each non-empty entry
 /// `certs_ptr[i]` must remain valid for `certs_len[i]` bytes during this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mailx_install_tls_root_certs(
+pub unsafe extern "C" fn lettai_install_tls_root_certs(
     certs_ptr: *const *const u8,
     certs_len: *const usize,
     count: usize,
 ) -> usize {
     catch_unwind(AssertUnwindSafe(|| {
         if count == 0 || certs_ptr.is_null() || certs_len.is_null() {
-            return mailx_core::install_platform_tls_root_certs(Vec::new());
+            return lettai_core::install_platform_tls_root_certs(Vec::new());
         }
         let ptrs = unsafe { slice::from_raw_parts(certs_ptr, count) };
         let lens = unsafe { slice::from_raw_parts(certs_len, count) };
@@ -399,7 +399,7 @@ pub unsafe extern "C" fn mailx_install_tls_root_certs(
                 der_certs.push(bytes.to_vec());
             }
         }
-        mailx_core::install_platform_tls_root_certs(der_certs)
+        lettai_core::install_platform_tls_root_certs(der_certs)
     }))
     .unwrap_or(0)
 }
@@ -407,7 +407,7 @@ pub unsafe extern "C" fn mailx_install_tls_root_certs(
 /// # Safety
 /// `data_dir` must either be null or point to a valid NUL-terminated UTF-8 C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mailx_init(data_dir: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn lettai_init(data_dir: *const c_char) -> *mut c_char {
     match catch_unwind(AssertUnwindSafe(|| {
         let dir = unsafe { read_c_str(data_dir, "dataDir") }?;
         init_inner(&dir)
@@ -418,7 +418,7 @@ pub unsafe extern "C" fn mailx_init(data_dir: *const c_char) -> *mut c_char {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn mailx_shutdown() -> *mut c_char {
+pub extern "C" fn lettai_shutdown() -> *mut c_char {
     match catch_unwind(AssertUnwindSafe(shutdown_inner)) {
         Ok(was_running) => api_result_json(Ok(was_running)),
         Err(_) => api_result_json::<bool>(Err(AppError::new(ErrorCode::Internal))),
@@ -428,7 +428,7 @@ pub extern "C" fn mailx_shutdown() -> *mut c_char {
 /// # Safety
 /// `command` and `payload_json` must either be null or point to valid NUL-terminated UTF-8 C strings.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mailx_invoke(
+pub unsafe extern "C" fn lettai_invoke(
     command: *const c_char,
     payload_json: *const c_char,
 ) -> *mut c_char {
@@ -447,10 +447,10 @@ pub unsafe extern "C" fn mailx_invoke(
 }
 
 /// # Safety
-/// `ptr` must either be null or a pointer previously returned by `mailx_init`,
-/// `mailx_shutdown`, or `mailx_invoke` that has not yet been freed.
+/// `ptr` must either be null or a pointer previously returned by `lettai_init`,
+/// `lettai_shutdown`, or `lettai_invoke` that has not yet been freed.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mailx_string_free(ptr: *mut c_char) {
+pub unsafe extern "C" fn lettai_string_free(ptr: *mut c_char) {
     if ptr.is_null() {
         return;
     }
@@ -462,13 +462,13 @@ pub unsafe extern "C" fn mailx_string_free(ptr: *mut c_char) {
 /// # Safety
 /// `url` must either be null or point to a valid NUL-terminated UTF-8 C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mailx_body_fetch(url: *const c_char) -> MailxBodyResponse {
+pub unsafe extern "C" fn lettai_body_fetch(url: *const c_char) -> LettaiBodyResponse {
     match catch_unwind(AssertUnwindSafe(|| {
         let Ok(raw_url) = (unsafe { read_c_str(url, "url") }) else {
-            return MailxBodyResponse::not_found();
+            return LettaiBodyResponse::not_found();
         };
         let Ok(host) = clone_handles() else {
-            return MailxBodyResponse::not_found();
+            return LettaiBodyResponse::not_found();
         };
         host.runtime.block_on(
             host.body_protocol
@@ -476,14 +476,14 @@ pub unsafe extern "C" fn mailx_body_fetch(url: *const c_char) -> MailxBodyRespon
         )
     })) {
         Ok(response) => response,
-        Err(_) => MailxBodyResponse::not_found(),
+        Err(_) => LettaiBodyResponse::not_found(),
     }
 }
 
 /// # Safety
-/// `response` must have been returned by `mailx_body_fetch` and not previously freed.
+/// `response` must have been returned by `lettai_body_fetch` and not previously freed.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mailx_body_response_free(response: MailxBodyResponse) {
+pub unsafe extern "C" fn lettai_body_response_free(response: LettaiBodyResponse) {
     let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
         body_protocol::free_body_response(response);
     }));
@@ -584,7 +584,7 @@ mod tests {
     fn install_test_secrets() {
         FORCED_SECRET_STATUS.store(SECRET_STATUS_OK, Ordering::SeqCst);
         test_secrets().lock().unwrap().clear();
-        mailx_set_secret_store(
+        lettai_set_secret_store(
             Some(test_secret_get),
             Some(test_secret_set),
             Some(test_secret_delete),
@@ -595,20 +595,20 @@ mod tests {
     fn take_json(ptr: *mut c_char) -> serde_json::Value {
         assert!(!ptr.is_null());
         let text = unsafe { CStr::from_ptr(ptr) }.to_str().unwrap().to_owned();
-        unsafe { mailx_string_free(ptr) };
+        unsafe { lettai_string_free(ptr) };
         serde_json::from_str(&text).unwrap()
     }
 
     fn call_init(dir: &Path) -> serde_json::Value {
         let c_dir = CString::new(dir.to_string_lossy().as_ref()).unwrap();
-        take_json(unsafe { mailx_init(c_dir.as_ptr()) })
+        take_json(unsafe { lettai_init(c_dir.as_ptr()) })
     }
 
     fn call_invoke(command: &str, payload: Option<serde_json::Value>) -> serde_json::Value {
         let c_cmd = CString::new(command).unwrap();
         let c_payload = payload.map(|v| CString::new(v.to_string()).unwrap());
         let ptr = unsafe {
-            mailx_invoke(
+            lettai_invoke(
                 c_cmd.as_ptr(),
                 c_payload.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
             )
@@ -658,8 +658,8 @@ mod tests {
     #[test]
     fn init_fails_closed_without_secret_store_callbacks() {
         let _lock = test_lock();
-        let _ = take_json(mailx_shutdown());
-        mailx_set_secret_store(None, None, None, None);
+        let _ = take_json(lettai_shutdown());
+        lettai_set_secret_store(None, None, None, None);
 
         let dir = tempfile::tempdir().unwrap();
         let res = call_init(dir.path());
@@ -670,7 +670,7 @@ mod tests {
     #[test]
     fn secret_store_locked_status_maps_cleanly_without_leaking_strings() {
         let _lock = test_lock();
-        let _ = take_json(mailx_shutdown());
+        let _ = take_json(lettai_shutdown());
         install_test_secrets();
 
         let dir = tempfile::tempdir().unwrap();
@@ -685,13 +685,13 @@ mod tests {
         assert_eq!(res["error"]["code"], "secretStoreLocked");
 
         FORCED_SECRET_STATUS.store(SECRET_STATUS_OK, Ordering::SeqCst);
-        let _ = take_json(mailx_shutdown());
+        let _ = take_json(lettai_shutdown());
     }
 
     #[test]
     fn init_is_idempotent_and_switches_directories_and_shuts_down_cleanly() {
         let _lock = test_lock();
-        let _ = take_json(mailx_shutdown());
+        let _ = take_json(lettai_shutdown());
         install_test_secrets();
 
         let dir_a = tempfile::tempdir().unwrap();
@@ -712,7 +712,7 @@ mod tests {
         assert_ne!(switched["data"]["dataDir"], first["data"]["dataDir"]);
 
         // Explicit shutdown releases host so commands report coreNotReady.
-        let shut = take_json(mailx_shutdown());
+        let shut = take_json(lettai_shutdown());
         assert_eq!(shut["ok"], true);
         assert_eq!(shut["data"], true);
 
@@ -724,12 +724,12 @@ mod tests {
     #[test]
     fn commands_round_trip_accounts_settings_validation_and_core_events() {
         let _lock = test_lock();
-        let _ = take_json(mailx_shutdown());
+        let _ = take_json(lettai_shutdown());
         install_test_secrets();
 
         let (tx, rx) = mpsc::channel();
         *event_tx_slot().lock().unwrap() = Some(tx);
-        mailx_set_event_listener(Some(test_event_cb));
+        lettai_set_event_listener(Some(test_event_cb));
 
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(call_init(dir.path())["ok"], true);
@@ -751,7 +751,7 @@ mod tests {
             "never"
         );
 
-        // Shared AI and draft commands work directly via mailx-host-rpc.
+        // Shared AI and draft commands work directly via lettai-host-rpc.
         assert_eq!(call_invoke("ai_state", None)["ok"], true);
         assert_eq!(call_invoke("drafts_list", None)["ok"], true);
         assert_eq!(call_invoke("outbox_list", None)["ok"], true);
@@ -831,9 +831,9 @@ mod tests {
             "expected accountRemoved CoreEvent on FFI callback"
         );
 
-        mailx_set_event_listener(None);
+        lettai_set_event_listener(None);
         *event_tx_slot().lock().unwrap() = None;
-        let _ = take_json(mailx_shutdown());
+        let _ = take_json(lettai_shutdown());
     }
 
     #[test]
@@ -848,45 +848,45 @@ mod tests {
 
         let ptrs = [valid_der.as_ptr(), bogus.as_ptr()];
         let lens = [valid_der.len(), bogus.len()];
-        let installed = unsafe { mailx_install_tls_root_certs(ptrs.as_ptr(), lens.as_ptr(), 2) };
+        let installed = unsafe { lettai_install_tls_root_certs(ptrs.as_ptr(), lens.as_ptr(), 2) };
         assert_eq!(installed, 1);
 
         // Clearing back to empty returns 0.
         let cleared =
-            unsafe { mailx_install_tls_root_certs(std::ptr::null(), std::ptr::null(), 0) };
+            unsafe { lettai_install_tls_root_certs(std::ptr::null(), std::ptr::null(), 0) };
         assert_eq!(cleared, 0);
     }
 
     #[test]
     fn body_protocol_supports_custom_scheme_and_android_http_prefix_and_rejects_bad_urls() {
         let _lock = test_lock();
-        let _ = take_json(mailx_shutdown());
+        let _ = take_json(lettai_shutdown());
         install_test_secrets();
 
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(call_init(dir.path())["ok"], true);
 
         // Invalid/unregistered URL returns 404 with RESOURCE_CSP and frees cleanly.
-        let bad_url = CString::new("mailx-body://localhost/document/missing?token=nope").unwrap();
-        let resp = unsafe { mailx_body_fetch(bad_url.as_ptr()) };
+        let bad_url = CString::new("lettai-body://localhost/document/missing?token=nope").unwrap();
+        let resp = unsafe { lettai_body_fetch(bad_url.as_ptr()) };
         assert_eq!(resp.status, 404);
         assert_eq!(resp.body_len, 0);
-        unsafe { mailx_body_response_free(resp) };
+        unsafe { lettai_body_response_free(resp) };
 
         // Verify OriginMode parsing & URL generation + bind_resources_with_prefix integration.
-        let html = r#"<p><a data-mailx-link="0">Visit</a><img data-mailx-cid="logo@example.com"><img data-mailx-remote="0"></p>"#;
+        let html = r#"<p><a data-lettai-link="0">Visit</a><img data-lettai-cid="logo@example.com"><img data-lettai-remote="0"></p>"#;
         let token = Uuid::new_v4().to_string();
-        let prefix = format!("https://appassets.androidplatform.net/mailx-body/{token}");
+        let prefix = format!("https://appassets.androidplatform.net/lettai-body/{token}");
         let bound =
-            mailx_core::mail::render::bind_resources_with_prefix(html, &prefix, |binding| {
+            lettai_core::mail::render::bind_resources_with_prefix(html, &prefix, |binding| {
                 match binding {
-                    mailx_core::mail::render::ResourceBinding::Part { content_id } => {
+                    lettai_core::mail::render::ResourceBinding::Part { content_id } => {
                         Some(format!("{prefix}/part/email-1/{content_id}"))
                     }
-                    mailx_core::mail::render::ResourceBinding::Remote { index } => {
+                    lettai_core::mail::render::ResourceBinding::Remote { index } => {
                         Some(format!("{prefix}/remote/email-1/{index}"))
                     }
-                    mailx_core::mail::render::ResourceBinding::Link { index } => {
+                    lettai_core::mail::render::ResourceBinding::Link { index } => {
                         Some(format!("{prefix}/link/email-1/{index}"))
                     }
                     _ => None,
@@ -952,11 +952,11 @@ mod tests {
         );
         let ios_url = prepared_ios["data"]["bodyUrl"].as_str().unwrap().to_owned();
         let ios_token = prepared_ios["data"]["token"].as_str().unwrap().to_owned();
-        assert!(ios_url.starts_with("mailx-body://localhost/document/"));
+        assert!(ios_url.starts_with("lettai-body://localhost/document/"));
         assert_eq!(prepared_ios["data"]["linkCount"], 1);
 
         let c_ios_url = CString::new(ios_url.as_str()).unwrap();
-        let ios_resp = unsafe { mailx_body_fetch(c_ios_url.as_ptr()) };
+        let ios_resp = unsafe { lettai_body_fetch(c_ios_url.as_ptr()) };
         assert_eq!(ios_resp.status, 200);
         let ios_csp = unsafe { CStr::from_ptr(ios_resp.csp) }
             .to_str()
@@ -967,14 +967,14 @@ mod tests {
                 .unwrap()
                 .to_owned()
         };
-        unsafe { mailx_body_response_free(ios_resp) };
+        unsafe { lettai_body_response_free(ios_resp) };
         assert!(
             ios_csp.contains("script-src 'none'"),
             "unexpected CSP: {ios_csp}"
         );
-        assert!(ios_csp.contains("img-src data: mailx-body://localhost"));
+        assert!(ios_csp.contains("img-src data: lettai-body://localhost"));
         assert!(!ios_body.contains("window.evil"));
-        assert!(ios_body.contains("mailx-body://localhost/link/"));
+        assert!(ios_body.contains("lettai-body://localhost/link/"));
 
         // Link resolution verifies against core DB binding.
         let link = call_invoke(
@@ -993,12 +993,12 @@ mod tests {
             call_invoke("emails_release_body", Some(json!({ "token": ios_token })))["ok"],
             true
         );
-        let after_release = unsafe { mailx_body_fetch(c_ios_url.as_ptr()) };
+        let after_release = unsafe { lettai_body_fetch(c_ios_url.as_ptr()) };
         assert_eq!(after_release.status, 404);
-        unsafe { mailx_body_response_free(after_release) };
+        unsafe { lettai_body_response_free(after_release) };
 
         // 2) Android HTTP(S) virtual origin prefix mode (WebViewAssetLoader)
-        let android_prefix = "https://appassets.androidplatform.net/mailx-body";
+        let android_prefix = "https://appassets.androidplatform.net/lettai-body";
         let prepared_android = call_invoke(
             "emails_prepare_body",
             Some(json!({
@@ -1026,7 +1026,7 @@ mod tests {
         assert!(!android_url.contains('?'));
 
         let c_android_url = CString::new(android_url.as_str()).unwrap();
-        let android_resp = unsafe { mailx_body_fetch(c_android_url.as_ptr()) };
+        let android_resp = unsafe { lettai_body_fetch(c_android_url.as_ptr()) };
         assert_eq!(android_resp.status, 200);
         let android_csp = unsafe { CStr::from_ptr(android_resp.csp) }
             .to_str()
@@ -1040,7 +1040,7 @@ mod tests {
             .unwrap()
             .to_owned()
         };
-        unsafe { mailx_body_response_free(android_resp) };
+        unsafe { lettai_body_response_free(android_resp) };
         assert!(android_csp.contains("script-src 'none'"));
         assert!(android_csp.contains("img-src data: https://appassets.androidplatform.net"));
         assert!(
@@ -1051,20 +1051,20 @@ mod tests {
 
         // Cross-origin prefix spoofing with the valid token must return 404.
         let spoofed_url = CString::new(format!(
-            "https://evil.example.com/mailx-body/{android_token}/document/{email_id}"
+            "https://evil.example.com/lettai-body/{android_token}/document/{email_id}"
         ))
         .unwrap();
-        let spoofed_resp = unsafe { mailx_body_fetch(spoofed_url.as_ptr()) };
+        let spoofed_resp = unsafe { lettai_body_fetch(spoofed_url.as_ptr()) };
         assert_eq!(spoofed_resp.status, 404);
-        unsafe { mailx_body_response_free(spoofed_resp) };
+        unsafe { lettai_body_response_free(spoofed_resp) };
 
-        let _ = take_json(mailx_shutdown());
+        let _ = take_json(lettai_shutdown());
     }
 
     #[test]
     fn attachment_export_to_cache_writes_sandboxed_file_with_exact_bytes() {
         let _lock = test_lock();
-        let _ = take_json(mailx_shutdown());
+        let _ = take_json(lettai_shutdown());
         install_test_secrets();
 
         let dir = tempfile::tempdir().unwrap();
@@ -1132,6 +1132,6 @@ mod tests {
         let content = fs::read(&exported_path).unwrap();
         assert_eq!(content, b"Hello mobile attachment!");
 
-        let _ = take_json(mailx_shutdown());
+        let _ = take_json(lettai_shutdown());
     }
 }

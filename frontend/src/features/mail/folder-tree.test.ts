@@ -62,7 +62,7 @@ describe('expanded state', () => {
     expect(loadExpanded()).toEqual(new Set())
     saveExpanded(new Set(['more', 'role:inbox']))
     expect(loadExpanded()).toEqual(new Set(['more', 'role:inbox']))
-    localStorage.removeItem('mailx.sidebar.expanded')
+    localStorage.removeItem('lettai.sidebar.expanded')
   })
 })
 
@@ -70,9 +70,9 @@ describe('collapsed state', () => {
   it('round-trips through storage and ignores corrupt values', () => {
     saveCollapsed(new Set(['a', 'b']))
     expect([...loadCollapsed()]).toEqual(['a', 'b'])
-    localStorage.setItem('mailx.sidebar.collapsed', '{not json')
+    localStorage.setItem('lettai.sidebar.collapsed', '{not json')
     expect(loadCollapsed().size).toBe(0)
-    localStorage.setItem('mailx.sidebar.collapsed', '[1, "c"]')
+    localStorage.setItem('lettai.sidebar.collapsed', '[1, "c"]')
     expect([...loadCollapsed()]).toEqual(['c'])
     localStorage.clear()
   })

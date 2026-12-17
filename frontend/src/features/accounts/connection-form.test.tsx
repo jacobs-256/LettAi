@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Account, ConnectionInput } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import type { AccountDraft } from './account-draft'
 import { ConnectionForm } from './connection-form'
 import { exampleAccount } from './test-fixtures'
@@ -129,7 +129,7 @@ describe('connection form', () => {
   it.each([QQ_PROVIDER, NETEASE_163_PROVIDER, NETEASE_126_PROVIDER, NETEASE_YEAH_PROVIDER, MAIL_139_PROVIDER])('opens $id advanced settings and focuses a hidden field rejected by the backend', async (provider) => {
     const account = exampleAccount({ providerId: provider.id, emailAddress: `synthetic@${provider.preset!.domains[0]}` })
     renderForm(account, () => {
-      throw new MailxClientError({ code: 'validation', field: 'imap.host', message: '服务器无效。' })
+      throw new LettaiClientError({ code: 'validation', field: 'imap.host', message: '服务器无效。' })
     }, provider)
     const summary = screen.getByText('高级设置')
     const details = summary.closest('details')
@@ -164,7 +164,7 @@ describe('connection form', () => {
 
   it('keeps the username default hint accessible alongside a field error', async () => {
     renderForm(exampleAccount(), () => {
-      throw new MailxClientError({ code: 'validation', field: 'imap.username', message: '登录用户名无效。' })
+      throw new LettaiClientError({ code: 'validation', field: 'imap.username', message: '登录用户名无效。' })
     })
     await userEvent.click(screen.getByRole('button', { name: '保存更改' }))
     const username = screen.getByLabelText('IMAP 登录用户名')
@@ -236,7 +236,7 @@ describe('connection form', () => {
   it('shows conflict, clears a replacement password, and preserves non-sensitive edits', async () => {
     const user = userEvent.setup()
     const { onReload } = renderForm(exampleAccount(), () => {
-      throw new MailxClientError({ code: 'conflict', field: null, message: '配置已被修改，请重新加载后重试。' })
+      throw new LettaiClientError({ code: 'conflict', field: null, message: '配置已被修改，请重新加载后重试。' })
     })
     fireEvent.change(screen.getByLabelText('IMAP 主机'), { target: { value: 'imap.changed.example' } })
     await user.click(screen.getByRole('switch', { name: '替换收发密码' }))
@@ -263,7 +263,7 @@ describe('connection form', () => {
 
   it('shows a credential-store failure without claiming success', async () => {
     renderForm(exampleAccount(), () => {
-      throw new MailxClientError({ code: 'secretStoreLocked', message: '系统凭据库已锁定，请解锁后重试。', field: null })
+      throw new LettaiClientError({ code: 'secretStoreLocked', message: '系统凭据库已锁定，请解锁后重试。', field: null })
     })
     await userEvent.click(screen.getByRole('button', { name: '保存更改' }))
     await waitFor(() => expect(screen.getByText(/系统凭据库已锁定/)).toBeInTheDocument())

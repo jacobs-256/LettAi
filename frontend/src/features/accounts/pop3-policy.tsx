@@ -9,7 +9,7 @@ import { SettingsGroup, SettingsRow, SETTINGS_CARD_CLASS } from '@/features/sett
 import type { Account, ConnectionConfig, ConnectionInput, LeaveOnServerPolicy, Pop3Connection, RouteConfig, RouteInput } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 
 /** The route a saved account already uses, sent back unchanged so a policy save never moves its traffic. */
@@ -40,7 +40,7 @@ function routeInput(route: RouteConfig): RouteInput {
  * server keeps everything, and that combination is never submitted.
  */
 export function Pop3PolicyFields({ client, account, disabled, onSaved }: {
-  client: MailxClient
+  client: LettaiClient
   account: Account
   disabled: boolean
   onSaved: (account: Account) => void
@@ -59,7 +59,7 @@ export function Pop3PolicyFields({ client, account, disabled, onSaved }: {
 }
 
 function Pop3PolicyEditor({ client, account, pop3, smtp, disabled, onSaved }: {
-  client: MailxClient
+  client: LettaiClient
   account: Account
   pop3: Pop3Connection
   smtp: ConnectionConfig | undefined

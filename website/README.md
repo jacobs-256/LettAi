@@ -1,6 +1,6 @@
-# MailX 官网与用户指南
+# LettAi 官网与用户指南
 
-`mailxapp.com` 的源码：Astro 页面加 Starlight 文档，构建为静态文件，部署到 Cloudflare Workers。
+`github.com/jacobs-256/LettAi` 的源码：Astro 页面加 Starlight 文档，构建为静态文件，部署到 Cloudflare Workers。
 
 | 位置 | 内容 |
 | --- | --- |

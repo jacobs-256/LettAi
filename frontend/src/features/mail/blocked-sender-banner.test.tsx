@@ -8,7 +8,7 @@ import { BlockedSenderBanner } from './blocked-sender-banner'
 import { BodyDocument } from './body-document'
 import { EmailView } from './email-view'
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'mailx-body://localhost/' }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'lettai-body://localhost/' }))
 
 function emailDetail(overrides: Partial<EmailDetail['summary']> = {}, html = true): EmailDetail {
   return {

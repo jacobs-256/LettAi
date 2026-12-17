@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TitleBarActions } from '@/features/window-chrome/title-bar'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 
 const QUIET_SHOW_DELAY_MS = 1500
 const RING_RADIUS = 8
@@ -40,7 +40,7 @@ export function SyncTasksButton({
   tasks,
   onTasksChange,
 }: {
-  client: MailxClient
+  client: LettaiClient
   accounts: Account[]
   tasks: AccountBackfillTask[]
   onTasksChange: (tasks: AccountBackfillTask[]) => void

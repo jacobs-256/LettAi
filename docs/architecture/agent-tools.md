@@ -21,17 +21,17 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| 标识 | 工具层内部稳定 ID，例如 `mail_search`；MCP 适配层对外加 `mailx_` 前缀 |
+| 标识 | 工具层内部稳定 ID，例如 `mail_search`；MCP 适配层对外加 `lettai_` 前缀 |
 | 输入 / 输出 schema | 拒绝未知字段，ID 与字符串有长度上限，字段采用 camelCase，与应用 DTO 一致 |
 | 可见入口 | `builtinAgent`、`mcp` 的组合；未声明即不可见，MCP 必须显式声明 |
 | 所需动作 | 例如 `accounts:read`、`mail:read`、`draft:create`、`draft:write`，授权检查依据 |
 | 按入口策略 | 输出上限、账号范围来源、是否需要用户确认等，见第 4 节 |
 | 行为注解 | 只读 / 会写本地数据 / 需用户确认；只帮助调用方理解，不作为安全控制 |
-| 处理函数 | 接收 `ToolCall`（含 `RequestContext`、本入口策略）与已反序列化的类型化输入，经 `MailxCore` 执行，返回类型化结构；转 JSON 在注册表边界完成 |
+| 处理函数 | 接收 `ToolCall`（含 `RequestContext`、本入口策略）与已反序列化的类型化输入，经 `LettaiCore` 执行，返回类型化结构；转 JSON 在注册表边界完成 |
 
 处理函数不感知入口；入口差异全部体现在 `RequestContext` 与策略上，不为不同入口复制实现。
 
-已实现的 API（`mailx_core::tools`）：
+已实现的 API（`lettai_core::tools`）：
 
 ```rust
 let tools = Tools::new(core, || default_account_id()) // 宿主读取 compose.defaultAccountId
@@ -43,7 +43,7 @@ tools.register(spec, handler)        // 注册 / 替换工具，handler: Fn(&Too
 ```
 
 - `ToolSpec::new::<Input, Output>(id, title, description, annotations)` 由 `schemars` 1.x 从类型生成 JSON Schema；`.requires(&[Action])` 设所需动作；`.visible_to(Audience, AudiencePolicy)` 声明可见入口与该入口策略，未声明即不可见。输入类型使用 `rename_all = "camelCase"` 与 `deny_unknown_fields`；长度、数量、范围由校验代码执行（schema 不表达）。
-- 调用是同步、会阻塞存储的，与 `MailxCore` 一致；异步宿主必须用 `spawn_blocking`。
+- 调用是同步、会阻塞存储的，与 `LettaiCore` 一致；异步宿主必须用 `spawn_blocking`。
 - 每次 `call` 依次：工具对该入口不可见或不存在 → `unknownTool`（不泄露隐藏工具的存在）；授权缺少所需动作 → `notPermitted`；输入不符 schema → `invalidInput`；处理函数内再做字段校验与账号范围检查。授权每次重新评估，不缓存。
 - `null` 输入视为 `{}`。
 - 可选值用“省略”表示，不用 `null`：输入的可选字段不在 `required` 中且只有单一类型；输出的可选字段（如 `nextCursor`、`nextOffset`、`from.name`、`lastSyncedAt`）无值时不出现。工具 schema 统一在 `core/src/tools/spec.rs` 的 `schema_of` 生成，会去掉 schemars 为 `Option<T>` 加的 `null` 类型（部分 MCP 客户端不支持 `type` 数组），并为无字段的 `"type": "object"` 显式补齐 `"properties": {}`（LM Studio 等 OpenAI 兼容服务端要求对象参数必须包含 `properties`）。
@@ -92,7 +92,7 @@ core 目前没有日志后端，存储中也没有审计表；工具层因此把
 | `propose_draft_edit` | ✓ | | 对编辑器中的草稿提出修改，带 revision，由用户接受 |
 | `present_suggestions` | ✓ | | 摘要、待办等结构化建议展示到界面 |
 | `request_user_confirmation` | ✓ | | 请求用户在界面中确认高风险动作；只能请求，不能批准 |
-| `show_in_app` | | ✓ | `emailId` 或 `draftId` 二选一：邮件先检查范围，再让宿主把 MailX 带到前台并打开（只读，但会移动用户焦点）；草稿检查账号范围后打开已有草稿窗口，不发送；`mail:read`；已实现 |
+| `show_in_app` | | ✓ | `emailId` 或 `draftId` 二选一：邮件先检查范围，再让宿主把 LettAi 带到前台并打开（只读，但会移动用户焦点）；草稿检查账号范围后打开已有草稿窗口，不发送；`mail:read`；已实现 |
 | `mail_flags` | ✓ | ✓ | 1–50 封、已读与星标分别报告 queued / unchanged / localOnly / failed，允许部分成功 |
 | `mail_archive` | ✓ | ✓ | 1–50 个目标，必填布尔 `archive`：true 本机归档、false 恢复，整批原子；真实计数与 UI 精确撤销 |
 | `mail_trash` | | ✓ | 1–50 个目标，按账号将邮件移入各账号废纸篓（固定禁止永久删除与清空废纸篓）；默认关闭，须在设置弹窗确认开启 `mcp.allowTrash` 授予 `mail:trash` 后可用 |
@@ -107,7 +107,7 @@ core 目前没有日志后端，存储中也没有审计表；工具层因此把
 | `mail_save_attachment` | | ✓ | 将指定收到的附件写入宿主提供的导出目录，创建唯一文件，不覆盖，不暴露内部 blob 路径；需要 `mail:read` 与 `files:write`（多租户托管端通过 `without_local_filesystem` 移除） |
 | `mail_help` | ✓ | ✓ | `tool?`：返回调用方可用的工具目录，给出 `tool` 时附该工具的长说明与 `inputSchema`（长说明在 `core/src/tools/help.rs`，工具列表里的描述保持简短）；`mail:read` |
 
-二十九个 MCP 工具（其中二十五个也对内置 Agent 可见；`mail_trash` 仅对 MCP 提供，默认关闭并在弹窗确认开启 `mcp.allowTrash` 后开放移入废纸篓；多租户托管 `mailx-server` 经 `without_local_filesystem()` 与 `Grant::remote_mcp_for` 隐藏本机导出工具 `mail_save_attachment` 并禁止 `files:read` / `files:write`）已实现，输入输出与限制见 [MCP 草案](../contracts/mcp.md#3-工具草案)（schema 以 `ToolDescriptor` 为准）。其余为候选，进入实现前单独补齐 schema。MCP 的 resources / prompts 等协议特有能力若后续提供，只存在于 MCP 适配层。
+二十九个 MCP 工具（其中二十五个也对内置 Agent 可见；`mail_trash` 仅对 MCP 提供，默认关闭并在弹窗确认开启 `mcp.allowTrash` 后开放移入废纸篓；多租户托管 `lettai-server` 经 `without_local_filesystem()` 与 `Grant::remote_mcp_for` 隐藏本机导出工具 `mail_save_attachment` 并禁止 `files:read` / `files:write`）已实现，输入输出与限制见 [MCP 草案](../contracts/mcp.md#3-工具草案)（schema 以 `ToolDescriptor` 为准）。其余为候选，进入实现前单独补齐 schema。MCP 的 resources / prompts 等协议特有能力若后续提供，只存在于 MCP 适配层。
 
 发送工具随本地 MCP 总开关授权，直接发信无需逐封确认。首次发送核对草稿版本和幂等键，复用现有快照、发送队列与事件；规则见[发送与附件工具](mail-send-tools.md)。
 
@@ -120,7 +120,7 @@ core 目前没有日志后端，存储中也没有审计表；工具层因此把
 | 账号范围 | 本次 Run 的选定内容；需要检索更大范围时须先取得该提供商对相应账号的披露授权 | 首版为全部账号；引入逐客户端授权后可再收窄 |
 | `mail_read` 输出上限 | 默认 8,000、单次上限 32,000 字符（`AudiencePolicy`，与 MCP 分开存放；Run 输入预算约束待内置 Agent 接入时再定） | 默认 8,000、单次上限 32,000 字符 |
 | 正文未缓存 | 返回 `bodyNotCached`，界面可提示用户获取 | 默认返回 `bodyNotCached`，不隐式下载；调用方显式传 `download: true` 才下载 |
-| 结果去向 | 发送给所选模型提供商，属于内容披露 | 返回给外部客户端，MailX 无法约束其后续处理 |
+| 结果去向 | 发送给所选模型提供商，属于内容披露 | 返回给外部客户端，LettAi 无法约束其后续处理 |
 
 当前 `AudiencePolicy::DEFAULT` 两个入口取相同数值：搜索默认 20、上限 100 条；正文默认 8,000、上限 32,000 字符。`ToolDescriptor.limits` 返回列出该入口时适用的值。
 

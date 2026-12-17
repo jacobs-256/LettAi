@@ -3,7 +3,7 @@ import worker from './index'
 import * as entry from './index'
 import { chooseLocale, cookieLocale, localizedPath, preferredLanguage } from './language'
 
-const request = (headers: Record<string, string> = {}, path = '/') => new Request(`https://mailxapp.com${path}`, { headers })
+const request = (headers: Record<string, string> = {}, path = '/') => new Request(`https://github.com/jacobs-256/LettAi${path}`, { headers })
 
 test('the entry module exports only the handler, as workerd requires', () => {
   expect(Object.keys(entry)).toEqual(['default'])
@@ -24,15 +24,15 @@ describe('preferredLanguage', () => {
 })
 
 test('cookieLocale reads only known values', () => {
-  expect(cookieLocale('a=1; mailx-lang=en')).toBe('en')
-  expect(cookieLocale('mailx-lang=fr')).toBeNull()
+  expect(cookieLocale('a=1; lettai-lang=en')).toBe('en')
+  expect(cookieLocale('lettai-lang=fr')).toBeNull()
   expect(cookieLocale(null)).toBeNull()
 })
 
 describe('chooseLocale', () => {
   test('a cookie beats the browser language', () => {
-    expect(chooseLocale(request({ Cookie: 'mailx-lang=zh-CN', 'Accept-Language': 'en' }))).toBe('zh-CN')
-    expect(chooseLocale(request({ Cookie: 'mailx-lang=en', 'Accept-Language': 'zh-CN' }))).toBe('en')
+    expect(chooseLocale(request({ Cookie: 'lettai-lang=zh-CN', 'Accept-Language': 'en' }))).toBe('zh-CN')
+    expect(chooseLocale(request({ Cookie: 'lettai-lang=en', 'Accept-Language': 'zh-CN' }))).toBe('en')
   })
 
   test('any Chinese variant stays Chinese, other languages get English', () => {
@@ -66,12 +66,12 @@ describe('fetch', () => {
   test('sends an address without a language to the visitor’s language', async () => {
     expect(await location('/', { 'Accept-Language': 'zh-CN' })).toBe('/zh-CN/')
     expect(await location('/?ref=x', { 'Accept-Language': 'en-GB' })).toBe('/en/?ref=x')
-    expect(await location('/docs/privacy/', { Cookie: 'mailx-lang=en', 'Accept-Language': 'zh' })).toBe('/en/docs/privacy/')
+    expect(await location('/docs/privacy/', { Cookie: 'lettai-lang=en', 'Accept-Language': 'zh' })).toBe('/en/docs/privacy/')
     expect(await location('/download')).toBe('/zh-CN/download/')
   })
 
   test('leaves other methods to the assets', async () => {
-    const response = await worker.fetch(new Request('https://mailxapp.com/', { method: 'POST' }), env)
+    const response = await worker.fetch(new Request('https://github.com/jacobs-256/LettAi/', { method: 'POST' }), env)
     expect(response.status).toBe(200)
   })
 })

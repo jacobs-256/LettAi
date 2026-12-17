@@ -3,7 +3,7 @@ import type { SwipeAction } from '@/generated/accounts'
 import { ErrorNotice } from '@/components/error-notice'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { DEFAULT_MAIL_SETTINGS } from '@/features/mail/mail-defaults'
 import { errorText } from '@/i18n/errors'
 import { SettingsGroup, SettingsPage, SettingsRow, SettingsSaveError } from './settings-layout'
@@ -11,7 +11,7 @@ import { useSettings, useUpdateMailSettings } from './settings-queries'
 
 const SWIPE_ACTIONS: SwipeAction[] = ['none', 'read', 'archive', 'snooze', 'delete', 'star', 'summary', 'aiTranslate']
 
-export function MailEnhancementsPane({ client }: { client: MailxClient }) {
+export function MailEnhancementsPane({ client }: { client: LettaiClient }) {
   const { t } = useTranslation('settings')
   const settings = useSettings(client)
   const update = useUpdateMailSettings(client)

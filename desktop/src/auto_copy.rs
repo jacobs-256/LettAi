@@ -8,8 +8,8 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
-use mailx_core::mail::verification_code::is_candidate_subject;
-use mailx_core::{AppError, ErrorCode, MailxCore, NewMail, SettingsSnapshot};
+use lettai_core::mail::verification_code::is_candidate_subject;
+use lettai_core::{AppError, ErrorCode, LettaiCore, NewMail, SettingsSnapshot};
 use tauri::{AppHandle, Manager};
 
 use crate::{state::DesktopState, verification_codes};
@@ -94,7 +94,7 @@ impl Policy {
         }
         let enabled = snapshot.settings.mail.auto_copy_verification_codes;
         let priority_only = snapshot.settings.notifications.effective_scope()
-            == mailx_core::NotificationScope::PriorityOnly;
+            == lettai_core::NotificationScope::PriorityOnly;
         if enabled != self.enabled || (priority_only && !self.priority_only) {
             self.epoch = self.epoch.wrapping_add(1);
             self.pending = None;
@@ -227,7 +227,7 @@ fn failure(app: &AppHandle, error: AppError) {
         && let Some(diagnostics) = app.try_state::<crate::diagnostics::Diagnostics>()
     {
         diagnostics.sink()(
-            mailx_core::diagnostics::DiagnosticEvent::VerificationCodeCopyFailure {
+            lettai_core::diagnostics::DiagnosticEvent::VerificationCodeCopyFailure {
                 code: error.code,
             },
         );
@@ -322,7 +322,7 @@ async fn process_batch(app: &AppHandle, batch: Batch) {
 
 fn copy(
     app: &AppHandle,
-    core: &MailxCore,
+    core: &LettaiCore,
     epoch: u64,
     message: &Message,
     deadline: Instant,

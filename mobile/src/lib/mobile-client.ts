@@ -4,11 +4,11 @@ import type {
   AppError,
   ErrorCode,
   VerificationCodeCopyOutcome,
-} from "@mailx/generated/accounts";
+} from "@lettai/generated/accounts";
 import {
   createCoreRpcMethods,
-  MailxClientError,
-} from "@mailx/frontend-lib/core-rpc-client";
+  LettaiClientError,
+} from "@lettai/frontend-lib/core-rpc-client";
 
 import {
   beginBackgroundDrain,
@@ -20,7 +20,7 @@ import {
   shareFile,
   shutdownCore,
   subscribeCoreEvents,
-} from "../../modules/mailx-core-bridge";
+} from "../../modules/lettai-core-bridge";
 
 export interface MobileHostStatus {
   coreVersion: string;
@@ -74,14 +74,14 @@ export type BridgeEventEnvelope = {
   event: CoreEventPayload;
 };
 
-export class MailxApiError extends Error {
+export class LettaiApiError extends Error {
   readonly code: ErrorCode;
   readonly field: string | null;
   readonly requestId: string;
 
   constructor(error: AppError, requestId: string) {
     super(error.message || error.code);
-    this.name = "MailxApiError";
+    this.name = "LettaiApiError";
     this.code = error.code;
     this.field = error.field;
     this.requestId = requestId;
@@ -93,7 +93,7 @@ export function unwrapApiResult<T>(rawJson: string): T {
   try {
     parsed = JSON.parse(rawJson) as ApiResult<T>;
   } catch {
-    throw new MailxApiError(
+    throw new LettaiApiError(
       { code: "internal", message: "Invalid JSON from native core", field: null },
       "parse-error",
     );
@@ -101,10 +101,10 @@ export function unwrapApiResult<T>(rawJson: string): T {
   if (parsed.ok) {
     return parsed.data;
   }
-  throw new MailxApiError(parsed.error, parsed.requestId);
+  throw new LettaiApiError(parsed.error, parsed.requestId);
 }
 
-export { MailxClientError };
+export { LettaiClientError };
 
 async function rpcCall<T>(
   command: string,
@@ -148,7 +148,7 @@ export const mobileClient = {
   setActivity: (activity: "foreground" | "background") =>
     rpcCall<{ ok: true }>("app_set_activity", { activity }),
 
-  // Shared domain RPC commands (`mailx-host-rpc` via `createCoreRpcMethods`)
+  // Shared domain RPC commands (`lettai-host-rpc` via `createCoreRpcMethods`)
   accountsList: coreRpc.listAccounts,
   accountsGet: coreRpc.getAccount,
   accountsCreate: coreRpc.createAccount,

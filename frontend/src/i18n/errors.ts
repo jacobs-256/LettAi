@@ -1,4 +1,4 @@
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { t } from './index'
 import messages from '../../../locales/zh-CN/errors.json'
 
@@ -10,7 +10,7 @@ export function errorText(error: unknown, context?: ErrorContext): string {
 
 /** A supplementary reason for a notice that already names the failed operation. */
 export function errorDetail(error: unknown, context?: ErrorContext): string | undefined {
-  const failure: unknown = error instanceof MailxClientError ? error.failure : error
+  const failure: unknown = error instanceof LettaiClientError ? error.failure : error
   if (failure && typeof failure === 'object' && 'code' in failure && typeof failure.code === 'string') {
     const code = failure.code as keyof typeof messages
     if ('field' in failure && failure.field === 'autostart') return t('settings:autostartSystemError')
@@ -28,6 +28,15 @@ export function errorDetail(error: unknown, context?: ErrorContext): string | un
       if (/Password$|^sharedPassword$/.test(field)) return t('accounts:passwordRequired')
       if (field === 'text') return t('mail:searchTextInvalid')
       if (field === 'displayName') return t('accounts:accountNameRequired')
+      if (field === 'folder.name') return t('mail:serverFolderNameInvalid')
+      if (field === 'folder.parent') return t('mail:serverFolderParentInvalid')
+      if (field === 'folder.server') return t('mail:serverFolderUnsupported')
+      if (field === 'folder.rejected') return t('mail:serverFolderRejected')
+      if (field === 'folder.credential') return t('mail:serverFolderCredential')
+      if (field === 'folder.children') return t('mail:serverFolderDeleteChildren')
+      if (field === 'folder.move') return t('mail:serverFolderMoveUnsupported')
+      if (field === 'folder.target') return t('mail:serverFolderTargetInvalid')
+      if (field === 'folder.delete') return t('mail:serverFolderDeleteRejected')
       if (field === 'template.name') return t('settings:templatesNameInvalid')
       if (field === 'template.subject') return t('settings:templatesSubjectInvalid')
       if (field === 'templates.limit') return t('settings:templatesLimit')

@@ -1,6 +1,6 @@
 //! Email template management and draft application commands.
 
-use mailx_core::{
+use lettai_core::{
     AppError, ApplyDraftTemplateRequest, SaveTemplateFromDraftRequest, SaveTemplateRequest,
     SetAccountTemplateRequest, SetDefaultTemplateRequest,
 };

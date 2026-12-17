@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
 import { testClient } from '@/features/accounts/test-fixtures'
 import type { MailStateChanged } from '@/generated/accounts'
-import { MailxClientError } from '@/lib/mailx-client'
+import { LettaiClientError } from '@/lib/lettai-client'
 import { createQueryClient, mailKeys } from '@/lib/query-client'
 import { useMailStateChanges } from './use-mail-state-changes'
 
@@ -71,7 +71,7 @@ describe('local mail changes from agents', () => {
 
   it('reports a failed restore without falling back to an unsafe inverse mutation', async () => {
     const { client, push } = setup()
-    client.undoArchive.mockRejectedValueOnce(new MailxClientError({ code: 'conflict', message: '', field: null }))
+    client.undoArchive.mockRejectedValueOnce(new LettaiClientError({ code: 'conflict', message: '', field: null }))
     push()
     await userEvent.click(await screen.findByRole('button', { name: '撤销' }))
     await waitFor(() => expect(screen.getAllByText('无法撤销此次归档操作').length).toBeGreaterThan(0))

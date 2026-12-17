@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { OpenPgpComposeStatus, OpenPgpSendOptions } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { openPgpKeys } from '@/lib/query-client'
 
 export type ComposeOpenPgp = {
@@ -29,7 +29,7 @@ function protection(encrypt: boolean, sign: boolean): OpenPgpSendOptions | undef
  * choice does not depend on the status having loaded, so a slow or failed
  * check can never quietly turn encryption off; the send check decides.
  */
-export function useComposeOpenPgp(client: MailxClient, accountId: string, senderAddress: string | null, recipients: string[]): ComposeOpenPgp {
+export function useComposeOpenPgp(client: LettaiClient, accountId: string, senderAddress: string | null, recipients: string[]): ComposeOpenPgp {
   const sorted = [...new Set(recipients.map((address) => address.trim().toLowerCase()).filter(Boolean))].sort()
   const query = useQuery({
     queryKey: openPgpKeys.compose(accountId, senderAddress, sorted),

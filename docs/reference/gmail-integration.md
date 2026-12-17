@@ -4,11 +4,11 @@
 
 ## 1. 三种登录方式
 
-| 方式 | 客户端 ID | 用户操作 | MailX 状态 |
+| 方式 | 客户端 ID | 用户操作 | LettAi 状态 |
 | --- | --- | --- | --- |
-| 应用专用密码 | 不需要 | 开启两步验证，在 Google 账号生成 16 位密码，填入 MailX | 已实现，复用现有密码账号模型 |
+| 应用专用密码 | 不需要 | 开启两步验证，在 Google 账号生成 16 位密码，填入 LettAi | 已实现，复用现有密码账号模型 |
 | 用户自建 OAuth 应用 | 用户自己的 Google Cloud 客户端 | 创建项目、配置同意页、创建桌面客户端，填入客户端 ID 后在浏览器登录 | 未实现 |
-| MailX 官方 OAuth 应用 | MailX 内置客户端 | 在浏览器选择账号并允许 | 未实现，需 Google 审核 |
+| LettAi 官方 OAuth 应用 | LettAi 内置客户端 | 在浏览器选择账号并允许 | 未实现，需 Google 审核 |
 
 后两种共用同一套 OAuth 流程，只是客户端凭据来源不同。应用专用密码与 OAuth 无关，不需要 Google Cloud 项目或审核。
 
@@ -21,7 +21,7 @@
 
 Google 账号与 Workspace 帮助说明的前提与限制：创建应用专用密码需要开启两步验证；两步验证只配置了安全密钥、开启高级保护，或组织管理员禁用了应用专用密码 / 仅使用外部单点登录时没有此选项；修改 Google 账号密码会撤销已有应用专用密码。个人 Gmail 自 2025 年 1 月起 IMAP 始终开启；Google Workspace 企业 / 学校账号需管理员允许第三方客户端 IMAP 访问与应用专用密码（[Google Workspace 帮助](https://knowledge.workspace.google.com/admin/sync/set-up-gmail-with-a-third-party-email-client)）。
 
-Google 显示的应用专用密码带分组空格。MailX 不改写秘密输入，引导用户粘贴时去掉空格；带空格能否通过以真实账号验证为准。
+Google 显示的应用专用密码带分组空格。LettAi 不改写秘密输入，引导用户粘贴时去掉空格；带空格能否通过以真实账号验证为准。
 
 ### 公开端点探测
 
@@ -33,7 +33,7 @@ Google 显示的应用专用密码带分组空格。MailX 不改写秘密输入�
 | `smtp.gmail.com:465` | 隐式 TLS 成功；公告 `AUTH LOGIN PLAIN XOAUTH2 PLAIN-CLIENTTOKEN OAUTHBEARER XOAUTH`，`SIZE 35882577`。 |
 | `smtp.gmail.com:587` | 升级前不公告 AUTH，STARTTLS 后公告与 465 相同。 |
 
-探测只说明端点可达、证书有效、公告了 MailX 已实现的 PLAIN / LOGIN，不代替 MailX 的 rustls 栈、账号路由与真实登录收发验证。`SIZE` 约 34.2 MiB，与 Gmail 面向用户的附件上限是不同层面的数据，不据此调整 MailX 的附件规则。
+探测只说明端点可达、证书有效、公告了 LettAi 已实现的 PLAIN / LOGIN，不代替 LettAi 的 rustls 栈、账号路由与真实登录收发验证。`SIZE` 约 34.2 MiB，与 Gmail 面向用户的附件上限是不同层面的数据，不据此调整 LettAi 的附件规则。
 
 ### 待验证的 Gmail 语义
 

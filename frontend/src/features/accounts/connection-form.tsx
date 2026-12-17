@@ -14,7 +14,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { toast } from '@/components/ui/toast'
-import { clientFailure, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { SETTINGS_CARD_CLASS, SettingsGroup, SettingsPage } from '@/features/settings/settings-layout'
 import { providerCredentialText, providerEmailRequired, providerOf, type MailProvider } from './providers'
@@ -30,7 +30,7 @@ type FormProps = {
   provider?: MailProvider
   onOpenHelp?(): Promise<void>
   /** Adds optional testing of the unsaved connection in the add-account wizard. */
-  verificationClient?: MailxClient
+  verificationClient?: LettaiClient
   /** Invalidates reports when the containing wizard closes or asks to leave. */
   verificationResetKey?: string
   /** Where to resume, e.g. coming back to this step of the add-account wizard. */
@@ -213,7 +213,7 @@ export function PasswordField({ id, label, value, onChange, canKeep, error, plac
 }
 
 /**
- * How MailX reaches the provider: direct, the app default or a proxy. Shared by
+ * How LettAi reaches the provider: direct, the app default or a proxy. Shared by
  * the connection form and the browser sign-in step, which has no servers or
  * passwords to ask for.
  */
@@ -275,7 +275,7 @@ export function RouteFields({ draft, change, error, oldProxyAuth, embedded = fal
 }
 
 /**
- * How MailX reaches a mailbox: address, servers, credentials and route. Shared
+ * How LettAi reaches a mailbox: address, servers, credentials and route. Shared
  * by the add-account wizard and the "edit connection" dialog; the caller
  * decides what submitting means.
  */

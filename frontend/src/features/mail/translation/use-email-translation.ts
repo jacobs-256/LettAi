@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { AiConsent, EmailDetail, TranslationComparisonLayout, TranslationComparisonStyle, TranslationSettings, TranslationStatus } from '@/generated/accounts'
 import { translationTarget, useAiState } from '@/features/settings/ai-queries'
 import { useSettings, useUpdateTranslation } from '@/features/settings/settings-queries'
-import { clientFailureCode, type MailxClient } from '@/lib/mailx-client'
+import { clientFailureCode, type LettaiClient } from '@/lib/lettai-client'
 import { translationKeys } from '@/lib/query-client'
 import { AI_PROVIDER, needsKey, TRANSLATION_PROVIDER_NAMES } from './languages'
 
@@ -58,7 +58,7 @@ const basisOf = (settings: TranslationSettings) => `${settings.targetLanguage}|$
  * happens to a message other than the opened one is ignored, and leaving a
  * message that is still translating cancels it.
  */
-export function useEmailTranslation(client: MailxClient, email: EmailDetail | null, openSettings: () => void) {
+export function useEmailTranslation(client: LettaiClient, email: EmailDetail | null, openSettings: () => void) {
   const settingsQuery = useSettings(client)
   const settings = settingsQuery.data?.settings.translation ?? null
   const keys = useQuery({ queryKey: translationKeys.keys(), queryFn: () => client.translationKeys() })

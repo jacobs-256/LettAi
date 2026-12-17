@@ -33,7 +33,7 @@ describe("pr-triage", () => {
     }
   });
 
-  test("inferPrAreaLabels maps file paths to MailX areas", () => {
+  test("inferPrAreaLabels maps file paths to LettAi areas", () => {
     expect(
       inferPrAreaLabels([
         "core/src/imap/append.rs",
@@ -48,10 +48,10 @@ describe("pr-triage", () => {
       "platform:ios",
       "platform:android",
     ]);
-    expect(inferPrAreaLabels(["mobile/modules/mailx-core/ios/MailxCoreModule.swift"])).toEqual([
+    expect(inferPrAreaLabels(["mobile/modules/lettai-core/ios/LettaiCoreModule.swift"])).toEqual([
       "platform:ios",
     ]);
-    expect(inferPrAreaLabels(["mobile/modules/mailx-core/android/MailxCoreModule.kt"])).toEqual([
+    expect(inferPrAreaLabels(["mobile/modules/lettai-core/android/LettaiCoreModule.kt"])).toEqual([
       "platform:android",
     ]);
     expect(inferPrAreaLabels(["server/src/main.rs"])).toEqual(["platform:server"]);

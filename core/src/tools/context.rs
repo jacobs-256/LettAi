@@ -17,7 +17,7 @@ pub enum Audience {
 /// The authenticated party behind a call, decided by the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Principal {
-    /// MailX's own agent loop.
+    /// LettAi's own agent loop.
     BuiltinAgent { run_id: String },
     /// A client of the local MCP server. `client_name` is self-reported and
     /// only for display and audit, never for authorization.
@@ -159,7 +159,7 @@ impl Grant {
         grant
     }
 
-    /// Hosted Remote MCP grant for `mailx-server`: permits mail, draft, and outbox
+    /// Hosted Remote MCP grant for `lettai-server`: permits mail, draft, and outbox
     /// operations within the tenant's isolated store (and `mail:trash` only when
     /// explicitly enabled in user settings) while strictly forbidding host
     /// filesystem reads (`files:read`) and exports (`files:write`).

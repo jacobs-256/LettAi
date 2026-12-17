@@ -6,7 +6,7 @@ import { motionScript } from './src/lib/motion.mjs'
 import { sidebar } from './src/lib/sidebar.mjs'
 
 export default defineConfig({
-  site: 'https://mailxapp.com',
+  site: 'https://github.com/jacobs-256/LettAi',
   trailingSlash: 'always',
   // In production the Worker answers `/` first; this covers `astro dev`.
   redirects: { '/': `/${DEFAULT_LOCALE}/` },
@@ -15,7 +15,7 @@ export default defineConfig({
   vite: { server: { fs: { allow: ['..'] } } },
   integrations: [
     starlight({
-      title: { 'zh-CN': 'MailX 文档', en: 'MailX Docs' },
+      title: { 'zh-CN': 'LettAi 文档', en: 'LettAi Docs' },
       logo: {
         light: './src/assets/brand/logo-horizontal-black.svg',
         dark: './src/assets/brand/logo-horizontal-white.svg',
@@ -27,7 +27,7 @@ export default defineConfig({
         'zh-CN': { label: '简体中文', lang: 'zh-CN' },
         en: { label: 'English', lang: 'en' },
       },
-      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/GuqierMcl/MailX' }],
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/jacobs-256/LettAi' }],
       sidebar,
       components: {
         SiteTitle: './src/components/SiteTitle.astro',
@@ -41,7 +41,7 @@ export default defineConfig({
       ],
       // Guide paths are relative to this package (../docs/guides/…); the
       // browser resolves the dot segment, so the link opens docs/guides/….
-      editLink: { baseUrl: 'https://github.com/GuqierMcl/MailX/edit/main/website/' },
+      editLink: { baseUrl: 'https://github.com/jacobs-256/LettAi/edit/main/website/' },
       lastUpdated: false,
     }),
   ],

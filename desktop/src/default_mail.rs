@@ -2,7 +2,7 @@
 //!
 //! Only the trusted main window can query or change it; the OS default-app
 //! state is the source of truth, independent of the mail database. Development
-//! builds and `MAILX_DATA_DIR`-isolated profiles never modify OS registrations.
+//! builds and `LETTAI_DATA_DIR`-isolated profiles never modify OS registrations.
 
 #[cfg(any(target_os = "linux", test))]
 mod linux;
@@ -11,7 +11,7 @@ mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 
-use mailx_core::{ApiResult, AppError, ErrorCode};
+use lettai_core::{ApiResult, AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -41,7 +41,7 @@ pub(super) fn failure() -> AppError {
 }
 
 fn disabled_profile() -> bool {
-    cfg!(debug_assertions) || std::env::var_os("MAILX_DATA_DIR").is_some()
+    cfg!(debug_assertions) || std::env::var_os("LETTAI_DATA_DIR").is_some()
 }
 
 fn unavailable_snapshot() -> Snapshot {
@@ -52,7 +52,7 @@ fn unavailable_snapshot() -> Snapshot {
     }
 }
 
-/// Repairs a stale Windows `HKCU` `MailX.mailto` command path on packaged
+/// Repairs a stale Windows `HKCU` `LettAi.mailto` command path on packaged
 /// startup (only if the key already exists and points elsewhere).
 #[cfg(windows)]
 pub(crate) fn repair_stale_registration_in_background() {

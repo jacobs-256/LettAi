@@ -113,7 +113,7 @@ struct Script {
 struct Fx {
     _core_dir: TempDir,
     _data_dir: TempDir,
-    core: MailxCore,
+    core: LettaiCore,
     db: Connection,
     account: String,
     emails: Vec<String>,
@@ -143,14 +143,14 @@ impl Fx {
             b"Content-Type: text/plain\r\n\r\nsecond mail",
             b"Content-Type: text/plain\r\n\r\nthird mail",
         ];
-        let (core, emails) = MailxCore::body_test_fixture_with_events(
+        let (core, emails) = LettaiCore::body_test_fixture_with_events(
             core_dir.path(),
             tokio::runtime::Handle::current(),
             &raws,
             Arc::new(move |event: &CoreEvent| sink.lock().unwrap().push(event.clone())),
         )
         .unwrap();
-        let db = Connection::open(core_dir.path().join("mailx.sqlite3")).unwrap();
+        let db = Connection::open(core_dir.path().join("lettai.sqlite3")).unwrap();
         db.pragma_update(None, "foreign_keys", true).unwrap();
         let account: String = db
             .query_row("SELECT id FROM accounts", [], |row| row.get(0))

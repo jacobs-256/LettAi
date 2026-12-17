@@ -9,7 +9,7 @@ import { rowClass } from '../mail-row-card'
 import { relativeTime } from '../relative-time'
 import type { NowRenderEnv } from './types'
 
-export const ATTACHMENTS_OPEN_KEY = 'mailx.now.attachmentsOpen'
+export const ATTACHMENTS_OPEN_KEY = 'lettai.now.attachmentsOpen'
 /** The most attachment mails the overview lists; a full list means there may be more. */
 const LISTED = 5
 

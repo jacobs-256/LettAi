@@ -58,7 +58,7 @@ fn done(reply: &str) -> Vec<u8> {
 fn command_is_a_single_peek_partial_fetch() {
     assert_eq!(
         command(&[3, 7, 12]),
-        "MAILXPREV UID FETCH 3,7,12 (UID BODY.PEEK[HEADER.FIELDS (CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION)] BODY.PEEK[TEXT]<0.16384>)\r\n"
+        "LETTAIPREV UID FETCH 3,7,12 (UID BODY.PEEK[HEADER.FIELDS (CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION)] BODY.PEEK[TEXT]<0.16384>)\r\n"
     );
 }
 
@@ -68,7 +68,7 @@ async fn batch_is_collected_per_uid_and_missing_uids_are_absent() {
     response.extend(message(
         7,
         b"\r\n",
-        b"\0\xffbinary)\r\nMAILXPREV OK fake\r\n",
+        b"\0\xffbinary)\r\nLETTAIPREV OK fake\r\n",
     ));
     response.extend(b"* 3 EXISTS\r\n");
     response.extend(done("OK done"));
@@ -87,7 +87,7 @@ async fn batch_is_collected_per_uid_and_missing_uids_are_absent() {
                 7,
                 PartialFetch::Data {
                     header: b"\r\n".to_vec(),
-                    text: b"\0\xffbinary)\r\nMAILXPREV OK fake\r\n".to_vec()
+                    text: b"\0\xffbinary)\r\nLETTAIPREV OK fake\r\n".to_vec()
                 }
             ),
         ]

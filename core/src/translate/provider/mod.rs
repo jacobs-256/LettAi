@@ -31,7 +31,7 @@ const MAX_GROWTH_SLACK: usize = 1000;
 pub(crate) struct TranslateRequest<'a> {
     /// HTML wire strings (see `translate::wire`).
     pub texts: &'a [String],
-    /// A MailX code from `translate::languages::TARGETS`.
+    /// A LettAi code from `translate::languages::TARGETS`.
     pub target: &'a str,
 }
 
@@ -157,7 +157,7 @@ fn check_shape(sources: &[String], response: &TranslateResponse) -> Result<(), E
     Ok(())
 }
 
-/// The mapped service code, or `LanguageUnsupported` for a code MailX does not offer.
+/// The mapped service code, or `LanguageUnsupported` for a code LettAi does not offer.
 fn require_target(code: Option<&'static str>) -> Result<&'static str, ErrorCode> {
     code.ok_or(ErrorCode::TranslationLanguageUnsupported)
 }

@@ -24,7 +24,7 @@
 - 本地都是先生效：Thunderbird 在目标文件夹插入临时记录，同步拿到真实邮件后按 Message-ID **改键而不替换**；K-9 直接把本地记录移到目标文件夹，再用 `COPYUID` 改写 UID；FairEmail 隐藏原邮件、在目标插入无 UID 的副本，执行后在目标按 Message-ID 搜索新 UID。
 - Thunderbird 支持服务器执行后撤销：先按 `COPYUID`，没有时按 Message-ID 找回目标中的邮件再移回。
 
-MailX 采用 K-9 的“移动本地记录、用 `COPYUID` 改写位置”为主路径，FairEmail 的“在目标按 Message-ID 搜索”为兜底，但收紧搜索条件（第 5.3 节）。与 Thunderbird 不同，MailX 在缺少 `UIDPLUS` 时**仍不发送普通 `EXPUNGE`**。
+LettAi 采用 K-9 的“移动本地记录、用 `COPYUID` 改写位置”为主路径，FairEmail 的“在目标按 Message-ID 搜索”为兜底，但收紧搜索条件（第 5.3 节）。与 Thunderbird 不同，LettAi 在缺少 `UIDPLUS` 时**仍不发送普通 `EXPUNGE`**。
 
 ## 3. 用户可见行为
 
@@ -140,7 +140,7 @@ UID 下界只用移动前记录的 `UIDNEXT`，因此不会认领移动前就在
 5. 离开或进入收件箱时清除本机归档记录；目标不是收件箱时清除孤立的延后记录。
 6. 两个文件夹的计数在同一事务内按各自的 `messages` 行重算；不转移未读数，因为它们本来就来自行本身。
 
-不做的事：没有撤销窗口（邮件已落到最终位置，无法凭服务器状态还原），不产生 `mailx://moves` 事件，不唤醒任何 worker。接口返回 `EmailMove.undoable = false`，`undoUntil` 为执行时刻。
+不做的事：没有撤销窗口（邮件已落到最终位置，无法凭服务器状态还原），不产生 `lettai://moves` 事件，不唤醒任何 worker。接口返回 `EmailMove.undoable = false`，`undoUntil` 为执行时刻。
 
 此后该 POP3 账号再次同步时，服务器仍列出原 UIDL：账本里这一行仍是 `fetched` 且 `message_id` 指向已移动的行，因此不会重抓。把邮件移入本地 Trash 后账本还带 `deleted_locally_at`，删服策略（T9）据此决定是否发 `DELE`。
 
@@ -189,7 +189,7 @@ POP3 没有服务器文件夹，也没有服务器移动；它的远端 Inbox �
 
 - `moveEmails(emailIds, targetFolderId, partial?)` → `emails_move`，`{ emailIds, targetFolderId, partial }`，返回 `EmailMove { batchId, undoUntil, undoable, serverCopiesGone, skippedIds }`。
 - `undoMove(batchId)` → `emails_undo_move`，`{ batchId }`；已开始返回 `alreadyMoving`（新增错误码），已完成或已退回返回 `notFound`。
-- 事件 `mailx://moves`：`MessagesMoved { accountId, moved, givenBack }`，前端刷新列表与侧栏，`givenBack > 0` 时提示。
+- 事件 `lettai://moves`：`MessagesMoved { accountId, moved, givenBack }`，前端刷新列表与侧栏，`givenBack > 0` 时提示。
 - 错误：目标不属于同一账号、不可选、是草稿或就是当前文件夹 → `validation`；邮件不可见、已在删除或移动中 → `notFound`（非 partial）；Exchange 账号 → `unsupported`。
 
 MCP 的 `mail_move` 复用该移动队列，限制同账号、同源文件夹和普通 IMAP 文件夹。权限、参数与回读方式见[邮件整理工具](mail-organize-tools.md#移至服务器文件夹)。
@@ -207,7 +207,7 @@ MCP 的 `mail_move` 复用该移动队列，限制同账号、同源文件夹和
 ## 10. 服务商兼容
 
 - 能力判断只看 `MOVE` / `UIDPLUS` 能力，不按品牌分支。
-- Gmail：IMAP 中文件夹是标签，`MOVE` 等于换标签。从“所有邮件”移出时，Gmail 只是加标签，源中仍有这封邮件；MailX 改键后源同步会把它重新抓回来，结果与服务器一致。是否需要专门规则，待真实账号验证后按[服务商兼容层](provider-compatibility.md)决定。
+- Gmail：IMAP 中文件夹是标签，`MOVE` 等于换标签。从“所有邮件”移出时，Gmail 只是加标签，源中仍有这封邮件；LettAi 改键后源同步会把它重新抓回来，结果与服务器一致。是否需要专门规则，待真实账号验证后按[服务商兼容层](provider-compatibility.md)决定。
 - 国内服务商（QQ、网易、139、新浪等）的 `MOVE` / `UIDPLUS` / `COPYUID` 支持情况未知，需逐家实测并记入验证指引。
 
 ## 11. 测试清单
@@ -241,3 +241,19 @@ MCP 的 `mail_move` 复用该移动队列，限制同账号、同源文件夹和
 ## 13. 需同步更新的文档
 
 [应用接口](../contracts/app-api.md)（新命令、事件与错误码）、[邮件同步](mail-sync.md)（移动小节与第 4 节）、[数据库迁移](database-migrations.md)、[实施路线图](../roadmap/README.md)、[验证指引](../development/validation.md)、中英文用户指南（`docs/guides/zh-CN/`、`docs/guides/en/` 中阅读与整理相关页面，删除“尚不支持移动到任意服务器文件夹”）、`CHANGELOG.md` 的 `[Unreleased]`。
+
+## 14. 在服务器上新建文件夹
+
+状态：**Implemented**（IMAP `CREATE` 有自动测试；真实服务商未验证）。只覆盖 IMAP。
+
+侧栏账号菜单「在服务器上新建文件夹」在该账号顶层创建；远端文件夹菜单「新建子文件夹」用该文件夹已保存的 `remote_name` 和分隔符拼出下一层路径。命令是 `folders_create`：`CREATE` 成功后尝试 `SUBSCRIBE`（服务器拒绝订阅不影响已创建的邮箱），再用 `LIST` 刷新本地文件夹，新行的 `origin` 是 `remote`。不会把本机文件夹标成远端文件夹，也不会在 `CREATE` 之前插入一条本地行。
+
+名称只表示一层：去掉首尾空白后不能为空，不超过 200 个字符，不能含 `/`、`\`、`.` 或控制字符，顶层不能叫 `INBOX`。POP3、本机容器、Exchange 与 Graph 返回 `validation`（`folder.server`）。文件夹出现后，把邮件放进去仍走本文的 `emails_move`。
+
+## 15. 删除服务器上的用户文件夹
+
+状态：**Implemented**（空文件夹的 `EXAMINE` / `DELETE` / `UNSUBSCRIBE` 有自动测试；真实服务商未验证）。只覆盖 IMAP，且只删除角色为 `other` 的远端文件夹。收件箱、已发送、草稿、垃圾邮件、已删除和归档不能这样删。有子文件夹时拒绝（`folder.children`），因为 IMAP `DELETE` 不会删掉下层邮箱。
+
+命令是 `folders_delete`。`messages: "empty"` 先 `EXAMINE`：服务器仍报告有邮件时不删除，返回 `folder.messages`。确认是空的之后 `UNSELECT`（没有该能力时 `CLOSE`），再 `DELETE` 并 `UNSUBSCRIBE`（订阅被拒绝不影响已删除的邮箱）。`messages: "delete"` 把邮件和文件夹一起删掉，不挪到「已删除」。服务器有 `UIDPLUS` 时先分块 `UID STORE \Deleted` 再 `UID EXPUNGE`，然后 `DELETE`；没有 `UIDPLUS` 时由 `DELETE` 带走邮箱里的邮件。`messages: "move"` 先把邮件转到同一账号、当前服务器身份下的另一个可选远端文件夹（不能是自己或自己的子文件夹），优先 `UID MOVE`，否则在有 `UIDPLUS` 时 `UID COPY` 后标记删除并 `UID EXPUNGE`。两种能力都没有时返回 `folder.move`，不删除文件夹。转移成功后按 `COPYUID` 把本机行改到目标文件夹，再删掉原文件夹行，避免外键把已经转走的邮件一并删掉。
+
+不发送不带 UID 的 `EXPUNGE`。文件夹删除不能撤销。文件夹里已有进行中的删除或移动时返回 `alreadyDeleting` / `alreadyMoving`。不暴露给 MCP。

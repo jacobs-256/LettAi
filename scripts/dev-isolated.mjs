@@ -1,13 +1,13 @@
 // Run the desktop app in development mode with its own profile, so it can run
-// next to an installed MailX without sharing its data, passwords or instance.
+// next to an installed LettAi without sharing its data, passwords or instance.
 //
 //   bun run desktop:dev:isolated                          # start with the dev profile
 //   bun run desktop:dev:isolated -- --copy-installed      # copy the installed data first
 //   bun run desktop:dev:isolated -- --copy-installed --replace --copy-only
 //
-// The profile directory is `MAILX_DATA_DIR` when set, else `MailX-dev` next to
-// the installed `MailX` directory. The app derives a separate credential service
-// (`MailX.<folder>`) from it, and the dev identifier below gives it its own
+// The profile directory is `LETTAI_DATA_DIR` when set, else `LettAi-dev` next to
+// the installed `LettAi` directory. The app derives a separate credential service
+// (`LettAi.<folder>`) from it, and the dev identifier below gives it its own
 // single-instance lock, WebView storage and window state.
 //
 // `--copy-installed` copies the database (a consistent snapshot, even while the
@@ -22,10 +22,10 @@ import { runCommand } from "./tauri.mjs";
 const root = resolve(import.meta.dirname, "..");
 
 /** Folder of the installed app's data, as in `desktop/src/storage_location.rs`. */
-export const INSTALLED_DIR_NAME = "MailX";
-export const DEV_DIR_NAME = "MailX-dev";
-export const DEV_IDENTIFIER = "com.mailxapp.desktop.dev";
-const OVERRIDE = "MAILX_DATA_DIR";
+export const INSTALLED_DIR_NAME = "LettAi";
+export const DEV_DIR_NAME = "LettAi-dev";
+export const DEV_IDENTIFIER = "app.lettai.desktop.dev";
+const OVERRIDE = "LETTAI_DATA_DIR";
 
 /** The parent of Tauri's `app_data_dir()` on each platform. */
 export function dataBase(platform = process.platform, env = process.env, home = homedir()) {
@@ -71,16 +71,16 @@ const COPIED = ["settings.json", "blobs", "image-cache"];
  * which reads one consistent snapshot even while another process writes to it.
  */
 export async function copyInstalled(from, to, { replace = false } = {}) {
-  if (!existsSync(join(from, "mailx.sqlite3"))) throw new Error(`No MailX database in ${from}`);
+  if (!existsSync(join(from, "lettai.sqlite3"))) throw new Error(`No LettAi database in ${from}`);
   if (existsSync(to) && readdirSync(to).length > 0) {
     if (!replace) throw new Error(`${to} is not empty; add --replace to overwrite it`);
     rmSync(to, { recursive: true, force: true });
   }
   mkdirSync(to, { recursive: true });
   const { Database } = await import("bun:sqlite");
-  const source = new Database(join(from, "mailx.sqlite3"), { readonly: true });
+  const source = new Database(join(from, "lettai.sqlite3"), { readonly: true });
   try {
-    source.run("VACUUM INTO ?", [join(to, "mailx.sqlite3")]);
+    source.run("VACUUM INTO ?", [join(to, "lettai.sqlite3")]);
   } finally {
     source.close();
   }

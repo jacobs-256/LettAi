@@ -23,7 +23,7 @@ function renderCompose(state: TemplatesState, accounts: Account[] = [exampleAcco
     return current
   })
   render(<SettingsDialog client={client} target={{ section: 'compose' }} onClose={vi.fn()} />)
-  return { client, dialog: screen.getByRole('dialog', { name: '设置' }) }
+  return { client, dialog: screen.getByRole('region', { name: '设置' }) }
 }
 
 describe('templates settings', () => {

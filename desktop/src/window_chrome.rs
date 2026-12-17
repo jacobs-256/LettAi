@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mailx_core::Activity;
-use mailx_core::diagnostics::{DiagnosticEvent, WindowLoadStage};
+use lettai_core::Activity;
+use lettai_core::diagnostics::{DiagnosticEvent, WindowLoadStage};
 use serde::{Deserialize, Serialize};
 use tauri::plugin::TauriPlugin;
 use tauri::webview::PageLoadEvent;
@@ -26,7 +26,7 @@ use tauri::{
 use tauri_plugin_window_state::StateFlags;
 
 pub(crate) const MAIN_WINDOW: &str = "main";
-const STATE_EVENT: &str = "mailx://window-state";
+const STATE_EVENT: &str = "lettai://window-state";
 
 /// What the window-state plugin saves and restores. Two flags are left out on
 /// purpose. DECORATIONS: this module owns the title bar style per platform.
@@ -338,7 +338,7 @@ fn create_main_window_attempt(
         crate::diagnostics::record(
             app,
             DiagnosticEvent::WindowBuildFailed {
-                code: mailx_core::ErrorCode::Internal,
+                code: lettai_core::ErrorCode::Internal,
             },
         );
     })?;
@@ -751,7 +751,7 @@ mod linux {
 mod tests {
     #[test]
     fn the_app_is_in_front_when_any_window_is() {
-        use mailx_core::Activity::{Active, Background};
+        use lettai_core::Activity::{Active, Background};
         assert_eq!(any_active([]), Background);
         assert_eq!(any_active([Background, Background]), Background);
         // A composer in front while the main window is minimized or behind.
@@ -761,7 +761,7 @@ mod tests {
 
     #[test]
     fn only_a_focused_visible_unminimized_window_counts_as_in_front() {
-        use mailx_core::Activity::{Active, Background};
+        use lettai_core::Activity::{Active, Background};
         for focused in [false, true] {
             for visible in [false, true] {
                 for minimized in [false, true] {

@@ -9,7 +9,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import type { IdentitySmtpSummary, IdentitySmtpTarget, ProtocolVerification } from '@/generated/accounts'
-import type { ClientFailure, MailxClient } from '@/lib/mailx-client'
+import type { ClientFailure, LettaiClient } from '@/lib/lettai-client'
 import { changeEndpoint } from './account-draft'
 import { aliasSmtpDraft, type AliasSmtpDraft } from './alias-smtp-draft'
 import { ConnectionFields, PasswordField } from './connection-form'
@@ -49,7 +49,7 @@ export function AliasSmtpFields({ saved, draft, onChange, address, error }: {
 }
 
 /** Mounted for one saved endpoint. Editing or changing it discards any in-flight report. */
-export function AliasSmtpSummary({ client, target, smtp }: { client: MailxClient; target: IdentitySmtpTarget; smtp: IdentitySmtpSummary }) {
+export function AliasSmtpSummary({ client, target, smtp }: { client: LettaiClient; target: IdentitySmtpTarget; smtp: IdentitySmtpSummary }) {
   useTranslation('accounts')
   const save = useSaveIdentitySmtp(client)
   const pending = useRef<AbortController | null>(null)

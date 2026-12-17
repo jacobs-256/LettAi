@@ -5,11 +5,11 @@ import { useTranslation } from 'react-i18next'
 import type { Account } from '@/generated/accounts'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
-import { clientFailure, type MailxClient, type OAuthDeviceCodePrompt } from '@/lib/mailx-client'
+import { clientFailure, type LettaiClient, type OAuthDeviceCodePrompt } from '@/lib/lettai-client'
 import { signInNeeded } from './sign-in-state'
 
 type SignInAgainProps = {
-  client: MailxClient
+  client: LettaiClient
   /** An account that signs in through the browser. */
   account: Account
   disabled?: boolean

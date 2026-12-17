@@ -15,7 +15,7 @@ const ROTATE_MS = 5200
 /**
  * Left-pane live animated AI showcase for Act 3 ("Power up AI").
  * Carries the single `.ai-border` flowing focal element on screen, rotates
- * calmly across three signature MailX AI scenarios, and pauses on hover/focus,
+ * calmly across three signature LettAi AI scenarios, and pauses on hover/focus,
  * hidden tabs or reduced motion.
  */
 export function AiShowcaseStage() {

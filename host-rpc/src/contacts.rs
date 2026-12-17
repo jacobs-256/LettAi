@@ -1,6 +1,6 @@
 //! Contact suggestion, sender aggregation, and priority/block rule commands.
 
-use mailx_core::{AppError, MailCategory, SenderRuleState};
+use lettai_core::{AppError, MailCategory, SenderRuleState};
 use serde::Deserialize;
 use serde_json::Value;
 

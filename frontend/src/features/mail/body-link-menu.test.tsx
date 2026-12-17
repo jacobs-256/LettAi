@@ -5,7 +5,7 @@ import { testClient } from '@/features/accounts/test-fixtures'
 
 let throwMenu = false
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'mailx-body://localhost/' }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, convertFileSrc: () => 'lettai-body://localhost/' }))
 vi.mock('./body-link-menu', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./body-link-menu')>()
   return {
@@ -40,12 +40,12 @@ describe('body link menu resilience and host script behavior', () => {
     render(<BodyDocument client={client} emailId="one" />)
 
     const iframe = await screen.findByTitle('邮件 HTML 正文')
-    expect(iframe).toHaveAttribute('src', 'mailx-body://localhost/document/one?token=token-1')
+    expect(iframe).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=token-1')
     await waitFor(() => expect(client.reportUiFailure).toHaveBeenCalledWith('readingPane'))
     errorSpy.mockRestore()
   })
 
-  it('intercepts bound mailx-body links, resists DOM clobbering, and dismisses on non-link right-clicks', () => {
+  it('intercepts bound lettai-body links, resists DOM clobbering, and dismisses on non-link right-clicks', () => {
     const script = loadLinkMenuScript()
     const posted: { msg: Record<string, unknown>; target: string }[] = []
     const iframe = document.createElement('iframe')
@@ -77,17 +77,17 @@ describe('body link menu resilience and host script behavior', () => {
         <form name="parent"><input name="postMessage"></form>
         <a id="URL" name="URL">clobber</a>
         <p id="plain">Plain text</p>
-        <a id="win-link" href="http://mailx-body.localhost/link/email-secret-id/2?token=secret-token-123"><span>Win Link</span></a>
-        <a id="banner-link" href="mailx-body://localhost/link/email-secret-id/5?token=secret-token-123"><img id="banner" alt="Banner"></a>
-        <a id="mac-action" href="mailx-body://localhost/action/email-secret-id/0?token=secret-token-123">Tomorrow 3pm</a>
+        <a id="win-link" href="http://lettai-body.localhost/link/email-secret-id/2?token=secret-token-123"><span>Win Link</span></a>
+        <a id="banner-link" href="lettai-body://localhost/link/email-secret-id/5?token=secret-token-123"><img id="banner" alt="Banner"></a>
+        <a id="mac-action" href="lettai-body://localhost/action/email-secret-id/0?token=secret-token-123">Tomorrow 3pm</a>
         <a id="external" href="https://evil.example/link/email-secret-id/0?token=secret">External</a>
       `
 
-      // 1. Plain text right-click is NOT prevented, and dismisses any open MailX link menu.
+      // 1. Plain text right-click is NOT prevented, and dismisses any open LettAi link menu.
       const plainEv = new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
       doc.getElementById('plain')!.dispatchEvent(plainEv)
       expect(plainEv.defaultPrevented).toBe(false)
-      expect(posted).toEqual([{ msg: { type: 'mailx:body-dismiss-menu' }, target: '*' }])
+      expect(posted).toEqual([{ msg: { type: 'lettai:body-dismiss-menu' }, target: '*' }])
 
       // 2. Right-clicking a nested text node inside a Windows /link/ anchor prevents native menu
       //    and posts only kind/index/coords/selection — never token or emailId.
@@ -96,7 +96,7 @@ describe('body link menu resilience and host script behavior', () => {
       spanText.dispatchEvent(winEv)
       expect(winEv.defaultPrevented).toBe(true)
       expect(posted[1]).toEqual({
-        msg: { type: 'mailx:body-link-menu', kind: 'link', index: 2, x: 35, y: 28, selection: '' },
+        msg: { type: 'lettai:body-link-menu', kind: 'link', index: 2, x: 35, y: 28, selection: '' },
         target: '*',
       })
 
@@ -105,7 +105,7 @@ describe('body link menu resilience and host script behavior', () => {
       doc.getElementById('banner')!.dispatchEvent(bannerEv)
       expect(bannerEv.defaultPrevented).toBe(true)
       expect(posted[2]).toEqual({
-        msg: { type: 'mailx:body-link-menu', kind: 'link', index: 5, x: 200, y: 260, selection: '' },
+        msg: { type: 'lettai:body-link-menu', kind: 'link', index: 5, x: 200, y: 260, selection: '' },
         target: '*',
       })
 
@@ -114,15 +114,15 @@ describe('body link menu resilience and host script behavior', () => {
       doc.getElementById('mac-action')!.dispatchEvent(kbEv)
       expect(kbEv.defaultPrevented).toBe(true)
       expect(posted[3]).toEqual({
-        msg: { type: 'mailx:body-link-menu', kind: 'action', index: 0, x: 66, y: 90, selection: '' },
+        msg: { type: 'lettai:body-link-menu', kind: 'action', index: 0, x: 66, y: 90, selection: '' },
         target: '*',
       })
 
-      // 5. Non-mailx-body link is not prevented and dismisses any open MailX menu.
+      // 5. Non-lettai-body link is not prevented and dismisses any open LettAi menu.
       const extEv = new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 12 })
       doc.getElementById('external')!.dispatchEvent(extEv)
       expect(extEv.defaultPrevented).toBe(false)
-      expect(posted[4]).toEqual({ msg: { type: 'mailx:body-dismiss-menu' }, target: '*' })
+      expect(posted[4]).toEqual({ msg: { type: 'lettai:body-dismiss-menu' }, target: '*' })
 
       // 6. Right-click pointerdown does not dismiss; left-click pointerdown, Escape, and scroll dismiss.
       doc.dispatchEvent(new win.MouseEvent('pointerdown', { button: 2 }))
@@ -131,9 +131,9 @@ describe('body link menu resilience and host script behavior', () => {
       doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape' }))
       win.dispatchEvent(new win.Event('scroll'))
       expect(posted.slice(5)).toEqual([
-        { msg: { type: 'mailx:body-dismiss-menu' }, target: '*' },
-        { msg: { type: 'mailx:body-dismiss-menu' }, target: '*' },
-        { msg: { type: 'mailx:body-dismiss-menu' }, target: '*' },
+        { msg: { type: 'lettai:body-dismiss-menu' }, target: '*' },
+        { msg: { type: 'lettai:body-dismiss-menu' }, target: '*' },
+        { msg: { type: 'lettai:body-dismiss-menu' }, target: '*' },
       ])
 
       // 7. No posted message ever leaks documentToken or emailId.
@@ -154,13 +154,13 @@ describe('body link menu resilience and host script behavior', () => {
       window.dispatchEvent(new MessageEvent('message', {
         origin: 'null',
         source: iframe.contentWindow,
-        data: { type: 'mailx:body-link-menu', kind: 'link', index: 0, x: 10, y: 10, selection: '' },
+        data: { type: 'lettai:body-link-menu', kind: 'link', index: 0, x: 10, y: 10, selection: '' },
       }))
     })
     expect(await screen.findByRole('menuitem', { name: '复制链接' })).toBeInTheDocument()
   })
 
-  it('intercepts clicks on standalone >=64x64 mailx-body images without leaking tokens, ignoring linked or tiny images', () => {
+  it('intercepts clicks on standalone >=64x64 lettai-body images without leaking tokens, ignoring linked or tiny images', () => {
     const script = loadLinkMenuScript()
     const posted: { msg: Record<string, unknown>; target: string }[] = []
     const iframe = document.createElement('iframe')
@@ -207,21 +207,21 @@ describe('body link menu resilience and host script behavior', () => {
       win.eval(script)
 
       doc.body.innerHTML = `
-        <img id="hero" data-w="320" data-h="200" src="mailx-body://localhost/part/secret-mail/cid-hero?token=secret-tok" alt="Hero">
-        <a id="linked" href="mailx-body://localhost/link/secret-mail/0?token=secret-tok">
-          <img id="linked-img" data-w="320" data-h="200" src="mailx-body://localhost/remote/secret-mail/0?token=secret-tok" alt="Linked">
+        <img id="hero" data-w="320" data-h="200" src="lettai-body://localhost/part/secret-mail/cid-hero?token=secret-tok" alt="Hero">
+        <a id="linked" href="lettai-body://localhost/link/secret-mail/0?token=secret-tok">
+          <img id="linked-img" data-w="320" data-h="200" src="lettai-body://localhost/remote/secret-mail/0?token=secret-tok" alt="Linked">
         </a>
-        <img id="pixel" data-w="1" data-h="1" src="mailx-body://localhost/remote/secret-mail/1?token=secret-tok" alt="Tracker">
-        <img id="remote-ok" data-w="400" data-h="300" src="http://mailx-body.localhost/remote/secret-mail/2?token=secret-tok" alt="Photo">
+        <img id="pixel" data-w="1" data-h="1" src="lettai-body://localhost/remote/secret-mail/1?token=secret-tok" alt="Tracker">
+        <img id="remote-ok" data-w="400" data-h="300" src="http://lettai-body.localhost/remote/secret-mail/2?token=secret-tok" alt="Photo">
       `
 
-      // 1. Standalone >= 64x64 image posts mailx:body-image-open with full gallery, zero token/emailId.
+      // 1. Standalone >= 64x64 image posts lettai:body-image-open with full gallery, zero token/emailId.
       const heroClick = new win.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
       doc.getElementById('hero')!.dispatchEvent(heroClick)
       expect(heroClick.defaultPrevented).toBe(true)
       expect(posted).toEqual([{
         msg: {
-          type: 'mailx:body-image-open',
+          type: 'lettai:body-image-open',
           activeIndex: 0,
           items: [
             { kind: 'part', cid: 'cid-hero', alt: 'Hero' },

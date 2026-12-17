@@ -4,18 +4,18 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowRight01Icon, ArrowUpRight01Icon, Bug01Icon, BulbIcon, GithubIcon, News01Icon, SunriseIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
-import { AutoUpdateRow, InstalledReleaseNotesButton, UpdateSourceRow, UpdateStatusRow } from '@/features/updater/about-updates'
-import type { MailxClient } from '@/lib/mailx-client'
+import { AutoUpdateRow, InstalledReleaseNotesButton, UpdateStatusRow } from '@/features/updater/about-updates'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { SETTINGS_CARD_CLASS, SettingsPage } from './settings-layout'
 
 const PROJECT_LINKS = [
-  { key: 'github', url: 'https://github.com/GuqierMcl/MailX', icon: GithubIcon },
-  { key: 'bug', url: 'https://github.com/GuqierMcl/MailX/issues/new?template=bug_report.md', icon: Bug01Icon },
-  { key: 'feature', url: 'https://github.com/GuqierMcl/MailX/issues/new?template=feature_request.md', icon: BulbIcon },
-  { key: 'releases', url: 'https://github.com/GuqierMcl/MailX/releases', icon: News01Icon },
+  { key: 'github', url: 'https://github.com/jacobs-256/LettAi', icon: GithubIcon },
+  { key: 'bug', url: 'https://github.com/jacobs-256/LettAi/issues/new?template=bug_report.md', icon: Bug01Icon },
+  { key: 'feature', url: 'https://github.com/jacobs-256/LettAi/issues/new?template=feature_request.md', icon: BulbIcon },
+  { key: 'releases', url: 'https://github.com/jacobs-256/LettAi/releases', icon: News01Icon },
 ] as const
 
-export function AboutPane({ client, onReplayOnboarding }: { client: MailxClient; onReplayOnboarding?: () => void }) {
+export function AboutPane({ client, onReplayOnboarding }: { client: LettaiClient; onReplayOnboarding?: () => void }) {
   const { t } = useTranslation('settings')
   const id = useId()
 
@@ -24,7 +24,7 @@ export function AboutPane({ client, onReplayOnboarding }: { client: MailxClient;
       <div className={`${SETTINGS_CARD_CLASS} flex items-center gap-4 p-4`}>
         <img src={`${import.meta.env.BASE_URL}logo.svg`} alt={t('aboutPage.logo')} width={64} height={64} className="size-16 shrink-0" />
         <div className="min-w-0 flex-1">
-          <h3 className="text-2xl font-semibold tracking-tight">MailX</h3>
+          <h3 className="text-2xl font-semibold tracking-tight">LettAi</h3>
           <p className="mt-1 text-xs text-muted-foreground">{t('version')} <span className="select-text tabular-nums">{__APP_VERSION__}</span></p>
         </div>
         <InstalledReleaseNotesButton />
@@ -34,7 +34,6 @@ export function AboutPane({ client, onReplayOnboarding }: { client: MailxClient;
         <div className={`${SETTINGS_CARD_CLASS} px-4`}>
           <FieldGroup className="settings-group-body gap-0">
             <UpdateStatusRow client={client} />
-            <UpdateSourceRow client={client} />
             <AutoUpdateRow client={client} />
           </FieldGroup>
         </div>
@@ -69,7 +68,7 @@ export function AboutPane({ client, onReplayOnboarding }: { client: MailxClient;
 }
 
 function ProjectLink({ client, link, externalId }: {
-  client: MailxClient
+  client: LettaiClient
   link: (typeof PROJECT_LINKS)[number]
   externalId: string
 }) {

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
-import { MailxClientError, type MailxClient } from '@/lib/mailx-client'
+import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
 import { i18n } from '@/i18n'
 import { AddAccountDialog } from './add-account-dialog'
 import { ALIYUN_PROVIDER, ALIYUN_QIYE_PROVIDER, FEISHU_PROVIDER, GENERIC_PROVIDER, LARK_PROVIDER, MAIL_139_PROVIDER, NETEASE_126_PROVIDER, NETEASE_163_PROVIDER, NETEASE_YEAH_PROVIDER, QQ_PROVIDER, SINA_PROVIDER, type MailProvider } from './providers'
@@ -10,7 +10,7 @@ import { testClient } from './test-fixtures'
 
 vi.mock('@/components/ui/toast', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), close: vi.fn() } }))
 
-type Report = Awaited<ReturnType<MailxClient['verifyDraftConnection']>>
+type Report = Awaited<ReturnType<LettaiClient['verifyDraftConnection']>>
 const success: Report = {
   verificationId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
   imap: { status: 'verified', stage: 'complete', code: null },
@@ -392,7 +392,7 @@ describe('testing a connection before saving an account', () => {
 
   it('shows a controlled failure message while retaining inputs after a rejected test request', async () => {
     const client = testClient()
-    client.verifyDraftConnection.mockRejectedValue(new MailxClientError({ code: 'internal', field: null, message: 'PRIVATE_SYNTHETIC_SERVER_RESPONSE' }))
+    client.verifyDraftConnection.mockRejectedValue(new LettaiClientError({ code: 'internal', field: null, message: 'PRIVATE_SYNTHETIC_SERVER_RESPONSE' }))
     const { dialog } = setup(client)
     await select(QQ_PROVIDER)
     fill(QQ_PROVIDER)

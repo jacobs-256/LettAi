@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { localDay, nextBoundary } from './greeting'
 
-export const LAST_VISIT_KEY = 'mailx.now.lastVisitedAt'
-export const ENTRANCE_KEY = 'mailx.now.entranceDay'
+export const LAST_VISIT_KEY = 'lettai.now.lastVisitedAt'
+export const ENTRANCE_KEY = 'lettai.now.entranceDay'
 
 function read(key: string): string | null {
   try {

@@ -4,7 +4,7 @@ import { toast } from '@/components/ui/toast'
 import type { OverviewSender } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { emailQuery } from '@/features/mail/format'
 
@@ -14,7 +14,7 @@ import { emailQuery } from '@/features/mail/format'
  * it, and a toast offers Undo, which marks the same messages unread again. At most the 500 a
  * selection holds are marked at once; the overview then shows what is left.
  */
-export function useMarkSenderRead(client: MailxClient, accountIds?: string[] | null) {
+export function useMarkSenderRead(client: LettaiClient, accountIds?: string[] | null) {
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const running = useRef(new Set<string>())

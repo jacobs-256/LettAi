@@ -4,7 +4,7 @@ import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import type { EmailSummary, Folder } from '@/generated/accounts'
 import { toast } from '@/components/ui/toast'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { formatScheduledTime } from './format'
 import { canArchive } from './use-archive-email'
@@ -15,7 +15,7 @@ export function canSnoozeEmail(email: SnoozeTarget, folders: Folder[]): boolean 
   return canArchive(email, folders)
 }
 
-export function useSnoozeEmail(client: MailxClient) {
+export function useSnoozeEmail(client: LettaiClient) {
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
 

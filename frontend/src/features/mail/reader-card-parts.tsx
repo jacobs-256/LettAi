@@ -13,7 +13,7 @@ import { FailureBoundary } from '@/components/failure-boundary'
 import { IconButton } from '@/components/icon-button'
 import { openIntent, type OpenIntent } from '@/features/outbox/use-compose'
 import { t } from '@/i18n'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { AddressBoundary, AddressChip, AddressListRow, type AddressActions } from './address-popover'
 import { HeaderAttachmentButton, type SaveOneAttachment } from './attachment-list'
@@ -131,7 +131,7 @@ export function MessageCardHeader({
 }: {
   summary: EmailSummary
   email: EmailDetail | null
-  client: MailxClient
+  client: LettaiClient
   report: (area: import('@/generated/accounts').UiArea) => void
   mine?: boolean
   timeFormat?: 'list' | 'full'

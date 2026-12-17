@@ -7,7 +7,7 @@ use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use mailx_core::{AppError, ErrorCode, OutboxState, SettingsSnapshot, UpdateSource};
+use lettai_core::{AppError, ErrorCode, OutboxState, SettingsSnapshot, UpdateSource};
 use serde::Deserialize;
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow};
@@ -30,7 +30,7 @@ use policy::{
     same_release_asset_url,
 };
 
-pub(crate) const STATE_EVENT: &str = "mailx://updater-state";
+pub(crate) const STATE_EVENT: &str = "lettai://updater-state";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
@@ -312,10 +312,12 @@ pub(crate) fn settings_changed(app: &AppHandle, settings: &SettingsSnapshot) {
     let Some(state) = app.try_state::<UpdaterState>() else {
         return;
     };
+    // The About page no longer offers a source. GitHub is always preferred;
+    // CNB remains the automatic fallback inside the check itself.
     if !state.lock().apply_settings(
         settings.revision,
         settings.settings.general.auto_update,
-        settings.settings.general.update_source,
+        UpdateSource::Github,
         Instant::now(),
     ) {
         return;
@@ -981,7 +983,7 @@ pub(crate) async fn updater_get_state(
     window: WebviewWindow,
     updater: State<'_, UpdaterState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<mailx_core::ApiResult<Snapshot>, ()> {
+) -> Result<lettai_core::ApiResult<Snapshot>, ()> {
     let args =
         authorize(&window, "updater_get_state").and_then(|_| parse::<EmptyArgs>(request.body()));
     Ok(respond(match args {
@@ -999,7 +1001,7 @@ pub(crate) async fn updater_acknowledge_installed(
     window: WebviewWindow,
     updater: State<'_, UpdaterState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<mailx_core::ApiResult<()>, ()> {
+) -> Result<lettai_core::ApiResult<()>, ()> {
     let args = authorize(&window, "updater_acknowledge_installed")
         .and_then(|_| parse::<AcknowledgeInstalledArgs>(request.body()));
     let args = match args {
@@ -1033,7 +1035,7 @@ pub(crate) async fn updater_check(
     window: WebviewWindow,
     updater: State<'_, UpdaterState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<mailx_core::ApiResult<Snapshot>, ()> {
+) -> Result<lettai_core::ApiResult<Snapshot>, ()> {
     let args = authorize(&window, "updater_check").and_then(|_| parse::<EmptyArgs>(request.body()));
     Ok(respond(match args {
         Ok(_) => {
@@ -1049,7 +1051,7 @@ pub(crate) async fn updater_download(
     window: WebviewWindow,
     updater: State<'_, UpdaterState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<mailx_core::ApiResult<Snapshot>, ()> {
+) -> Result<lettai_core::ApiResult<Snapshot>, ()> {
     let args =
         authorize(&window, "updater_download").and_then(|_| parse::<EmptyArgs>(request.body()));
     Ok(respond(match args {
@@ -1075,7 +1077,7 @@ pub(crate) async fn updater_cancel(
     window: WebviewWindow,
     updater: State<'_, UpdaterState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<mailx_core::ApiResult<Snapshot>, ()> {
+) -> Result<lettai_core::ApiResult<Snapshot>, ()> {
     let args =
         authorize(&window, "updater_cancel").and_then(|_| parse::<EmptyArgs>(request.body()));
     Ok(respond(args.map(|_| {
@@ -1092,7 +1094,7 @@ pub(crate) async fn updater_restart(
     state: State<'_, DesktopState>,
     updater: State<'_, UpdaterState>,
     request: tauri::ipc::Request<'_>,
-) -> Result<mailx_core::ApiResult<Snapshot>, ()> {
+) -> Result<lettai_core::ApiResult<Snapshot>, ()> {
     let args =
         authorize(&window, "updater_restart").and_then(|_| parse::<EmptyArgs>(request.body()));
     let generation = updater.lock().generation;

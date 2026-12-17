@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import {
   Cancel01Icon,
   Copy01Icon,
+  Folder01Icon,
   MailOpen01Icon,
   PaintBoardIcon,
   PencilEdit02Icon,
@@ -39,6 +40,8 @@ type AccountContextMenuProps = {
   onOpenAccounts: (accountId?: string) => void
   onChangeAccountColor?: (account: Account, color: string | null) => Promise<void>
   markAllRead?: MarkAllReadMenuAction
+  /** IMAP accounts only: create a top-level folder on the mail server. */
+  onCreateServerFolder?: () => void
   children: ReactElement
 }
 
@@ -51,6 +54,7 @@ export function AccountContextMenu({
   onOpenAccounts,
   onChangeAccountColor,
   markAllRead,
+  onCreateServerFolder,
   children,
 }: AccountContextMenuProps) {
   useTranslation()
@@ -83,6 +87,12 @@ export function AccountContextMenu({
           <ContextMenuItem disabled={!markAllRead.enabled} onClick={markAllRead.onTrigger}>
             <HugeiconsIcon icon={MailOpen01Icon} />
             {t('mail:folderMenu.markAllRead')}
+          </ContextMenuItem>
+        )}
+        {onCreateServerFolder && 'imap' in account && (
+          <ContextMenuItem onClick={onCreateServerFolder}>
+            <HugeiconsIcon icon={Folder01Icon} />
+            {t('mail:serverFolderCreate')}
           </ContextMenuItem>
         )}
         <ContextMenuItem disabled={!canSend(account)} onClick={(event) => onCompose({ ...openIntent(event), accountId: account.id })}>

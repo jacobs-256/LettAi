@@ -4,7 +4,7 @@ import type { MarkReadScope } from '@/generated/accounts'
 import { toast } from '@/components/ui/toast'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys, tagKeys } from '@/lib/query-client'
 
 /** Known single-folder / single-account archived unread counts at or below this run immediately. */
@@ -28,7 +28,7 @@ export function shouldConfirmMarkScopeRead(request: MarkScopeReadRequest): boole
   return request.unreadCount > MARK_SCOPE_READ_CONFIRM_THRESHOLD
 }
 
-export function useMarkScopeRead(client: MailxClient) {
+export function useMarkScopeRead(client: LettaiClient) {
   const queryClient = useQueryClient()
   const [pending, setPending] = useState<MarkScopeReadRequest | null>(null)
   const [busy, setBusy] = useState(false)

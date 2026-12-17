@@ -1,4 +1,4 @@
-use mailx_core::{ApiResult, AppError, ErrorCode};
+use lettai_core::{ApiResult, AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Builder, Emitter, Manager, WebviewWindow, WindowEvent, Wry};
 
@@ -6,7 +6,7 @@ use crate::commands::{authorize, parse, respond};
 use crate::window_access::{WindowKind, url_allowed};
 
 #[cfg(target_os = "macos")]
-const ACTION_EVENT: &str = "mailx://app-menu-action";
+const ACTION_EVENT: &str = "lettai://app-menu-action";
 
 fn main_action(id: &str) -> bool {
     matches!(
@@ -196,7 +196,7 @@ pub(crate) fn register(builder: Builder<Wry>) -> Builder<Wry> {
 }
 
 pub(crate) fn windows_changed(app: &AppHandle) {
-    let _ = app.emit_filter("mailx://app-menu-windows-changed", (), |target| {
+    let _ = app.emit_filter("lettai://app-menu-windows-changed", (), |target| {
         matches!(target, tauri::EventTarget::WebviewWindow { label } if WindowKind::parse(label).is_some())
     });
 }
@@ -243,7 +243,7 @@ mod macos {
     use super::*;
     use crate::window_chrome::MAIN_WINDOW;
 
-    const ACTION_PREFIX: &str = "mailx-app-menu:";
+    const ACTION_PREFIX: &str = "lettai-app-menu:";
 
     #[derive(Default)]
     struct Menus {
@@ -300,7 +300,7 @@ mod macos {
     }
 
     /// What needs a refill: everything except labels, enabled and checked
-    /// state of the items MailX creates itself.
+    /// state of the items LettAi creates itself.
     fn shape(items: &[Item]) -> Vec<Item> {
         fn strip(items: &mut [Item]) {
             for item in items {
@@ -688,7 +688,7 @@ mod macos {
 
         for changed in [
             // A new accelerator, a plain item becoming a check item, a native
-            // edit item replaced by MailX's own, and a renamed native item.
+            // edit item replaced by LettAi's own, and a renamed native item.
             serde_json::json!({"id": "reply", "label": "Reply", "enabled": false}),
             serde_json::json!({"id": "toggleRead", "label": "Mark as Read", "enabled": true, "checked": false}),
             serde_json::json!({"id": "copy", "label": "Copy", "enabled": true, "native": false}),

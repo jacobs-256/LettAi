@@ -1,4 +1,4 @@
-// Deterministic, additive issue triage labeling for MailX.
+// Deterministic, additive issue triage labeling for LettAi.
 // Three orthogonal dimensions:
 //   - Type:     bug, enhancement, performance, security, documentation, question, accessibility
 //   - Platform: platform:macos, platform:windows, platform:linux,
@@ -39,7 +39,7 @@ const PRIMARY_TYPES = new Set(["bug", "enhancement", "question"]);
 // Known template prompt lines in .github/ISSUE_TEMPLATE/*.md.
 // For `- Prompt / 提示：user value`, we strip the prompt prefix and keep only `user value`.
 const TEMPLATE_FIELD_PREFIXES = [
-  /^\s*-\s*MailX version\b.*?[：:]\s*/i,
+  /^\s*-\s*LettAi version\b.*?[：:]\s*/i,
   /^\s*-\s*How it was installed\b.*?[：:]\s*/i,
   /^\s*-\s*OS and version\b.*?[：:]\s*/i,
   /^\s*-\s*Provider type\b.*?[：:]\s*/i,
@@ -220,7 +220,7 @@ const AREA_RULES = [
   },
   {
     label: "area:mcp",
-    patterns: [/\b(mcp|mailx-mcp|stdio\s+bridge|sidecar|codex|cursor|claude\s+desktop)\b/i],
+    patterns: [/\b(mcp|lettai-mcp|stdio\s+bridge|sidecar|codex|cursor|claude\s+desktop)\b/i],
   },
   {
     label: "area:ui",

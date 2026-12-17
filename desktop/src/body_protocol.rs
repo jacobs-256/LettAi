@@ -10,9 +10,9 @@ use std::{
 };
 
 #[cfg(test)]
-use mailx_core::mail::DARK_BODY_CSS as DARK_CSS;
-use mailx_core::{
-    AppError, AppearanceSettings, DetectedActionItem, ErrorCode, LOCAL_SENT_PREFIX, MailxCore,
+use lettai_core::mail::DARK_BODY_CSS as DARK_CSS;
+use lettai_core::{
+    AppError, AppearanceSettings, DetectedActionItem, ErrorCode, LOCAL_SENT_PREFIX, LettaiCore,
     TranslationComparisonStyle,
     mail::{
         BODY_TOKEN_LIFETIME, BodySource, action_detect, prune_body_tokens,
@@ -29,15 +29,15 @@ use tauri::{
 use uuid::Uuid;
 
 const MAX_DOCUMENTS: usize = 128;
-pub(crate) const LINK_EVENT: &str = "mailx://link-request";
-pub(crate) const ACTION_ITEM_EVENT: &str = "mailx://action-item-request";
+pub(crate) const LINK_EVENT: &str = "lettai://link-request";
+pub(crate) const ACTION_ITEM_EVENT: &str = "lettai://action-item-request";
 /// The origin body frames load from. wry hands the handler a request rewritten
-/// to `mailx-body://localhost` on every platform, so bound URLs must come from
+/// to `lettai-body://localhost` on every platform, so bound URLs must come from
 /// here rather than from the request.
 pub(crate) const BODY_ORIGIN: &str = if cfg!(target_os = "windows") {
-    "http://mailx-body.localhost"
+    "http://lettai-body.localhost"
 } else {
-    "mailx-body://localhost"
+    "lettai-body://localhost"
 };
 
 /// Pages allowed to embed body resources: this build's own app origins. Fixed
@@ -54,7 +54,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
     use tauri::{Emitter, EventTarget, Manager};
     builder
         .manage(Arc::new(BodyProtocol::default()))
-        .register_asynchronous_uri_scheme_protocol("mailx-body", |context, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("lettai-body", |context, request, responder| {
             let app = context.app_handle().clone();
             let label = context.webview_label().to_owned();
             let protocol = app.state::<Arc<BodyProtocol>>().inner().clone();
@@ -203,7 +203,7 @@ pub(crate) struct BodyProtocol {
     numbered_links: bool,
     appearance: Mutex<AppearanceSettings>,
     /// Language of host-generated text in reader documents (quote fold label).
-    locale: Mutex<mailx_core::SupportedLocale>,
+    locale: Mutex<lettai_core::SupportedLocale>,
     detect_action_items: Mutex<bool>,
     documents: Mutex<HashMap<String, Document>>,
     confirmations: Mutex<HashMap<String, Confirmation>>,
@@ -293,29 +293,29 @@ fn not_found(origin: &str) -> Response<Vec<u8>> {
 
 /// Progressive-enhancement CSS for auto-sized conversation cards. Keeps vertical
 /// scrolling enabled in the document stylesheet by default until the host script
-/// toggles `.mailx-autosize-active` after parent ACK; the parent frame pairs this
+/// toggles `.lettai-autosize-active` after parent ACK; the parent frame pairs this
 /// with `scrolling="no"` while un-clamped and un-timed-out (and reverts to a
 /// scrollable 400px box after the 1.5s ACK timeout or removes `scrolling="no"`
 /// when clamped at 16000px). Keeping `overflow:hidden` on `html`/`body` (and
-/// enabling horizontal scroll on `.mailx-page.mailx-wide` only when content
+/// enabling horizontal scroll on `.lettai-page.lettai-wide` only when content
 /// actually overflows horizontally) avoids creating a subframe scroll layer that
 /// traps trackpad wheel scrolling in macOS WKWebView.
-const AUTOSIZE_CSS: &str = "html,body{height:auto;min-height:0}.mailx-page{min-height:0;padding:6px 16px 8px}.mailx-body{min-height:0;margin:-6px -16px -8px;padding:6px 16px 8px}html.mailx-autosize-active,html.mailx-autosize-active body{overflow:hidden}html.mailx-autosize-active .mailx-page.mailx-wide{overflow-x:auto;overflow-y:hidden;overscroll-behavior-y:auto}html.mailx-autosize-clamped,html.mailx-autosize-clamped body{overflow:auto}";
+const AUTOSIZE_CSS: &str = "html,body{height:auto;min-height:0}.lettai-page{min-height:0;padding:6px 16px 8px}.lettai-body{min-height:0;margin:-6px -16px -8px;padding:6px 16px 8px}html.lettai-autosize-active,html.lettai-autosize-active body{overflow:hidden}html.lettai-autosize-active .lettai-page.lettai-wide{overflow-x:auto;overflow-y:hidden;overscroll-behavior-y:auto}html.lettai-autosize-clamped,html.lettai-autosize-clamped body{overflow:auto}";
 
 /// Static host-only height, scale-to-fit & focus reporter placed in `<head>`
 /// before any untrusted HTML parses. Caches native prototype getters/methods up
 /// front to resist DOM clobbering, never reads or sends the document token,
 /// scales moderately wide fixed-width layouts (`<= 1.5x` viewport width) to fit
-/// cleanly without horizontal scrollbars (falling back to `.mailx-wide` above
-/// `1.5x`), toggles `.mailx-autosize-active` only after the trusted parent
-/// acknowledges receipt (`mailx:body-height-ack`), forces a paint-only
+/// cleanly without horizontal scrollbars (falling back to `.lettai-wide` above
+/// `1.5x`), toggles `.lettai-autosize-active` only after the trusted parent
+/// acknowledges receipt (`lettai:body-height-ack`), forces a paint-only
 /// compositing flush on ACK/resize so macOS WKWebView immediately rasterizes
 /// filtered/scaled subframes while slow remote images are still loading,
-/// responds to parent `mailx:body-height-probe` on load, notifies parent on
-/// pointerdown/focus (`mailx:body-focus`) so clicking a body selects its card,
-/// and switches back to `.mailx-autosize-clamped` above 16000px or when parent
+/// responds to parent `lettai:body-height-probe` on load, notifies parent on
+/// pointerdown/focus (`lettai:body-focus`) so clicking a body selects its card,
+/// and switches back to `.lettai-autosize-clamped` above 16000px or when parent
 /// requests `overflow:'auto'`.
-pub(crate) const AUTOSIZE_SCRIPT: &str = "(function(){var MAX=16000,MAX_SCALE_RATIO=1.5;var doc=document;var parentWin=window.parent;var bodyDesc=Object.getOwnPropertyDescriptor(Document.prototype,'body')||(typeof HTMLDocument!=='undefined'?Object.getOwnPropertyDescriptor(HTMLDocument.prototype,'body'):null);var docElDesc=Object.getOwnPropertyDescriptor(Document.prototype,'documentElement');var styleDesc=typeof HTMLElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLElement.prototype,'style'):null;var addEvt=EventTarget.prototype.addEventListener;var getRect=Element.prototype.getBoundingClientRect;var clsAdd=DOMTokenList.prototype.add;var clsRm=DOMTokenList.prototype.remove;var RO=window.ResizeObserver;var rAF=window.requestAnimationFrame;var post=parentWin&&typeof parentWin.postMessage==='function'?parentWin.postMessage.bind(parentWin):null;if(!post||!bodyDesc||!bodyDesc.get||!docElDesc||!docElDesc.get)return;var lastH=-1,lastClamped=null,parentAllowsHide=false,scheduled=false,flushing=false,lastViewW=-1,scaledNatW=0;function getBody(){return bodyDesc.get.call(doc);}function getDocEl(){return docElDesc.get.call(doc);}function getStyle(el){return el&&(styleDesc&&styleDesc.get?styleDesc.get.call(el):el.style);}function clearScale(root){if(scaledNatW===0)return;scaledNatW=0;var st=getStyle(root);if(st){st.width='';st.transform='';st.transformOrigin='';}}function applyScale(root,natW,viewW){var s=viewW/natW;scaledNatW=natW;var st=getStyle(root);if(st){st.width=natW+'px';st.transformOrigin='0 0';st.transform='scale('+s+')';}}function applyOverflow(){var de=getDocEl();var cl=de&&de.classList;if(!cl)return;if(parentAllowsHide&&!lastClamped){clsRm.call(cl,'mailx-autosize-clamped');clsAdd.call(cl,'mailx-autosize-active');}else if(lastClamped||!parentAllowsHide){clsRm.call(cl,'mailx-autosize-active');clsAdd.call(cl,'mailx-autosize-clamped');}}function flushPaint(){if(flushing)return;flushing=true;var step1=function(){var st=getStyle(getBody());if(!st){flushing=false;return;}st.opacity='0.9999';var step2=function(){var st2=getStyle(getBody());if(st2)st2.opacity='';flushing=false;};if(typeof rAF==='function')rAF(step2);else setTimeout(step2,16);};if(typeof rAF==='function')rAF(step1);else setTimeout(step1,16);}function measure(force){scheduled=false;var b=getBody(),de=getDocEl();if(!b||!de)return;var root=b.firstElementChild;if(!root)return;var viewW=de.clientWidth||b.clientWidth||0;if(viewW>0&&viewW!==lastViewW){lastViewW=viewW;clearScale(root);}var sw=root.scrollWidth||0;if(scaledNatW>0){if(sw>scaledNatW+1){if(viewW>0&&sw<=viewW*MAX_SCALE_RATIO){applyScale(root,sw,viewW);}else{clearScale(root);}}}else if(viewW>0&&sw>viewW+2&&sw<=viewW*MAX_SCALE_RATIO){applyScale(root,sw,viewW);}var wide=scaledNatW===0&&(root.scrollWidth>root.clientWidth+1);if(root.classList){if(wide)clsAdd.call(root.classList,'mailx-wide');else clsRm.call(root.classList,'mailx-wide');}var rectH=getRect.call(root).height||0;var h=rectH;if(scaledNatW===0){var rootH=root.scrollHeight||0;var sbH=wide?Math.max(0,(root.offsetHeight||0)-(root.clientHeight||0)):0;h=Math.max(rectH,rootH+sbH);if(de.scrollHeight>de.clientHeight)h=Math.max(h,de.scrollHeight);}h=Math.ceil(h);var clamped=h>MAX;var reported=clamped?MAX:h;if(force||reported!==lastH||clamped!==lastClamped){lastH=reported;lastClamped=clamped;applyOverflow();post({type:'mailx:body-height',height:reported,clamped:clamped},'*');}}function schedule(){if(scheduled)return;scheduled=true;if(typeof rAF==='function')rAF(function(){measure(false);});else setTimeout(function(){measure(false);},16);}function onResize(){schedule();flushPaint();}function notifyFocus(){post({type:'mailx:body-focus'},'*');}function onMsg(ev){if(!ev||ev.source!==parentWin||!ev.data||typeof ev.data!=='object')return;if(ev.data.type==='mailx:body-height-ack'){parentAllowsHide=ev.data.overflow==='hidden';applyOverflow();flushPaint();}else if(ev.data.type==='mailx:body-height-probe'){measure(true);}}function start(){var b=getBody(),de=getDocEl();if(!b||!de)return;var root=b.firstElementChild;if(!root)return;addEvt.call(window,'message',onMsg);addEvt.call(window,'resize',onResize);addEvt.call(doc,'pointerdown',notifyFocus,true);addEvt.call(window,'focus',notifyFocus);if(typeof RO==='function')new RO(schedule).observe(root);addEvt.call(doc,'toggle',schedule,true);addEvt.call(doc,'load',schedule,true);addEvt.call(doc,'error',schedule,true);addEvt.call(window,'load',schedule);measure(true);}if(doc.readyState==='loading')addEvt.call(doc,'DOMContentLoaded',start,{once:true});else start();})();";
+pub(crate) const AUTOSIZE_SCRIPT: &str = "(function(){var MAX=16000,MAX_SCALE_RATIO=1.5;var doc=document;var parentWin=window.parent;var bodyDesc=Object.getOwnPropertyDescriptor(Document.prototype,'body')||(typeof HTMLDocument!=='undefined'?Object.getOwnPropertyDescriptor(HTMLDocument.prototype,'body'):null);var docElDesc=Object.getOwnPropertyDescriptor(Document.prototype,'documentElement');var styleDesc=typeof HTMLElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLElement.prototype,'style'):null;var addEvt=EventTarget.prototype.addEventListener;var getRect=Element.prototype.getBoundingClientRect;var clsAdd=DOMTokenList.prototype.add;var clsRm=DOMTokenList.prototype.remove;var RO=window.ResizeObserver;var rAF=window.requestAnimationFrame;var post=parentWin&&typeof parentWin.postMessage==='function'?parentWin.postMessage.bind(parentWin):null;if(!post||!bodyDesc||!bodyDesc.get||!docElDesc||!docElDesc.get)return;var lastH=-1,lastClamped=null,parentAllowsHide=false,scheduled=false,flushing=false,lastViewW=-1,scaledNatW=0;function getBody(){return bodyDesc.get.call(doc);}function getDocEl(){return docElDesc.get.call(doc);}function getStyle(el){return el&&(styleDesc&&styleDesc.get?styleDesc.get.call(el):el.style);}function clearScale(root){if(scaledNatW===0)return;scaledNatW=0;var st=getStyle(root);if(st){st.width='';st.transform='';st.transformOrigin='';}}function applyScale(root,natW,viewW){var s=viewW/natW;scaledNatW=natW;var st=getStyle(root);if(st){st.width=natW+'px';st.transformOrigin='0 0';st.transform='scale('+s+')';}}function applyOverflow(){var de=getDocEl();var cl=de&&de.classList;if(!cl)return;if(parentAllowsHide&&!lastClamped){clsRm.call(cl,'lettai-autosize-clamped');clsAdd.call(cl,'lettai-autosize-active');}else if(lastClamped||!parentAllowsHide){clsRm.call(cl,'lettai-autosize-active');clsAdd.call(cl,'lettai-autosize-clamped');}}function flushPaint(){if(flushing)return;flushing=true;var step1=function(){var st=getStyle(getBody());if(!st){flushing=false;return;}st.opacity='0.9999';var step2=function(){var st2=getStyle(getBody());if(st2)st2.opacity='';flushing=false;};if(typeof rAF==='function')rAF(step2);else setTimeout(step2,16);};if(typeof rAF==='function')rAF(step1);else setTimeout(step1,16);}function measure(force){scheduled=false;var b=getBody(),de=getDocEl();if(!b||!de)return;var root=b.firstElementChild;if(!root)return;var viewW=de.clientWidth||b.clientWidth||0;if(viewW>0&&viewW!==lastViewW){lastViewW=viewW;clearScale(root);}var sw=root.scrollWidth||0;if(scaledNatW>0){if(sw>scaledNatW+1){if(viewW>0&&sw<=viewW*MAX_SCALE_RATIO){applyScale(root,sw,viewW);}else{clearScale(root);}}}else if(viewW>0&&sw>viewW+2&&sw<=viewW*MAX_SCALE_RATIO){applyScale(root,sw,viewW);}var wide=scaledNatW===0&&(root.scrollWidth>root.clientWidth+1);if(root.classList){if(wide)clsAdd.call(root.classList,'lettai-wide');else clsRm.call(root.classList,'lettai-wide');}var rectH=getRect.call(root).height||0;var h=rectH;if(scaledNatW===0){var rootH=root.scrollHeight||0;var sbH=wide?Math.max(0,(root.offsetHeight||0)-(root.clientHeight||0)):0;h=Math.max(rectH,rootH+sbH);if(de.scrollHeight>de.clientHeight)h=Math.max(h,de.scrollHeight);}h=Math.ceil(h);var clamped=h>MAX;var reported=clamped?MAX:h;if(force||reported!==lastH||clamped!==lastClamped){lastH=reported;lastClamped=clamped;applyOverflow();post({type:'lettai:body-height',height:reported,clamped:clamped},'*');}}function schedule(){if(scheduled)return;scheduled=true;if(typeof rAF==='function')rAF(function(){measure(false);});else setTimeout(function(){measure(false);},16);}function onResize(){schedule();flushPaint();}function notifyFocus(){post({type:'lettai:body-focus'},'*');}function onMsg(ev){if(!ev||ev.source!==parentWin||!ev.data||typeof ev.data!=='object')return;if(ev.data.type==='lettai:body-height-ack'){parentAllowsHide=ev.data.overflow==='hidden';applyOverflow();flushPaint();}else if(ev.data.type==='lettai:body-height-probe'){measure(true);}}function start(){var b=getBody(),de=getDocEl();if(!b||!de)return;var root=b.firstElementChild;if(!root)return;addEvt.call(window,'message',onMsg);addEvt.call(window,'resize',onResize);addEvt.call(doc,'pointerdown',notifyFocus,true);addEvt.call(window,'focus',notifyFocus);if(typeof RO==='function')new RO(schedule).observe(root);addEvt.call(doc,'toggle',schedule,true);addEvt.call(doc,'load',schedule,true);addEvt.call(doc,'error',schedule,true);addEvt.call(window,'load',schedule);measure(true);}if(doc.readyState==='loading')addEvt.call(doc,'DOMContentLoaded',start,{once:true});else start();})();";
 
 pub(crate) fn autosize_script_hash() -> &'static str {
     static HASH: OnceLock<String> = OnceLock::new();
@@ -325,12 +325,12 @@ pub(crate) fn autosize_script_hash() -> &'static str {
 /// Static host-only link context-menu & inline image lightbox interceptor
 /// placed in `<head>` before any untrusted HTML parses. Caches native prototype
 /// getters/methods up front to resist DOM clobbering, never reads or sends the
-/// document token or email ID, intercepts `contextmenu` on bound `mailx-body`
-/// `/link/` and `/action/` anchors so right-clicking a link opens MailX's own
+/// document token or email ID, intercepts `contextmenu` on bound `lettai-body`
+/// `/link/` and `/action/` anchors so right-clicking a link opens LettAi's own
 /// menu, intercepts primary clicks on non-link `>= 64x64` bound body images to
 /// open the host lightbox, and notifies the parent to dismiss an open menu on
 /// non-secondary pointerdown, Escape, or scroll.
-pub(crate) const LINK_MENU_SCRIPT: &str = "(function(){var doc=document;var win=window;var parentWin=win.parent;var post=parentWin&&typeof parentWin.postMessage==='function'?parentWin.postMessage.bind(parentWin):null;var addEvt=EventTarget.prototype.addEventListener;var prevent=Event.prototype.preventDefault;var closest=Element.prototype.closest;var getAttr=Element.prototype.getAttribute;var getRect=Element.prototype.getBoundingClientRect;var qsa=Document.prototype.querySelectorAll;var clsAdd=DOMTokenList.prototype.add;var clsRm=DOMTokenList.prototype.remove;var getSel=typeof win.getSelection==='function'?win.getSelection.bind(win):null;var selToStr=typeof Selection!=='undefined'&&Selection.prototype&&typeof Selection.prototype.toString==='function'?Selection.prototype.toString:null;var URLCtor=win.URL;var targetDesc=Object.getOwnPropertyDescriptor(Event.prototype,'target');var nodeTypeDesc=Object.getOwnPropertyDescriptor(Node.prototype,'nodeType');var parentElDesc=Object.getOwnPropertyDescriptor(Node.prototype,'parentElement');var tagDesc=Object.getOwnPropertyDescriptor(Element.prototype,'tagName');var clientXDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'clientX');var clientYDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'clientY');var buttonDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'button');var metaDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'metaKey');var ctrlDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'ctrlKey');var shiftDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'shiftKey');var altDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'altKey');var keyDesc=Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,'key');var imgCompDesc=typeof HTMLImageElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'complete'):null;var imgNatWDesc=typeof HTMLImageElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'naturalWidth'):null;var imgNatHDesc=typeof HTMLImageElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'naturalHeight'):null;if(!post||!addEvt||!prevent||!closest||!getAttr||!getRect||!URLCtor||!targetDesc||!targetDesc.get||!nodeTypeDesc||!nodeTypeDesc.get||!parentElDesc||!parentElDesc.get)return;function dismiss(){try{post({type:'mailx:body-dismiss-menu'},'*');}catch(_){}}function parseBodyOrigin(u){return (u.protocol==='mailx-body:'&&u.hostname==='localhost')||(u.protocol==='http:'&&u.hostname==='mailx-body.localhost');}function parseImgSource(img){if(!img)return null;if(closest.call(img,'a[href],summary'))return null;var src=getAttr.call(img,'src');if(!src)return null;var comp=imgCompDesc&&imgCompDesc.get?imgCompDesc.get.call(img):true;var nw=imgNatWDesc&&imgNatWDesc.get?imgNatWDesc.get.call(img):0;var nh=imgNatHDesc&&imgNatHDesc.get?imgNatHDesc.get.call(img):0;if(!comp||nw<64||nh<64)return null;var r=getRect.call(img);if(r.width<48||r.height<48)return null;var u;try{u=new URLCtor(src);}catch(_){return null;}if(!parseBodyOrigin(u))return null;var parts=u.pathname.split('/');if(parts.length!==4)return null;var alt=(getAttr.call(img,'alt')||'').slice(0,200);if(parts[1]==='part'){if(!parts[3])return null;try{return {kind:'part',cid:decodeURIComponent(parts[3]),alt:alt};}catch(_){return null;}}if(parts[1]==='partindex'||parts[1]==='remote'){if(!/^(0|[1-9]\\d*)$/.test(parts[3]))return null;var idx=Number(parts[3]);if(!Number.isSafeInteger(idx)||idx<0)return null;return {kind:parts[1]==='partindex'?'partIndex':'remote',index:idx,alt:alt};}return null;}function markZoomable(img){if(!img||!img.classList)return;if(parseImgSource(img))clsAdd.call(img.classList,'mailx-zoomable');else clsRm.call(img.classList,'mailx-zoomable');}function scanImages(){try{if(!qsa)return;var list=qsa.call(doc,'img[src]');for(var i=0;i<list.length;i++)markZoomable(list[i]);}catch(_){}}function onClick(ev){try{var btn=buttonDesc&&buttonDesc.get?buttonDesc.get.call(ev):0;if(btn!==0)return;if((metaDesc&&metaDesc.get&&metaDesc.get.call(ev))||(ctrlDesc&&ctrlDesc.get&&ctrlDesc.get.call(ev))||(shiftDesc&&shiftDesc.get&&shiftDesc.get.call(ev))||(altDesc&&altDesc.get&&altDesc.get.call(ev)))return;var t=targetDesc.get.call(ev);if(!t||nodeTypeDesc.get.call(t)!==1)return;var tag=tagDesc&&tagDesc.get?tagDesc.get.call(t):'';if(tag!=='IMG')return;var clicked=parseImgSource(t);if(!clicked)return;prevent.call(ev);var items=[];var activeIndex=0;var found=false;var list=qsa?qsa.call(doc,'img[src]'):[t];for(var i=0;i<list.length&&items.length<50;i++){var item=list[i]===t?clicked:parseImgSource(list[i]);if(!item)continue;if(list[i]===t){activeIndex=items.length;found=true;}items.push(item);}if(!found){if(items.length>=50)items[49]=clicked;else items.push(clicked);activeIndex=items.length-1;}post({type:'mailx:body-image-open',activeIndex:activeIndex,items:items},'*');}catch(_){}}function onContext(ev){try{var t=targetDesc.get.call(ev);if(!t){dismiss();return;}var el=nodeTypeDesc.get.call(t)===1?t:parentElDesc.get.call(t);var a=el?closest.call(el,'a[href]'):null;if(!a){dismiss();return;}var href=getAttr.call(a,'href');if(!href){dismiss();return;}var u=new URLCtor(href);if(!parseBodyOrigin(u)){dismiss();return;}var parts=u.pathname.split('/');if(parts.length!==4||(parts[1]!=='link'&&parts[1]!=='action')||!/^(0|[1-9]\\d*)$/.test(parts[3])){dismiss();return;}var idx=Number(parts[3]);if(!Number.isSafeInteger(idx)||idx<0){dismiss();return;}prevent.call(ev);var x=clientXDesc&&clientXDesc.get?clientXDesc.get.call(ev):0;var y=clientYDesc&&clientYDesc.get?clientYDesc.get.call(ev):0;if(!Number.isFinite(x)||!Number.isFinite(y)||(x<=0&&y<=0)){var r=getRect.call(a);if(!r.width&&!r.height&&el&&el!==a)r=getRect.call(el);x=r.left+Math.min(16,(r.width||0)/2);y=r.top+(r.height||0)/2;}var sel='';if(getSel){var s=getSel();if(s){sel=(selToStr?selToStr.call(s):String(s)).slice(0,1000000);}}post({type:'mailx:body-link-menu',kind:parts[1],index:idx,x:x,y:y,selection:sel},'*');}catch(_){dismiss();}}function onPointer(ev){try{var btn=buttonDesc&&buttonDesc.get?buttonDesc.get.call(ev):0;if(btn!==2)dismiss();}catch(_){}}function onKey(ev){try{var k=keyDesc&&keyDesc.get?keyDesc.get.call(ev):'';if(k==='Escape')dismiss();}catch(_){}}function onLoadImg(ev){try{var t=targetDesc.get.call(ev);if(t&&nodeTypeDesc.get.call(t)===1&&tagDesc&&tagDesc.get&&tagDesc.get.call(t)==='IMG')markZoomable(t);}catch(_){}}addEvt.call(doc,'click',onClick,true);addEvt.call(doc,'contextmenu',onContext,true);addEvt.call(doc,'pointerdown',onPointer,true);addEvt.call(doc,'keydown',onKey,true);addEvt.call(doc,'scroll',dismiss,true);addEvt.call(win,'scroll',dismiss,true);addEvt.call(doc,'load',onLoadImg,true);addEvt.call(win,'load',scanImages);if(doc.readyState!=='loading')scanImages();else addEvt.call(doc,'DOMContentLoaded',scanImages,{once:true});})();";
+pub(crate) const LINK_MENU_SCRIPT: &str = "(function(){var doc=document;var win=window;var parentWin=win.parent;var post=parentWin&&typeof parentWin.postMessage==='function'?parentWin.postMessage.bind(parentWin):null;var addEvt=EventTarget.prototype.addEventListener;var prevent=Event.prototype.preventDefault;var closest=Element.prototype.closest;var getAttr=Element.prototype.getAttribute;var getRect=Element.prototype.getBoundingClientRect;var qsa=Document.prototype.querySelectorAll;var clsAdd=DOMTokenList.prototype.add;var clsRm=DOMTokenList.prototype.remove;var getSel=typeof win.getSelection==='function'?win.getSelection.bind(win):null;var selToStr=typeof Selection!=='undefined'&&Selection.prototype&&typeof Selection.prototype.toString==='function'?Selection.prototype.toString:null;var URLCtor=win.URL;var targetDesc=Object.getOwnPropertyDescriptor(Event.prototype,'target');var nodeTypeDesc=Object.getOwnPropertyDescriptor(Node.prototype,'nodeType');var parentElDesc=Object.getOwnPropertyDescriptor(Node.prototype,'parentElement');var tagDesc=Object.getOwnPropertyDescriptor(Element.prototype,'tagName');var clientXDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'clientX');var clientYDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'clientY');var buttonDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'button');var metaDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'metaKey');var ctrlDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'ctrlKey');var shiftDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'shiftKey');var altDesc=Object.getOwnPropertyDescriptor(MouseEvent.prototype,'altKey');var keyDesc=Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,'key');var imgCompDesc=typeof HTMLImageElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'complete'):null;var imgNatWDesc=typeof HTMLImageElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'naturalWidth'):null;var imgNatHDesc=typeof HTMLImageElement!=='undefined'?Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'naturalHeight'):null;if(!post||!addEvt||!prevent||!closest||!getAttr||!getRect||!URLCtor||!targetDesc||!targetDesc.get||!nodeTypeDesc||!nodeTypeDesc.get||!parentElDesc||!parentElDesc.get)return;function dismiss(){try{post({type:'lettai:body-dismiss-menu'},'*');}catch(_){}}function parseBodyOrigin(u){return (u.protocol==='lettai-body:'&&u.hostname==='localhost')||(u.protocol==='http:'&&u.hostname==='lettai-body.localhost');}function parseImgSource(img){if(!img)return null;if(closest.call(img,'a[href],summary'))return null;var src=getAttr.call(img,'src');if(!src)return null;var comp=imgCompDesc&&imgCompDesc.get?imgCompDesc.get.call(img):true;var nw=imgNatWDesc&&imgNatWDesc.get?imgNatWDesc.get.call(img):0;var nh=imgNatHDesc&&imgNatHDesc.get?imgNatHDesc.get.call(img):0;if(!comp||nw<64||nh<64)return null;var r=getRect.call(img);if(r.width<48||r.height<48)return null;var u;try{u=new URLCtor(src);}catch(_){return null;}if(!parseBodyOrigin(u))return null;var parts=u.pathname.split('/');if(parts.length!==4)return null;var alt=(getAttr.call(img,'alt')||'').slice(0,200);if(parts[1]==='part'){if(!parts[3])return null;try{return {kind:'part',cid:decodeURIComponent(parts[3]),alt:alt};}catch(_){return null;}}if(parts[1]==='partindex'||parts[1]==='remote'){if(!/^(0|[1-9]\\d*)$/.test(parts[3]))return null;var idx=Number(parts[3]);if(!Number.isSafeInteger(idx)||idx<0)return null;return {kind:parts[1]==='partindex'?'partIndex':'remote',index:idx,alt:alt};}return null;}function markZoomable(img){if(!img||!img.classList)return;if(parseImgSource(img))clsAdd.call(img.classList,'lettai-zoomable');else clsRm.call(img.classList,'lettai-zoomable');}function scanImages(){try{if(!qsa)return;var list=qsa.call(doc,'img[src]');for(var i=0;i<list.length;i++)markZoomable(list[i]);}catch(_){}}function onClick(ev){try{var btn=buttonDesc&&buttonDesc.get?buttonDesc.get.call(ev):0;if(btn!==0)return;if((metaDesc&&metaDesc.get&&metaDesc.get.call(ev))||(ctrlDesc&&ctrlDesc.get&&ctrlDesc.get.call(ev))||(shiftDesc&&shiftDesc.get&&shiftDesc.get.call(ev))||(altDesc&&altDesc.get&&altDesc.get.call(ev)))return;var t=targetDesc.get.call(ev);if(!t||nodeTypeDesc.get.call(t)!==1)return;var tag=tagDesc&&tagDesc.get?tagDesc.get.call(t):'';if(tag!=='IMG')return;var clicked=parseImgSource(t);if(!clicked)return;prevent.call(ev);var items=[];var activeIndex=0;var found=false;var list=qsa?qsa.call(doc,'img[src]'):[t];for(var i=0;i<list.length&&items.length<50;i++){var item=list[i]===t?clicked:parseImgSource(list[i]);if(!item)continue;if(list[i]===t){activeIndex=items.length;found=true;}items.push(item);}if(!found){if(items.length>=50)items[49]=clicked;else items.push(clicked);activeIndex=items.length-1;}post({type:'lettai:body-image-open',activeIndex:activeIndex,items:items},'*');}catch(_){}}function onContext(ev){try{var t=targetDesc.get.call(ev);if(!t){dismiss();return;}var el=nodeTypeDesc.get.call(t)===1?t:parentElDesc.get.call(t);var a=el?closest.call(el,'a[href]'):null;if(!a){dismiss();return;}var href=getAttr.call(a,'href');if(!href){dismiss();return;}var u=new URLCtor(href);if(!parseBodyOrigin(u)){dismiss();return;}var parts=u.pathname.split('/');if(parts.length!==4||(parts[1]!=='link'&&parts[1]!=='action')||!/^(0|[1-9]\\d*)$/.test(parts[3])){dismiss();return;}var idx=Number(parts[3]);if(!Number.isSafeInteger(idx)||idx<0){dismiss();return;}prevent.call(ev);var x=clientXDesc&&clientXDesc.get?clientXDesc.get.call(ev):0;var y=clientYDesc&&clientYDesc.get?clientYDesc.get.call(ev):0;if(!Number.isFinite(x)||!Number.isFinite(y)||(x<=0&&y<=0)){var r=getRect.call(a);if(!r.width&&!r.height&&el&&el!==a)r=getRect.call(el);x=r.left+Math.min(16,(r.width||0)/2);y=r.top+(r.height||0)/2;}var sel='';if(getSel){var s=getSel();if(s){sel=(selToStr?selToStr.call(s):String(s)).slice(0,1000000);}}post({type:'lettai:body-link-menu',kind:parts[1],index:idx,x:x,y:y,selection:sel},'*');}catch(_){dismiss();}}function onPointer(ev){try{var btn=buttonDesc&&buttonDesc.get?buttonDesc.get.call(ev):0;if(btn!==2)dismiss();}catch(_){}}function onKey(ev){try{var k=keyDesc&&keyDesc.get?keyDesc.get.call(ev):'';if(k==='Escape')dismiss();}catch(_){}}function onLoadImg(ev){try{var t=targetDesc.get.call(ev);if(t&&nodeTypeDesc.get.call(t)===1&&tagDesc&&tagDesc.get&&tagDesc.get.call(t)==='IMG')markZoomable(t);}catch(_){}}addEvt.call(doc,'click',onClick,true);addEvt.call(doc,'contextmenu',onContext,true);addEvt.call(doc,'pointerdown',onPointer,true);addEvt.call(doc,'keydown',onKey,true);addEvt.call(doc,'scroll',dismiss,true);addEvt.call(win,'scroll',dismiss,true);addEvt.call(doc,'load',onLoadImg,true);addEvt.call(win,'load',scanImages);if(doc.readyState!=='loading')scanImages();else addEvt.call(doc,'DOMContentLoaded',scanImages,{once:true});})();";
 
 pub(crate) fn link_menu_script_hash() -> &'static str {
     static HASH: OnceLock<String> = OnceLock::new();
@@ -399,7 +399,7 @@ fn parse_route(value: &str) -> Option<(Route, String)> {
     let url = Url::parse(value).ok()?;
     if !matches!(
         (url.scheme(), url.host_str(), url.port()),
-        ("mailx-body", Some("localhost"), None) | ("http", Some("mailx-body.localhost"), None)
+        ("lettai-body", Some("localhost"), None) | ("http", Some("lettai-body.localhost"), None)
     ) {
         return None;
     }
@@ -603,7 +603,7 @@ impl BodyProtocol {
     #[cfg(test)]
     pub(crate) async fn prepare(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: String,
     ) -> Result<PreparedBody, AppError> {
         self.prepare_variant(core, id, None).await
@@ -619,7 +619,7 @@ impl BodyProtocol {
     /// translated document that could not be served right now.
     async fn prepare_variant(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: String,
         translation: Option<(String, bool)>,
     ) -> Result<PreparedBody, AppError> {
@@ -639,7 +639,7 @@ impl BodyProtocol {
 
     pub(crate) async fn prepare_with_images(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: String,
         allow: bool,
         explicit: bool,
@@ -668,7 +668,7 @@ impl BodyProtocol {
 
     pub(crate) async fn prepare_draft(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         draft_id: String,
         expected_revision: u32,
     ) -> Result<PreparedBody, AppError> {
@@ -682,7 +682,7 @@ impl BodyProtocol {
     /// images and no translation, whatever the settings say.
     pub(crate) async fn prepare_openpgp(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         email_id: String,
     ) -> Result<PreparedBody, AppError> {
         let binding = core.prepare_openpgp_body(email_id).await?;
@@ -697,7 +697,7 @@ impl BodyProtocol {
         }
     }
 
-    fn set_locale(&self, locale: mailx_core::SupportedLocale) {
+    fn set_locale(&self, locale: lettai_core::SupportedLocale) {
         if let Ok(mut current) = self.locale.lock() {
             *current = locale;
         }
@@ -709,16 +709,16 @@ impl BodyProtocol {
         }
     }
 
-    fn permits_remote_request(&self, value: &str, policy: mailx_core::RemoteImagePolicy) -> bool {
+    fn permits_remote_request(&self, value: &str, policy: lettai_core::RemoteImagePolicy) -> bool {
         let Some((Route::Remote { id, token, .. }, _)) = parse_route(value) else {
             return false;
         };
         self.resolve(&id, &token).is_ok_and(|document| {
             document.remote_images
                 && match policy {
-                    mailx_core::RemoteImagePolicy::Never => false,
-                    mailx_core::RemoteImagePolicy::Ask => document.explicit_images,
-                    mailx_core::RemoteImagePolicy::Automatic => true,
+                    lettai_core::RemoteImagePolicy::Never => false,
+                    lettai_core::RemoteImagePolicy::Ask => document.explicit_images,
+                    lettai_core::RemoteImagePolicy::Automatic => true,
                 }
         })
     }
@@ -765,16 +765,16 @@ impl BodyProtocol {
 
     pub(crate) async fn image_status(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: &str,
         token: &str,
-        policy: mailx_core::RemoteImagePolicy,
-    ) -> Result<Vec<mailx_core::RemoteImageStatus>, AppError> {
+        policy: lettai_core::RemoteImagePolicy,
+    ) -> Result<Vec<lettai_core::RemoteImageStatus>, AppError> {
         let allowed = || {
             let document = self.resolve(id, token)?;
             if !document.remote_images
-                || matches!(policy, mailx_core::RemoteImagePolicy::Never)
-                || (matches!(policy, mailx_core::RemoteImagePolicy::Ask)
+                || matches!(policy, lettai_core::RemoteImagePolicy::Never)
+                || (matches!(policy, lettai_core::RemoteImagePolicy::Ask)
                     && !document.explicit_images)
             {
                 return Err(missing());
@@ -799,10 +799,10 @@ impl BodyProtocol {
 
     pub(crate) async fn retry_images(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: &str,
         token: &str,
-        policy: mailx_core::RemoteImagePolicy,
+        policy: lettai_core::RemoteImagePolicy,
     ) -> Result<PreparedBody, AppError> {
         self.image_status(core, id, token, policy).await?;
         let previous = self.resolve(id, token)?;
@@ -877,7 +877,7 @@ impl BodyProtocol {
 
     pub(crate) async fn serve(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         request: Request<Vec<u8>>,
         app_origin: &str,
     ) -> (Response<Vec<u8>>, Option<ProtocolEvent>) {
@@ -925,7 +925,7 @@ impl BodyProtocol {
 
     async fn resource(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         route: Route,
         origin: &str,
         app_origin: &str,
@@ -1083,7 +1083,7 @@ impl BodyProtocol {
                     render_body_css(&appearance, dark)
                 };
                 let html = format!(
-                    "<!doctype html><html{lang}><head><meta charset=\"utf-8\"><style>{theme_css}{autosize_css}</style>{link_menu_script}{autosize_script}</head><body><div class=\"mailx-page\">{html}</div></body></html>",
+                    "<!doctype html><html{lang}><head><meta charset=\"utf-8\"><style>{theme_css}{autosize_css}</style>{link_menu_script}{autosize_script}</head><body><div class=\"lettai-page\">{html}</div></body></html>",
                 );
                 let scope =
                     format!("{origin}/part/{id}/ {origin}/partindex/{id}/ {origin}/remote/{id}/");
@@ -1237,7 +1237,7 @@ impl BodyProtocol {
 
     pub(crate) async fn list_links(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: String,
         token: String,
     ) -> Result<BodyLinks, AppError> {
@@ -1264,7 +1264,7 @@ impl BodyProtocol {
 
     pub(crate) async fn request_link(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: String,
         index: usize,
         token: String,
@@ -1278,7 +1278,7 @@ impl BodyProtocol {
 
     async fn prepare_link(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         document: Document,
         id: String,
         index: usize,
@@ -1314,7 +1314,7 @@ impl BodyProtocol {
     /// account edit or changed link mapping from opening a different target.
     pub(crate) async fn confirm_link(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: String,
         index: usize,
         token: String,
@@ -1345,7 +1345,7 @@ impl BodyProtocol {
     /// main-window context-menu actions (copying or opening the real target URL).
     pub(crate) async fn resolve_link(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: &str,
         index: usize,
         token: &str,
@@ -1365,11 +1365,11 @@ impl BodyProtocol {
     /// `Route::Remote`.
     pub(crate) async fn preview_image(
         &self,
-        core: &MailxCore,
+        core: &LettaiCore,
         id: &str,
         token: &str,
         source: BodyImageSource,
-        policy: mailx_core::RemoteImagePolicy,
+        policy: lettai_core::RemoteImagePolicy,
     ) -> Result<render::InlineImage, AppError> {
         let document = self.resolve(id, token)?;
         let image = match source {
@@ -1384,8 +1384,8 @@ impl BodyProtocol {
             }
             BodyImageSource::Remote { index } => {
                 if !document.remote_images
-                    || matches!(policy, mailx_core::RemoteImagePolicy::Never)
-                    || (matches!(policy, mailx_core::RemoteImagePolicy::Ask)
+                    || matches!(policy, lettai_core::RemoteImagePolicy::Never)
+                    || (matches!(policy, lettai_core::RemoteImagePolicy::Ask)
                         && !document.explicit_images)
                 {
                     return Err(missing());

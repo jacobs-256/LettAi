@@ -2,7 +2,7 @@
 
 状态：**已实现，仅自动测试** · 生成、导入、在线查找、详情、复制公钥、更改有效期、备份私钥、吊销与删除密钥；为自己的地址选择个人密钥及默认加密 / 签名；阅读时解密 PGP/MIME 与内联 PGP、在隔离正文中显示解密后的 HTML、检查内嵌签名、`multipart/signed` 分离签名与明文签名；写信时加密、签名或两者兼有。验证方式见[验证指引](../development/validation.md#openpgp)。
 
-目标对齐 Thunderbird 的 OpenPGP：用户在 MailX 内管理自己的密钥和联系人的公钥，每个发件地址对应一个个人密钥，发信与阅读据此加密、签名、解密与验签。
+目标对齐 Thunderbird 的 OpenPGP：用户在 LettAi 内管理自己的密钥和联系人的公钥，每个发件地址对应一个个人密钥，发信与阅读据此加密、签名、解密与验签。
 
 ## 1. 范围
 
@@ -28,7 +28,7 @@ core 使用纯 Rust 的 [rPGP](https://github.com/rpgp/rpgp)（crate `pgp`，MIT
 
 删除密钥时级联删除另外两张表的行。
 
-**私钥保护。** 与 Thunderbird 默认做法一致：导入时用用户提供的口令（如有）解锁私钥包，再用 MailX 为每个私钥随机生成的 256 位口令按 OpenPGP S2K 重新加密后写入数据库；随机口令存在宿主的 `SecretStore`，条目名 `mailx/openpgp/<UUID>`。生成的密钥同样处理。只拿到数据库文件无法使用私钥；用户原口令只在这次导入中使用，不保存。不把整个私钥存进系统凭据库，是因为 Windows 凭据管理器单条上限约 2.5 KB（见[凭据保险库](secret-vault.md)），RSA 私钥会超出。
+**私钥保护。** 与 Thunderbird 默认做法一致：导入时用用户提供的口令（如有）解锁私钥包，再用 LettAi 为每个私钥随机生成的 256 位口令按 OpenPGP S2K 重新加密后写入数据库；随机口令存在宿主的 `SecretStore`，条目名 `lettai/openpgp/<UUID>`。生成的密钥同样处理。只拿到数据库文件无法使用私钥；用户原口令只在这次导入中使用，不保存。不把整个私钥存进系统凭据库，是因为 Windows 凭据管理器单条上限约 2.5 KB（见[凭据保险库](secret-vault.md)），RSA 私钥会超出。
 
 写入顺序：先写凭据库口令，再写数据库行；中途失败最多留下一个无用的凭据条目，并尽量删除。删除密钥时先删行，再删凭据条目。没有任何接口返回私钥或保护口令；私钥备份见 §6。
 
@@ -54,7 +54,7 @@ core 使用纯 Rust 的 [rPGP](https://github.com/rpgp/rpgp)（crate `pgp`，MIT
 - **生成。** `openpgp_generate_key` 为自己的一个地址生成 v4 密钥：默认 Ed25519 签名 / 认证主密钥加 Curve25519 加密子密钥（Thunderbird、GnuPG 2.2+ 可用），可选 RSA 3072 / 4096；用户 ID 为 `名称 <地址>`，名称不得含尖括号或换行；有效期 1 天到 100 年或永不过期，界面默认三年。rPGP 的生成器不能设到期时间，生成后立即用带到期时间的自签名替换原签名。生成后的保护与存储同导入；地址没有个人密钥时自动设为个人密钥。
 - **更改有效期。** `openpgp_set_expiry` 用存储的保护口令解锁私钥，为每个用户 ID 和每个未吊销的私钥子密钥重新签发自签名（沿用原签名的标志、偏好与反向签名，只换签名时间与到期时间），新签名较新而生效，旧签名保留。已吊销的密钥不可改。
 - **吊销。** `openpgp_revoke_key` 需要 `confirm: true`，用主密钥签发带原因（不再使用、已被取代、可能泄露、不说明）的密钥吊销签名；吊销后该密钥不再是任何地址的个人密钥。吊销与改有效期都写回私钥与公钥两行；之后用户需要重新分享公钥，界面提示。
-- **备份私钥。** `openpgp_export_secret_key` 用存储的保护口令解锁私钥，再用用户这次输入的新口令（至少 8 个字符，界面要求输入两次）按 S2K 加密，返回 ASCII armor 文件。私钥包内的签名、用户 ID 与子密钥以公钥行为准（之后导入的公钥更新只合并进公钥行）。桌面端经 `attachments_save` 的 `openpgpBackup` 参数直接写入用户在系统保存对话框中选择的位置（总是询问），网页端经 `POST /api/v1/openpgp/keys/backup` 下载，口令只在请求体中。这不违反“禁止返回读取凭证的接口”：MailX 自己的保护口令始终不出核心，导出的是用户刚设定口令保护的、用户自己的密钥文件。
+- **备份私钥。** `openpgp_export_secret_key` 用存储的保护口令解锁私钥，再用用户这次输入的新口令（至少 8 个字符，界面要求输入两次）按 S2K 加密，返回 ASCII armor 文件。私钥包内的签名、用户 ID 与子密钥以公钥行为准（之后导入的公钥更新只合并进公钥行）。桌面端经 `attachments_save` 的 `openpgpBackup` 参数直接写入用户在系统保存对话框中选择的位置（总是询问），网页端经 `POST /api/v1/openpgp/keys/backup` 下载，口令只在请求体中。这不违反“禁止返回读取凭证的接口”：LettAi 自己的保护口令始终不出核心，导出的是用户刚设定口令保护的、用户自己的密钥文件。
 
 ## 7. 在线查找公钥
 
@@ -68,7 +68,7 @@ core 使用纯 Rust 的 [rPGP](https://github.com/rpgp/rpgp)（crate `pgp`，MIT
 
 ## 8. 接口与边界
 
-命令见[应用契约](../contracts/app-api.md#openpgp主窗口)。密钥管理、写信状态与解密命令是共享领域 RPC（`host-rpc/src/openpgp.rs`），桌面、Web 与移动宿主同名同参；桌面端除 `openpgp_compose_status`（写信窗口也可用）外只开放给主窗口。需要正文令牌或文件对话框的部分留在各宿主：`openpgp_prepare_body`（桌面 `desktop/src/openpgp.rs`、Web `server/src/api/rpc.rs`）、私钥备份与解密附件的保存（桌面 `attachments_save`、Web 下载路由）。解密文档作为共享 `mailx_core::mail::BodySource::OpenPgp` 交给各宿主的正文协议。MCP 与内置助手不提供任何密钥或解密工具，经它们发信时不加密、不签名。
+命令见[应用契约](../contracts/app-api.md#openpgp主窗口)。密钥管理、写信状态与解密命令是共享领域 RPC（`host-rpc/src/openpgp.rs`），桌面、Web 与移动宿主同名同参；桌面端除 `openpgp_compose_status`（写信窗口也可用）外只开放给主窗口。需要正文令牌或文件对话框的部分留在各宿主：`openpgp_prepare_body`（桌面 `desktop/src/openpgp.rs`、Web `server/src/api/rpc.rs`）、私钥备份与解密附件的保存（桌面 `attachments_save`、Web 下载路由）。解密文档作为共享 `lettai_core::mail::BodySource::OpenPgp` 交给各宿主的正文协议。MCP 与内置助手不提供任何密钥或解密工具，经它们发信时不加密、不签名。
 
 ## 9. 阅读
 

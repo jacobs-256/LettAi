@@ -10,7 +10,7 @@ import { AiGeneratedMark, AiMark } from '@/features/ai/ai-mark'
 import { useDocumentVisible } from '@/features/ai/use-document-visible'
 import { usePrefersReducedMotion } from '@/hooks/use-reduced-motion'
 import type { DetectedActionItem } from '@/generated/accounts'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import type { EmailActionItemsState } from './use-email-action-items'
 
@@ -76,7 +76,7 @@ export function ActionItemsBar({
   onOpenSettings,
 }: {
   state: EmailActionItemsState
-  client: MailxClient
+  client: LettaiClient
   /** True when another AI surface in the same view (e.g. summary card) owns the single glow slot. */
   suppressGlow?: boolean
   embedded?: boolean

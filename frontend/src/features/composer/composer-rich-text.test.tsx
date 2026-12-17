@@ -148,7 +148,7 @@ describe('rich editor and composer integration', () => {
 describe('source signature in the writing area', () => {
   const firstId = '5c0b0a54-4b0a-4f0b-9a9e-5c1a2b3c4d5e'
   const secondId = '7d1c2b65-5c1b-4a1c-8b0f-6d2b3c4d5e6f'
-  const block = (id: string, inner: string) => `<div data-mailx-signature="${id}" data-mailx-signature-mode="source">${inner}</div>`
+  const block = (id: string, inner: string) => `<div data-lettai-signature="${id}" data-lettai-signature-mode="source">${inner}</div>`
   const signature = (id: string, name: string, inner: string): Signature => ({
     id, name, bodyHtml: inner, bodyText: inner.replace(/<[^>]+>/g, ''), editorMode: 'source', images: [], isDefault: false, createdAt: '', updatedAt: '',
   })
@@ -159,8 +159,8 @@ describe('source signature in the writing area', () => {
     const { client, controller } = setup(`<p>Hello</p>${source}`, [], [signature(firstId, '源码签名', signatureHtml)])
     const body = await screen.findByRole('textbox', { name: '正文' }, { timeout: 5000 })
 
-    const rendered = body.querySelector<HTMLElement>(`div[data-mailx-signature="${firstId}"]`)!
-    expect(rendered.getAttribute('data-mailx-signature-mode')).toBe('source')
+    const rendered = body.querySelector<HTMLElement>(`div[data-lettai-signature="${firstId}"]`)!
+    expect(rendered.getAttribute('data-lettai-signature-mode')).toBe('source')
     expect(rendered.contentEditable).toBe('false')
     expect(rendered.querySelector('table')?.getAttribute('border')).toBe('1')
     // Displayed through the CSSOM (CSP blocks the style attribute); the saved HTML below is untouched.
@@ -191,9 +191,9 @@ describe('source signature in the writing area', () => {
     await userEvent.click(await screen.findByRole('button', { name: '当前签名：第一个签名' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: '第二个签名' }))
 
-    await waitFor(() => expect(body.querySelector(`div[data-mailx-signature="${secondId}"]`)).not.toBeNull())
-    expect(body.querySelector(`div[data-mailx-signature="${firstId}"]`)).toBeNull()
-    expect(body.querySelector('div[data-mailx-signature-mode="source"] table td')).toHaveTextContent('Second')
+    await waitFor(() => expect(body.querySelector(`div[data-lettai-signature="${secondId}"]`)).not.toBeNull())
+    expect(body.querySelector(`div[data-lettai-signature="${firstId}"]`)).toBeNull()
+    expect(body.querySelector('div[data-lettai-signature-mode="source"] table td')).toHaveTextContent('Second')
     expect(body).toHaveTextContent('Hello')
   })
 })

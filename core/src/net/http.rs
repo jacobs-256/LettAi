@@ -141,7 +141,7 @@ async fn open(request: HttpRequest<'_>, accept: &'static str) -> Result<Opened, 
         .header(header::HOST, authority)
         .header(header::ACCEPT, accept)
         .header(header::ACCEPT_ENCODING, "identity")
-        .header(header::USER_AGENT, "MailX");
+        .header(header::USER_AGENT, "LettAi");
     if body.is_some() {
         builder = builder.header(header::CONTENT_TYPE, "application/json");
     }

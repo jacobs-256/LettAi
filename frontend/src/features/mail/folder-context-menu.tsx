@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { ArrowRight01Icon, MailOpen01Icon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon, Delete02Icon, FolderRemoveIcon, MailOpen01Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import {
   ContextMenuContent,
@@ -25,6 +25,12 @@ type FolderContextMenuProps = {
   markAllRead?: MarkAllReadMenuAction
   /** Extra items shown only for folders inside the local container. */
   localActions?: ReactNode
+  /** Extra items for a folder that lives on the mail server. */
+  serverActions?: ReactNode
+  /** Empties a Junk or Trash folder after the user confirms. */
+  onEmpty?: () => void
+  /** Deletes a user-created folder on the mail server. */
+  onDeleteFolder?: () => void
   children: ReactElement
 }
 
@@ -34,11 +40,16 @@ export function FolderContextMenu({
   onOpen,
   markAllRead,
   localActions,
+  serverActions,
+  onEmpty,
+  onDeleteFolder,
   children,
 }: FolderContextMenuProps) {
   useTranslation()
   const hasPrimary = Boolean(onOpen || markAllRead)
-  if (!hasPrimary && !localActions) return children
+  const extras = Boolean(localActions || serverActions)
+  const trailing = Boolean(onEmpty || onDeleteFolder)
+  if (!hasPrimary && !extras && !trailing) return children
 
   return (
     <ContextMenuPrimitive.Root>
@@ -59,8 +70,23 @@ export function FolderContextMenu({
             {t('mail:folderMenu.markAllRead')}
           </ContextMenuItem>
         )}
-        {hasPrimary && localActions && <ContextMenuSeparator />}
+        {hasPrimary && extras && <ContextMenuSeparator />}
+        {serverActions}
+        {serverActions && localActions && <ContextMenuSeparator />}
         {localActions}
+        {(onEmpty || onDeleteFolder) && (hasPrimary || extras) && <ContextMenuSeparator />}
+        {onEmpty && (
+          <ContextMenuItem variant="destructive" onClick={onEmpty}>
+            <HugeiconsIcon icon={Delete02Icon} />
+            {t('mail:emptyFolder')}
+          </ContextMenuItem>
+        )}
+        {onDeleteFolder && (
+          <ContextMenuItem variant="destructive" onClick={onDeleteFolder}>
+            <HugeiconsIcon icon={FolderRemoveIcon} />
+            {t('mail:serverFolderDelete')}
+          </ContextMenuItem>
+        )}
       </ContextMenuContent>
     </ContextMenuPrimitive.Root>
   )

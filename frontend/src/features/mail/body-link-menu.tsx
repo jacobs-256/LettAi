@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Copy01Icon, Link01Icon, PencilEdit02Icon, SquareArrowUpRightIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import type { BodyLinkKind } from '@/lib/mailx-client'
+import type { BodyLinkKind } from '@/lib/lettai-client'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,7 +39,7 @@ function pointRect(x: number, y: number): DOMRect {
 
 /**
  * Trusted main-window menu opened when the user right-clicks a bound link
- * inside an isolated email body frame. Avoids exposing internal `mailx-body`
+ * inside an isolated email body frame. Avoids exposing internal `lettai-body`
  * URLs or document tokens through the WebView's default link context menu.
  */
 export function BodyLinkMenu({

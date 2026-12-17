@@ -17,7 +17,7 @@ const hasLinuxArm64 = linuxFormats.some((format) => find(`linux-arm64-${format}`
 const groups: { os: string; name: string; note: string; extra: string | null; command?: Command; linkGroups: LinkGroup[] }[] = [
   { os: 'macos', name: t.macos.name, note: t.macos.note, extra: t.macos.which, command: {
     label: t.macos.homebrew,
-    value: 'brew install --cask mailx',
+    value: 'brew install --cask lettai',
     copy: t.macos.copy,
     copied: t.macos.copied,
   }, linkGroups: [{ links: [

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Draft, DraftAttachmentSummary, DraftKind, DraftOrigin, InlineImage } from '@/generated/accounts'
-import { clientFailure, clientFailureCode, type MailxClient, type ClientFailure } from '@/lib/mailx-client'
+import { clientFailure, clientFailureCode, type LettaiClient, type ClientFailure } from '@/lib/lettai-client'
 import { recipientsFromAddresses, toMailAddresses, type Recipient } from './address-parse'
 import { draftHtmlIsEmpty, draftIsUntouched, mergeDraftSignature } from './draft-html'
 
@@ -82,7 +82,7 @@ type Notice = { kind: 'conflict' } | { kind: 'locked' }
  * - `flush` is for closing and sending: it writes what is pending and reports
  *   whether everything is saved.
  */
-export function useDraftEditor(client: MailxClient, draftId: string, onNotice?: (notice: Notice) => void) {
+export function useDraftEditor(client: LettaiClient, draftId: string, onNotice?: (notice: Notice) => void) {
   const [fields, setFields] = useState<EditorFields | null>(null)
   const [kind, setKind] = useState<DraftKind>('new')
   const [origin, setOrigin] = useState<DraftOrigin>('user')

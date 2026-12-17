@@ -18,7 +18,7 @@ describe('the real window trees', () => {
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: matcher('设置', 'Settings') }, { timeout: 5000 }))
     // Toasts also have a dialog role; wait for the named settings dialog.
-    const dialog = await screen.findByRole('dialog', { name: matcher('设置', 'Settings') })
+    const dialog = await screen.findByRole('region', { name: matcher('设置', 'Settings') })
     await userEvent.click(within(dialog).getByRole('button', { name: matcher('关于', 'About') }))
     expect(await within(dialog).findByRole('button', { name: matcher('检查更新', 'Check for updates') })).toBeInTheDocument()
     expect(within(dialog).getByRole('switch', { name: matcher('自动更新', 'Automatic updates') })).toBeInTheDocument()

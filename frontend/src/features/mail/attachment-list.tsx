@@ -10,7 +10,7 @@ import { FailureBoundary } from '@/components/failure-boundary'
 import { reportFailureTo } from '@/lib/report-failure'
 import type { AttachmentDisplay, AttachmentSummary } from '@/generated/accounts'
 import { Spinner } from '@/components/ui/spinner'
-import { clientFailure, type AttachmentSaveOutcome, type ClientFailure, type MailxClient } from '@/lib/mailx-client'
+import { clientFailure, type AttachmentSaveOutcome, type ClientFailure, type LettaiClient } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 import { useSettings } from '@/features/settings/settings-queries'
 import { formatSize } from './format'
@@ -88,7 +88,7 @@ function useAttachmentListActions({
   attachments,
   saveOne,
 }: {
-  client: MailxClient
+  client: LettaiClient
   emailId: string
   attachments: AttachmentSummary[]
   saveOne?: SaveOneAttachment
@@ -170,7 +170,7 @@ function useAttachmentListActions({
 }
 
 export function AttachmentList({ client, emailId, attachments, mode = 'full', className, saveOne }: {
-  client: MailxClient
+  client: LettaiClient
   emailId: string
   mode?: AttachmentDisplay
   /** Everything the message lists; inline images are shown in the body, not here. */
@@ -303,7 +303,7 @@ export function HeaderAttachmentButton({
   saveOne,
   className,
 }: {
-  client: MailxClient
+  client: LettaiClient
   emailId: string
   attachments: AttachmentSummary[]
   saveOne?: SaveOneAttachment
@@ -423,7 +423,7 @@ export function HeaderAttachmentButton({
 }
 
 function AttachmentItem({ client, emailId, attachment, directSave, save: saveFile, onPreview, fullWidth = false }: {
-  client: MailxClient
+  client: LettaiClient
   emailId: string
   attachment: AttachmentSummary
   directSave: boolean

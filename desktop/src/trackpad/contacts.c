@@ -179,7 +179,7 @@ static LRESULT CALLBACK touchpad_proc(HWND hwnd, UINT message, WPARAM w, LPARAM 
 }
 
 // One registration per main HWND. No background sink, keyboard, or mouse registration.
-int mailx_attach_touchpad(HWND hwnd, void *context, void (*event)(void *, int), void (*release)(void *)) {
+int lettai_attach_touchpad(HWND hwnd, void *context, void (*event)(void *, int), void (*release)(void *)) {
     TouchpadInput *t = calloc(1, sizeof(*t));
     if (!t) return 0;
     t->context = context;

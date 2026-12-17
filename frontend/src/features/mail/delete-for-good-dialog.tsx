@@ -42,3 +42,32 @@ export function DeleteForGoodDialog({ open, count = 1, permanentCount = count, o
     </AlertDialog>
   )
 }
+
+type EmptyFolderDialogProps = {
+  open: boolean
+  /** Trash, or Junk on an account with no Trash, deletes for good. */
+  permanent: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}
+
+/** Asks before every message in a Junk or Trash folder is deleted. */
+export function EmptyFolderDialog({ open, permanent, onCancel, onConfirm }: EmptyFolderDialogProps) {
+  useTranslation()
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('mail:emptyFolderTitle')}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {permanent ? t('mail:emptyFolderTrashDescription') : t('mail:emptyFolderJunkDescription')}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('mail:cancel')}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={onConfirm}>{t('mail:emptyFolderConfirm')}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}

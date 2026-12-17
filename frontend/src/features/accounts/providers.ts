@@ -57,7 +57,7 @@ export type SignInSetup = {
 }
 
 /**
- * A mail provider MailX knows how to add, and how to label afterwards. The
+ * A mail provider LettAi knows how to add, and how to label afterwards. The
  * add-account list, the account manager and the connection dialog all read
  * this list; presets and setup guidance stay with the provider's entry.
  */

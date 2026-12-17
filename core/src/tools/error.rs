@@ -61,7 +61,7 @@ impl ToolErrorCode {
                 "The item changed or is not in a state that allows this action. Read it again."
             }
             Self::DraftLocked => "The draft is queued for sending and cannot be changed.",
-            Self::DraftOpen => "The user is editing this draft in MailX.",
+            Self::DraftOpen => "The user is editing this draft in LettAi.",
             Self::AlreadySending => "Sending has already started and cannot be canceled.",
             Self::AttachmentTooLarge => "The attachments exceed the allowed size.",
             Self::TooManyAttachments => "The draft has too many attachments.",
@@ -70,7 +70,7 @@ impl ToolErrorCode {
             }
             Self::FileUnavailable => "The attachment file could not be read.",
             Self::FileWriteFailed => "The attachment could not be exported.",
-            Self::Unavailable => "MailX is temporarily unavailable. Try again later.",
+            Self::Unavailable => "LettAi is temporarily unavailable. Try again later.",
             Self::Internal => "An internal error occurred.",
         }
     }

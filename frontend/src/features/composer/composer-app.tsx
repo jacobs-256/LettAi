@@ -21,12 +21,12 @@ import { useOrderedAccounts } from '@/features/accounts/account-order'
 import { Island } from '@/features/shell/island'
 import { TitleBar } from '@/features/window-chrome/title-bar'
 import type { WindowHost } from '@/features/window-chrome/window-host'
-import type { MailxClient } from '@/lib/mailx-client'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { reportFailureTo } from '@/lib/report-failure'
 import { Composer, type ComposerController } from './composer'
 
 type ComposerAppProps = {
-  client: MailxClient
+  client: LettaiClient
   draftId: string
   /** The draft was created for this window (写邮件 / 回复 / 转发), so closing it unsaved deletes it. */
   fresh?: boolean

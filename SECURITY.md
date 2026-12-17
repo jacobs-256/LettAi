@@ -2,7 +2,7 @@
 
 English | [简体中文](SECURITY.zh-CN.md)
 
-Released versions are listed in [Releases](https://github.com/GuqierMcl/MailX/releases), and changes are in the [CHANGELOG](CHANGELOG.md).
+Released versions are listed in [Releases](https://github.com/jacobs-256/LettAi/releases), and changes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Supported versions
 
@@ -12,7 +12,7 @@ Security issues are fixed on `main` and shipped in a new release. Older versions
 
 Please report privately through the **Report a vulnerability** form on the repository's **Security** tab (GitHub private vulnerability reporting / Security Advisories).
 
-Private reporting is enabled: [Report a vulnerability](https://github.com/GuqierMcl/MailX/security/advisories/new).
+Private reporting is enabled: [Report a vulnerability](https://github.com/jacobs-256/LettAi/security/advisories/new).
 
 Please do not:
 
@@ -24,7 +24,7 @@ Include the affected commit or branch, reproduction steps, impact and your asses
 
 ## Scope of interest
 
-These areas sit directly on MailX's security boundary and are especially welcome:
+These areas sit directly on LettAi's security boundary and are especially welcome:
 
 - Mail HTML and body isolation: message content is untrusted and must not be able to run scripts, load remote resources without permission, or gain Tauri IPC access;
 - Tauri IPC surface: whether commands and permissions exceed what the UI actually needs;

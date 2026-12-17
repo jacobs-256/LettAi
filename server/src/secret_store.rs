@@ -1,6 +1,6 @@
 //! Per-user AEAD encrypted file `SecretStore` (`vault.enc`).
 //!
-//! Derives a dedicated per-user key via `HKDF-SHA256(ikm=master_key, salt=user_id, info="mailx-server-vault-v1")`
+//! Derives a dedicated per-user key via `HKDF-SHA256(ikm=master_key, salt=user_id, info="lettai-server-vault-v1")`
 //! and encrypts JSON `{ "version": 1, "secrets": { ... } }` with `XChaCha20-Poly1305` (24-byte random nonce,
 //! `AAD = user_id`). Corrupt or tampered vaults fail closed (`SecretStoreError::Failed`) and are never overwritten.
 
@@ -13,7 +13,7 @@ use std::sync::{Mutex, MutexGuard};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
 use hkdf::Hkdf;
-use mailx_core::secrets::{SecretStore, SecretStoreError, SecretValue};
+use lettai_core::secrets::{SecretStore, SecretStoreError, SecretValue};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use zeroize::Zeroizing;
@@ -21,7 +21,7 @@ use zeroize::Zeroizing;
 const VAULT_FORMAT_BYTE: u8 = 1;
 const VAULT_JSON_VERSION: u32 = 1;
 const NONCE_LEN: usize = 24;
-const HKDF_INFO: &[u8] = b"mailx-server-vault-v1";
+const HKDF_INFO: &[u8] = b"lettai-server-vault-v1";
 
 #[derive(Serialize, Deserialize)]
 struct VaultPlaintext {

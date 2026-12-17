@@ -55,7 +55,7 @@ pub struct OpenPgpSubkey {
     pub can_authenticate: bool,
 }
 
-/// What MailX knows about one key, computed from its verified self-signatures.
+/// What LettAi knows about one key, computed from its verified self-signatures.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenPgpKeyInfo {
@@ -74,7 +74,7 @@ pub struct OpenPgpKeyInfo {
     pub can_encrypt: bool,
     /// A usable component can sign.
     pub can_sign: bool,
-    /// The secret key is stored in MailX.
+    /// The secret key is stored in LettAi.
     pub has_secret: bool,
     /// When this key was first imported; `null` in an import preview.
     pub imported_at: Option<String>,
@@ -102,7 +102,7 @@ pub struct OpenPgpImportCandidate {
 #[serde(rename_all = "camelCase")]
 pub struct OpenPgpImportPreview {
     pub candidates: Vec<OpenPgpImportCandidate>,
-    /// Keys in the data that MailX cannot use (no valid self-signed User ID,
+    /// Keys in the data that LettAi cannot use (no valid self-signed User ID,
     /// unsupported algorithm or damaged packets).
     pub skipped: u32,
 }
@@ -113,7 +113,7 @@ pub struct ImportOpenPgpKeysRequest {
     pub source: OpenPgpKeySource,
     /// Fingerprints from the preview the user chose to import.
     pub fingerprints: Vec<String>,
-    /// Unlocks protected secret keys. MailX then protects them with its own
+    /// Unlocks protected secret keys. LettAi then protects them with its own
     /// passphrase in the system secret store; this one is not kept.
     #[ts(type = "string | null")]
     pub passphrase: Option<SecretValue>,
@@ -357,7 +357,7 @@ pub struct RevokeOpenPgpKeyRequest {
 }
 
 /// Writes a backup of a secret key, protected with a passphrase the user
-/// chooses now. MailX's own protection passphrase never leaves the core.
+/// chooses now. LettAi's own protection passphrase never leaves the core.
 #[derive(Clone, Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExportOpenPgpSecretKeyRequest {

@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use block2::RcBlock;
-use mailx_core::{AppError, ErrorCode};
+use lettai_core::{AppError, ErrorCode};
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSBundle, NSError, NSProcessInfo, NSURL, ns_string};
 use tauri::AppHandle;
@@ -11,7 +11,7 @@ use tokio::sync::oneshot;
 
 use super::{Snapshot, failure};
 
-const BUNDLE_IDENTIFIER: &str = "com.mailxapp.desktop";
+const BUNDLE_IDENTIFIER: &str = "app.lettai.desktop";
 const SET_TIMEOUT: Duration = Duration::from_secs(60);
 const LAUNCH_SERVICES_SETTLE: Duration = Duration::from_millis(150);
 

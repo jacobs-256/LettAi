@@ -13,7 +13,7 @@ const notRelease = (reason) => ({ release: false, reason });
 
 /** Writes the version inputs of `ref` into a new temporary directory. */
 function exportVersionInputs(git, ref) {
-  const dir = mkdtempSync(join(tmpdir(), "mailx-release-pr-"));
+  const dir = mkdtempSync(join(tmpdir(), "lettai-release-pr-"));
   const write = (file) => {
     let text;
     try {

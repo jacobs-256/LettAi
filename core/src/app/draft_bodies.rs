@@ -4,7 +4,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use scraper::{Html, Node, node::Text};
 
-use super::MailxCore;
+use super::LettaiCore;
 use crate::{
     AccountService, AppError, Draft, ErrorCode,
     drafts::body,
@@ -63,7 +63,7 @@ fn missing_image_placeholders(html: &str, images: &HashMap<String, String>) -> S
             let Node::Element(element) = node.value() else {
                 return None;
             };
-            let cid = element.attr("data-mailx-cid")?;
+            let cid = element.attr("data-lettai-cid")?;
             if element.name() != "img" || images.contains_key(cid) {
                 return None;
             }
@@ -84,7 +84,7 @@ fn missing_image_placeholders(html: &str, images: &HashMap<String, String>) -> S
     document.root_element().inner_html()
 }
 
-impl MailxCore {
+impl LettaiCore {
     /// Prepare only the revision the main window displayed. Editing never
     /// silently rebinds an old token to different content or link targets.
     pub async fn prepare_draft_body(

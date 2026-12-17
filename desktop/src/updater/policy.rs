@@ -28,18 +28,18 @@ pub(crate) const DOWNLOAD_STALL_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 
 pub(crate) const GITHUB_MANIFEST_URL: &str =
-    "https://github.com/GuqierMcl/MailX/releases/latest/download/latest.json";
+    "https://github.com/jacobs-256/LettAi/releases/latest/download/latest.json";
 pub(crate) const CNB_MANIFEST_URL: &str =
-    "https://cnb.cool/NIEEX/MailX/-/releases/latest/download/latest.json";
+    "https://cnb.cool/jacobs-256/LettAi/-/releases/latest/download/latest.json";
 pub(crate) const GITHUB_RELEASE_DOWNLOAD_PREFIX: &str =
-    "https://github.com/GuqierMcl/MailX/releases/download/";
+    "https://github.com/jacobs-256/LettAi/releases/download/";
 pub(crate) const CNB_RELEASE_DOWNLOAD_PREFIX: &str =
-    "https://cnb.cool/NIEEX/MailX/-/releases/download/";
+    "https://cnb.cool/jacobs-256/LettAi/-/releases/download/";
 
-pub(crate) fn check_endpoints(source: mailx_core::UpdateSource) -> [&'static str; 2] {
+pub(crate) fn check_endpoints(source: lettai_core::UpdateSource) -> [&'static str; 2] {
     match source {
-        mailx_core::UpdateSource::Github => [GITHUB_MANIFEST_URL, CNB_MANIFEST_URL],
-        mailx_core::UpdateSource::Cnb => [CNB_MANIFEST_URL, GITHUB_MANIFEST_URL],
+        lettai_core::UpdateSource::Github => [GITHUB_MANIFEST_URL, CNB_MANIFEST_URL],
+        lettai_core::UpdateSource::Cnb => [CNB_MANIFEST_URL, GITHUB_MANIFEST_URL],
     }
 }
 
@@ -76,19 +76,19 @@ pub(crate) fn same_release_asset_url(a: &str, b: &str) -> bool {
 
 /// Ordered download candidates for an update package: the user's preferred
 /// source first, with the other mirror as fallback when the URL belongs to a
-/// known MailX release host.
+/// known LettAi release host.
 pub(crate) fn download_candidates(
-    source: mailx_core::UpdateSource,
+    source: lettai_core::UpdateSource,
     download_url: &str,
 ) -> Vec<String> {
     let Some(suffix) = release_asset_suffix(download_url) else {
         return vec![download_url.to_owned()];
     };
     let (primary, fallback) = match source {
-        mailx_core::UpdateSource::Github => {
+        lettai_core::UpdateSource::Github => {
             (GITHUB_RELEASE_DOWNLOAD_PREFIX, CNB_RELEASE_DOWNLOAD_PREFIX)
         }
-        mailx_core::UpdateSource::Cnb => {
+        lettai_core::UpdateSource::Cnb => {
             (CNB_RELEASE_DOWNLOAD_PREFIX, GITHUB_RELEASE_DOWNLOAD_PREFIX)
         }
     };
@@ -802,52 +802,52 @@ mod tests {
         assert_eq!(CHECK_ATTEMPT_TIMEOUT * 2, CHECK_TIMEOUT);
         assert_eq!(DOWNLOAD_STALL_TIMEOUT, Duration::from_secs(15));
         assert_eq!(
-            check_endpoints(mailx_core::UpdateSource::Github),
+            check_endpoints(lettai_core::UpdateSource::Github),
             [GITHUB_MANIFEST_URL, CNB_MANIFEST_URL]
         );
         assert_eq!(
-            check_endpoints(mailx_core::UpdateSource::Cnb),
+            check_endpoints(lettai_core::UpdateSource::Cnb),
             [CNB_MANIFEST_URL, GITHUB_MANIFEST_URL]
         );
     }
 
     #[test]
     fn download_candidates_and_mirror_identity_pair_github_and_cnb() {
-        let github = "https://github.com/GuqierMcl/MailX/releases/download/v0.8.0/MailX_0.8.0_windows-x64-setup.exe";
-        let cnb = "https://cnb.cool/NIEEX/MailX/-/releases/download/v0.8.0/MailX_0.8.0_windows-x64-setup.exe";
-        let other = "https://github.com/GuqierMcl/MailX/releases/download/v0.8.1/MailX_0.8.1_windows-x64-setup.exe";
+        let github = "https://github.com/jacobs-256/LettAi/releases/download/v0.8.0/LettAi_0.8.0_windows-x64-setup.exe";
+        let cnb = "https://cnb.cool/jacobs-256/LettAi/-/releases/download/v0.8.0/LettAi_0.8.0_windows-x64-setup.exe";
+        let other = "https://github.com/jacobs-256/LettAi/releases/download/v0.8.1/LettAi_0.8.1_windows-x64-setup.exe";
         assert!(same_release_asset_url(github, cnb));
         assert!(same_release_asset_url(cnb, github));
         assert!(!same_release_asset_url(github, other));
         assert!(!same_release_asset_url(github, "../unexpected"));
 
         assert_eq!(
-            download_candidates(mailx_core::UpdateSource::Github, github),
+            download_candidates(lettai_core::UpdateSource::Github, github),
             vec![github.to_owned(), cnb.to_owned()]
         );
         assert_eq!(
-            download_candidates(mailx_core::UpdateSource::Cnb, github),
+            download_candidates(lettai_core::UpdateSource::Cnb, github),
             vec![cnb.to_owned(), github.to_owned()]
         );
         assert_eq!(
-            download_candidates(mailx_core::UpdateSource::Github, cnb),
+            download_candidates(lettai_core::UpdateSource::Github, cnb),
             vec![github.to_owned(), cnb.to_owned()]
         );
         assert_eq!(
             download_candidates(
-                mailx_core::UpdateSource::Cnb,
+                lettai_core::UpdateSource::Cnb,
                 "https://example.invalid/package"
             ),
             vec!["https://example.invalid/package".to_owned()]
         );
         for bad in [
-            "https://github.com/GuqierMcl/MailX/releases/download/v0.8.0/../evil",
-            "https://github.com/GuqierMcl/MailX/releases/download/v0.8.0/%2e%2e/evil",
-            "https://github.com/GuqierMcl/MailX/releases/download/v0.8.0/foo%2Fbar.exe",
-            "https://github.com/GuqierMcl/MailX/releases/download/v0.8.0/with space.exe",
+            "https://github.com/jacobs-256/LettAi/releases/download/v0.8.0/../evil",
+            "https://github.com/jacobs-256/LettAi/releases/download/v0.8.0/%2e%2e/evil",
+            "https://github.com/jacobs-256/LettAi/releases/download/v0.8.0/foo%2Fbar.exe",
+            "https://github.com/jacobs-256/LettAi/releases/download/v0.8.0/with space.exe",
         ] {
             assert_eq!(
-                download_candidates(mailx_core::UpdateSource::Cnb, bad),
+                download_candidates(lettai_core::UpdateSource::Cnb, bad),
                 vec![bad.to_owned()],
                 "{bad}"
             );

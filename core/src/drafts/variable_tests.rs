@@ -7,9 +7,9 @@ use crate::{
 fn var(key: &str, fallback: Option<&str>) -> String {
     match fallback {
         Some(fallback) => {
-            format!("<span data-mailx-var=\"{key}\" data-fallback=\"{fallback}\">{key}</span>")
+            format!("<span data-lettai-var=\"{key}\" data-fallback=\"{fallback}\">{key}</span>")
         }
-        None => format!("<span data-mailx-var=\"{key}\">{key}</span>"),
+        None => format!("<span data-lettai-var=\"{key}\">{key}</span>"),
     }
 }
 
@@ -88,18 +88,20 @@ async fn known_values_fill_in_and_recipients_wait_for_a_recipient() {
         "no original: fallback"
     );
     assert!(
-        draft.body_html.contains("data-mailx-var=\"recipientName\""),
+        draft
+            .body_html
+            .contains("data-lettai-var=\"recipientName\""),
         "still pending"
     );
-    assert!(draft.body_html.contains("data-mailx-value=\"上次那封\""));
+    assert!(draft.body_html.contains("data-lettai-value=\"上次那封\""));
     assert!(draft.is_untouched());
     assert!(draft.is_blank());
 
     // Adding a recipient fills it in; the draft still counts as untouched.
     let draft = with_to(&f, &draft, vec![who(Some("张三"), "zhang@example.org")]);
     assert_eq!(
-        draft.body_html.matches("data-mailx-var=").count(),
-        draft.body_html.matches("data-mailx-value=").count(),
+        draft.body_html.matches("data-lettai-var=").count(),
+        draft.body_html.matches("data-lettai-value=").count(),
         "nothing waits any more: {}",
         draft.body_html
     );
@@ -132,7 +134,7 @@ async fn sent_mail_carries_fallbacks_and_no_markers() {
     );
     let html = crate::drafts::body::email_document(&draft.body_html);
     assert!(html.contains("各位，好"), "{html}");
-    assert!(!html.contains("data-mailx"), "{html}");
+    assert!(!html.contains("data-lettai"), "{html}");
     assert!(!html.contains("recipientEmail"), "{html}");
 }
 
@@ -178,8 +180,8 @@ async fn replies_fill_the_original_message() {
         reply.body_html
     );
     assert_eq!(
-        reply.body_html.matches("data-mailx-var=").count(),
-        reply.body_html.matches("data-mailx-value=").count(),
+        reply.body_html.matches("data-lettai-var=").count(),
+        reply.body_html.matches("data-lettai-value=").count(),
         "{}",
         reply.body_html
     );
@@ -497,7 +499,7 @@ async fn a_filled_value_follows_new_recipients_until_the_user_edits_it() {
         vec![who(Some("张三"), "z@example.invalid")],
     );
     assert!(
-        draft.body_html.contains("data-mailx-value=\"张三\""),
+        draft.body_html.contains("data-lettai-value=\"张三\""),
         "{}",
         draft.body_html
     );
@@ -506,7 +508,7 @@ async fn a_filled_value_follows_new_recipients_until_the_user_edits_it() {
     // A new recipient: the value follows, and the draft is still the app's.
     let draft = with_to(&f, &draft, vec![who(Some("李四"), "li@example.invalid")]);
     assert!(
-        draft.body_html.contains("data-mailx-value=\"李四\""),
+        draft.body_html.contains("data-lettai-value=\"李四\""),
         "{}",
         draft.body_html
     );
@@ -517,7 +519,7 @@ async fn a_filled_value_follows_new_recipients_until_the_user_edits_it() {
     let edited = edit_body(&f, &draft, draft.body_html.replace(">李四<", ">李总<"));
     assert!(edited.body_html.contains("李总"), "{}", edited.body_html);
     assert!(
-        !edited.body_html.contains("data-mailx-value"),
+        !edited.body_html.contains("data-lettai-value"),
         "{}",
         edited.body_html
     );
@@ -549,7 +551,7 @@ async fn my_name_and_address_follow_a_new_sender_in_an_edited_draft() {
     assert!(
         draft
             .body_html
-            .contains("data-mailx-value=\"fixture@example.invalid\""),
+            .contains("data-lettai-value=\"fixture@example.invalid\""),
         "{}",
         draft.body_html
     );
@@ -563,7 +565,7 @@ async fn my_name_and_address_follow_a_new_sender_in_an_edited_draft() {
     assert!(
         draft
             .body_html
-            .contains("data-mailx-value=\"sales@example.invalid\""),
+            .contains("data-lettai-value=\"sales@example.invalid\""),
         "{}",
         draft.body_html
     );
@@ -591,12 +593,14 @@ async fn clearing_the_recipients_returns_the_value_to_a_chip() {
         &state.templates[0].id,
         vec![who(Some("张三"), "z@example.invalid")],
     );
-    assert!(draft.body_html.contains("data-mailx-value=\"张三\""));
+    assert!(draft.body_html.contains("data-lettai-value=\"张三\""));
 
     let draft = with_to(&f, &draft, vec![]);
     assert!(
-        draft.body_html.contains("data-mailx-var=\"recipientName\"")
-            && !draft.body_html.contains("data-mailx-value"),
+        draft
+            .body_html
+            .contains("data-lettai-var=\"recipientName\"")
+            && !draft.body_html.contains("data-lettai-value"),
         "{}",
         draft.body_html
     );
@@ -626,7 +630,7 @@ async fn today_keeps_what_it_was_given() {
     assert!(
         draft
             .body_html
-            .contains(&format!("data-mailx-value=\"{today}\"")),
+            .contains(&format!("data-lettai-value=\"{today}\"")),
         "{}",
         draft.body_html
     );
@@ -634,7 +638,7 @@ async fn today_keeps_what_it_was_given() {
     assert!(
         draft
             .body_html
-            .contains(&format!("data-mailx-value=\"{today}\"")),
+            .contains(&format!("data-lettai-value=\"{today}\"")),
         "{}",
         draft.body_html
     );
@@ -656,7 +660,7 @@ async fn sent_mail_carries_only_the_values() {
     );
     let html = crate::drafts::body::email_document(&draft.body_html);
     assert!(html.contains("张三，您好"), "{html}");
-    assert!(!html.contains("data-mailx"), "{html}");
+    assert!(!html.contains("data-lettai"), "{html}");
     assert!(!html.contains("data-fallback"), "{html}");
     assert!(
         draft.body_text.contains("张三，您好"),
@@ -691,12 +695,12 @@ async fn saving_a_draft_as_a_template_keeps_its_variables() {
     assert!(
         template
             .body_html
-            .contains("data-mailx-var=\"recipientName\""),
+            .contains("data-lettai-var=\"recipientName\""),
         "{}",
         template.body_html
     );
     assert!(
-        !template.body_html.contains("data-mailx-value"),
+        !template.body_html.contains("data-lettai-value"),
         "{}",
         template.body_html
     );
@@ -715,7 +719,7 @@ async fn saving_a_draft_as_a_template_keeps_its_variables() {
         vec![who(Some("王五"), "w@example.invalid")],
     );
     assert!(
-        next.body_html.contains("data-mailx-value=\"王五\""),
+        next.body_html.contains("data-lettai-value=\"王五\""),
         "{}",
         next.body_html
     );

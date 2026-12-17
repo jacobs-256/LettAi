@@ -1,6 +1,6 @@
 //! Send queue operations on the account store (docs/architecture/sending.md
 //! sections 5, 6 and 10). The worker and the host-facing methods of
-//! `MailxCore` both go through here, under the store lock, in short
+//! `LettaiCore` both go through here, under the store lock, in short
 //! transactions; no network I/O happens in this file.
 use chrono::{DateTime, Utc};
 use std::collections::HashSet;

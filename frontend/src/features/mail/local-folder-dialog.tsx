@@ -4,6 +4,7 @@ import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import { ErrorNotice } from '@/components/error-notice'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -50,14 +51,17 @@ export function LocalFolderDialog({ open, title, description, initialName = '', 
           <Field>
             <FieldLabel htmlFor="local-folder-name">{t('mail:localFolderName')}</FieldLabel>
             <Input
-              id="local-folder-name" value={name} autoFocus maxLength={255}
+              id="local-folder-name" value={name} autoFocus maxLength={255} disabled={busy}
               onChange={(event) => setName(event.target.value)}
             />
           </Field>
           {error != null && <ErrorNotice message={t('mail:localFolderFailed')} detail={errorText(error)} />}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>{t('mail:cancel')}</Button>
-            <Button type="submit" disabled={busy || name.trim() === ''}>{submitLabel}</Button>
+            <Button type="submit" disabled={busy || name.trim() === ''} aria-busy={busy || undefined}>
+              {busy && <Spinner aria-hidden role="presentation" />}
+              {submitLabel}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
