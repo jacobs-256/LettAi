@@ -1329,12 +1329,12 @@ impl LettaiCore {
             let _ = session.logout().await;
             return Err(server_folder_imap_error(error));
         }
-        if let Err(error) = session.subscribe_mailbox(&remote_name).await {
-            if !matches!(error, crate::imap::ImapError::Rejected) {
-                let _ = session.logout().await;
-                self.sync.restart(account_id);
-                return Err(server_folder_imap_error(error));
-            }
+        if let Err(error) = session.subscribe_mailbox(&remote_name).await
+            && !matches!(error, crate::imap::ImapError::Rejected)
+        {
+            let _ = session.logout().await;
+            self.sync.restart(account_id);
+            return Err(server_folder_imap_error(error));
         }
         let listed = session.mail_folders().await;
         let _ = session.logout().await;

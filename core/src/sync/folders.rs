@@ -205,10 +205,10 @@ pub(crate) fn mailbox_name(
     if invalid || (parent.is_none() && name.eq_ignore_ascii_case("INBOX")) {
         return Err(AppError::validation("folder.name"));
     }
-    if let Some((_, delimiter)) = parent {
-        if delimiter.chars().count() != 1 || name.contains(delimiter) {
-            return Err(AppError::validation("folder.parent"));
-        }
+    if let Some((_, delimiter)) = parent
+        && (delimiter.chars().count() != 1 || name.contains(delimiter))
+    {
+        return Err(AppError::validation("folder.parent"));
     }
     let encoded = utf7::encode(name);
     if encoded.is_empty() {

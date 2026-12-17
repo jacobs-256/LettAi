@@ -515,15 +515,14 @@ impl Storage {
                 "SELECT id, uid FROM messages
                  WHERE folder_id = ?1 AND remote_state = 'present' AND uid > 0",
             )?;
-            let rows = statement
+            statement
                 .query_map([folder_id], |row| {
                     Ok(FolderMessageRef {
                         id: row.get(0)?,
                         uid: row.get(1)?,
                     })
                 })?
-                .collect::<Result<Vec<_>, _>>()?;
-            rows
+                .collect::<Result<Vec<_>, _>>()?
         };
         if matches!(action, ServerFolderMessages::Empty) && !messages.is_empty() {
             return Err(AppError::validation("folder.messages"));
