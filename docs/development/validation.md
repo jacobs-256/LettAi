@@ -126,16 +126,16 @@ CI、手动 Linux 打包检查与 Release 共用 `scripts/install-linux-build-de
 
 `.github/workflows/ci.yml` 在每个 PR 和推送到 main 时运行，应用的常规 Linux Rust / 前端任务运行在 `ubuntu-24.04` 上，运行哪些任务由变更范围决定（见[发版流程](release.md#发版-pr-的-ci)）：
 
-- Ubuntu 前端与仓库门禁（`Frontend and repository checks`）：任意代码改动都运行 `version:check`、`version:test`、`i18n:check` 与 `guardrails:check`（多宿主 `host-rpc` 对齐与后端分层门禁）；当改动涉及前端输入（`frontend=true`，即触及 `frontend/`、`locales/`、`branding/`、前端依赖 / CI 清单、通用脚本或未分类路径）时，继续运行 `typecheck`、`frontend:lint:ci`、`frontend:test` 与 Vite 打包（`frontend:build:bundle`，跳过与 `typecheck` 重复的 `tsc -b`）。仅改 Rust / 后端 / 容器代码（`frontend=false`，含推送到已通过 CI 的 `main` 且 `frontend=false`）在通过仓库门禁后跳过前端界面检查（跨边界 DTO 一致性仍由 Rust 任务的 `types:check` 校验）。
+- Ubuntu 前端与仓库门禁（`Frontend and repository checks`）：任意代码改动都运行 `version:check`、`version:test`、`i18n:check` 与 `guardrails:check`（多宿主 `host-rpc` 对齐与后端分层门禁）；当改动涉及前端输入（`frontend=true`，即触及 `frontend/`、`locales/`、`branding/`、前端依赖 / CI 清单、通用脚本或未分类路径）时，继续运行 `typecheck`、`frontend:lint:ci`、`frontend:test` 与 Vite 打包（`frontend:build:bundle`，跳过与 `typecheck` 重复的 `tsc -b`）。仅改 Rust / 后端 / 容器代码（`frontend=false`，含推送到已通过 CI 的 `main` 且 `frontend=false`）在通过仓库门禁后跳过前端界面检查。跨边界 DTO 不在这次 CI 里由 Rust 任务校验，发版编译前应在本地运行 `bun run types:check`。
 - 多宿主变更范围裁剪（由基准提交上的 `scripts/check-change-scope.mjs` 与 `scripts/lib/change-scope.mjs` 的 `hostScopes` 判定，出错时回退为全量检查）：
   - **纯前端改动**（仅修改 `frontend/` 且不含 `frontend/src/generated/`）：`frontend=true`、`rust=false`，跳过全部 Rust 矩阵与 Docker 构建，仅运行前端与仓库门禁。
-  - **仅改桌面宿主**（例如 `desktop/`、`mcp-server/`、`mcp-bridge/`）：`frontend=false`，跳过前端界面检查与服务端 Docker 构建（`server_docker=false`），运行仓库门禁与 Rust 检查（`desktop_matrix=true`）。Rust 检查暂时只在 macOS ARM 上运行。
-  - **仅改服务端 / 容器配置**（`server/`、`Dockerfile`、`.dockerignore`、`compose*.yml`）：`frontend=false`，运行仓库门禁、Ubuntu Rust 检查与 `Server Docker image`（`docker build`）验证，不触发前端界面检查、Windows 桌面矩阵与 iOS 目标检查。
-  - **共享核心 / RPC / 构建清单改动**（`core/`、`host-rpc/`、`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`package.json` 等）：触发 Rust 检查与 `Server Docker image` 构建，确保桌面端和自托管服务端保持可编译与一致；其中仅改 Rust 核心或 Cargo 清单时 `frontend=false`，改动 `package.json` 等前端共享清单时 `frontend=true`。
-- Rust 检查与测试：**暂时只在 macOS ARM（`macos-26`）上运行**，不跑 Ubuntu 与 Windows。这一台执行 `rust:fmt`、`types:check` 与 `rust:clippy`（`-D warnings`）。推送到 `main` 且需要桌面矩阵时，同一台再跑 `rust:test:ci`。恢复四平台时，把 `ci.yml` 里 `rust_matrix` 改回 `ubuntu-24.04`、`macos-26`、`windows-2025` 与 `windows-11-arm`。
+  - **仅改桌面宿主**（例如 `desktop/`、`mcp-server/`、`mcp-bridge/`）：`frontend=false`，跳过前端界面检查、服务端 Docker 构建和 Rust 编译，只运行仓库门禁。
+  - **仅改服务端 / 容器配置**（`server/`、`Dockerfile`、`.dockerignore`、`compose*.yml`）：`frontend=false`，运行仓库门禁与 `Server Docker image`（`docker build`）验证，不触发前端界面检查，也不在 CI 里编译桌面端 Rust。
+  - **共享核心 / RPC / 构建清单改动**（`core/`、`host-rpc/`、`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`package.json` 等）：触发 `Server Docker image` 构建，确保自托管服务端镜像仍能构建；桌面端 Rust 不在这次 CI 里编译。仅改 Rust 核心或 Cargo 清单时 `frontend=false`，改动 `package.json` 等前端共享清单时 `frontend=true`。
+- Rust 编译与测试**不在 PR 或推送到 `main` 时运行**。安装包只在推送 `v*` 标签、走发版工作流时编译。`ci.yml` 里的 Rust 任务因此保持跳过；需要本地检查时仍用 `bun run rust:fmt`、`bun run rust:clippy` 与 `bun run rust:test`。
 - 草稿 PR 不运行检查，`CI result` 直接通过；转为可审阅时重新运行。
 
-PR 上只编译不测试的平台，测试失败要到合入 main 后才会发现；此时 main 的 `CI result` 失败，发版工作流会拒绝该提交，需追加修复。修复时优先让测试不依赖真实时间与平台计时精度（如使用 tokio 的暂停时钟）；如果某类改动反复只在某个平台失败，把相应路径加进 `scripts/lib/change-scope.mjs` 的 `PLATFORM`。
+推送和 PR 都不跑 Rust 编译或测试，所以平台差异要到发版工作流构建安装包时才会暴露。发版失败时优先让测试不依赖真实时间与平台计时精度（如使用 tokio 的暂停时钟）。
 
 `rust:test:ci` 用 [cargo-nextest](https://nexte.st/) 运行与 `rust:test` 相同的测试，配置在 `.config/nextest.toml` 的 `ci` 档：每个测试单独进程、失败后继续跑完、超过 30 秒标记为慢测试、超过 5 分钟判为失败，结束时列出慢测试。仓库没有文档测试，nextest 不运行文档测试不影响覆盖。依赖在开发与测试构建中也按 `opt-level = 2` 编译（`.cargo/config.toml`），工作区自身的 crate 不优化。Rust 缓存只在推送到 main 时保存，PR 只读取；缓存键包含 `.cargo/config.toml` 的哈希，改动构建档后不会复用旧设置编译的产物；版本号变化不影响缓存。缓存失效后的首次冷编译在 Windows 上要 40 多分钟，任务上限为 60 分钟。
 
