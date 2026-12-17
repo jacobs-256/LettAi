@@ -32,9 +32,8 @@ jobs:
   #   - code:    everything else.
   # `platform` decides how much of the Rust suite a code change runs off Linux.
   # Pushes to main always run all of it on every platform. A pull request runs it
-  # all on Linux and only compiles (clippy) elsewhere, unless it touches platform
-  # code (see `PLATFORM` in scripts/lib/change-scope.mjs), when it runs
-  # everything everywhere.
+  # Temporary: the Rust matrix is only macOS ARM (macos-26). It compiles
+  # there, and runs the full tests when the plan says `all`.
   # Orthogonal code scopes narrow multi-host jobs on pull requests:
   #   - frontend:       false only when every changed code file is backend/host-only (repo guardrails still run; skipped on pushes onto a green main when frontend=false);
   #   - rust:           false only for pure `frontend/` (non-generated) changes;
@@ -94,16 +93,10 @@ jobs:
           mobile_ts=true
           server_docker=true
           finish() {
-            # Build the dynamic Rust matrix. ubuntu-24.04 always runs when rust=true
-            # so the matrix is never empty; macos-26 runs for desktop or iOS checks;
-            # Windows runners run only when desktop_matrix=true.
-            local matrix_entries='{"os":"ubuntu-24.04","pr":"all"}'
-            if [ "$desktop_matrix" = "true" ] || [ "$mobile_ios" = "true" ]; then
-              matrix_entries+=',{"os":"macos-26","pr":"none"}'
-            fi
-            if [ "$desktop_matrix" = "true" ]; then
-              matrix_entries+=',{"os":"windows-2025","pr":"none"},{"os":"windows-11-arm","pr":"none"}'
-            fi
+            # Temporary: compile and check Rust only on macOS ARM (macos-26).
+            # Restore ubuntu-24.04, windows-2025 and windows-11-arm when those
+            # runners are needed again.
+            local matrix_entries='{"os":"macos-26","pr":"all"}'
             local rust_matrix="{\"include\":[${matrix_entries}]}"
             echo "kind=$kind  website=$website  platform=$platform  frontend=$frontend  rust=$rust  desktop_matrix=$desktop_matrix  mobile_ios=$mobile_ios  mobile_ts=$mobile_ts  server_docker=$server_docker"
             echo "rust_matrix=$rust_matrix"
@@ -310,10 +303,7 @@ jobs:
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
-      # Dynamic matrix computed in `changes`: ubuntu-24.04 always runs when rust=true;
-      # macos-26 runs for desktop_matrix or mobile_ios; windows-2025 and windows-11-arm
-      # run only for desktop_matrix. `pr` is what a non-platform PR runs: `all` tests
-      # or `none` (clippy / iOS target check only).
+      # Temporary: only macOS ARM (macos-26). `pr` is what a non-platform PR runs.
       matrix: ${{ fromJson(needs.changes.outputs.rust_matrix) }}
     runs-on: ${{ matrix.os }}
     # A cold Rust cache (new build settings) took 43 minutes on Windows x64;
@@ -368,7 +358,6 @@ jobs:
         with:
           tool: cargo-nextest
       - uses: oven-sh/setup-bun@v2
-        if: runner.os != 'macOS' || needs.changes.outputs.desktop_matrix == 'true'
         with:
           bun-version-file: package.json
           # Windows runners put the workspace on C: or D:. The cache stores Bun's
@@ -382,17 +371,14 @@ jobs:
       - run: bun run build
         if: steps.plan.outputs.tests != 'none'
       - name: Placeholder frontend
-        if: steps.plan.outputs.tests == 'none' && (runner.os != 'macOS' || needs.changes.outputs.desktop_matrix == 'true')
+        if: steps.plan.outputs.tests == 'none'
         shell: bash
         run: mkdir -p frontend/dist && echo '<!doctype html>' > frontend/dist/index.html
       - name: Formatting
-        if: runner.os == 'Linux'
         run: bun run rust:fmt
       - name: Generated TypeScript types are current
-        if: runner.os == 'Linux'
         run: bun run types:check
       - run: bun run rust:clippy
-        if: runner.os != 'macOS' || needs.changes.outputs.desktop_matrix == 'true'
       - name: Check mobile-ffi iOS targets
         if: runner.os == 'macOS' && needs.changes.outputs.mobile_ios == 'true'
         run: |

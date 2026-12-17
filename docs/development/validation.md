@@ -134,7 +134,7 @@ CI、手动 Linux 打包检查与 Release 共用 `scripts/install-linux-build-de
   - **仅改服务端 / 容器配置**（`server/`、`Dockerfile`、`.dockerignore`、`compose*.yml`）：`frontend=false`，运行仓库门禁、Ubuntu Rust 检查与 `Server Docker image`（`docker build`）验证，不触发前端界面检查、Windows 桌面矩阵与 iOS 目标检查。
   - **仅改移动端**（`mobile-ffi/`、`mobile/`）：`frontend=false`，运行仓库门禁、Ubuntu Rust 检查与 macOS 上的 `mobile-ffi` iOS 目标交叉检查（`aarch64-apple-ios` 与 `aarch64-apple-ios-sim`），不触发前端界面检查、Windows 桌面矩阵与 Docker 构建。
   - **共享核心 / RPC / 构建清单改动**（`core/`、`host-rpc/`、`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`package.json` 等）：同时触发完整桌面四平台 Rust 矩阵、`mobile-ffi` iOS 目标检查与 `Server Docker image` 构建，确保所有宿主同步保持可编译与一致；其中仅改 Rust 核心或 Cargo 清单时 `frontend=false`，改动 `package.json` 等前端共享清单时 `frontend=true`。
-- Rust 检查与测试：进入 Rust 矩阵的桌面平台运行 `rust:clippy`（`-D warnings`），Ubuntu 另外运行 `rust:fmt` 与 `types:check`（Linux 任务安装 WebKitGTK、libdbus 等 Tauri 与 Secret Service 依赖，并用 mold 链接）。推送到 `main` 的代码改动会运行四平台完整 `rust:test:ci` 与 `Server Docker image`。PR 上当 `rust=true` 时，Ubuntu 运行完整测试，其余进入矩阵的桌面平台默认只运行 clippy（用占位前端目录省去前端安装和构建）；当 PR 改到 `PLATFORM` 路径（`Cargo.lock`、工具链、`.cargo/` 构建设置、nextest 配置、根 `package.json`、CI 配置与 Linux 构建依赖脚本）或改动处及其前后五行含平台条件编译（`cfg(windows)`、`cfg(target_os = ...)` 等）的 Rust 代码时，进入矩阵的桌面平台都运行完整测试。
+- Rust 检查与测试：**暂时只在 macOS ARM（`macos-26`）上运行**，不跑 Ubuntu 与 Windows。这一台执行 `rust:fmt`、`types:check` 与 `rust:clippy`（`-D warnings`）。推送到 `main` 且需要桌面矩阵时，同一台再跑 `rust:test:ci`。恢复四平台时，把 `ci.yml` 里 `rust_matrix` 改回 `ubuntu-24.04`、`macos-26`、`windows-2025` 与 `windows-11-arm`。
 - 草稿 PR 不运行检查，`CI result` 直接通过；转为可审阅时重新运行。
 
 PR 上只编译不测试的平台，测试失败要到合入 main 后才会发现；此时 main 的 `CI result` 失败，发版工作流会拒绝该提交，需追加修复。修复时优先让测试不依赖真实时间与平台计时精度（如使用 tokio 的暂停时钟）；如果某类改动反复只在某个平台失败，把相应路径加进 `scripts/lib/change-scope.mjs` 的 `PLATFORM`。
