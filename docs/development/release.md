@@ -87,7 +87,7 @@
 
 ### 发版 PR 的 CI
 
-CI 的变更检测把 PR 分成三类：只改文档（含用户指南）、发版、其他改动。文档由 `scripts/check-change-scope.mjs` 判定，同样使用基准提交上的版本；只改文档时跳过前端和 Rust 检查。发版 PR 的判定由 `scripts/check-release-pr.mjs` 完成（使用基准分支上的版本，PR 不能改变自己的判定方式）：改动的文件只能是版本文件和 `CHANGELOG.md`，版本必须升高，且每个版本文件都必须与在基准提交上运行 `version:bump` / `version:set` 写出的内容一字不差；`Cargo.lock` 中只允许 LettAi 自身成员的版本变化。满足时只运行 `Release PR checks`（`version:check --release` 与 `version:test`），前端和 Rust 检查跳过；任何其他改动或判定出错都按普通改动跑全量检查。普通改动在 PR 上的 Rust 检查范围见[验证指引](validation.md#持续集成)。Rust 检查暂时只在 macOS ARM 上运行。
+CI 的变更检测把 PR 分成三类：只改文档（含用户指南）、发版、其他改动。文档由 `scripts/check-change-scope.mjs` 判定，同样使用基准提交上的版本；只改文档时跳过前端和 Rust 检查。发版 PR 的判定由 `scripts/check-release-pr.mjs` 完成（使用基准分支上的版本，PR 不能改变自己的判定方式）：改动的文件只能是版本文件和 `CHANGELOG.md`，版本必须升高，且每个版本文件都必须与在基准提交上运行 `version:bump` / `version:set` 写出的内容一字不差；`Cargo.lock` 中只允许 LettAi 自身成员的版本变化。满足时只运行 `Release PR checks`（`version:check --release` 与 `version:test`），前端检查跳过；任何其他改动或判定出错都按普通改动跑前端与仓库门禁。PR 和推送到 `main` 都不编译 Rust，安装包只在推送 `v*` 标签时由发版工作流编译。详见[验证指引](validation.md#持续集成)。
 
 推送到 `main` 时，只有同时满足以下条件才按发版处理、只跑上述轻量检查：推送前的 `main` 提交在 `main` 上的 `CI result` 最近一次全部为成功；从该提交到本次推送的全部改动按同一脚本（取自推送前的提交）判定为发版。这时代码与一个已通过全量检查的提交完全相同，只有版本号和日志不同，重复跑全量检查没有意义；安装包的编译仍由发版工作流在四个平台上完成。推送前的提交 CI 未完成、失败、被取消、查询出错，或推送中含其他改动时，一律跑全量检查。`main` 上只改文档的推送仍跑全量检查。发版工作流在构建前核对标签提交的 `CI result` 已通过。
 
