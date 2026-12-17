@@ -15,6 +15,16 @@ This file records user-facing changes to LettAi, in English and Chinese on the s
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-17
+
+### 🚀 Feature
+
+- Publish LettAi 1.0.0, the first release from this repository: a local-first desktop mail client derived from MailX under the Apache License 2.0. Publishing the release builds the macOS Apple Silicon and Windows x64 installers. / 发布 LettAi 1.0.0，本仓库的第一个版本：基于 MailX、遵循 Apache License 2.0 的本地优先桌面邮件客户端。发布 Release 时会构建 macOS Apple Silicon 与 Windows x64 安装包。 ([MailX](https://github.com/GuqierMcl/MailX))
+
+### 🔄 Changed
+
+- Update checks always start at GitHub and try the CNB mirror only when GitHub cannot be reached. Settings no longer offers an update-source switch. / 检查更新固定先走 GitHub，只有 GitHub 连不上时才自动改试 CNB 镜像。设置里不再提供更新源切换。 ([MailX](https://github.com/GuqierMcl/MailX))
+
 ## [0.9.3] - 2026-12-15
 
 ### 🚀 Feature
@@ -611,7 +621,8 @@ This file records user-facing changes to LettAi, in English and Chinese on the s
 - 0.1.0-alpha.1 and 0.1.0-alpha.2 have no in-app updater, so you need to download and install a build with the updater once; in-app updates work from 0.1.0-alpha.3 onwards. / 0.1.0-alpha.1、0.1.0-alpha.2 不含应用内更新，需要手动下载安装带更新器的版本一次；自 0.1.0-alpha.3 起支持应用内更新。
 - From 0.1.0-alpha.2 the app identifier is `app.lettai.desktop`, the user data directory is `LettAi` (macOS: `~/Library/Application Support/LettAi`, Windows: `%APPDATA%\LettAi`, Linux: `~/.local/share/LettAi`) and the system credential entry uses the service name `LettAi`. Upgrading from alpha.1 does not move the old directory or credentials automatically; move the data and enter each account password or authorization code again. Anyone on alpha.2 or later does not need to migrate again. / 自 0.1.0-alpha.2 起，应用标识为 `app.lettai.desktop`，用户数据目录为 `LettAi`（macOS：`~/Library/Application Support/LettAi`，Windows：`%APPDATA%\LettAi`，Linux：`~/.local/share/LettAi`），系统凭据条目使用服务名 `LettAi`。从 alpha.1 升级时，旧目录中的数据和旧凭据不会自动迁移，需要迁移数据并重新输入各账号的密码或授权码；已使用 alpha.2 或更新版本的用户无需重复迁移。
 
-[Unreleased]: https://github.com/GuqierMcl/MailX/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/jacobs-256/LettAi/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/jacobs-256/LettAi/releases/tag/v1.0.0
 [0.9.3]: https://github.com/GuqierMcl/MailX/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/GuqierMcl/MailX/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/GuqierMcl/MailX/compare/v0.9.0...v0.9.1

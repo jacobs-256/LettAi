@@ -107,7 +107,7 @@ function createFakeCnbServer({
       expect(request.headers.get("accept")).toBe("application/vnd.cnb.api+json");
       expect(request.headers.get("authorization")).toBe("Bearer secret-token");
 
-      const tagMatch = /^\/NIEEX\/LettAi\/-\/releases\/tags\/(.+)$/.exec(pathname);
+      const tagMatch = /^\/jacobs-256\/LettAi\/-\/releases\/tags\/(.+)$/.exec(pathname);
       if (tagMatch && request.method === "GET") {
         const tag = decodeURIComponent(tagMatch[1]);
         const found = releasesByTag.get(tag);
@@ -132,7 +132,7 @@ function createFakeCnbServer({
         return Response.json(record, { status: 201 });
       }
 
-      const patchMatch = /^\/NIEEX\/LettAi\/-\/releases\/([^/]+)$/.exec(pathname);
+      const patchMatch = /^\/jacobs-256\/LettAi\/-\/releases\/([^/]+)$/.exec(pathname);
       if (patchMatch && request.method === "PATCH") {
         const release = releasesById.get(patchMatch[1]);
         if (!release) return new Response("not found", { status: 404 });
@@ -145,7 +145,7 @@ function createFakeCnbServer({
         return new Response("", { status: 200 });
       }
 
-      const uploadUrlMatch = /^\/NIEEX\/LettAi\/-\/releases\/([^/]+)\/asset-upload-url$/.exec(pathname);
+      const uploadUrlMatch = /^\/jacobs-256\/LettAi\/-\/releases\/([^/]+)\/asset-upload-url$/.exec(pathname);
       if (uploadUrlMatch && request.method === "POST") {
         const releaseId = uploadUrlMatch[1];
         const payload = await request.json();
