@@ -9,7 +9,7 @@ export function syncingCalendars(sources: ScheduleSource[]): ScheduleSource[] {
 }
 
 /** When the oldest synced calendar should be read again, or null when nothing is synced. */
-export function nextSubscriptionSync(sources: ScheduleSource[], syncMinutes: number, now = Date.now()): number | null {
+export function nextSubscriptionSync(sources: ScheduleSource[], syncMinutes: number): number | null {
   const rows = syncingCalendars(sources)
   if (rows.length === 0 || syncMinutes <= 0) return null
   const oldest = Math.min(...rows.map((source) => Date.parse(source.refreshedAt ?? '') || 0))
