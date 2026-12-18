@@ -29,17 +29,11 @@ jobs:
   #              plus CHANGELOG.md, checked by the light release job below;
   #   - draft:   a draft pull request; nothing runs until it is ready for review;
   #   - code:    everything else.
-  # Rust is not compiled here, and the server image is not built here.
-  # Installers are built only by the Release workflow when a version tag is
-  # pushed. `rust` and `server_docker` stay false so this workflow never starts
-  # those jobs on a pull request or a push to main.
-  # Orthogonal code scopes narrow multi-host jobs on pull requests:
+  # Rust and the server image are not jobs in this workflow. Installers are
+  # built only by the Release workflow when a version tag is pushed.
+  # Orthogonal code scopes narrow the frontend job on pull requests:
   #   - frontend:       false only when every changed code file is backend/host-only (repo guardrails still run; skipped on pushes onto a green main when frontend=false);
-  #   - rust:           always false here; Rust compiles only in the Release workflow;
-  #   - desktop_matrix: true when desktop or shared Rust/build files changed;
-  #   - mobile_ios:     true when mobile or shared core/host-rpc/platform files changed;
   #   - mobile_ts:      true when mobile/ or shared TS/provider/locale inputs changed;
-  #   - server_docker:  always false here; the server image is not built on push or PR;
   # There is no website build. A push to main is `release` only on top of a commit
   # whose CI result already passed: the application is then identical to a fully
   # checked commit. Every other push to main is `code`. The Release workflow refuses
@@ -53,14 +47,8 @@ jobs:
     outputs:
       kind: ${{ steps.filter.outputs.kind }}
       website: ${{ steps.filter.outputs.website }}
-      platform: ${{ steps.filter.outputs.platform }}
       frontend: ${{ steps.filter.outputs.frontend }}
-      rust: ${{ steps.filter.outputs.rust }}
-      desktop_matrix: ${{ steps.filter.outputs.desktop_matrix }}
-      mobile_ios: ${{ steps.filter.outputs.mobile_ios }}
       mobile_ts: ${{ steps.filter.outputs.mobile_ts }}
-      server_docker: ${{ steps.filter.outputs.server_docker }}
-      rust_matrix: ${{ steps.filter.outputs.rust_matrix }}
       code: ${{ steps.filter.outputs.kind == 'code' }}
     steps:
       - uses: actions/checkout@v7
@@ -91,25 +79,12 @@ jobs:
           mobile_ts=true
           server_docker=true
           finish() {
-            # Compile only when a release tag is pushed. Do not start the
-            # macOS Rust job or the server image build from this workflow.
-            rust=false
-            server_docker=false
-            local matrix_entries='{"os":"macos-26","pr":"all"}'
-            local rust_matrix="{\"include\":[${matrix_entries}]}"
             echo "kind=$kind  website=$website  platform=$platform  frontend=$frontend  rust=$rust  desktop_matrix=$desktop_matrix  mobile_ios=$mobile_ios  mobile_ts=$mobile_ts  server_docker=$server_docker"
-            echo "rust_matrix=$rust_matrix"
             {
               echo "kind=$kind"
               echo "website=$website"
-              echo "platform=$platform"
               echo "frontend=$frontend"
-              echo "rust=$rust"
-              echo "desktop_matrix=$desktop_matrix"
-              echo "mobile_ios=$mobile_ios"
               echo "mobile_ts=$mobile_ts"
-              echo "server_docker=$server_docker"
-              echo "rust_matrix=$rust_matrix"
             } >> "$GITHUB_OUTPUT"
             exit 0
           }
@@ -258,124 +233,15 @@ jobs:
       - run: bun run frontend:build:bundle
         if: needs.changes.outputs.frontend == 'true'
 
-  rust:
-    name: Rust (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.rust == 'true'
-    strategy:
-      fail-fast: false
-      # Temporary: only macOS ARM (macos-26). `pr` is what a non-platform PR runs.
-      matrix: ${{ fromJson(needs.changes.outputs.rust_matrix) }}
-    runs-on: ${{ matrix.os }}
-    # A cold Rust cache (new build settings) took 43 minutes on Windows x64;
-    # a warm one a fraction of that.
-    timeout-minutes: 60
-    steps:
-      - name: Choose the tests
-        id: plan
-        shell: bash
-        env:
-          PLATFORM: ${{ needs.changes.outputs.platform }}
-          DESKTOP_MATRIX: ${{ needs.changes.outputs.desktop_matrix }}
-          RUNNER_OS: ${{ runner.os }}
-          PR: ${{ matrix.pr }}
-        run: |
-          if [ "$RUNNER_OS" = "macOS" ] && [ "$DESKTOP_MATRIX" != "true" ]; then
-            tests=none
-          elif [ "$PLATFORM" = "false" ]; then
-            tests=$PR
-          else
-            tests=all
-          fi
-          echo "tests=$tests"
-          echo "tests=$tests" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
-      - name: Replay Windows touchpad contacts with MSVC
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: call scripts\test-windows-touchpad.cmd %RUNNER_ARCH%
-      - name: Install Linux desktop dependencies
-        if: runner.os == 'Linux'
-        timeout-minutes: 20
-        run: bash scripts/install-linux-build-deps.sh
-      # rustup reads rust-toolchain.toml and installs the pinned toolchain.
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          # Keep native artifacts from different Ubuntu releases separate. The
-          # action's own key hashes only the dependencies, so a change to the
-          # build profiles in .cargo/config.toml would restore artifacts built
-          # with the old settings and never save new ones. Cargo.toml is left
-          # out: every version bump changes it.
-          key: ${{ matrix.os }}-${{ hashFiles('.cargo/config.toml') }}
-          # Pull requests restore main's cache but never save their own, so
-          # short-lived branches do not push main's entries out of the quota.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      # mold links the large test binaries several times faster than the default linker.
-      - uses: rui314/setup-mold@v1
-        if: runner.os == 'Linux'
-      - uses: taiki-e/install-action@v2
-        if: steps.plan.outputs.tests != 'none'
-        with:
-          tool: cargo-nextest
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-          # Windows runners put the workspace on C: or D:. The cache stores Bun's
-          # path relative to the workspace, so a cache saved on one drive
-          # restores Bun to the other and setup-bun cannot find bun.exe.
-          no-cache: ${{ runner.os == 'Windows' }}
-      # Tauri checks frontendDist at compile time. Tests need the real frontend;
-      # clippy only needs the directory, which saves installing and building it.
-      - run: bun install --frozen-lockfile
-        if: steps.plan.outputs.tests != 'none'
-      - run: bun run build
-        if: steps.plan.outputs.tests != 'none'
-      - name: Placeholder frontend
-        if: steps.plan.outputs.tests == 'none'
-        shell: bash
-        run: mkdir -p frontend/dist && echo '<!doctype html>' > frontend/dist/index.html
-      - name: Formatting
-        run: bun run rust:fmt
-      - name: Generated TypeScript types are current
-        run: bun run types:check
-      - run: bun run rust:clippy
-      # nextest runs every test in its own process across all test binaries and
-      # prints the slowest ones; the workspace has no doctests to run separately.
-      - run: bun run rust:test:ci
-        if: steps.plan.outputs.tests == 'all'
-        env:
-          # Tests create many SQLite databases in the temporary directory. On
-          # Windows it sits on the system disk, which syncs writes far slower
-          # than the disk holding the workspace and runner.temp.
-          TMP: ${{ runner.temp }}
-          TEMP: ${{ runner.temp }}
-
-  docker:
-    name: Server Docker image
-    needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.server_docker == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build server Docker image
-        run: docker build -t lettai-server:ci-check .
-
-  # The one check the branch ruleset should require. A matrix job that is skipped
-  # reports a single unexpanded name ("Rust (${{ matrix.os }})"), never the three
-  # names the ruleset waits for, so requiring the matrix jobs directly leaves every
-  # docs-only pull request pending forever. This job always runs and decides:
-  #   - code changed: the frontend job must have passed, plus Rust when rust=true
-  #     and Docker when server_docker=true;
-  #   - a release PR: the release checks must have passed, the rest skipped;
-  #   - documentation only, including an older site-only classification: everything
-  #     must have been skipped (or passed);
-  #   - a draft: everything must have been skipped;
+  # The one check the branch ruleset should require. This job always runs and decides:
+  #   - code changed: the frontend job must have passed, and the release job skipped;
+  #   - a release PR: the release checks must have passed, and the frontend job skipped;
+  #   - documentation only, including an older site-only classification: both skipped;
+  #   - a draft: both skipped;
   #   - anything failed or was cancelled, or change detection broke: fail.
   result:
     name: CI result
-    needs: [changes, release, frontend, rust, docker]
+    needs: [changes, release, frontend]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -385,14 +251,10 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           KIND: ${{ needs.changes.outputs.kind }}
           FRONTEND_NEEDED: ${{ needs.changes.outputs.frontend }}
-          RUST_NEEDED: ${{ needs.changes.outputs.rust }}
-          DOCKER_NEEDED: ${{ needs.changes.outputs.server_docker }}
           RELEASE: ${{ needs.release.result }}
           FRONTEND: ${{ needs.frontend.result }}
-          RUST: ${{ needs.rust.result }}
-          DOCKER: ${{ needs.docker.result }}
         run: |
-          echo "change detection: $CHANGES (kind=$KIND, frontend=$FRONTEND_NEEDED, rust=$RUST_NEEDED, docker=$DOCKER_NEEDED)  release: $RELEASE  frontend: $FRONTEND  rust: $RUST  docker: $DOCKER"
+          echo "change detection: $CHANGES (kind=$KIND, frontend=$FRONTEND_NEEDED)  release: $RELEASE  frontend: $FRONTEND"
           if [ "$CHANGES" != "success" ]; then
             echo "::error::Change detection did not succeed, so nothing can be trusted."
             exit 1
@@ -411,32 +273,6 @@ jobs:
                 echo "::error::Code changed, so the frontend checks must pass."
                 exit 1
               fi
-              case "$RUST_NEEDED" in
-                true)
-                  if [ "$RUST" != "success" ]; then
-                    echo "::error::Rust-affecting code changed, so the Rust checks must pass."
-                    exit 1
-                  fi
-                  ;;
-                false) settled "$RUST" ;;
-                *)
-                  echo "::error::Unexpected change detection output rust='$RUST_NEEDED'."
-                  exit 1
-                  ;;
-              esac
-              case "$DOCKER_NEEDED" in
-                true)
-                  if [ "$DOCKER" != "success" ]; then
-                    echo "::error::Server or shared code changed, so the Docker build must pass."
-                    exit 1
-                  fi
-                  ;;
-                false) settled "$DOCKER" ;;
-                *)
-                  echo "::error::Unexpected change detection output server_docker='$DOCKER_NEEDED'."
-                  exit 1
-                  ;;
-              esac
               settled "$RELEASE"
               ;;
             release)
@@ -444,13 +280,13 @@ jobs:
                 echo "::error::A release PR must pass the release checks."
                 exit 1
               fi
-              settled "$FRONTEND" "$RUST" "$DOCKER"
+              settled "$FRONTEND"
               ;;
             docs | site)
-              settled "$RELEASE" "$FRONTEND" "$RUST" "$DOCKER"
+              settled "$RELEASE" "$FRONTEND"
               ;;
             draft)
-              settled "$RELEASE" "$FRONTEND" "$RUST" "$DOCKER"
+              settled "$RELEASE" "$FRONTEND"
               echo "::notice::Draft pull request: checks run once it is ready for review."
               ;;
             *)
