@@ -1,42 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="lettai-title lettai-description">
   <title id="lettai-title">LettAi</title>
-  <desc id="lettai-description">An open envelope with a centered AI mark on a deep teal rounded square.</desc>
+  <desc id="lettai-description">An open envelope with a rising spark on a deep teal rounded square.</desc>
   <defs>
     <linearGradient id="lettai-plate" x1="512" y1="65" x2="512" y2="959" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1A4E52"/>
-      <stop offset="45%" stop-color="#0E3338"/>
-      <stop offset="100%" stop-color="#082428"/>
+      <stop offset="0%" stop-color="#1C6E68"/>
+      <stop offset="42%" stop-color="#0E3338"/>
+      <stop offset="100%" stop-color="#071C20"/>
     </linearGradient>
     <linearGradient id="lettai-rim" x1="512" y1="65" x2="512" y2="959" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
-      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
     </linearGradient>
   </defs>
   <rect x="65" y="65" width="894" height="894" rx="207" fill="url(#lettai-plate)"/>
   <rect x="69" y="69" width="886" height="886" rx="203" fill="none" stroke="url(#lettai-rim)" stroke-width="8"/>
   <g>
-    <clipPath id="lettai-envelope">
-      <path d="M220 242H804Q868 242 868 306V718Q868 782 804 782H220Q156 782 156 718V306Q156 242 220 242Z"/>
-    </clipPath>
-    <path fill="#929BB0" d="M220 242H804Q868 242 868 306V718Q868 782 804 782H220Q156 782 156 718V306Q156 242 220 242Z"/>
-    <path fill="#7EB8D8" clip-path="url(#lettai-envelope)" d="M80 192H944V332L790 346L650 462Q512 542 374 462L234 346L80 332Z"/>
-    <path fill="none" stroke="#F8FAFC" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d="M210 320L374 462Q512 542 650 462L814 320"/>
-    <linearGradient id="lettai-ai-ring" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0%" stop-color="#2EE6D6"/>
-      <stop offset="48%" stop-color="#3B82F6"/>
-      <stop offset="100%" stop-color="#E879F9"/>
-    </linearGradient>
     <linearGradient id="lettai-ai-spark" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0%" stop-color="#F472B6"/>
-      <stop offset="100%" stop-color="#FDE7FF"/>
+      <stop offset="0%" stop-color="#2EE6D6"/>
+      <stop offset="46%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#F0ABFC"/>
     </linearGradient>
-    <rect x="406" y="406" width="212" height="212" rx="52" fill="#12343A"/>
-    <rect x="406" y="406" width="212" height="212" rx="52" fill="none" stroke="url(#lettai-ai-ring)" stroke-width="22"/>
-    <path fill="#F8FAFC" transform="translate(512 515) scale(0.5) translate(-135.59 -205.42)" d="M 21.65039 300 L 89.18946 110.839836 L 131.33789 110.839836 L 198.62305 300 L 161.67969 300 L 128.54492 200.5957 Q 123.59375 184.85353 118.134766 167.14355 Q 112.67578 149.4336 105.69336 125.3125 L 114.96094 125.3125 Q 107.978516 149.4336 102.456055 167.14355 Q 96.93359 184.85353 91.728516 200.5957 L 57.70508 300 L 21.65039 300 Z M 61.76758 254.80469 L 61.76758 227.25587 L 158.50586 227.25587 L 158.50586 254.80469 L 61.76758 254.80469 Z M 249.53125 110.839836 L 249.53125 300 L 216.01563 300 L 216.01563 110.839836 L 249.53125 110.839836 Z"/>
-    <g fill="url(#lettai-ai-spark)">
-      <path transform="translate(448 443)" d="M0-28C5-10 9-7 18 0C9 7 5 10 0 28C-5 10-9 7-18 0C-9-7-5-10 0-28Z"/>
-      <path transform="translate(408 421) scale(0.62)" d="M0-28C5-10 9-7 18 0C9 7 5 10 0 28C-5 10-9 7-18 0C-9-7-5-10 0-28Z"/>
-    </g>
+    <path fill="#F4F1EA" d="M 234 348 H 269.64 Q 292 348 305.81 365.58 L 491.56 601.98 Q 512 628 532.44 601.98 L 718.19 365.58 Q 732 348 754.36 348 H 790 Q 866 348 866 424 V 696 Q 866 772 790 772 H 234 Q 158 772 158 696 V 424 Q 158 348 234 348 Z"/>
+    <path fill="url(#lettai-ai-spark)" d="M 512 220 C 544.12 315 585 382.83 658 410 C 585 426.02 544.12 466 512 522 C 479.88 466 439 426.02 366 410 C 439 382.83 479.88 315 512 220 Z"/>
   </g>
 </svg>
