@@ -15,6 +15,18 @@ This file records user-facing changes to LettAi, in English and Chinese on the s
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
+### 🚀 Feature
+
+- The Calendar page can hold events you add on this computer and calendars you subscribe to with an https address. / 日历页可以记下在这台电脑上添加的日程，也可以用 https 地址订阅日历。 ([ec5e18d4](https://github.com/jacobs-256/LettAi/commit/ec5e18d4baeecf99c71ce416a867d7559fed033d))
+- Now shows how many messages each tag got in the last seven days as a pie chart. / 「此刻」用饼图显示最近 7 天各标签的邮件数。 ([ec5e18d4](https://github.com/jacobs-256/LettAi/commit/ec5e18d4baeecf99c71ce416a867d7559fed033d))
+- Each open email keeps its own assistant conversation, separate from other emails and from Now. / 打开的每封邮件各自保留一段助手对话，不与其他邮件或「此刻」混在一起。 ([ec5e18d4](https://github.com/jacobs-256/LettAi/commit/ec5e18d4baeecf99c71ce416a867d7559fed033d))
+
+### 🔄 Changed
+
+- Now starts at the top of the page and no longer lists recent attachments or when mailboxes last synced. / 「此刻」从页面顶部开始排列，不再显示最近的附件和邮箱同步状态。 ([ec5e18d4](https://github.com/jacobs-256/LettAi/commit/ec5e18d4baeecf99c71ce416a867d7559fed033d))
+
 ## [1.0.0] - 2026-12-17
 
 ### 🚀 Feature
@@ -621,7 +633,8 @@ This file records user-facing changes to LettAi, in English and Chinese on the s
 - 0.1.0-alpha.1 and 0.1.0-alpha.2 have no in-app updater, so you need to download and install a build with the updater once; in-app updates work from 0.1.0-alpha.3 onwards. / 0.1.0-alpha.1、0.1.0-alpha.2 不含应用内更新，需要手动下载安装带更新器的版本一次；自 0.1.0-alpha.3 起支持应用内更新。
 - From 0.1.0-alpha.2 the app identifier is `app.lettai.desktop`, the user data directory is `LettAi` (macOS: `~/Library/Application Support/LettAi`, Windows: `%APPDATA%\LettAi`, Linux: `~/.local/share/LettAi`) and the system credential entry uses the service name `LettAi`. Upgrading from alpha.1 does not move the old directory or credentials automatically; move the data and enter each account password or authorization code again. Anyone on alpha.2 or later does not need to migrate again. / 自 0.1.0-alpha.2 起，应用标识为 `app.lettai.desktop`，用户数据目录为 `LettAi`（macOS：`~/Library/Application Support/LettAi`，Windows：`%APPDATA%\LettAi`，Linux：`~/.local/share/LettAi`），系统凭据条目使用服务名 `LettAi`。从 alpha.1 升级时，旧目录中的数据和旧凭据不会自动迁移，需要迁移数据并重新输入各账号的密码或授权码；已使用 alpha.2 或更新版本的用户无需重复迁移。
 
-[Unreleased]: https://github.com/jacobs-256/LettAi/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/jacobs-256/LettAi/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/jacobs-256/LettAi/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jacobs-256/LettAi/releases/tag/v1.0.0
 [0.9.3]: https://github.com/GuqierMcl/MailX/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/GuqierMcl/MailX/compare/v0.9.1...v0.9.2
