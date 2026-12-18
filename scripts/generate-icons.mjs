@@ -16,8 +16,8 @@ const master = readFileSync(join(root, "branding/logo.svg"), "utf8");
 const artwork = master.replace(/^[\s\S]*?<svg\b[^>]*>/, "").replace(/<\/svg>\s*$/, "")
   .replace(/<(title|desc)\b[^>]*>[\s\S]*?<\/\1>/g, "").trim();
 const glyph = artwork.match(/<g\b[\s\S]*<\/g>/)?.[0];
-if (!glyph || !/viewBox="0 0 1024 1024"/.test(master) || !glyph.includes('fill="#929BB0"') || !glyph.includes('"#F8FAFC"')) {
-  throw new Error("branding/logo.svg must retain the 1024-square canvas and the two-tone glyph group.");
+if (!glyph || !/viewBox="0 0 1024 1024"/.test(master) || !glyph.includes('fill="#F4F1EA"') || !glyph.includes('fill="url(#lettai-ai-spark)"')) {
+  throw new Error("branding/logo.svg must keep the 1024-square canvas, the ivory envelope, and the spark glyph.");
 }
 const font = { loadSystemFonts: false, fontFiles: [join(root, "branding/fonts/LettAiBrandText.ttf")] };
 const outputs = new Map();
@@ -31,19 +31,15 @@ function scopeIds(fragment, prefix) {
     .replace(/\bid="(lettai-[^"]+)"/g, `id="${prefix}-$1"`)
     .replace(/url\(#(lettai-[^)]+)\)/g, `url(#${prefix}-$1)`);
 }
-function recolorGlyph(primary, secondary = primary, secondaryOpacity = 1) {
-  const opacityAttr = secondaryOpacity < 1 ? ` fill-opacity="${secondaryOpacity}"` : "";
+function recolorGlyph(primary) {
   return glyph
-    .replaceAll('fill="#929BB0"', `fill="${secondary}"${opacityAttr}`)
-    .replaceAll('fill="#7EB8D8"', `fill="${primary}"`)
-    .replaceAll('fill="#12343A"', `fill="${secondary}"${opacityAttr}`)
-    .replaceAll('fill="url(#lettai-ai-spark)"', `fill="${primary}"`)
-    .replaceAll('stroke="url(#lettai-ai-ring)"', `stroke="${primary}"`)
-    .replaceAll('fill="#F8FAFC"', `fill="${primary}"`)
-    .replaceAll('stroke="#F8FAFC"', `stroke="${primary}"`);
+    .replaceAll('fill="#F4F1EA"', `fill="${primary}"`)
+    .replaceAll('fill="url(#lettai-ai-spark)"', `fill="${primary}"`);
 }
-const scaledGlyph = (scale = 1, primary = "#fff", secondary = primary, secondaryOpacity = 1) =>
-  `<g transform="translate(512 512) scale(${scale}) translate(-512 -512)">${recolorGlyph(primary, secondary, secondaryOpacity)}</g>`;
+const scaledGlyph = (scale = 1, primary = "#fff") =>
+  `<g transform="translate(512 512) scale(${scale}) translate(-512 -512)">${recolorGlyph(primary)}</g>`;
+const scaledMaster = (scale = 1) =>
+  `<g transform="translate(512 512) scale(${scale}) translate(-512 -512)">${glyph}</g>`;
 const png = (source, size) => new Resvg(source, { font, fitTo: { mode: "width", value: size } }).render().asPng();
 const outline = (source) => new Resvg(source, { font }).toString().trimEnd() + "\n";
 const text = (value, x, y, size, color = "#111") =>
@@ -119,7 +115,7 @@ function wordmark(color, size = 208) {
 const darkGraphiteHex = "#0e3338";
 const fullBleedDarkDefs = (prefix) =>
   `<defs><linearGradient id="${prefix}-lettai-plate" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">` +
-  `<stop offset="0%" stop-color="#1A4E52"/><stop offset="45%" stop-color="#0E3338"/><stop offset="100%" stop-color="#082428"/>` +
+  `<stop offset="0%" stop-color="#1C6E68"/><stop offset="42%" stop-color="#0E3338"/><stop offset="100%" stop-color="#071C20"/>` +
   `</linearGradient></defs><rect width="1024" height="1024" fill="url(#${prefix}-lettai-plate)"/>`;
 
 const lightArtworkBase =
@@ -136,16 +132,16 @@ const lightArtworkBase =
   `  </defs>\n` +
   `  <rect x="65" y="65" width="894" height="894" rx="207" fill="url(#lettai-plate)"/>\n` +
   `  <rect x="69" y="69" width="886" height="886" rx="203" fill="none" stroke="url(#lettai-rim)" stroke-width="8"/>\n` +
-  `  ${recolorGlyph("#10292C", "#5E8A86")}`;
+  `  ${recolorGlyph("#10292C")}`;
 const logoLight =
   `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="light-lettai-title light-lettai-description">\n` +
   `  <title id="light-lettai-title">LettAi</title>\n` +
-  `  <desc id="light-lettai-description">An open envelope with a centered AI mark on a soft mist rounded square.</desc>\n` +
+  `  <desc id="light-lettai-description">An open envelope with a rising spark on a soft mist rounded square.</desc>\n` +
   `  ${scopeIds(lightArtworkBase, "light")}\n` +
   `</svg>\n`;
 
 const square = svg(1024, 1024, `${fullBleedDarkDefs("sq")}${glyph}`);
-const maskable = svg(1024, 1024, `${fullBleedDarkDefs("msk")}${scaledGlyph(0.92, "#F8FAFC", "#929BB0")}`);
+const maskable = svg(1024, 1024, `${fullBleedDarkDefs("msk")}${scaledMaster(0.92)}`);
 const favicon = svg(64, 64, scopeIds(artwork, "fav"), "64 64 896 896");
 const safariMask = svg(1024, 1024, scaledGlyph(1.22, "#000", "#000", 1));
 const marks = {};
@@ -199,7 +195,7 @@ function ico(source, sizes) {
 }
 
 // The MCP bridge (lettai-mcp) gets its own Windows file icon, so Task Manager and
-// Explorer tell it apart from the app: a teal plate, a smaller letter mark and a
+// Explorer tell it apart from the app: a teal plate, a smaller envelope mark and a
 // plug for "connector", all derived from the same master glyph and plate.
 const mcpBlue = "#0F766E";
 const mcpPlate = master.match(/<rect\b[^>]*\/>/)?.[0]
@@ -288,7 +284,7 @@ try {
   writeFileSync(join(temporary, "app.svg"), master);
   writeFileSync(join(temporary, "square.svg"), square);
   writeFileSync(join(temporary, "background.svg"), svg(1024, 1024, fullBleedDarkDefs("and")));
-  writeFileSync(join(temporary, "foreground.svg"), svg(1024, 1024, scaledGlyph(0.84, "#fff", "#fff", 0.6)));
+  writeFileSync(join(temporary, "foreground.svg"), svg(1024, 1024, scaledMaster(0.84)));
   writeFileSync(join(temporary, "monochrome.svg"), svg(1024, 1024, scaledGlyph(0.84, "#fff", "#fff", 1)));
   writeFileSync(join(temporary, "mobile.json"), JSON.stringify({
     default: "square.svg", bg_color: darkGraphiteHex, android_bg: "background.svg",
