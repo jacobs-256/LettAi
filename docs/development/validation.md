@@ -132,7 +132,7 @@ CI、手动 Linux 打包检查与 Release 共用 `scripts/install-linux-build-de
   - **仅改桌面宿主**（例如 `desktop/`、`mcp-server/`、`mcp-bridge/`）：`frontend=false`，跳过前端界面检查，只运行仓库门禁。
   - **仅改服务端 / 容器配置**（`server/`、`Dockerfile`、`.dockerignore`、`compose*.yml`）：`frontend=false`，只运行仓库门禁，不构建服务端镜像，也不编译桌面端 Rust。
   - **共享核心 / RPC / 构建清单改动**（`core/`、`host-rpc/`、`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`package.json` 等）：不在 CI 里编译桌面端或构建服务端镜像。仅改 Rust 核心或 Cargo 清单时 `frontend=false`，改动 `package.json` 等前端共享清单时 `frontend=true`。
-- Rust 编译与测试、服务端 Docker 镜像**都不在 PR 或推送到 `main` 时运行**。安装包只在推送 `v*` 标签、走发版工作流时编译。`ci.yml` 里的 Rust 任务和 `Server Docker image` 因此保持跳过；需要本地检查时仍用 `bun run rust:fmt`、`bun run rust:clippy`、`bun run rust:test` 与 `bun run server:image`。
+- Rust 编译与测试、服务端 Docker 镜像**都不在 PR 或推送到 `main` 的 CI 里**。`ci.yml` 不再包含这两个任务。安装包只在推送 `v*` 标签、走发版工作流时编译。需要本地检查时仍用 `bun run rust:fmt`、`bun run rust:clippy`、`bun run rust:test` 与 `bun run server:image`。
 - 草稿 PR 不运行检查，`CI result` 直接通过；转为可审阅时重新运行。
 
 推送和 PR 都不跑 Rust 编译或测试，所以平台差异要到发版工作流构建安装包时才会暴露。发版失败时优先让测试不依赖真实时间与平台计时精度（如使用 tokio 的暂停时钟）。
