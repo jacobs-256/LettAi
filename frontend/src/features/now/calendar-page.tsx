@@ -221,9 +221,9 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
             ))}
           </div>
           <div className="flex items-center gap-1">
-            <button type="button" aria-label={t('calendarPrevious')} onClick={() => setCursor((value) => shift(value, mode, -1))} className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" /></button>
+            <button type="button" aria-label={t('calendarPeriodPrevious')} onClick={() => setCursor((value) => shift(value, mode, -1))} className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" /></button>
             <button type="button" onClick={() => setCursor(new Date())} className="rounded-full bg-muted/70 px-3 py-1.5 text-sm text-foreground">{t('calendarToday')}</button>
-            <button type="button" aria-label={t('calendarNext')} onClick={() => setCursor((value) => shift(value, mode, 1))} className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={ArrowRight01Icon} className="size-4" /></button>
+            <button type="button" aria-label={t('calendarPeriodNext')} onClick={() => setCursor((value) => shift(value, mode, 1))} className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><HugeiconsIcon icon={ArrowRight01Icon} className="size-4" /></button>
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger

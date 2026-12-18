@@ -7,6 +7,7 @@ import type { LanguagePreference } from '@/generated/accounts'
 import { supports } from '@/lib/host'
 import type { LettaiClient } from '@/lib/lettai-client'
 import { AppearanceColorSettings } from '@/features/settings/appearance-pane'
+import { WindowBehaviorSettings } from '@/features/settings/general-pane'
 import { ConfigTransferSection } from '@/features/settings/config-transfer'
 import { DefaultMailSettings } from '@/features/settings/default-mail-settings'
 import { DefaultRouteGroup } from '@/features/settings/network-pane'
@@ -58,6 +59,7 @@ function OnboardingSettingsBody({ client }: { client: LettaiClient }) {
 
   return (
     <SettingsPage>
+      <WindowBehaviorSettings client={client} />
       <SettingsGroup title={t('general')}>
         <SettingsRow label={t('language')} description={t('languageHint')} htmlFor="onboarding.language">
           <Select

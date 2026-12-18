@@ -18,7 +18,7 @@ describe('SyncBackupPane', () => {
     render(<SyncBackupPane client={client} />)
 
     expect(await screen.findByTestId('e2ee-sync-phase-badge')).toHaveTextContent('未配置')
-    expect(screen.getByText('备份文件')).toBeInTheDocument()
+    expect(screen.getByText('导入与导出')).toBeInTheDocument()
     expect(screen.getByText('云同步')).toBeInTheDocument()
     expect(screen.getByText('同步内容')).toBeInTheDocument()
 
