@@ -8,7 +8,9 @@
   <key>NSCalendarsWriteOnlyAccessUsageDescription</key>
   <string>LettAi uses write-only calendar access to save events you explicitly confirm from your emails into Apple Calendar, without reading your existing events.</string>
   <key>NSCalendarsUsageDescription</key>
-  <string>LettAi saves events you explicitly confirm from your emails into Apple Calendar.</string>
+  <string>LettAi saves events you confirm from your emails into Apple Calendar, and reads calendars on this Mac only after you choose Sync local calendar.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>LettAi reads calendars on this Mac only after you choose Sync local calendar. Those events stay on this computer.</string>
   <key>NSRemindersFullAccessUsageDescription</key>
   <string>LettAi saves tasks you explicitly confirm from your emails into Apple Reminders.</string>
   <key>NSRemindersUsageDescription</key>

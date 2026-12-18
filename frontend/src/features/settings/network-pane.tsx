@@ -103,7 +103,7 @@ export function NetworkPane({
   )
 }
 
-function DefaultRouteGroup({
+export function DefaultRouteGroup({
   client,
   route,
   update,

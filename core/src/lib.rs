@@ -30,6 +30,7 @@ mod net;
 pub mod openpgp;
 mod pop3;
 mod providers;
+pub mod schedules;
 pub mod secrets;
 mod send;
 pub mod settings;
@@ -60,11 +61,12 @@ pub use app::{
     NetworkProxyPasswordState, NewMailOverview, OAuthBrowserAuthorization,
     OAuthDeviceAuthorization, OAuthSessionHandle, OAuthSessionRequest, OAuthSignInResult,
     OpenPgpBodyBinding, OverviewActivity, OverviewCode, OverviewContact, OverviewSender,
-    ProtocolVerification, RecentAttachment, RemoteImageStatus, RemoveAiModel, SaveAiConnection,
-    SaveAiModel, SavedAiConnection, SnoozeOutcome, TodayActivity, TranslationCacheStats,
-    TranslationInfo, TranslationKeyState, TranslationProxyPasswordState, TranslationStatus,
-    TranslationTest, VerificationCodeCleanup, VerificationCodeCopyOutcome, VerificationCodeState,
-    VerificationCodeStatus, VerifyAccountConnection, VerifyDraftConnection, VerifyIdentitySmtp,
+    OverviewTagCount, ProtocolVerification, RecentAttachment, RemoteImageStatus, RemoveAiModel,
+    SaveAiConnection, SaveAiModel, SavedAiConnection, SnoozeOutcome, TodayActivity,
+    TranslationCacheStats, TranslationInfo, TranslationKeyState, TranslationProxyPasswordState,
+    TranslationStatus, TranslationTest, VerificationCodeCleanup, VerificationCodeCopyOutcome,
+    VerificationCodeState, VerificationCodeStatus, VerifyAccountConnection, VerifyDraftConnection,
+    VerifyIdentitySmtp,
 };
 pub use app::{DiscoverEwsSettings, EwsDiscoveryStatus, EwsSettingsDiscovery};
 pub use assistant::{

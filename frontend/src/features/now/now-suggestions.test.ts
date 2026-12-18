@@ -9,6 +9,7 @@ const emptyData: NowData = {
   inbox: { newMail: 0, unread: 0, starredUnread: 0, rows: [] },
   attachments: [],
   activity: undefined,
+  tagWeek: [],
   away: { sinceTime: 0, ms: 0, total: 0, senders: [] },
   unreadSenders: [],
 }

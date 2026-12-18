@@ -45,6 +45,16 @@ pub(crate) type NewMailRows = (Vec<(String, u32)>, Vec<EmailSummary>);
 
 /// Most attachment names returned for one message.
 const MAX_FILE_NAMES: u32 = 20;
+/// Most tags listed for the last seven days.
+const MAX_RECENT_TAGS: u32 = 12;
+
+/// One tag and how many visible messages carrying it arrived in a window.
+pub(crate) struct RecentTagCount {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub count: u32,
+}
 
 /// One recipient of one message in the unified Sent view. `message` keys
 /// the message (a server row id or a `local-sent:` id) so a recipient listed
@@ -420,7 +430,109 @@ impl Storage {
             .collect()
     }
 
-    /// Inbox mail received in each half-open range `[bounds[i], bounds[i + 1])`,
+    /// Tags on mail received in `[from, to)`, most first. The same rows the
+    /// sidebar tag counts use: the current mailbox source, not junk or trash,
+    /// not deleted, and not from a blocked sender. Archived and snoozed mail
+    /// still counts. A local Sent copy that has not matched a server row
+    /// counts by `accepted_at`. At most [`MAX_RECENT_TAGS`].
+    pub(crate) fn overview_recent_tags(
+        &self,
+        scope: &OverviewScope<'_>,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<RecentTagCount>, AppError> {
+        let messages = OverviewScope::clause("m", 3);
+        let copies = OverviewScope::clause("lc", 3);
+        let sql = format!(
+            "SELECT t.id, t.name, t.color, counts.n
+             FROM mail_tags t
+             JOIN (
+               SELECT tag_id, COUNT(*) AS n FROM (
+                 SELECT mt.tag_id AS tag_id
+                 FROM message_tags mt
+                 JOIN messages m
+                   ON m.account_id = mt.account_id
+                  AND m.message_id_header = substr(mt.archive_key, 3)
+                 JOIN accounts a
+                   ON a.id = m.account_id AND a.mailbox_source_id = m.mailbox_source_id
+                 JOIN folders f
+                   ON f.id = COALESCE((SELECT v.target_folder_id FROM message_moves v WHERE v.message_id = m.id), m.folder_id)
+                  AND f.account_id = m.account_id AND f.mailbox_source_id = m.mailbox_source_id
+                 WHERE mt.archive_key GLOB 'm:*' AND mt.archive_key <> 'm:'
+                   AND m.mailbox_source_id = mt.mailbox_source_id
+                   AND m.remote_state = 'present'
+                   AND f.selectable = 1
+                   AND f.role NOT IN ('junk', 'trash')
+                   AND NOT EXISTS (SELECT 1 FROM message_deletions d WHERE d.message_id = m.id)
+                   AND NOT {blocked}
+                   AND m.received_at >= ?1 AND m.received_at < ?2
+                   {messages}
+                 UNION ALL
+                 SELECT mt.tag_id AS tag_id
+                 FROM message_tags mt
+                 JOIN messages m
+                   ON m.id = substr(mt.archive_key, 3)
+                 JOIN accounts a
+                   ON a.id = m.account_id AND a.mailbox_source_id = m.mailbox_source_id
+                 JOIN folders f
+                   ON f.id = COALESCE((SELECT v.target_folder_id FROM message_moves v WHERE v.message_id = m.id), m.folder_id)
+                  AND f.account_id = m.account_id AND f.mailbox_source_id = m.mailbox_source_id
+                 WHERE mt.archive_key GLOB 'i:*'
+                   AND COALESCE(m.message_id_header, '') = ''
+                   AND m.account_id = mt.account_id
+                   AND m.mailbox_source_id = mt.mailbox_source_id
+                   AND m.remote_state = 'present'
+                   AND f.selectable = 1
+                   AND f.role NOT IN ('junk', 'trash')
+                   AND NOT EXISTS (SELECT 1 FROM message_deletions d WHERE d.message_id = m.id)
+                   AND NOT {blocked}
+                   AND m.received_at >= ?1 AND m.received_at < ?2
+                   {messages}
+                 UNION ALL
+                 SELECT mt.tag_id AS tag_id
+                 FROM (
+                   SELECT o.account_id AS account_id,
+                          a.mailbox_source_id AS mailbox_source_id,
+                          CASE WHEN trim(o.message_id, '<>') <> '' THEN 'm:' || trim(o.message_id, '<>') ELSE 'o:' || o.id END AS archive_key,
+                          o.accepted_at AS accepted_at
+                   {LOCAL_COPIES}
+                 ) lc
+                 JOIN message_tags mt
+                   ON mt.account_id = lc.account_id
+                  AND mt.mailbox_source_id = lc.mailbox_source_id
+                  AND mt.archive_key = lc.archive_key
+                 WHERE lc.accepted_at >= ?1 AND lc.accepted_at < ?2
+                   {copies}
+               ) GROUP BY tag_id
+             ) counts ON counts.tag_id = t.id
+             ORDER BY counts.n DESC, t.sort_order ASC, t.id ASC
+             LIMIT {MAX_RECENT_TAGS}",
+            blocked = blocked_sql!(),
+        );
+        let rows = self
+            .db
+            .prepare(&sql)?
+            .query_map(params![from, to, scope.json], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, name, color, count)| RecentTagCount {
+                id,
+                name,
+                color,
+                count: u32::try_from(count).unwrap_or(u32::MAX),
+            })
+            .collect())
+    }
+
+    /// Inbox mail received in each half-open range `[bounds[i], bounds[i + 1))`,
     /// locally archived mail included. Each count is a range scan on
     /// `messages_by_folder`.
     pub(crate) fn overview_received(

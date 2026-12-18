@@ -5,6 +5,7 @@ import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import {
   Archive03Icon,
   AtSignIcon,
+  Calendar03Icon,
   Clock01Icon,
   Delete02Icon,
   File01Icon,
@@ -138,7 +139,8 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
   const isUnified = (role: FolderRole) => highlighted?.kind === 'unified' && highlighted.role === role
   const moreActive = isUnified('junk') || isUnified('trash') || (highlighted?.kind === 'archived' && !highlighted.accountId) || (highlighted?.kind === 'blocked' && !highlighted.accountId)
   const tagsActive = highlighted?.kind === 'tag'
-  const tagsUnread = tags.reduce((total, tag) => total + tag.unreadCount, 0)
+  const sidebarTags = tags.filter((tag) => tag.showInSidebar)
+  const tagsUnread = sidebarTags.reduce((total, tag) => total + tag.unreadCount, 0)
   const choose = (next: Mailbox) => () => onSelect(next)
   const [creatingServerFolder, setCreatingServerFolder] = useState<ServerFolderTarget | null>(null)
 
@@ -147,6 +149,7 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
       <RailItem icon={PencilEdit02Icon} label={t('mail:composeShortcut', { shortcut: COMPOSE_SHORTCUT })} onClick={(event) => onCompose(openIntent(event))} />
       <div className="mt-3 flex flex-col items-center gap-1">
         <RailItem icon={SunriseIcon} label={t('mail:nowView')} active={highlighted?.kind === 'now'} onClick={choose({ kind: 'now' })} />
+        <RailItem icon={Calendar03Icon} label={t('mail:calendarView')} active={highlighted?.kind === 'calendar'} onClick={choose({ kind: 'calendar' })} />
         {onMarkScopeRead ? (
           <FolderContextMenu
             label={t('mail:inbox')}
@@ -221,7 +224,7 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {tags.length > 0 && (
+        {sidebarTags.length > 0 && (
           <DropdownMenu>
             <Tooltip>
               <TooltipTrigger
@@ -234,7 +237,7 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
             </Tooltip>
             <DropdownMenuContent side="right" align="start" className="w-48">
               <DropdownMenuLabel>{t('mail:tagsGroup')}</DropdownMenuLabel>
-              {tags.map((tag) => {
+              {sidebarTags.map((tag) => {
                 const active = mailbox.kind === 'tag' && mailbox.tagId === tag.id
                 return (
                   <DropdownMenuItem

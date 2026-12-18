@@ -105,11 +105,21 @@ describe('host capabilities', () => {
 
   it('gives the desktop shell every capability', async () => {
     const { capabilities, supports } = await loadCapabilities('desktop', { VITE_LETTAI_SEED: '', VITE_LETTAI_BACKEND: '' })
+    const { os } = await import('./env')
     for (const name of Object.keys(capabilities) as Capability[]) {
+      if (name === 'localCalendar') {
+        expect(supports(name), name).toBe(os === 'macos')
+        continue
+      }
       expect(supports(name), name).toBe(true)
     }
     expect(capabilities.nativeMenu).toBe('full')
     expect(capabilities.downloadDirectory).toBe('full')
     expect(capabilities.appLifecycle).toBe('full')
+  })
+
+  it('keeps the Mac calendar off a browser, even when the page is previewing the desktop', async () => {
+    const { supports } = await loadCapabilities('browser', { VITE_LETTAI_BACKEND: '' })
+    expect(supports('localCalendar')).toBe(false)
   })
 })

@@ -63,6 +63,50 @@ export function lunarDate(date: Date, timeZone?: string): { month: number; day: 
   }
 }
 
+const LUNAR_MONTHS = ['正', '二', '三', '四', '五', '六', '七', '八', '九', '十', '冬', '腊'] as const
+
+function lunarMonthName(month: number, leap: boolean) {
+  return `${leap ? '闰' : ''}${LUNAR_MONTHS[month - 1]}月`
+}
+
+function lunarDayName(day: number) {
+  const digit = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+  if (day <= 10) return `初${digit[day]}`
+  if (day < 20) return `十${digit[day - 10]}`
+  if (day === 20) return '二十'
+  if (day < 30) return `廿${digit[day - 20]}`
+  return '三十'
+}
+
+function usableLunar(date: Date, timeZone?: string) {
+  const lunar = lunarDate(date, timeZone)
+  if (!lunar || lunar.month < 1 || lunar.month > 12 || lunar.day < 1 || lunar.day > 30) return null
+  return lunar
+}
+
+/** The short Chinese caption used in a calendar cell: 正月 on the first, otherwise 初二、十一、二十、廿一. */
+export function lunarCaption(date: Date, timeZone?: string): string | null {
+  const lunar = usableLunar(date, timeZone)
+  if (!lunar) return null
+  if (lunar.day === 1) return lunarMonthName(lunar.month, lunar.leap)
+  return lunarDayName(lunar.day)
+}
+
+/** A full lunar line for the day view, such as 丙午年冬月初七. The year name is omitted where the runtime has none. */
+export function lunarDateLine(date: Date, timeZone?: string): string | null {
+  const lunar = usableLunar(date, timeZone)
+  if (!lunar) return null
+  const body = `${lunarMonthName(lunar.month, lunar.leap)}${lunarDayName(lunar.day)}`
+  let year: string | undefined
+  try {
+    const format = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { timeZone, year: 'numeric' })
+    if (format.resolvedOptions().calendar === 'chinese') year = format.formatToParts(date).find((part) => (part.type as string) === 'yearName')?.value
+  } catch {
+    year = undefined
+  }
+  return year ? `${year}年${body}` : body
+}
+
 /**
  * The holiday on this local date. English shows only New Year's Day; Chinese adds
  * the lunar festivals, which quietly drop out where the calendar is unavailable.

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/icon-button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
@@ -125,8 +126,8 @@ function RowStepper({
 }) {
   return (
     <div className="ml-auto flex shrink-0 items-center">
-      <Button type="button" variant="ghost" size="icon" aria-label={removeLabel} disabled={!canRemove} onClick={onRemove}>−</Button>
-      <Button type="button" variant="ghost" size="icon" aria-label={addLabel} disabled={!canAdd} onClick={onAdd}>+</Button>
+      <IconButton label={removeLabel} disabled={!canRemove} onClick={onRemove}>−</IconButton>
+      <IconButton label={addLabel} disabled={!canAdd} onClick={onAdd}>+</IconButton>
     </div>
   )
 }
@@ -145,7 +146,7 @@ export function RuleDialog({
   accounts: Account[]
   folders: Folder[]
   onClose: () => void
-  onSubmit: (request: SaveMailRuleRequest) => Promise<void>
+  onSubmit: (request: SaveMailRuleRequest, applyExisting: boolean) => Promise<void>
 }) {
   useTranslation('settings')
   const initial = fromRule(rule)
@@ -157,6 +158,7 @@ export function RuleDialog({
   const [actions, setActions] = useState(initial.actions)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [applyExisting, setApplyExisting] = useState(false)
 
   const fieldOptions = FIELDS.map((field) => ({ value: field, label: t(`settings:${FIELD_LABEL[field]}`) }))
   const operatorOptions = OPERATORS.map((operator) => ({ value: operator, label: t(`settings:${OPERATOR_LABEL[operator]}`) }))
@@ -207,7 +209,7 @@ export function RuleDialog({
     setSaving(true)
     setError(null)
     try {
-      await onSubmit(request)
+      await onSubmit(request, applyExisting && !rule)
     } catch (caught) {
       setError(errorText(caught))
       setSaving(false)
@@ -350,6 +352,12 @@ export function RuleDialog({
               )
             })}
           </div>
+          {!rule && (
+            <label className="flex items-center gap-2 text-xs/relaxed">
+              <Checkbox checked={applyExisting} onCheckedChange={(checked) => setApplyExisting(checked === true)} />
+              {t('settings:rulesApplyExisting')}
+            </label>
+          )}
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>{t('settings:rulesCancel')}</Button>

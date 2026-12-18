@@ -5,7 +5,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use super::{AccountService, validate_email_id, validate_uuid};
 pub(crate) use crate::storage::messages::{
     BackfillFolderJob, CachedMessage, CodeSource, FolderSyncCursor, NewMailRows, OverviewScope,
-    SenderCount, SentRecipient, SyncTarget, TopSender,
+    RecentTagCount, SenderCount, SentRecipient, SyncTarget, TopSender,
 };
 use crate::{
     AppError,
@@ -184,6 +184,15 @@ impl AccountService {
         bounds: &[String],
     ) -> Result<Vec<u32>, AppError> {
         self.storage.overview_received(scope, bounds)
+    }
+
+    pub(crate) fn overview_recent_tags(
+        &self,
+        scope: &OverviewScope<'_>,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<RecentTagCount>, AppError> {
+        self.storage.overview_recent_tags(scope, from, to)
     }
 
     pub(crate) fn overview_inbox_unread(

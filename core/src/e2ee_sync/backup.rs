@@ -355,6 +355,12 @@ pub fn import_backup_bytes(
                 .iter()
                 .map(|t| t.name.trim().to_lowercase())
                 .collect();
+            let local_mail_rule_ids: std::collections::HashSet<String> = service
+                .storage()
+                .export_portable_mail_rules()?
+                .into_iter()
+                .map(|rule| rule.id)
+                .collect();
             let local_rule_addrs: std::collections::HashSet<String> = service
                 .storage()
                 .export_synced_sender_rules()?
@@ -465,6 +471,7 @@ pub fn import_backup_bytes(
                                     local_tag_names.contains(&t.name.trim().to_lowercase())
                                 })
                     }
+                    super::model::record_kinds::MAIL_RULE => local_mail_rule_ids.contains(&env.id),
                     super::model::record_kinds::SENDER_RULE => plain
                         .as_deref()
                         .and_then(|p| {

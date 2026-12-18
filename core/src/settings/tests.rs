@@ -812,6 +812,45 @@ fn date_grouping_defaults_and_persists_appearance_choices() {
 }
 
 #[test]
+fn attachment_download_cannot_stay_on_without_body_download() {
+    let directory = TempDir::new().unwrap();
+    fs::write(
+        directory.path().join(SETTINGS_FILE_NAME),
+        serde_json::json!({
+            "version": 1,
+            "settings": {
+                "mail": {
+                    "prefetchInboxBodies": true,
+                    "autoDownloadBodies": false,
+                    "autoDownloadAttachments": true
+                }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let loaded = SettingsStore::open(directory.path())
+        .unwrap()
+        .get()
+        .unwrap();
+    assert!(!loaded.settings.mail.auto_download_bodies);
+    assert!(!loaded.settings.mail.auto_download_attachments);
+
+    let store = SettingsStore::open(directory.path()).unwrap();
+    let updated = store
+        .patch(SettingsPatch {
+            mail: Some(MailSettings {
+                auto_download_bodies: false,
+                auto_download_attachments: true,
+                ..MailSettings::default()
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(!updated.settings.mail.auto_download_attachments);
+}
+
+#[test]
 fn snapshot_serializes_as_camel_case_for_the_frontend() {
     let directory = TempDir::new().unwrap();
     let store = SettingsStore::open(directory.path()).unwrap();
@@ -823,7 +862,7 @@ fn snapshot_serializes_as_camel_case_for_the_frontend() {
                 "ai": { "connections": [], "defaultModel": null, "translationModel": null, "route": { "kind": "inherit" } },
                 "general": { "language": "system", "autoUpdate": true, "updateSource": "github", "closeBehavior": "ask", "releaseUiInBackground": false, "showMenuBarIcon": true, "hideDockInBackground": false, "silentStart": false, "singleKeyShortcuts": true, "startupView": "now", "downloadDirectory": null, "askDownloadLocation": true },
                 "network": { "route": { "kind": "system" } },
-                "mail": { "prefetchInboxBodies": false, "autoCopyVerificationCodes": false, "trashVerificationMailAfterCopy": false, "syncWindow": "days30", "detectActionItems": true, "swipeLeft": "archive", "swipeRight": "read", "autoMarkAsRead": true, "markReadOnArchiveOrDelete": false, "focusedInbox": true, "unreadCountsMainListOnly": false },
+                "mail": { "autoDownloadBodies": false, "autoDownloadAttachments": false, "autoCopyVerificationCodes": false, "trashVerificationMailAfterCopy": false, "syncWindow": "days30", "detectActionItems": true, "swipeLeft": "archive", "swipeRight": "read", "autoMarkAsRead": true, "markReadOnArchiveOrDelete": false, "focusedInbox": true, "unreadCountsMainListOnly": false },
                 "appearance": {
                     "theme": "system",
                     "accentColor": "",
@@ -881,7 +920,8 @@ fn snapshot_serializes_as_camel_case_for_the_frontend() {
                     "actionItems": {
                         "autoExtract": false,
                         "promptDismissed": false
-                    }
+                    },
+                    "autoTag": false
                 },
                 "translation": {
                     "provider": "microsoftFree",

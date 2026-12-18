@@ -28,6 +28,7 @@ describe('Now page in the workbench', () => {
     const composeIndex = buttons.findIndex((label) => label?.startsWith('写邮件'))
     expect(composeIndex).toBe(0)
     expect(buttons[composeIndex + 1]).toBe('此刻')
+    expect(buttons[composeIndex + 2]).toBe('日历')
     expect(buttons.indexOf('此刻')).toBeLessThan(buttons.indexOf('收件箱'))
 
     await userEvent.click(nav().getByRole('button', { name: '此刻' }))
@@ -41,6 +42,23 @@ describe('Now page in the workbench', () => {
     await userEvent.click(nav().getByRole('button', { name: '收件箱' }))
     expect(await screen.findByRole('list', { name: '邮件列表' })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: '收起邮件内容' })).toBeInTheDocument()
+  })
+
+  it('opens the calendar page from the menu under Now', async () => {
+    render(withTitleBar(<Workbench client={createMockClient()} />))
+    await screen.findByRole('list', { name: '邮件列表' })
+    await userEvent.click(nav().getByRole('button', { name: '日历' }))
+    const page = await screen.findByRole('region', { name: '日历' })
+    expect(nav().getByRole('button', { name: '日历' })).toHaveAttribute('data-active')
+    expect(screen.queryByRole('list', { name: '邮件列表' })).not.toBeInTheDocument()
+    expect(within(page).getByRole('tab', { name: '月' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(page).queryByRole('tab', { name: '年' })).not.toBeInTheDocument()
+    await userEvent.click(within(page).getByRole('tab', { name: '周' }))
+    expect(within(page).getByRole('tab', { name: '周' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(within(page).getByRole('tab', { name: '日' }))
+    expect(within(page).getByRole('tab', { name: '日' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(page).getByText('00:00')).toBeInTheDocument()
+    expect(within(page).getByText('23:00')).toBeInTheDocument()
   })
 
   it('ignores list and reader keys but keeps search and help', async () => {

@@ -1,7 +1,7 @@
 import { t } from '@/i18n'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Alert02Icon, Cancel01Icon, CheckmarkCircle02Icon, MailUpload01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
+import { Alert02Icon, Cancel01Icon, MailUpload01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Account, AccountSyncState, CodeCandidate, Folder, OutboxItem, OverviewCode } from '@/generated/accounts'
 import { ErrorNotice } from '@/components/error-notice'
@@ -31,14 +31,15 @@ import { useFirstVisitToday, useLastVisit, useMinuteClock } from './visit'
 import { entranceMode, motionProps } from './motion'
 import { useFreshCodes } from './use-fresh-codes'
 import { GreetingIcon } from './greeting-icon'
-import { relativeTime } from './relative-time'
-import { dayStarts, syncSummary } from './activity'
+import { dayStarts } from './activity'
 import { SummaryLine } from './summary-line'
 import { useSharedAssistantChat } from '@/features/ai/assistant-chat-context'
 import { useAssistantUsable } from '@/features/ai/use-assistant-usable'
 import { NowChatShell } from './now-chat'
 import { useNowSummary } from './use-now-summary'
 import { suppressed } from './modules/arrange'
+import { visibleTodayEvents } from './today-events'
+import { TodaySchedule } from './today-schedule'
 import { OVERVIEW_CODES } from './modules/codes'
 import { DEFAULT_NOW } from './modules/defaults'
 import { UNREAD_ROWS } from './modules/inbox'
@@ -61,7 +62,7 @@ const PREFERRED_SPAN: Record<NowModuleId, number> = {
   inbox: 6,
   cleanup: 6,
   activity: 12,
-  attachments: 6,
+  tags: 6,
 }
 
 const SPAN_CLASS: Record<number, string> = {
@@ -193,6 +194,19 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
   // greeting never moves once shown; after that it stays.
   const [shown, setShown] = useState(false)
   if (!shown && !overview.isPending && !unreadList.isPending) setShown(true)
+  const todayKey = localDay(now)
+  const todayRange = useMemo(() => {
+    const [year, month, day] = todayKey.split('-').map(Number)
+    const start = new Date(year, month - 1, day)
+    const end = new Date(year, month - 1, day + 1)
+    return { start: start.toISOString(), end: end.toISOString() }
+  }, [todayKey])
+  const todaySchedule = useQuery({
+    queryKey: ['schedules', todayRange.start, todayRange.end],
+    queryFn: () => client.schedulesWindow(todayRange),
+    staleTime: 30_000,
+  })
+  const todayEvents = visibleTodayEvents(todaySchedule.data?.events ?? [], todaySchedule.data?.sources ?? [])
 
   const data = overview.data
   // The AI sentence starts once the overview is in, for the same period the page shows.
@@ -252,11 +266,10 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
     inbox: { newMail, unread, starredUnread, priorityUnread, categoryUnread, rows: inboxRows, accountUnread },
     attachments,
     activity: data?.activity,
+    tagWeek: data?.tagWeek ?? [],
     away: { sinceTime: Date.parse(since), ms: now.getTime() - Date.parse(since), total: newMail, senders: data?.newMail.senders ?? [] },
     unreadSenders: data?.unreadSenders ?? [],
   }
-  const sync = syncSummary(accounts, syncStates)
-
   const [ambientMode] = useNowAmbientMode()
   const [ambientScene] = useNowAmbientScene()
   const [inConversation, setInConversation] = useState(openConversation)
@@ -264,12 +277,18 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
   const context = lineContext(now, language, { attention: urgent, newMail, unread })
   const nothingPending = data !== undefined && attention.length === 0 && draftCount === 0 && newMail === 0 && unread === 0
     && starredUnread === 0 && priorityUnread === 0 && (categoryUnread?.notifications ?? 0) === 0 && (categoryUnread?.newsletters ?? 0) === 0
-    && codes.length === 0 && attachments.length === 0
+    && codes.length === 0
 
   const defaultId = settings.data?.settings.compose.defaultAccountId
   const name = (accounts.find((account) => account.id === defaultId) ?? accounts[0])?.senderName?.trim() || null
   const greeting = name ? t(`now:greetingNamed.${segment}`, { name }) : t(`now:greeting.${segment}`)
   const date = new Intl.DateTimeFormat(language, { month: 'long', day: 'numeric', weekday: 'long' }).format(now)
+  const quietBadge = nothingPending ? (
+    <div data-slot="now-quiet-badge" className="inline-flex w-fit items-center gap-2 rounded-full bg-muted/55 px-3.5 py-1.5 text-sm text-muted-foreground">
+      <HugeiconsIcon aria-hidden icon={SparklesIcon} className="size-3.5 shrink-0 text-primary/70" />
+      <span>{context.kind !== 'clear' ? t('now:allClear') : t('now:quietMoment')}</span>
+    </div>
+  ) : null
 
   // The order is worked out once for the stay; hiding and snoozing apply as they happen.
   const nowSettings = settings.data?.settings.now ?? DEFAULT_NOW
@@ -397,24 +416,23 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
         openConversation={openConversation}
       >
       <div className="relative h-full overflow-y-auto">
-        {/* The column sits between two spacers that share the free height 2:3, so a
-            short page rests a little above the middle and a long one scrolls. */}
+        {/* Content starts at the top. The bottom spacer only keeps the last block clear of the input. */}
         <div className="flex min-h-full flex-col px-5 sm:px-10">
-          <div aria-hidden className="min-h-10 flex-[2] sm:min-h-14" />
+          <div aria-hidden className="h-10 shrink-0 sm:h-14" />
           {shown && (
             <div data-slot="now-content" className="grid w-full shrink-0 grid-cols-1 items-start gap-x-8 gap-y-8 xl:grid-cols-12">
               <header className="flex flex-col gap-4 px-3 xl:col-span-12 xl:flex-row xl:items-end xl:justify-between">
-                <div {...motionProps(mode, 0, 'min-w-0 max-w-3xl')}>
+                <div {...motionProps(mode, 0, 'min-w-0 max-w-3xl flex-1')}>
                   <p className="text-sm text-muted-foreground">{date}</p>
                   <h1 className="mt-1 text-3xl font-semibold tracking-tight text-balance"><GreetingIcon segment={segment} mode={mode} />{greeting}</h1>
                   <SummaryLine client={client} preset={data ? summaryLine(now, context) : null} summary={summary} mode={mode} />
                 </div>
-                {nothingPending && (
-                  <div data-slot="now-quiet-badge" className="inline-flex w-fit items-center gap-2 rounded-full bg-muted/55 px-3.5 py-1.5 text-sm text-muted-foreground">
-                    <HugeiconsIcon aria-hidden icon={SparklesIcon} className="size-3.5 shrink-0 text-primary/70" />
-                    <span>{context.kind !== 'clear' ? t('now:allClear') : t('now:quietMoment')}</span>
+                {todayEvents.length > 0 ? (
+                  <div className="flex min-w-0 flex-col gap-3 xl:items-end">
+                    {quietBadge}
+                    <TodaySchedule events={todayEvents} now={now.getTime()} language={language} onOpen={() => onSelectMailbox({ kind: 'calendar' })} />
                   </div>
-                )}
+                ) : quietBadge}
               </header>
 
               {blocks}
@@ -436,26 +454,10 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
                   </div>
                 </div>
               )}
-
-              {sync && (
-                <p data-slot="now-sync" {...motionProps(mode, next(), 'flex items-center gap-1.5 px-3 text-xs text-muted-foreground xl:col-span-12')}>
-                  {sync.kind === 'synced' ? (
-                    <>
-                      {t('now:syncedAt', { time: relativeTime(sync.at, language, minute) })}
-                      <HugeiconsIcon
-                        aria-hidden
-                        data-slot="now-sync-icon"
-                        icon={CheckmarkCircle02Icon}
-                        className="size-3.5 shrink-0 text-[color-mix(in_oklab,var(--color-emerald-600)_60%,var(--muted-foreground))] dark:text-[color-mix(in_oklab,var(--color-emerald-400)_60%,var(--muted-foreground))]"
-                      />
-                    </>
-                  ) : t(sync.kind === 'syncing' ? 'now:syncing' : 'now:syncIssue')}
-                </p>
-              )}
             </div>
           )}
           {/* Room for the input when it is there, so the last block can scroll clear of it. */}
-          <div aria-hidden className={cn('flex-[3]', chatOn ? 'min-h-[calc(var(--chat-footer-h,0px)+2rem)]' : 'min-h-16')} />
+          <div aria-hidden className={cn('shrink-0', chatOn ? 'min-h-[calc(var(--chat-footer-h,0px)+2rem)]' : 'min-h-16')} />
         </div>
       </div>
       </NowChatShell>

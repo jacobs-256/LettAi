@@ -610,6 +610,22 @@ pub(super) fn collect_local_records(
             let bytes = serde_json::to_vec(&tag).map_err(|_| AppError::new(ErrorCode::Internal))?;
             plain_entries.push((record_kinds::MAIL_TAG.to_owned(), tag.id.clone(), bytes));
         }
+        for mut rule in storage.export_portable_mail_rules()? {
+            for account_id in &mut rule.account_ids {
+                *account_id = map_account_id(account_id);
+            }
+            for action in &mut rule.actions {
+                if let crate::mail::RuleAction::Move { mailbox, .. }
+                | crate::mail::RuleAction::Copy { mailbox, .. } = action
+                    && let Some(mailbox) = mailbox
+                {
+                    mailbox.account_id = map_account_id(&mailbox.account_id);
+                }
+            }
+            let bytes =
+                serde_json::to_vec(&rule).map_err(|_| AppError::new(ErrorCode::Internal))?;
+            plain_entries.push((record_kinds::MAIL_RULE.to_owned(), rule.id.clone(), bytes));
+        }
         for rule in storage.export_synced_sender_rules()? {
             // Privacy: hash sender email address so raw addresses never appear in outer keys.
             let rec_id = hmac_record_id(
@@ -999,6 +1015,7 @@ pub fn preview_remote_document(
     let mut remote_template_count = 0u32;
     let mut remote_tag_count = 0u32;
     let mut remote_rule_count = 0u32;
+    let mut remote_mail_rule_count = 0u32;
     let mut has_remote_preferences = false;
     let mut has_remote_secrets = false;
     let mut passthrough_record_count = 0u32;
@@ -1041,6 +1058,7 @@ pub fn preview_remote_document(
             record_kinds::TEMPLATE => remote_template_count += 1,
             record_kinds::MAIL_TAG => remote_tag_count += 1,
             record_kinds::SENDER_RULE => remote_rule_count += 1,
+            record_kinds::MAIL_RULE => remote_mail_rule_count += 1,
             k if k.starts_with("pref_") => has_remote_preferences = true,
             k if record_kinds::is_secret(k) => has_remote_secrets = true,
             _ => {}
@@ -1060,6 +1078,7 @@ pub fn preview_remote_document(
         remote_template_count,
         remote_tag_count,
         remote_rule_count,
+        remote_mail_rule_count,
         has_remote_preferences,
         has_remote_secrets,
         passthrough_record_count,
@@ -1208,7 +1227,7 @@ fn apply_remote_winners_inner(
             record_kinds::SIGNATURE_BINDING
             | record_kinds::TEMPLATE_BINDING
             | record_kinds::IDENTITY_DISMISSAL => 3,
-            record_kinds::MAIL_TAG | record_kinds::SENDER_RULE => 4,
+            record_kinds::MAIL_TAG | record_kinds::MAIL_RULE | record_kinds::SENDER_RULE => 4,
             k if k.starts_with("pref_") => 5,
             k if record_kinds::is_secret(k) => 6,
             _ => 7,
@@ -1512,6 +1531,31 @@ fn apply_remote_winners_inner(
                     let tag: SyncedMailTagPayload = serde_json::from_slice(plain)
                         .map_err(|_| AppError::new(ErrorCode::SyncCorruptData))?;
                     service.storage_mut().apply_synced_mail_tag(&tag, &now)?;
+                    report.applied_records += 1;
+                }
+            }
+            record_kinds::MAIL_RULE => {
+                if env.deleted {
+                    service.storage().delete_synced_mail_rule(&env.id)?;
+                    report.applied_records += 1;
+                } else {
+                    let mut rule: crate::mail::MailRule = serde_json::from_slice(plain)
+                        .map_err(|_| AppError::new(ErrorCode::SyncCorruptData))?;
+                    for account_id in &mut rule.account_ids {
+                        if let Some(mapped) = account_id_remap.get(account_id) {
+                            *account_id = mapped.clone();
+                        }
+                    }
+                    for action in &mut rule.actions {
+                        if let crate::mail::RuleAction::Move { mailbox, .. }
+                        | crate::mail::RuleAction::Copy { mailbox, .. } = action
+                            && let Some(mailbox) = mailbox
+                            && let Some(mapped) = account_id_remap.get(&mailbox.account_id)
+                        {
+                            mailbox.account_id = mapped.clone();
+                        }
+                    }
+                    service.storage_mut().apply_synced_mail_rule(&rule, &now)?;
                     report.applied_records += 1;
                 }
             }

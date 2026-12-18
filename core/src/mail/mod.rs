@@ -27,8 +27,8 @@ pub use category::{
     ArchiveInboxCategoryRequest, CategoryGroup, CategoryUnreadCounts, MailCategory,
 };
 pub use rules::{
-    MailRule, MailRuleRun, RuleAction, RuleCondition, RuleField, RuleMatch, RuleOperator,
-    SaveMailRuleRequest,
+    MailRule, MailRuleRun, RuleAction, RuleCondition, RuleField, RuleMailbox, RuleMatch,
+    RuleOperator, SaveMailRuleRequest,
 };
 pub use tags::{
     CreateMailTagRequest, MAX_TAG_BATCH, MAX_TAG_NAME_CHARS, MailTag, ReorderMailTagsRequest,

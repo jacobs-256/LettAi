@@ -98,6 +98,13 @@ pub struct MailOverview {
     pub code_candidates: Vec<CodeCandidate>,
     /// Newest first, at most five inbox messages from the last seven days.
     pub recent_attachments: Vec<RecentAttachment>,
+    /// Tags on mail received during the last seven local days, most first.
+    /// Present only when the query sent `dayStarts`. Junk and Trash are left
+    /// out; the rest matches the sidebar tag counts, including archived mail.
+    /// At most twelve. Empty when none of that mail is tagged, or when
+    /// `dayStarts` was omitted.
+    #[serde(default)]
+    pub tag_week: Vec<OverviewTagCount>,
     /// Received, sent and contact statistics of the last two weeks; present
     /// only when the query sent `dayStarts`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -120,6 +127,18 @@ pub struct NewMailOverview {
     /// `total`: most messages first, then the most recent, at most five.
     /// Empty without `since`.
     pub senders: Vec<OverviewSender>,
+}
+
+/// How many messages received in the last seven local days carry one tag.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OverviewTagCount {
+    pub id: String,
+    /// Untrusted text.
+    pub name: String,
+    /// `#` and six lowercase hex digits.
+    pub color: String,
+    pub count: u32,
 }
 
 /// A sender and how many messages of a group came from them.
@@ -341,6 +360,21 @@ pub(crate) fn overview_at(
         .into_iter()
         .map(|(email, file_names)| RecentAttachment { email, file_names })
         .collect();
+    // The same end the activity section uses, so the last day includes `now`.
+    let end = timestamp(now + Duration::milliseconds(1));
+    let tag_week = match day_starts {
+        Some(starts) => service
+            .overview_recent_tags(scope, &starts[starts.len() - 7], &end)?
+            .into_iter()
+            .map(|tag| OverviewTagCount {
+                id: tag.id,
+                name: tag.name,
+                color: tag.color,
+                count: tag.count,
+            })
+            .collect(),
+        None => Vec::new(),
+    };
     Ok(MailOverview {
         new_mail,
         starred_unread: service.overview_starred_unread(scope)?,
@@ -359,6 +393,7 @@ pub(crate) fn overview_at(
         verification_codes,
         code_candidates,
         recent_attachments,
+        tag_week,
         activity: day_starts
             .map(|starts| activity::activity_at(service, starts, now, scope))
             .transpose()?,

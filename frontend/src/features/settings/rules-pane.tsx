@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Add01Icon, ArrowDown01Icon, ArrowUp01Icon, Delete02Icon, Edit02Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowDown01Icon, ArrowUp01Icon, Delete02Icon, Edit02Icon, PlayIcon } from '@hugeicons/core-free-icons'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/icon-button'
 import { Delayed } from '@/components/ui/delayed'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
@@ -26,6 +27,33 @@ import { RuleDialog } from './rule-dialog'
 const rulesKey = ['settings', 'mail-rules'] as const
 
 type LoadedRules = { rules: MailRule[]; accounts: Account[]; folders: Folder[] }
+
+const fieldLabels = {
+  from: 'rulesFieldFrom',
+  to: 'rulesFieldTo',
+  cc: 'rulesFieldCc',
+  toOrCc: 'rulesFieldToOrCc',
+  subject: 'rulesFieldSubject',
+} as const
+
+const operatorLabels = {
+  contains: 'rulesOpContains',
+  notContains: 'rulesOpNotContains',
+  is: 'rulesOpIs',
+  isNot: 'rulesOpIsNot',
+  beginsWith: 'rulesOpBeginsWith',
+  endsWith: 'rulesOpEndsWith',
+} as const
+
+const actionLabels = {
+  move: 'rulesActionMove',
+  copy: 'rulesActionCopy',
+  delete: 'rulesActionDelete',
+  markRead: 'rulesActionMarkRead',
+  markUnread: 'rulesActionMarkUnread',
+  star: 'rulesActionStar',
+  unstar: 'rulesActionUnstar',
+} as const
 
 /** Settings → Mail → Rules. Rules stay on this computer. */
 export function RulesPane({ client }: { client: LettaiClient }) {
@@ -62,8 +90,21 @@ export function RulesPane({ client }: { client: LettaiClient }) {
   }
 
   const { rules, accounts, folders } = loaded.data
+  const folderNames = new Map(folders.map((folder) => [folder.id, folder.name]))
 
-  const save = async (request: SaveMailRuleRequest) => {
+  const conditionSummary = (rule: MailRule) => rule.conditions.map((condition) => (
+    `${t(`settings:${fieldLabels[condition.field]}`)} ${t(`settings:${operatorLabels[condition.operator]}`)} “${condition.value}”`
+  )).join(` ${rule.matchMode === 'any' ? t('settings:rulesMatchAnyShort') : t('settings:rulesMatchAllShort')} `)
+
+  const actionSummary = (rule: MailRule) => rule.actions.map((action) => {
+    const label = t(`settings:${actionLabels[action.kind]}`)
+    if (action.kind === 'move' || action.kind === 'copy') {
+      return `${label} ${t('settings:rulesToMailbox')} ${folderNames.get(action.folderId) ?? action.mailbox?.remoteName ?? action.folderId}`
+    }
+    return label
+  }).join('、')
+
+  const save = async (request: SaveMailRuleRequest, applyExisting: boolean) => {
     const saved = await client.saveMailRule(request)
     setRules((rows) => {
       const index = rows.findIndex((rule) => rule.id === saved.id)
@@ -71,6 +112,11 @@ export function RulesPane({ client }: { client: LettaiClient }) {
       return rows.map((rule) => rule.id === saved.id ? saved : rule)
     })
     setEditing(undefined)
+    if (applyExisting) {
+      void client.applyMailRule(saved.id).then((result) => {
+        setNotice(t('settings:rulesRan', { considered: result.considered, matched: result.matched }))
+      }).catch(() => setNotice(t('settings:rulesApplyFailed')))
+    }
   }
 
   const move = async (index: number, direction: -1 | 1) => {
@@ -103,24 +149,32 @@ export function RulesPane({ client }: { client: LettaiClient }) {
                 }}
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm">{rule.name}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {rule.accountIds.length === 0 ? t('settings:rulesAllAccounts') : t('settings:rulesAccounts')}
-                </p>
-              </div>
-              <Button type="button" variant="ghost" size="icon" aria-label={t('settings:rulesMoveUp')} disabled={index === 0} onClick={() => void move(index, -1)}>
+                 <p className="truncate text-sm">{rule.name}</p>
+                 <p className="truncate text-xs text-muted-foreground">
+                   {rule.accountIds.length === 0 ? t('settings:rulesAllAccounts') : t('settings:rulesAccounts')}
+                 </p>
+                 <p className="line-clamp-2 text-xs text-muted-foreground" title={conditionSummary(rule)}>
+                   {t('settings:rulesMatch')} {rule.matchMode === 'any' ? t('settings:rulesMatchAny') : t('settings:rulesMatchAll')}: {conditionSummary(rule)}
+                 </p>
+                 <p className="line-clamp-2 text-xs text-muted-foreground" title={actionSummary(rule)}>
+                   {t('settings:rulesActions')}: {actionSummary(rule)}
+                 </p>
+               </div>
+              <IconButton label={t('settings:rulesMoveUp')} disabled={index === 0} onClick={() => void move(index, -1)}>
                 <HugeiconsIcon icon={ArrowUp01Icon} size={16} />
-              </Button>
-              <Button type="button" variant="ghost" size="icon" aria-label={t('settings:rulesMoveDown')} disabled={index === rules.length - 1} onClick={() => void move(index, 1)}>
+              </IconButton>
+              <IconButton label={t('settings:rulesMoveDown')} disabled={index === rules.length - 1} onClick={() => void move(index, 1)}>
                 <HugeiconsIcon icon={ArrowDown01Icon} size={16} />
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setApplying(rule)}>{t('settings:rulesApply')}</Button>
-              <Button type="button" variant="ghost" size="icon" aria-label={t('settings:rulesEdit')} onClick={() => setEditing(rule)}>
+              </IconButton>
+              <IconButton label={t('settings:rulesApply')} onClick={() => setApplying(rule)}>
+                <HugeiconsIcon icon={PlayIcon} size={16} />
+              </IconButton>
+              <IconButton label={t('settings:rulesEdit')} onClick={() => setEditing(rule)}>
                 <HugeiconsIcon icon={Edit02Icon} size={16} />
-              </Button>
-              <Button type="button" variant="ghost" size="icon" aria-label={t('settings:rulesDelete')} onClick={() => setRemoving(rule)}>
+              </IconButton>
+              <IconButton label={t('settings:rulesDelete')} onClick={() => setRemoving(rule)}>
                 <HugeiconsIcon icon={Delete02Icon} size={16} />
-              </Button>
+              </IconButton>
             </li>
           ))}
         </ul>

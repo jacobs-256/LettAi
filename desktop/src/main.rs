@@ -20,6 +20,7 @@ mod gh_cli;
 mod identities;
 mod inbox_prefetch;
 mod lifecycle;
+mod local_calendar;
 mod locale;
 mod mailto;
 mod mcp;
@@ -363,6 +364,18 @@ fn main() {
             mailto::setup(app.handle(), &state);
             let tray_app = app.handle().clone();
             state.add_ready_hook(move || tray::refresh(&tray_app));
+            let tag_app = app.handle().clone();
+            let tag_state = state.clone();
+            state.add_ready_hook(move || {
+                let Ok(assistant) = tag_state.assistant(&tag_app) else {
+                    return;
+                };
+                let Ok(core) = tag_state.core() else {
+                    return;
+                };
+                let notify = assistant.body_downloaded_notifier();
+                core.on_body_downloaded(move |email_id| notify(email_id));
+            });
             state.start_initialization();
             notifications::on_click(app.handle());
             let login_launch = autostart::is_login_launch(std::env::args());
@@ -670,6 +683,15 @@ fn main() {
             commands::e2ee_backup_pick,
             commands::e2ee_backup_preview,
             commands::e2ee_backup_import,
+            commands::schedules_window,
+            commands::schedules_save_event,
+            commands::schedules_delete_event,
+            commands::schedules_subscribe,
+            commands::schedules_refresh,
+            commands::schedules_delete_source,
+            commands::schedules_set_visible,
+            commands::schedules_set_sync,
+            local_calendar::schedules_import_macos,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the LettAi desktop host");

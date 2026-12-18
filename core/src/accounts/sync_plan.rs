@@ -22,6 +22,7 @@ use crate::sync::headers::MessageRecord;
 pub(crate) struct PreparedServerFolder {
     pub mailbox_source_id: String,
     pub remote_name: String,
+    pub parent_id: Option<String>,
 }
 
 #[derive(Debug)]
@@ -406,6 +407,7 @@ impl AccountService {
         if identity.backend != super::backend::MailBackend::ImapSmtp {
             return Err(AppError::validation("folder.server"));
         }
+        let parent_folder_id = parent_id.map(str::to_owned);
         let parent = match parent_id {
             None => None,
             Some(parent_id) => {
@@ -433,6 +435,7 @@ impl AccountService {
         Ok(PreparedServerFolder {
             mailbox_source_id: identity.mailbox_source_id,
             remote_name,
+            parent_id: parent_folder_id,
         })
     }
 
@@ -478,22 +481,46 @@ impl AccountService {
         })
     }
 
-    /// The folder row written after CREATE and a fresh LIST, matched by server name.
-    pub(crate) fn folder_created_on_server(
-        &self,
+    pub(crate) fn enqueue_server_folder_create(
+        &mut self,
         account_id: &str,
-        mailbox_source_id: &str,
-        remote_name: &str,
-        main_list_only: bool,
+        name: &str,
+        parent_id: Option<&str>,
     ) -> Result<Folder, AppError> {
-        let id = self
-            .storage
-            .remote_folder_id(account_id, mailbox_source_id, remote_name)?
-            .ok_or_else(|| AppError::validation("folder.rejected"))?;
-        self.mail_folders_with_options(account_id, main_list_only)?
-            .into_iter()
-            .find(|folder| folder.id == id)
-            .ok_or_else(|| AppError::validation("folder.rejected"))
+        let prepared = self.prepare_server_folder(account_id, name, parent_id)?;
+        self.storage.enqueue_create(
+            account_id,
+            &prepared.mailbox_source_id,
+            &prepared.remote_name,
+            prepared.parent_id.as_deref(),
+            name,
+        )
+    }
+
+    pub(crate) fn enqueue_server_folder_empty_delete(
+        &mut self,
+        plan: &ServerFolderDeletePlan,
+    ) -> Result<ServerFolderRemoval, AppError> {
+        self.storage.enqueue_empty_delete(plan)
+    }
+
+    pub(crate) fn claim_server_folder_mutation(
+        &mut self,
+        account_id: &str,
+    ) -> Result<Option<crate::storage::folder_mutations::Pending>, AppError> {
+        self.storage.claim(account_id)
+    }
+
+    pub(crate) fn ack_server_folder_mutation(&mut self, mutation_id: &str) -> Result<(), AppError> {
+        self.storage.ack(mutation_id)
+    }
+
+    pub(crate) fn rollback_server_folder_mutation(
+        &mut self,
+        mutation_id: &str,
+        error: &str,
+    ) -> Result<(), AppError> {
+        self.storage.rollback(mutation_id, error)
     }
 
     /// Stores a folder listing taken with `sync_plan`. Returns `false` when the

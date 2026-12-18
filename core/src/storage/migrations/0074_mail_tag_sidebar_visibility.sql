@@ -1,0 +1,1 @@
+ALTER TABLE mail_tags ADD COLUMN show_in_sidebar INTEGER NOT NULL DEFAULT 1;

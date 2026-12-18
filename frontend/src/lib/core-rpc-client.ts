@@ -156,6 +156,7 @@ import type {
   SetOpenPgpSenderDefaultsRequest,
   SetOpenPgpSenderKeyRequest,
 } from '../generated/accounts'
+import type { SaveScheduleEvent, ScheduleSource, ScheduleWindow, SubscribeSchedule } from './schedule-types'
 
 export type ClientFailure = AppError | {
   code: 'hostUnavailable' | 'transport'
@@ -353,6 +354,14 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
     // --- Emails & Flags ---
     listEmails: (query: EmailListQuery) => call<EmailPage>('emails_list', { query }),
     getMailOverview: (query: MailOverviewQuery) => call<MailOverview>('emails_overview', { query }),
+    schedulesWindow: (range: { start: string, end: string }) => call<ScheduleWindow>('schedules_window', { request: range }),
+    schedulesSaveEvent: (request: SaveScheduleEvent) => call<ScheduleWindow['events'][number]>('schedules_save_event', { request }),
+    schedulesDeleteEvent: (id: string) => call<void>('schedules_delete_event', { id }),
+    schedulesSubscribe: (request: SubscribeSchedule) => call<ScheduleSource>('schedules_subscribe', { request }),
+    schedulesRefresh: (id: string) => call<ScheduleSource>('schedules_refresh', { id }),
+    schedulesDeleteSource: (id: string) => call<void>('schedules_delete_source', { id }),
+    schedulesSetVisible: (id: string, visible: boolean) => call<void>('schedules_set_visible', { request: { id, visible } }),
+    schedulesSetSync: (minutes: number) => call<void>('schedules_set_sync', { request: { minutes } }),
     getEmail: (emailId: string) => call<EmailDetail>('emails_get', { emailId }),
     getConversation: (emailId: string) => call<ConversationPage>('emails_get_conversation', { emailId }),
     fetchBody: (emailId: string, options?: { force?: boolean }) =>

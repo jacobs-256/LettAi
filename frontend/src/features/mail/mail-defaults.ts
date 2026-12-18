@@ -1,7 +1,8 @@
 import type { MailSettings } from '@/generated/accounts'
 
 export const DEFAULT_MAIL_SETTINGS: MailSettings = {
-  prefetchInboxBodies: false,
+  autoDownloadBodies: false,
+  autoDownloadAttachments: false,
   autoCopyVerificationCodes: false,
   trashVerificationMailAfterCopy: false,
   syncWindow: 'days30',

@@ -68,6 +68,23 @@ describe('Welcome Island onboarding', () => {
     expect(screen.queryByRole('navigation', { name: '邮箱导航' })).not.toBeInTheDocument()
   })
 
+  it('opens a guide-only settings dialog instead of the full settings page', async () => {
+    renderWorkbench(createMockClient({ seed: 'empty' }))
+    expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 LettAi' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '设置', exact: true }))
+    const dialog = await screen.findByRole('dialog', { name: '设置' })
+    expect(within(dialog).getByLabelText('语言')).toBeInTheDocument()
+    expect(within(dialog).getByText('设为系统默认邮件应用')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '设为默认' })).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('默认连接方式')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '测试连接' })).toBeInTheDocument()
+    expect(within(dialog).getByText('颜色')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '导出' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '恢复' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '设置' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('启动时打开')).not.toBeInTheDocument()
+  })
+
   it('supports empty seed with Now as the default startup view', async () => {
     const client = createMockClient({ seed: 'empty' })
     expect(await client.listAccounts()).toEqual([])

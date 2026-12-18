@@ -38,6 +38,11 @@ export type AssistantChat = {
   edit: (messageId: string, text: string, context?: ChatContext | null) => Promise<SendResult>
   /** Starts over with an empty conversation. */
   reset: () => void
+  /**
+   * Shows the conversation for this email, or the shared one when `null` (Now, a list, a draft, a
+   * multi-selection). Each email keeps its own thread: switching mail never continues the previous one.
+   */
+  adoptScope: (emailId: string | null) => void
   /** The saved conversation this one belongs to; null until the first answer of a new conversation brings its id. */
   conversationId: string | null
   /** Changes whenever another conversation takes the screen (opened from history, or a new one), so a view can fade and rewind. */
@@ -51,6 +56,25 @@ export type AssistantChat = {
   undone: ReadonlySet<string>
   markUndone: (callId: string) => void
 }
+
+/** One thread kept while another is on screen. `open` is a reply still being written. */
+type ParkedChat = {
+  conversationId: string | null
+  history: ChatMessage[]
+  answers: Record<string, boolean>
+  undone: ReadonlySet<string>
+  noTools: boolean
+  lastMessage: string | null
+  lastContext: ChatContext | null
+  started: boolean
+  open: boolean
+  carried: ChatTurn | null
+}
+
+const blankChat = (): ParkedChat => ({
+  conversationId: null, history: [], answers: {}, undone: new Set(), noTools: false,
+  lastMessage: null, lastContext: null, started: false, open: false, carried: null,
+})
 
 const turnOf = (run: AssistantRun, answers: Record<string, boolean>): ChatTurn => ({
   state: run.state, text: run.text, tools: run.tools, reasoning: run.reasoning, confirms: run.confirms, answers,
@@ -85,6 +109,13 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
   const [carried, setCarried] = useState<ChatTurn | null>(null)
   /** The last message reached the host (its run started), so asking again needs no new message. */
   const started = useRef(false)
+  /** The thread on screen, updated synchronously so a scope change mid-send parks the right one. */
+  const mirror = useRef<ParkedChat>(blankChat())
+  /** Threads not on screen, keyed by '' (shared) or an email id. */
+  const slots = useRef(new Map<string, ParkedChat>())
+  const scopeKey = useRef('')
+  /** Bumped whenever the thread on screen changes, so a late reply cannot land in the new one. */
+  const epoch = useRef(0)
 
   const live = useMemo(
     () => {
@@ -99,29 +130,75 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
   const latest = useRef({ run, live, open })
   useEffect(() => { latest.current = { run, live, open } })
 
+  const publish = useCallback((next: ParkedChat) => {
+    mirror.current = next
+    conversation.current = next.conversationId
+    lastMessage.current = next.lastMessage
+    lastContext.current = next.lastContext
+    started.current = next.started
+    setConversationId(next.conversationId)
+    setHistory(next.history)
+    setAnswers(next.answers)
+    setUndone(next.undone)
+    setNoTools(next.noTools)
+    setCarried(next.carried)
+    setOpen(next.open)
+  }, [])
+
+  /** The on-screen thread as it should be stored: a reply already being written is kept with it. */
+  const freeze = (): ParkedChat => {
+    const current = mirror.current
+    const reply = current.open ? latest.current.live : null
+    const keep = reply && (reply.text !== '' || reply.tools.length > 0 || (reply.reasoning?.length ?? 0) > 0 || reply.confirms.length > 0 || reply.state === 'failed' || reply.state === 'completed' || reply.pendingId !== null)
+    return {
+      ...current,
+      open: false,
+      carried: null,
+      history: keep && reply ? [...current.history, { id: `reply-${counter.current}`, role: 'assistant', turn: reply }] : current.history,
+    }
+  }
+
+  const rememberId = (scope: string, ticket: number, id: string | null) => {
+    if (!id) return
+    if (scope === scopeKey.current && ticket === epoch.current) {
+      mirror.current = { ...mirror.current, conversationId: id }
+      conversation.current = id
+      setConversationId(id)
+      return
+    }
+    const parked = slots.current.get(scope)
+    if (parked && !parked.conversationId) slots.current.set(scope, { ...parked, conversationId: id })
+  }
+
   // The conversation on screen was deleted elsewhere (the history panel of another window,
   // Settings → clear all, an account removal): keep showing it, but the next message starts a
   // new conversation instead of continuing one the host no longer has.
   useEffect(() => client.onAssistantConversationsChanged((change) => {
-    const gone = change.change === 'cleared' || (change.change === 'deleted' && change.conversationId === conversation.current)
-    if (gone && conversation.current) {
+    const drop = (slot: ParkedChat) => change.change === 'cleared' || slot.conversationId === change.conversationId
+    if (drop(mirror.current) && mirror.current.conversationId) {
+      mirror.current = { ...mirror.current, conversationId: null }
       conversation.current = null
       setConversationId(null)
+    }
+    for (const [key, slot] of slots.current) {
+      if (drop(slot) && slot.conversationId) slots.current.set(key, { ...slot, conversationId: null })
     }
   }), [client])
 
   const begin = useCallback(async (message: string, context: ChatContext | null): Promise<SendResult> => {
+    const scope = scopeKey.current
+    const ticket = epoch.current
+    const existing = conversation.current
     const snapshot = await latest.current.run.start({
       type: 'chat',
-      ...(conversation.current ? { conversationId: conversation.current } : {}),
+      ...(existing ? { conversationId: existing } : {}),
       message,
       ...(context ? { context } : {}),
     })
     if (snapshot?.state === 'awaitingConsent') return 'consent'
     if (!snapshot) return 'failed'
     // The conversation exists in the host only once a run really started.
-    conversation.current = snapshot.conversationId ?? conversation.current
-    setConversationId(conversation.current)
+    rememberId(scope, ticket, snapshot.conversationId ?? existing)
     return 'sent'
   }, [])
 
@@ -131,27 +208,27 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
     // A run left over from a conversation that was cleared does not count: starting replaces it.
     if ((latest.current.run.active && latest.current.open) || sending.current) return 'busy'
     sending.current = true
+    const scope = scopeKey.current
+    const ticket = epoch.current
     counter.current += 1
     setTurnNo(counter.current)
     const userId = `user-${counter.current}`
     const { live: previous, open: wasOpen } = latest.current
     const settled: ChatMessage[] = wasOpen && previous ? [{ id: `reply-${counter.current - 1}`, role: 'assistant', turn: previous }] : []
-    setHistory((list) => [...list, ...settled, { id: userId, role: 'user', text: message, at: Date.now() }])
-    setCarried(null)
-    setOpen(true)
-    lastMessage.current = message
-    lastContext.current = context
+    const user: ChatMessage = { id: userId, role: 'user', text: message, at: Date.now() }
+    publish({ ...mirror.current, history: [...mirror.current.history, ...settled, user], carried: null, open: true, lastMessage: message, lastContext: context })
     const result = await begin(message, context).finally(() => { sending.current = false })
-    started.current = result === 'sent'
-    if (result === 'consent') {
-      // Nothing went out: the message is not part of the conversation yet.
-      setHistory((list) => list.filter((entry) => entry.id !== userId))
-      setOpen(false)
-      lastMessage.current = null
-      lastContext.current = null
+    const sent = result === 'sent'
+    const rollback = (slot: ParkedChat): ParkedChat => result === 'consent'
+      ? { ...slot, history: slot.history.filter((entry) => entry.id !== userId), open: false, lastMessage: null, lastContext: null, started: false }
+      : { ...slot, started: sent }
+    if (scope === scopeKey.current && ticket === epoch.current) publish(rollback(mirror.current))
+    else {
+      const parked = slots.current.get(scope)
+      if (parked) slots.current.set(scope, rollback(parked))
     }
     return result
-  }, [begin])
+  }, [begin, publish])
 
   /** What is on screen, live reply included: what asking again starts from and goes back to. */
   const shown = useRef<ChatMessage[]>([])
@@ -167,26 +244,28 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
     const id = conversation.current
     if (!id || (latest.current.run.active && latest.current.open) || sending.current) return 'busy'
     sending.current = true
+    const scope = scopeKey.current
+    const ticket = epoch.current
     const before = shown.current
     counter.current += 1
     setTurnNo(counter.current)
-    setHistory(next.history)
-    setCarried(next.carried)
-    setOpen(true)
+    publish({ ...mirror.current, history: next.history, carried: next.carried, open: true })
     try {
       const snapshot = await latest.current.run.start({ type: 'chat', conversationId: id, message: '', ...kind })
       const result: SendResult = !snapshot || snapshot.state === 'failed' ? 'failed' : snapshot.state === 'awaitingConsent' ? 'consent' : 'sent'
-      if (result === 'sent') started.current = true
+      const applied = (slot: ParkedChat): ParkedChat => result === 'sent'
+        ? { ...slot, started: true }
+        : { ...slot, history: before, carried: null, open: false }
+      if (scope === scopeKey.current && ticket === epoch.current) publish(applied(mirror.current))
       else {
-        setHistory(before)
-        setCarried(null)
-        setOpen(false)
+        const parked = slots.current.get(scope)
+        if (parked) slots.current.set(scope, applied(parked))
       }
       return result
     } finally {
       sending.current = false
     }
-  }, [])
+  }, [publish])
 
   const regenerate = useCallback((): Promise<SendResult> => {
     const list = shown.current
@@ -214,6 +293,7 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
     const history: ChatMessage[] = [...list.slice(0, at), { id: `user-${counter.current + 1}`, role: 'user', text: message, at: Date.now() }]
     const result = await redo({ edit: index, message, ...(context ? { context } : {}) }, { history, carried: null })
     if (result === 'sent') {
+      mirror.current = { ...mirror.current, lastMessage: message, lastContext: context }
       lastMessage.current = message
       lastContext.current = context
     }
@@ -230,8 +310,17 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
     if (!message || (latest.current.run.active && latest.current.open) || sending.current) return 'busy'
     sending.current = true
     // Asked again about what it was asked about then, even if the screen moved on.
+    const scope = scopeKey.current
+    const ticket = epoch.current
     const result = await begin(message, lastContext.current).finally(() => { sending.current = false })
-    started.current = result === 'sent'
+    const sent = result === 'sent'
+    if (scope === scopeKey.current && ticket === epoch.current) {
+      mirror.current = { ...mirror.current, started: sent }
+      started.current = sent
+    } else {
+      const parked = slots.current.get(scope)
+      if (parked) slots.current.set(scope, { ...parked, started: sent })
+    }
     return result === 'consent' ? 'failed' : result
   }, [begin, regenerate])
 
@@ -241,30 +330,27 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
     const { run: current } = latest.current
     const pending = current.pending
     if (!pending || !current.runId) return
-    setAnswers((map) => ({ ...map, [pending.requestId]: approved }))
+    const answers = { ...mirror.current.answers, [pending.requestId]: approved }
+    mirror.current = { ...mirror.current, answers }
+    setAnswers(answers)
     try {
       await client.assistantRespond(current.runId, pending.requestId, approved)
     } catch {
       // The request is gone (answered elsewhere, timed out, run over): the run's own events say what became of it.
-      setAnswers((map) => Object.fromEntries(Object.entries(map).filter(([id]) => id !== pending.requestId)))
+      const next = { ...mirror.current.answers }
+      delete next[pending.requestId]
+      mirror.current = { ...mirror.current, answers: next }
+      setAnswers(next)
     }
   }, [client])
 
   const reset = useCallback(() => {
     latest.current.run.cancel()
     opening.current += 1
-    conversation.current = null
-    setConversationId(null)
+    epoch.current += 1
+    publish({ ...blankChat(), undone: new Set() })
     setViewKey((key) => key + 1)
-    lastMessage.current = null
-    lastContext.current = null
-    started.current = false
-    setHistory([])
-    setCarried(null)
-    setOpen(false)
-    setAnswers({})
-    setUndone(new Set())
-  }, [])
+  }, [publish])
 
   const openConversation = useCallback(async (id: string): Promise<OpenResult> => {
     if (id === conversation.current) return 'opened'
@@ -281,30 +367,34 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
     if (sending.current) return 'busy'
     // Leaving a conversation with a reply still being written stops that reply; nothing is asked.
     latest.current.run.cancel()
-    conversation.current = id
-    setConversationId(id)
-    lastMessage.current = null
-    lastContext.current = null
-    started.current = false
-    setHistory(savedMessages(detail))
-    setCarried(null)
-    setOpen(false)
-    setAnswers({})
-    setUndone(new Set())
-    setNoTools(false)
+    epoch.current += 1
+    publish({
+      ...blankChat(),
+      conversationId: id,
+      history: savedMessages(detail),
+    })
     setViewKey((key) => key + 1)
     return 'opened'
-  }, [client])
+  }, [client, publish])
 
-  const markUndone = useCallback((callId: string) => setUndone((set) => new Set(set).add(callId)), [])
+  const markUndone = useCallback((callId: string) => {
+    const undone = new Set(mirror.current.undone).add(callId)
+    mirror.current = { ...mirror.current, undone }
+    setUndone(undone)
+  }, [])
 
   // When a reply ends, ask whether the model could use tools: the host learns that mid-run, after the first snapshot.
   const { state, runId, toolsAvailable } = run
   useEffect(() => {
     if (!open || !runId || (state !== 'completed' && state !== 'failed')) return
     let current = true
+    const scope = scopeKey.current
+    const ticket = epoch.current
     Promise.resolve(toolsAvailable ? client.assistantSnapshot(runId) : undefined).then((snapshot) => {
-      if (current) setNoTools(snapshot ? !snapshot.toolsAvailable : !toolsAvailable)
+      if (!current || scope !== scopeKey.current || ticket !== epoch.current) return
+      const noTools = snapshot ? !snapshot.toolsAvailable : !toolsAvailable
+      mirror.current = { ...mirror.current, noTools }
+      setNoTools(noTools)
     }, () => undefined)
     return () => { current = false }
   }, [client, open, runId, state, toolsAvailable])
@@ -314,8 +404,21 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
     [history, live, turnNo],
   )
   useEffect(() => { shown.current = messages })
+
+  const adoptScope = useCallback((emailId: string | null) => {
+    const key = emailId ?? ''
+    if (key === scopeKey.current) return
+    epoch.current += 1
+    opening.current += 1
+    slots.current.set(scopeKey.current, freeze())
+    latest.current.run.cancel()
+    scopeKey.current = key
+    publish(slots.current.get(key) ?? blankChat())
+    setViewKey((next) => next + 1)
+  }, [publish])
+
   return {
     messages, busy: open && run.active, pending: open ? run.pending : null, toolsAvailable: !noTools,
-    send, stop, respond, retry, regenerate, continueReply, edit, reset, conversationId, viewKey, openConversation, undone, markUndone,
+    send, stop, respond, retry, regenerate, continueReply, edit, reset, adoptScope, conversationId, viewKey, openConversation, undone, markUndone,
   }
 }

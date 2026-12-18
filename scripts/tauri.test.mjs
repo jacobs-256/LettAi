@@ -131,6 +131,39 @@ shellTest("a failed signature stops the runner before launching the app", () => 
   }
 });
 
+shellTest("a launch path from the signer replaces the original binary", () => {
+  const fixture = runnerFixture();
+  try {
+    const launched = join(fixture.directory, "LettAi Dev.app", "Contents", "MacOS");
+    mkdirSync(launched, { recursive: true });
+    const executable = join(launched, "lettai-desktop");
+    writeFileSync(executable, [
+      "#!/bin/sh",
+      'printf \'%s\\n\' "$$"',
+      'for argument do printf \'%s\\n\' "$argument"; done',
+      "exit 23",
+    ].join("\n"), { mode: 0o700 });
+    writeFileSync(fixture.binary, "#!/bin/sh\nexit 99\n", { mode: 0o700 });
+    const signer = fixture.args[2];
+    writeFileSync(signer, [
+      'import { writeFileSync } from "node:fs";',
+      'writeFileSync(process.env.LETTAI_RUNNER_TEST_SIGN_LOG, JSON.stringify(process.argv.slice(2)));',
+      'console.log(process.env.LETTAI_RUNNER_TEST_LAUNCH);',
+    ].join("\n"));
+    const appArgs = ["argument with spaces"];
+    const result = spawnSync("/bin/sh", [...fixture.args, ...appArgs], {
+      encoding: "utf8",
+      env: { ...fixture.env, LETTAI_RUNNER_TEST_LAUNCH: executable },
+      timeout: 10000,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(23);
+    expect(result.stdout.trimEnd().split("\n")).toEqual([String(result.pid), ...appArgs]);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 shellTest("SIGTERM reaches the app at the runner PID without leaving a child process", async () => {
   const fixture = runnerFixture();
   let child;

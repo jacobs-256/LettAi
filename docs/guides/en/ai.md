@@ -25,7 +25,7 @@ Connect a local model service such as **Ollama** or **LM Studio**. No key is req
 
 With the assistant turned on, you can chat with it to find, organize or draft replies:
 
-- **Where to open it**: type directly in the box at the bottom of **Now**, or click the assistant button at the bottom right of any mail page (`Cmd/Ctrl + J`) to open the side panel.
+- **Where to open it**: type directly in the box at the bottom of **Now**, or click the assistant button at the bottom right of any mail page (`Cmd/Ctrl + J`) to open the side panel. An open email has its own conversation; switching emails or opening Now never mixes them.
 - **Quick suggested questions**: hover over the bottom-right assistant button to see three suggested questions tailored to what is on screen (your list, open email, selection or draft). Click one to ask right away — suggestions are built locally and send nothing until you click.
 - **What you can ask**: try "Which emails need a reply today?", "Turn these meeting emails into a to-do list", or "Draft a polite decline to Alex". Emails and drafts the assistant mentions appear as cards you can click to open.
 - **Edit and retry**: hover over any chat message to copy it, edit your own message in place, regenerate the last reply, or continue a reply that was stopped.
@@ -45,6 +45,12 @@ Open an email and click **AI summary** (the sparkle icon) in the reading toolbar
 3. Summaries are saved locally, so reopening the email shows the summary right away without sending it again.
 
 If you want emails from specific senders — or all longer emails — to summarize automatically when opened, turn that on in the summary panel or under **Settings → Integrations → AI → Email summaries** (off by default).
+
+## Label new mail automatically
+
+Under **Settings → Integrations → AI → Assistant**, turn on **Label new mail automatically** (off by default). Turning it on also turns on **Download message contents automatically**. If you later turn that download off in Receiving settings, LettAi asks first; confirming also turns automatic labeling off. After a new message's contents are downloaded, the assistant adds matching tags you already created. It does not create tags, and it does not remove tags you added yourself.
+
+It only labels mail that arrives after you turn the switch on. Junk, Trash, and mail that was already in the mailbox are left alone. If the assistant is off, you have not agreed to send mail to the model, or that mailbox is outside the ones the assistant can use, nothing is sent and no tag is added.
 
 ## Write and polish with AI
 

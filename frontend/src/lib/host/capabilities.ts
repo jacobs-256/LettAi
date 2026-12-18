@@ -1,4 +1,4 @@
-import { currentHost, mockTransport } from './env'
+import { currentHost, mockTransport, os } from './env'
 
 /**
  * What the current shell can do, independent of which backend answers.
@@ -24,6 +24,7 @@ export type Capability =
   | 'localFolders'
   | 'nativeMcpAgentSetup'
   | 'githubCliAuth'
+  | 'localCalendar'
 
 export type CapabilityState = 'full' | 'partial' | 'none'
 
@@ -51,6 +52,7 @@ const DESKTOP: Record<Capability, CapabilityState> = {
   localFolders: 'full',
   nativeMcpAgentSetup: 'full',
   githubCliAuth: 'full',
+  localCalendar: 'none',
 }
 
 /** A browser has no shell to talk to; only what a page can do itself remains. */
@@ -74,6 +76,7 @@ const BROWSER: Record<Capability, CapabilityState> = {
   localFolders: 'full',
   nativeMcpAgentSetup: 'none',
   githubCliAuth: 'none',
+  localCalendar: 'none',
 }
 
 /**
@@ -83,7 +86,11 @@ const BROWSER: Record<Capability, CapabilityState> = {
  * packaged desktop app running without the host.
  */
 function table(): Record<Capability, CapabilityState> {
-  return currentHost() === 'desktop' || mockTransport ? DESKTOP : BROWSER
+  const base = currentHost() === 'desktop' || mockTransport ? DESKTOP : BROWSER
+  return {
+    ...base,
+    localCalendar: currentHost() === 'desktop' && os === 'macos' ? 'full' : 'none',
+  }
 }
 
 export const capabilities: Record<Capability, CapabilityState> = table()

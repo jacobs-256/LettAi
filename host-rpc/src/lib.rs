@@ -20,6 +20,7 @@ pub mod identities;
 pub mod mail_rules;
 pub mod openpgp;
 pub mod outbox;
+pub mod schedules;
 pub mod settings;
 pub mod signatures;
 pub mod sync;
@@ -188,7 +189,7 @@ pub trait HostRpcContext: Send + Sync {
     fn on_remote_images_revoked(&self) {}
 
     /// Called after `settings_update` persists a new snapshot.
-    /// `prefetch_started` is true when `mail.prefetch_inbox_bodies` became enabled.
+    /// `prefetch_started` is true when automatic body download became enabled.
     fn on_settings_updated(&self, _snapshot: &SettingsSnapshot, _prefetch_started: bool) {}
 
     /// Called after `assistant_grant_consent`, `assistant_revoke_consent`, or
@@ -427,6 +428,15 @@ pub const SHARED_RPC_COMMANDS: &[&str] = &[
     "e2ee_sync_run_now",
     "e2ee_sync_restore_from_remote",
     "e2ee_sync_clear_remote_secrets",
+    // schedules (8)
+    "schedules_window",
+    "schedules_save_event",
+    "schedules_delete_event",
+    "schedules_subscribe",
+    "schedules_refresh",
+    "schedules_delete_source",
+    "schedules_set_visible",
+    "schedules_set_sync",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -450,6 +460,7 @@ enum RpcDomain {
     Templates,
     Outbox,
     E2eeSync,
+    Schedules,
 }
 
 fn domain_for_command(command: &str) -> Option<RpcDomain> {
@@ -657,6 +668,15 @@ fn domain_for_command(command: &str) -> Option<RpcDomain> {
         | "e2ee_sync_restore_from_remote"
         | "e2ee_sync_clear_remote_secrets" => Some(RpcDomain::E2eeSync),
 
+        "schedules_window"
+        | "schedules_save_event"
+        | "schedules_delete_event"
+        | "schedules_subscribe"
+        | "schedules_refresh"
+        | "schedules_delete_source"
+        | "schedules_set_visible"
+        | "schedules_set_sync" => Some(RpcDomain::Schedules),
+
         _ => None,
     }
 }
@@ -702,6 +722,7 @@ pub async fn dispatch<C: HostRpcContext>(
         RpcDomain::Templates => templates::dispatch(ctx, scope, command, payload).await,
         RpcDomain::Outbox => outbox::dispatch(ctx, scope, command, payload).await,
         RpcDomain::E2eeSync => e2ee_sync::dispatch(ctx, command, payload).await,
+        RpcDomain::Schedules => schedules::dispatch(ctx, command, payload).await,
     };
     result.unwrap_or_else(|| Err(AppError::new(ErrorCode::Unsupported)))
 }

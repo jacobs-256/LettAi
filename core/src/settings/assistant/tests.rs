@@ -41,6 +41,69 @@ fn defaults_apply_to_old_files() {
 }
 
 #[test]
+fn turning_on_auto_tag_also_downloads_bodies_and_ignores_mail_already_here() {
+    let directory = TempDir::new().unwrap();
+    let store = SettingsStore::open(directory.path()).unwrap();
+    let saved = store
+        .patch(SettingsPatch {
+            assistant: Some(assistant(|settings| settings.auto_tag = true)),
+            mail: Some(crate::settings::MailSettings {
+                auto_download_bodies: false,
+                ..crate::settings::MailSettings::default()
+            }),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
+    assert!(saved.settings.assistant.auto_tag);
+    assert!(saved.settings.mail.auto_download_bodies);
+    let since = saved
+        .settings
+        .assistant
+        .auto_tag_since
+        .clone()
+        .expect("enabling starts the new-mail window");
+    assert!(chrono::DateTime::parse_from_rfc3339(&since).is_ok());
+
+    let again = store
+        .patch(SettingsPatch {
+            assistant: Some(assistant(|settings| {
+                settings.auto_tag = true;
+                settings.auto_tag_since = Some(since.clone());
+                settings.instructions = "keep the window".into();
+            })),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
+    assert_eq!(
+        again.settings.assistant.auto_tag_since.as_deref(),
+        Some(since.as_str())
+    );
+    assert!(again.settings.mail.auto_download_bodies);
+
+    let off = store
+        .patch(SettingsPatch {
+            assistant: Some(assistant(|settings| settings.auto_tag = false)),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
+    assert!(!off.settings.assistant.auto_tag);
+    assert!(off.settings.assistant.auto_tag_since.is_none());
+    assert!(off.settings.mail.auto_download_bodies);
+
+    fs::write(
+        directory.path().join(SETTINGS_FILE_NAME),
+        r#"{"version":1,"settings":{"assistant":{"autoTag":"yes"}}}"#,
+    )
+    .unwrap();
+    let repaired = SettingsStore::open(directory.path())
+        .unwrap()
+        .get()
+        .unwrap();
+    assert!(!repaired.settings.assistant.auto_tag);
+    assert!(repaired.settings.assistant.auto_tag_since.is_none());
+}
+
+#[test]
 fn save_history_can_be_turned_off_and_a_wrong_type_keeps_it_on() {
     let directory = TempDir::new().unwrap();
     let store = SettingsStore::open(directory.path()).unwrap();

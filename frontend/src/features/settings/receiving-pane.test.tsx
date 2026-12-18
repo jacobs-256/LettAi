@@ -1,4 +1,5 @@
 import { DEFAULT_MAIL_SETTINGS } from '@/features/mail/mail-defaults'
+import { DEFAULT_ASSISTANT } from './settings-queries'
 import { DEFAULT_APPEARANCE } from '@/lib/appearance'
 import { render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
@@ -41,17 +42,31 @@ describe('receiving settings', () => {
   it('lets desktop users opt in to background inbox downloads and toggles the offline marker', async () => {
     const client = { ...testClient(), onInboxBodiesCached: () => () => undefined }
     const { unmount } = show(client)
-    const prefetch = await screen.findByRole('switch', { name: '提前下载近期收件箱邮件' })
-    const offlineMarker = screen.getByRole('switch', { name: '显示离线标记' })
-    await waitFor(() => expect(prefetch).toBeEnabled())
-    expect(prefetch).not.toBeChecked()
-    expect(offlineMarker).toBeChecked()
-
-    await userEvent.click(prefetch)
-    await waitFor(() => expect(prefetch).toBeChecked())
+    const bodies = await screen.findByRole('switch', { name: '自动下载邮件内容' })
+    const attachments = screen.getByRole('switch', { name: '自动下载附件' })
+    expect(bodies).not.toBeChecked()
+    expect(attachments).not.toBeChecked()
+    expect(attachments).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(bodies)
+    await waitFor(() => expect(bodies).toBeChecked())
     expect(client.updateSettings).toHaveBeenLastCalledWith({
-      mail: { ...DEFAULT_MAIL_SETTINGS, prefetchInboxBodies: true },
+      mail: { ...DEFAULT_MAIL_SETTINGS, autoDownloadBodies: true },
     })
+    expect(attachments).not.toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(attachments)
+    await waitFor(() => expect(attachments).toBeChecked())
+    expect(client.updateSettings).toHaveBeenLastCalledWith({
+      mail: { ...DEFAULT_MAIL_SETTINGS, autoDownloadBodies: true, autoDownloadAttachments: true },
+    })
+    await userEvent.click(bodies)
+    await waitFor(() => expect(bodies).not.toBeChecked())
+    expect(screen.queryByRole('alertdialog', { name: '同时关闭自动为新邮件打标签？' })).not.toBeInTheDocument()
+    expect(client.updateSettings).toHaveBeenLastCalledWith({
+      mail: { ...DEFAULT_MAIL_SETTINGS, autoDownloadBodies: false, autoDownloadAttachments: false },
+    })
+    expect(screen.queryByRole('switch', { name: '提前下载近期收件箱邮件' })).not.toBeInTheDocument()
+    const offlineMarker = screen.getByRole('switch', { name: '显示离线标记' })
+    expect(offlineMarker).toBeChecked()
 
     await userEvent.click(offlineMarker)
     await waitFor(() => expect(offlineMarker).not.toBeChecked())
@@ -61,8 +76,39 @@ describe('receiving settings', () => {
 
     unmount()
     show(client)
-    await waitFor(() => expect(screen.getByRole('switch', { name: '提前下载近期收件箱邮件' })).toBeChecked())
+    await waitFor(() => expect(screen.getByRole('switch', { name: '自动下载邮件内容' })).not.toBeChecked())
+    expect(screen.getByRole('switch', { name: '自动下载附件' })).not.toBeChecked()
     expect(screen.getByRole('switch', { name: '显示离线标记' })).not.toBeChecked()
+  })
+
+  it('asks before turning off content download while automatic tagging is on', async () => {
+    const client = { ...testClient(), onInboxBodiesCached: () => () => undefined }
+    await client.updateSettings({
+      mail: { ...DEFAULT_MAIL_SETTINGS, autoDownloadBodies: true, autoDownloadAttachments: true },
+      assistant: { ...DEFAULT_ASSISTANT, autoTag: true },
+    })
+    client.updateSettings.mockClear()
+    show(client)
+    const bodies = await screen.findByRole('switch', { name: '自动下载邮件内容' })
+    await waitFor(() => expect(bodies).toBeChecked())
+    await userEvent.click(bodies)
+    const dialog = await screen.findByRole('alertdialog', { name: '同时关闭自动为新邮件打标签？' })
+    expect(within(dialog).getByText('自动为新邮件打标签需要先下载邮件内容。关闭自动下载后，这个功能也会关闭。')).toBeInTheDocument()
+    expect(client.updateSettings).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(bodies).toBeChecked()
+    expect(client.updateSettings).not.toHaveBeenCalled()
+
+    await userEvent.click(bodies)
+    const again = await screen.findByRole('alertdialog', { name: '同时关闭自动为新邮件打标签？' })
+    await userEvent.click(within(again).getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(client.updateSettings).toHaveBeenCalledWith({
+      mail: expect.objectContaining({ autoDownloadBodies: false, autoDownloadAttachments: false }),
+      assistant: expect.objectContaining({ autoTag: false }),
+    }))
+    await waitFor(() => expect(bodies).not.toBeChecked())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
   it('defaults auto-mark-as-read on, mark-read-on-archive-or-delete off, and rolls back failed saves', async () => {
@@ -150,6 +196,8 @@ describe('receiving settings', () => {
     expect(screen.queryByRole('button', { name: '选择文件夹…' })).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: '每次下载前询问保存位置' })).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: '提前下载近期收件箱邮件' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: '自动下载邮件内容' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: '自动下载附件' })).not.toBeInTheDocument()
   })
 
   it('shows a centered load error with retry when settings fail to load', async () => {

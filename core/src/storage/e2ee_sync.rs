@@ -172,7 +172,13 @@ pub(crate) struct SyncedMailTagPayload {
     pub id: String,
     pub name: String,
     pub color: String,
+    #[serde(default = "default_synced_tag_sidebar_visibility")]
+    pub show_in_sidebar: bool,
     pub sort_order: i64,
+}
+
+fn default_synced_tag_sidebar_visibility() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -997,7 +1003,7 @@ impl Storage {
 
     pub(crate) fn export_synced_mail_tags(&self) -> Result<Vec<SyncedMailTagPayload>, AppError> {
         let mut stmt = self.db.prepare(
-            "SELECT id, name, color, sort_order FROM mail_tags ORDER BY sort_order, created_at, id",
+            "SELECT id, name, color, show_in_sidebar, sort_order FROM mail_tags ORDER BY sort_order, created_at, id",
         )?;
         let rows = stmt
             .query_map([], |r| {
@@ -1005,7 +1011,8 @@ impl Storage {
                     id: r.get(0)?,
                     name: r.get(1)?,
                     color: r.get(2)?,
-                    sort_order: r.get(3)?,
+                    show_in_sidebar: r.get(3)?,
+                    sort_order: r.get(4)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -2177,14 +2184,15 @@ impl Storage {
 
         let tx = self.db.transaction()?;
         tx.execute(
-            "INSERT INTO mail_tags(id, name, color, sort_order, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?5)
-             ON CONFLICT(id) DO UPDATE SET
-                 name = excluded.name,
-                 color = excluded.color,
-                 sort_order = excluded.sort_order,
-                 updated_at = excluded.updated_at",
-            params![payload.id, name, color, payload.sort_order, now],
+            "INSERT INTO mail_tags(id, name, color, show_in_sidebar, sort_order, created_at, updated_at)
+              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+              ON CONFLICT(id) DO UPDATE SET
+                  name = excluded.name,
+                  color = excluded.color,
+                  show_in_sidebar = excluded.show_in_sidebar,
+                  sort_order = excluded.sort_order,
+                  updated_at = excluded.updated_at",
+            params![payload.id, name, color, payload.show_in_sidebar, payload.sort_order, now],
         )?;
 
         // Merge any duplicate local tag with the same case-insensitive name but

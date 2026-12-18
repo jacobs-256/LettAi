@@ -304,6 +304,8 @@ try {
   for (const file of files(mobileOutput)) {
     const path = relative(mobileOutput, file).split(sep).join("/");
     if (path.startsWith("ios/") || path.startsWith("android/")) {
+      // Tauri can emit duplicate iOS filenames with a `-1` suffix; keep the canonical asset.
+      if (path.startsWith("ios/") && /-1\.png$/.test(path)) continue;
       const data = readFileSync(file);
       put(`branding/mobile/${path}`, path.startsWith("ios/") && path.endsWith(".png")
         ? opaquePng(square, data.readUInt32BE(16)) : data);

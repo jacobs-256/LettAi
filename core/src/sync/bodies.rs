@@ -23,15 +23,20 @@ use crate::{
     events::{BodyDownloadProgress, CoreEvent, Events},
     imap::{self, ImapError},
     mail::{
-        BodyFailureCode, BodyState, EmailDetail, EmailListQuery, FolderRole,
+        BodyFailureCode, BodyState, EmailDetail,
         render::{self, MAX_MESSAGE_BYTES, SANITIZER_VERSION},
     },
     storage::bodies::{BlobStore, BodyIdentity, CachedBody},
     sync::diagnostics::account_alias,
 };
 
+#[cfg(test)]
+use crate::mail::{EmailListQuery, FolderRole};
+
 type Outcome = Result<(), AppError>;
+type BodyReadyHook = Arc<dyn Fn(&str) + Send + Sync>;
 type Waiter = watch::Receiver<Option<FlightOutcome>>;
+#[cfg(test)]
 const PREFETCH_INBOX_LIMIT: u32 = 20;
 const PREFETCH_MAX_BYTES: usize = 1024 * 1024;
 const PREFETCH_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -68,6 +73,10 @@ enum ReadMode {
     ForceReload,
     CachedOnly,
     Prefetch,
+    /// Background download after a list sync. `attachments` fetches deferred parts too.
+    AutoDownload {
+        attachments: bool,
+    },
 }
 
 #[derive(Clone)]
@@ -75,6 +84,8 @@ struct Token {
     id: Uuid,
     identity: BodyIdentity,
     prefetch: bool,
+    /// Silent, interruptible download that is not limited to the small inbox prefetch.
+    background: bool,
     force_reload: bool,
     force_full: bool,
     preserve_ready_cache: bool,
@@ -94,8 +105,13 @@ struct Flights {
     accounts: HashMap<String, Arc<Semaphore>>,
     idle_sessions: HashMap<String, IdleBodySession>,
     prefetch_enabled: bool,
+    #[cfg(test)]
     prefetch_settings_revision: u64,
     prefetch_accounts: HashMap<String, (Uuid, AbortHandle)>,
+    auto_download_bodies: bool,
+    auto_download_attachments: bool,
+    auto_download_revision: u64,
+    auto_accounts: HashMap<String, (Uuid, AbortHandle)>,
     prefetch_skipped: HashMap<String, HashSet<String>>,
 }
 
@@ -121,6 +137,8 @@ struct Shared {
     rebuild_gate: Arc<Semaphore>,
     diagnostics: Option<DiagnosticSink>,
     events: Option<Events>,
+    /// Called after a message body is downloaded. Must return quickly.
+    body_ready: Mutex<Option<BodyReadyHook>>,
     #[cfg(test)]
     connector: Mutex<Option<TestConnector>>,
     #[cfg(test)]
@@ -139,7 +157,9 @@ struct ProgressReporter {
 impl ProgressReporter {
     fn new(shared: &Shared, token: &Token) -> Self {
         Self {
-            events: (!token.prefetch).then(|| shared.events.clone()).flatten(),
+            events: (!(token.prefetch || token.background))
+                .then(|| shared.events.clone())
+                .flatten(),
             email_id: token.identity.message_id.clone(),
             last_emit: None,
             last_downloaded: 0,
@@ -391,12 +411,20 @@ impl BodyManager {
                 rebuild_gate: Arc::new(Semaphore::new(LOCAL_REBUILD_CONCURRENCY)),
                 diagnostics,
                 events: None,
+                body_ready: Mutex::new(None),
                 #[cfg(test)]
                 connector: Mutex::new(None),
                 #[cfg(test)]
                 ews_fetcher: Mutex::new(None),
             }),
             runtime,
+        }
+    }
+
+    /// Replaces the hook notified when a body download finishes.
+    pub(crate) fn set_body_ready_hook(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
+        if let Ok(mut slot) = self.shared.body_ready.lock() {
+            *slot = Some(Arc::new(hook));
         }
     }
 
@@ -581,6 +609,7 @@ impl BodyManager {
             .map_err(|_| internal())?
     }
 
+    #[cfg(test)]
     pub(crate) fn set_prefetch_enabled(
         &self,
         enabled: bool,
@@ -613,6 +642,43 @@ impl BodyManager {
         Ok(changed)
     }
 
+    pub(crate) fn set_auto_download(
+        &self,
+        bodies: bool,
+        attachments: bool,
+        revision: u64,
+    ) -> Result<bool, AppError> {
+        let service = self.shared.service.upgrade().ok_or_else(internal)?;
+        let mut service = crate::accounts::lock_service(&service);
+        let mut flights = self.shared.flights.lock().map_err(|_| internal())?;
+        if revision < flights.auto_download_revision {
+            return Ok(false);
+        }
+        flights.auto_download_revision = revision;
+        let attachments = bodies && attachments;
+        let changed = flights.auto_download_bodies != bodies
+            || flights.auto_download_attachments != attachments;
+        flights.auto_download_bodies = bodies;
+        flights.auto_download_attachments = attachments;
+        if !bodies {
+            for (_, (_, abort)) in flights.auto_accounts.drain() {
+                abort.abort();
+            }
+            flights.prefetch_skipped.clear();
+            let ids: Vec<_> = flights
+                .messages
+                .iter()
+                .filter(|(_, flight)| flight.token.background)
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in ids {
+                interrupt_prefetch(&mut service, &mut flights, &id)?;
+            }
+        }
+        Ok(changed && bodies)
+    }
+
+    #[cfg(test)]
     pub(crate) fn prefetch_inbox(
         self: &Arc<Self>,
         account_id: String,
@@ -621,7 +687,10 @@ impl BodyManager {
         let Ok(mut flights) = self.shared.flights.lock() else {
             return;
         };
-        if !flights.prefetch_enabled || flights.prefetch_accounts.contains_key(&account_id) {
+        if !flights.prefetch_enabled
+            || flights.prefetch_accounts.contains_key(&account_id)
+            || flights.auto_accounts.contains_key(&account_id)
+        {
             return;
         }
         let run_id = Uuid::new_v4();
@@ -657,6 +726,58 @@ impl BodyManager {
             .insert(account_id, (run_id, job.abort_handle()));
     }
 
+    /// Downloads missing bodies for one account, newest first. Attachments are
+    /// included only when that setting is on.
+    pub(crate) fn auto_download(
+        self: &Arc<Self>,
+        account_id: String,
+        mut on_cached: impl FnMut(Vec<String>) + Send + 'static,
+    ) {
+        let Ok(mut flights) = self.shared.flights.lock() else {
+            return;
+        };
+        if !flights.auto_download_bodies || flights.auto_accounts.contains_key(&account_id) {
+            return;
+        }
+        if let Some((_, abort)) = flights.prefetch_accounts.remove(&account_id) {
+            abort.abort();
+        }
+        let attachments = flights.auto_download_attachments;
+        let run_id = Uuid::new_v4();
+        let manager = self.clone();
+        let account = account_id.clone();
+        let job = self.runtime.spawn(async move {
+            struct Guard {
+                shared: Arc<Shared>,
+                account_id: String,
+                run_id: Uuid,
+            }
+            impl Drop for Guard {
+                fn drop(&mut self) {
+                    if let Ok(mut flights) = self.shared.flights.lock()
+                        && flights
+                            .auto_accounts
+                            .get(&self.account_id)
+                            .is_some_and(|(id, _)| *id == self.run_id)
+                    {
+                        flights.auto_accounts.remove(&self.account_id);
+                    }
+                }
+            }
+            let _guard = Guard {
+                shared: manager.shared.clone(),
+                account_id: account.clone(),
+                run_id,
+            };
+            manager
+                .download_missing(&account, attachments, &mut on_cached)
+                .await;
+        });
+        flights
+            .auto_accounts
+            .insert(account_id, (run_id, job.abort_handle()));
+    }
+
     fn is_prefetch_skipped(&self, account_id: &str, message_id: &str) -> bool {
         self.shared
             .flights
@@ -671,6 +792,7 @@ impl BodyManager {
             .unwrap_or(false)
     }
 
+    #[cfg(test)]
     async fn prefetch_recent(
         &self,
         account_id: &str,
@@ -750,6 +872,101 @@ impl BodyManager {
         }
     }
 
+    async fn download_missing(
+        &self,
+        account_id: &str,
+        mut attachments: bool,
+        on_cached: &mut (impl FnMut(Vec<String>) + Send),
+    ) {
+        const BATCH: u32 = 40;
+        let Some(service) = self.shared.service.upgrade() else {
+            return;
+        };
+        let mut pending_notify = Vec::new();
+        loop {
+            if let Ok(flights) = self.shared.flights.lock() {
+                if !flights.auto_download_bodies {
+                    break;
+                }
+                attachments = flights.auto_download_attachments;
+            }
+            let account = account_id.to_owned();
+            let service = service.clone();
+            let candidates = self
+                .runtime
+                .spawn_blocking(move || {
+                    let service = crate::accounts::lock_service(&service);
+                    let info = service.get(&account)?;
+                    if !info
+                        .connection
+                        .backend()
+                        .capabilities()
+                        .supports_on_demand_body
+                    {
+                        return Ok(Vec::new());
+                    }
+                    service.list_auto_download_candidates(&account, attachments, BATCH)
+                })
+                .await;
+            let Ok(Ok(candidates)) = candidates else {
+                break;
+            };
+            if candidates.is_empty() {
+                break;
+            }
+            let mut progressed = false;
+            let mut attempted_any = false;
+            for id in candidates {
+                if self.is_prefetch_skipped(account_id, &id) {
+                    continue;
+                }
+                if attempted_any && !PREFETCH_PACE.is_zero() {
+                    tokio::time::sleep(PREFETCH_PACE).await;
+                }
+                match self
+                    .register(
+                        id.clone(),
+                        ReadMode::AutoDownload { attachments },
+                        Instant::now(),
+                    )
+                    .await
+                {
+                    Ok(Some((waiter, _))) => {
+                        attempted_any = true;
+                        match wait_for_body(waiter).await {
+                            FlightOutcome::Ready => {
+                                progressed = true;
+                                pending_notify.push(id);
+                                if pending_notify.len() >= PREFETCH_NOTIFY_BATCH {
+                                    on_cached(std::mem::take(&mut pending_notify));
+                                }
+                            }
+                            FlightOutcome::PrefetchSkipped => continue,
+                            FlightOutcome::PrefetchAborted
+                            | FlightOutcome::RecordedFailure
+                            | FlightOutcome::PreservedFailure(_)
+                            | FlightOutcome::Err(_) => {
+                                progressed = false;
+                                break;
+                            }
+                        }
+                    }
+                    Ok(None) => continue,
+                    Err(_) => {
+                        progressed = false;
+                        break;
+                    }
+                }
+            }
+            if !progressed {
+                break;
+            }
+        }
+        if !pending_notify.is_empty() {
+            on_cached(pending_notify);
+        }
+    }
+
     /// Caller holds service after a successful account update. No new flight or
     /// blocking commit can race the reset, and failed account updates do not
     /// cancel a previously valid download.
@@ -760,6 +977,9 @@ impl BodyManager {
     ) -> Result<(), AppError> {
         let mut flights = self.shared.flights.lock().map_err(|_| internal())?;
         if let Some((_, abort)) = flights.prefetch_accounts.remove(account_id) {
+            abort.abort();
+        }
+        if let Some((_, abort)) = flights.auto_accounts.remove(account_id) {
             abort.abort();
         }
         flights.idle_sessions.remove(account_id);
@@ -806,6 +1026,9 @@ impl BodyManager {
         if let Some((_, abort)) = flights.prefetch_accounts.remove(account_id) {
             abort.abort();
         }
+        if let Some((_, abort)) = flights.auto_accounts.remove(account_id) {
+            abort.abort();
+        }
         flights.idle_sessions.remove(account_id);
         flights.prefetch_skipped.remove(account_id);
         flights.messages.retain(|_, flight| {
@@ -828,9 +1051,14 @@ impl BodyManager {
         let mut stopped = Vec::new();
         if let Ok(mut flights) = self.shared.flights.lock() {
             flights.prefetch_enabled = false;
+            flights.auto_download_bodies = false;
             flights.idle_sessions.clear();
             flights.prefetch_skipped.clear();
             for (_, (_, abort)) in flights.prefetch_accounts.drain() {
+                abort.abort();
+                stopped.push(abort);
+            }
+            for (_, (_, abort)) in flights.auto_accounts.drain() {
                 abort.abort();
                 stopped.push(abort);
             }
@@ -866,27 +1094,40 @@ fn register(
     let diagnostic_mode = match mode {
         ReadMode::Foreground | ReadMode::Full | ReadMode::ForceReload => BodyFetchMode::Foreground,
         ReadMode::CachedOnly => BodyFetchMode::Refresh,
-        ReadMode::Prefetch => BodyFetchMode::Prefetch,
+        ReadMode::Prefetch | ReadMode::AutoDownload { .. } => BodyFetchMode::Prefetch,
     };
     let mut flights = shared.flights.lock().map_err(|_| internal())?;
     let prefetch = mode == ReadMode::Prefetch;
+    let auto_attachments = matches!(mode, ReadMode::AutoDownload { attachments: true });
+    let auto = matches!(mode, ReadMode::AutoDownload { .. });
     let force_reload = mode == ReadMode::ForceReload;
-    let force_full = matches!(mode, ReadMode::Full | ReadMode::ForceReload);
-    if prefetch {
-        if !flights.prefetch_enabled
+    let force_full = matches!(mode, ReadMode::Full | ReadMode::ForceReload) || auto_attachments;
+    if prefetch || auto {
+        let enabled = if prefetch {
+            flights.prefetch_enabled
+        } else {
+            flights.auto_download_bodies
+        };
+        if !enabled
             || flights.messages.values().any(|flight| {
                 !flight.cached && flight.token.identity.account_id == identity.account_id
             })
         {
             return Err(AppError::new(ErrorCode::Conflict));
         }
+        let too_small_for_prefetch = prefetch
+            && identity
+                .size
+                .is_none_or(|size| size > PREFETCH_MAX_BYTES as u64);
+        let already_complete = service
+            .body_cache(&identity)?
+            .is_some_and(|cached| !auto_attachments || !cached.is_partial);
         if flights
             .prefetch_skipped
             .get(&identity.account_id)
             .is_some_and(|skipped| skipped.contains(id))
-            || identity
-                .size
-                .is_none_or(|size| size > PREFETCH_MAX_BYTES as u64)
+            || too_small_for_prefetch
+            || already_complete
             || !service
                 .get(&identity.account_id)?
                 .connection
@@ -926,7 +1167,9 @@ fn register(
             flight.interruptible = false;
             return Ok(Some((
                 flight.result.subscribe(),
-                flight.token.prefetch || (mode == ReadMode::Full && !flight.token.force_full),
+                flight.token.prefetch
+                    || flight.token.background
+                    || (mode == ReadMode::Full && !flight.token.force_full),
             )));
         }
     }
@@ -989,8 +1232,8 @@ fn register(
             (None, false)
         }
     } else {
-        let upgrading_partial =
-            mode == ReadMode::Full && cached.as_ref().is_some_and(|body| body.is_partial);
+        let upgrading_partial = (mode == ReadMode::Full || auto_attachments)
+            && cached.as_ref().is_some_and(|body| body.is_partial);
         if mode == ReadMode::Full
             && (cached.is_none() || upgrading_partial)
             && !service.body_can_fetch_remote(&identity)?
@@ -1033,7 +1276,7 @@ fn register(
                 drop(service);
                 metrics.emit(&shared, BodyFetchOutcome::Skipped, None);
             }
-            return if prefetch {
+            return if prefetch || auto {
                 Ok(None)
             } else {
                 Ok(Some((rx, false)))
@@ -1084,6 +1327,7 @@ fn register(
         id: Uuid::new_v4(),
         identity,
         prefetch,
+        background: auto,
         force_reload,
         force_full,
         preserve_ready_cache,
@@ -1139,7 +1383,7 @@ fn register(
         Flight {
             token,
             cached: is_cached,
-            interruptible: prefetch,
+            interruptible: prefetch || auto,
             result,
             abort: job.abort_handle(),
         },
@@ -1207,7 +1451,7 @@ fn is_per_message_prefetch_failure(code: BodyFailureCode) -> bool {
 }
 
 async fn fail(shared: &Arc<Shared>, token: &Token, code: BodyFailureCode) -> FlightOutcome {
-    if token.prefetch {
+    if token.prefetch || token.background {
         if let Err(error) = store(shared, token, move |service, identity| {
             service.body_prefetch_failed(identity, code)
         })
@@ -1511,6 +1755,7 @@ async fn run(
                     },
                     None,
                 );
+                notify_body_ready(&shared, &token.identity.message_id);
                 FlightOutcome::Ready
             }
             Err(error) if error.code == ErrorCode::NotFound => {
@@ -1528,6 +1773,13 @@ async fn run(
             metrics.process = process_started.elapsed();
             fail_and_emit(&shared, &token, code, metrics).await
         }
+    }
+}
+
+fn notify_body_ready(shared: &Shared, id: &str) {
+    let hook = shared.body_ready.lock().ok().and_then(|slot| slot.clone());
+    if let Some(hook) = hook {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hook(id)));
     }
 }
 

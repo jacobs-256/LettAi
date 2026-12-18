@@ -563,7 +563,7 @@ accountIds?: Array<string> | null,
  */
 focusedOnly?: boolean, };
 
-export type MailTag = { id: string, name: string, color: string, sortOrder: number, unreadCount: number, totalCount: number, createdAt: string, updatedAt: string, };
+export type MailTag = { id: string, name: string, color: string, showInSidebar: boolean, sortOrder: number, unreadCount: number, totalCount: number, createdAt: string, updatedAt: string, };
 
 export type MailRule = { id: string, name: string, enabled: boolean, matchMode: RuleMatch, accountIds: Array<string>, conditions: Array<RuleCondition>, actions: Array<RuleAction>, sortOrder: number, };
 
@@ -573,7 +573,9 @@ export type MailRuleRun = { ruleId: string, considered: number, matched: number,
 
 export type RuleCondition = { field: RuleField, operator: RuleOperator, value: string, };
 
-export type RuleAction = { "kind": "move", folderId: string, } | { "kind": "copy", folderId: string, } | { "kind": "delete" } | { "kind": "markRead" } | { "kind": "markUnread" } | { "kind": "star" } | { "kind": "unstar" };
+export type RuleMailbox = { accountId: string, remoteName: string, };
+
+export type RuleAction = { "kind": "move", folderId: string, mailbox?: RuleMailbox, } | { "kind": "copy", folderId: string, mailbox?: RuleMailbox, } | { "kind": "delete" } | { "kind": "markRead" } | { "kind": "markUnread" } | { "kind": "star" } | { "kind": "unstar" };
 
 export type RuleMatch = "any" | "all";
 
@@ -583,7 +585,7 @@ export type RuleOperator = "contains" | "notContains" | "is" | "isNot" | "begins
 
 export type CreateMailTagRequest = { name: string, color: string, };
 
-export type UpdateMailTagRequest = { id: string, name?: string, color?: string, };
+export type UpdateMailTagRequest = { id: string, name?: string, color?: string, showInSidebar?: boolean, };
 
 export type ReorderMailTagsRequest = { tagIds: Array<string>, };
 
@@ -740,7 +742,7 @@ export type DayActivity = {
 /**
  * RFC 3339 UTC; the requested day start, normalized.
  */
-start: string, received: number, };
+ start: string, received: number, sent: number, };
 
 export type OverviewContact = {
 /**
@@ -820,6 +822,16 @@ previousWeekComplete: boolean,
  */
 topContacts: Array<OverviewContact>, today: TodayActivity, };
 
+export type OverviewTagCount = { id: string,
+/**
+ * Untrusted text.
+ */
+name: string,
+/**
+ * `#` and six lowercase hex digits.
+ */
+color: string, count: number, };
+
 export type MailOverview = { newMail: NewMailOverview,
 /**
  * Starred unread messages, in the Starred view's scope.
@@ -859,6 +871,14 @@ codeCandidates: Array<CodeCandidate>,
  * Newest first, at most five inbox messages from the last seven days.
  */
 recentAttachments: Array<RecentAttachment>,
+/**
+ * Tags on mail received during the last seven local days, most first.
+ * Present only when the query sent `dayStarts`. Junk and Trash are left
+ * out; the rest matches the sidebar tag counts, including archived mail.
+ * At most twelve. Empty when none of that mail is tagged, or when
+ * `dayStarts` was omitted.
+ */
+tagWeek: Array<OverviewTagCount>,
 /**
  * Received, sent and contact statistics of the last two weeks; present
  * only when the query sent `dayStarts`.
@@ -1262,9 +1282,14 @@ export type SwipeAction = "none" | "read" | "archive" | "snooze" | "delete" | "s
 
 export type MailSettings = {
 /**
- * Fetch small, recently synced inbox messages before they are opened.
+ * After the message list syncs, download bodies in the background, newest first.
  */
-prefetchInboxBodies: boolean,
+autoDownloadBodies: boolean,
+/**
+ * While downloading bodies, also fetch attachments that would otherwise wait
+ * until the message is opened.
+ */
+autoDownloadAttachments: boolean,
 /**
  * Copy newly arrived, unambiguous verification codes to the system clipboard.
  * Independent of notification delivery; never cleans up the email.
@@ -2563,7 +2588,17 @@ summary: EmailSummarySettings,
 /**
  * Calendar event and task extraction in the reader.
  */
-actionItems: ActionItemSettings, };
+actionItems: ActionItemSettings,
+/**
+ * After a new message's content is downloaded, add matching tags the user
+ * already created. Off by default: it sends each new message to the model.
+ */
+autoTag: boolean,
+/**
+ * Messages received before this instant are left alone, so turning the
+ * switch on does not label mail that was already here.
+ */
+autoTagSince?: string, };
 
 export type ActionItemKind = "event" | "task";
 
@@ -2908,7 +2943,7 @@ export type E2eeMergeStrategy = "merge" | "preferRemote" | "preferLocal";
 
 export type E2eeSetupOrUnlockRequest = { passphrase: string, confirmMerge: E2eeMergeStrategy | null, };
 
-export type E2eeMergePreview = { vaultId: string, formatVersion: number, appVersion: string | null, sourceKind: E2eeDocumentSource | null, createdAtMs?: number, updatedAtMs: number, updatedByDevice: string, remoteAccountCount: number, remoteSignatureCount: number, remoteTemplateCount: number, remoteTagCount: number, remoteRuleCount: number, hasRemotePreferences: boolean, hasRemoteSecrets: boolean, passthroughRecordCount: number, duplicateAccountEmails: Array<string>, staleDeviceWarning: boolean, };
+export type E2eeMergePreview = { vaultId: string, formatVersion: number, appVersion: string | null, sourceKind: E2eeDocumentSource | null, createdAtMs?: number, updatedAtMs: number, updatedByDevice: string, remoteAccountCount: number, remoteSignatureCount: number, remoteTemplateCount: number, remoteTagCount: number, remoteRuleCount: number, remoteMailRuleCount: number, hasRemotePreferences: boolean, hasRemoteSecrets: boolean, passthroughRecordCount: number, duplicateAccountEmails: Array<string>, staleDeviceWarning: boolean, };
 
 export type E2eeSetupOrUnlockOutcome = { "state": "ready", status: E2eeSyncStatus, createdNewVault: boolean, recoveryKey?: E2eeRecoveryKey, } | { "state": "needsMergeConfirmation", preview: E2eeMergePreview, };
 

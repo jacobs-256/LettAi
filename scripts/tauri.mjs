@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureSigningIdentity, signDevelopmentBinary } from "./macos-dev-signing.mjs";
+import { ensureSigningIdentity, installDevelopmentApp, signDevelopmentBinary } from "./macos-dev-signing.mjs";
 
 const entry = fileURLToPath(import.meta.url);
 const root = resolve(import.meta.dirname, "..");
@@ -91,6 +91,7 @@ export function main(args = process.argv.slice(2)) {
     if (process.platform !== "darwin" || !args[1]) throw new Error("The signing runner requires a macOS development executable.");
     const binary = developmentBinary(args[1]);
     signDevelopmentBinary(binary);
+    process.stdout.write(`${installDevelopmentApp(binary)}\n`);
     return;
   }
   let cliArgs = args;

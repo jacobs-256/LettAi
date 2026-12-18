@@ -9,6 +9,7 @@ import {
   Archive03Icon,
   ArrowRight01Icon,
   AtSignIcon,
+  Calendar03Icon,
   Clock01Icon,
   Delete02Icon,
   File01Icon,
@@ -408,6 +409,12 @@ export function MailSidebar({ profileScopeKey, accounts, folders, loading, syncS
               <span>{t('mail:nowView')}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton isActive={highlighted?.kind === 'calendar'} onClick={() => onSelect({ kind: 'calendar' })}>
+              <HugeiconsIcon icon={Calendar03Icon} />
+              <span>{t('mail:calendarView')}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent ref={scroller} onScroll={updateFade} style={fadeMask(fade)}>
@@ -541,7 +548,7 @@ export function MailSidebar({ profileScopeKey, accounts, folders, loading, syncS
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {tags.length > 0 && (
+        {tags.filter((tag) => tag.showInSidebar).length > 0 && (
           <SidebarGroup data-slot="sidebar-tags-group" className="pr-0!">
             <SidebarGroupLabel className="flex items-center justify-between pr-1">
               <span>{t('mail:tagsGroup')}</span>
@@ -559,7 +566,7 @@ export function MailSidebar({ profileScopeKey, accounts, folders, loading, syncS
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {tags.map((tag) => {
+                {tags.filter((tag) => tag.showInSidebar).map((tag) => {
                   const active = highlighted?.kind === 'tag' && highlighted.tagId === tag.id
                   const tooltip = `${tag.name} · ${t('mail:tagTotalCount', { count: tag.totalCount })}`
                   const rowButton = (

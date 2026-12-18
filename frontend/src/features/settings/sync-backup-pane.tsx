@@ -5,7 +5,6 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Alert02Icon, CheckmarkCircle02Icon, CloudSyncIcon, Shield01Icon } from '@hugeicons/core-free-icons'
 import { ErrorNotice } from '@/components/error-notice'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -13,11 +12,9 @@ import type {
   E2eeBackendConfigInput,
   E2eeBackendKind,
   E2eeBackendSummary,
-  E2eeBackupImportOutcome,
   E2eeConnectionTestResult,
   E2eeMergePreview,
   E2eeMergeStrategy,
-  E2eePickedBackup,
   E2eeSyncCategories,
   E2eeSyncPhase,
   E2eeSyncStatus,
@@ -30,6 +27,7 @@ import type { LettaiClient } from '@/lib/lettai-client'
 import { e2eeSyncKeys, invalidateSyncedCaches } from '@/lib/query-client'
 import { recoveryKeyText } from '@/lib/recovery-key'
 import { cn } from '@/lib/utils'
+import { ConfigTransferSection, MergePreviewDetails, formatEpochMs } from './config-transfer'
 import { ProxyPasswordFields, ProxyRows } from './proxy-rows'
 import { formatServiceRouteSummary } from './route-summary'
 import { useSettings } from './settings-queries'
@@ -265,80 +263,6 @@ function formatSyncTime(iso: string | null): string | null {
   return date.toLocaleString()
 }
 
-function formatByteSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-}
-
-function formatEpochMs(ms: number | null | undefined): string | null {
-  if (ms == null || !Number.isFinite(ms) || ms <= 0) return null
-  return formatSyncTime(new Date(ms).toISOString())
-}
-
-function MergePreviewDetails({ preview }: { preview: E2eeMergePreview }) {
-  const { t } = useTranslation('settings')
-  const updatedTime = formatEpochMs(preview.updatedAtMs)
-  const sourceLabel =
-    preview.sourceKind === 'manualBackup'
-      ? t('syncBackup.sourceManualBackup')
-      : preview.sourceKind === 'safetySnapshot'
-        ? t('syncBackup.sourceSafetySnapshot')
-        : preview.sourceKind === 'cloudSync'
-          ? t('syncBackup.sourceCloudSync')
-          : null
-
-  return (
-    <div className="flex flex-col gap-2.5">
-      <div
-        data-testid="e2ee-preview-meta"
-        className="flex flex-col gap-1 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
-      >
-        <div className="flex flex-wrap items-center gap-1.5">
-          {sourceLabel && (
-            <span className="inline-flex items-center rounded-md bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground ring-1 ring-border/60">
-              {sourceLabel}
-            </span>
-          )}
-          <span>
-            {preview.appVersion
-              ? t('syncBackup.previewSourceAppVersion', {
-                  appVersion: preview.appVersion,
-                  formatVersion: preview.formatVersion,
-                })
-              : t('syncBackup.previewSourceFormatOnly', {
-                  formatVersion: preview.formatVersion,
-                })}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">
-          {updatedTime && <span>{t('syncBackup.previewUpdatedAt', { time: updatedTime })}</span>}
-          {preview.updatedByDevice && (
-            <span>{t('syncBackup.previewUpdatedByDevice', { device: preview.updatedByDevice })}</span>
-          )}
-        </div>
-      </div>
-
-      <ul className="space-y-1 rounded-lg bg-muted/50 px-3 py-2.5 text-xs">
-        <li>{t('syncBackup.previewAccounts', { count: preview.remoteAccountCount })}</li>
-        <li>{t('syncBackup.previewSignatures', { count: preview.remoteSignatureCount })}</li>
-        <li>{t('syncBackup.previewTemplates', { count: preview.remoteTemplateCount })}</li>
-        <li>{t('syncBackup.previewTags', { count: preview.remoteTagCount })}</li>
-        <li>{t('syncBackup.previewRules', { count: preview.remoteRuleCount })}</li>
-        {preview.hasRemoteSecrets && (
-          <li className="text-amber-700 dark:text-amber-300">{t('syncBackup.previewHasSecrets')}</li>
-        )}
-      </ul>
-
-      {preview.passthroughRecordCount > 0 && (
-        <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-          {t('syncBackup.previewPassthroughHint', { count: preview.passthroughRecordCount })}
-        </p>
-      )}
-    </div>
-  )
-}
-
 function ModalField({
   id,
   label,
@@ -453,22 +377,6 @@ export function SyncBackupPane({ client }: { client: LettaiClient }) {
   const [resetNextPass, setResetNextPass] = useState('')
   const [resetNextPassConfirm, setResetNextPassConfirm] = useState('')
   const [resetPassError, setResetPassError] = useState<unknown>(null)
-
-  // Local `.lettaibak` backup dialogs
-  const [exportDialogOpen, setExportDialogOpen] = useState(false)
-  const [exportPass, setExportPass] = useState('')
-  const [exportPassConfirm, setExportPassConfirm] = useState('')
-  const [exportIncludeSecrets, setExportIncludeSecrets] = useState(false)
-  const [exportError, setExportError] = useState<unknown>(null)
-  const [pickedBackup, setPickedBackup] = useState<E2eePickedBackup | null>(null)
-  // `.lettaibak` archives open with either their passphrase or their recovery key.
-  const [importUnlockMode, setImportUnlockMode] = useState<'passphrase' | 'recoveryKey'>('passphrase')
-  const [importPass, setImportPass] = useState('')
-  const [importRecoveryKey, setImportRecoveryKey] = useState('')
-  const [importPreview, setImportPreview] = useState<E2eeMergePreview | null>(null)
-  const [importStrategy, setImportStrategy] = useState<E2eeMergeStrategy>('merge')
-  const [importOutcome, setImportOutcome] = useState<E2eeBackupImportOutcome | null>(null)
-  const [importError, setImportError] = useState<unknown>(null)
 
   const updateCachedStatus = (next: E2eeSyncStatus) => {
     queryClient.setQueryData(e2eeSyncKeys.status(), next)
@@ -759,91 +667,6 @@ export function SyncBackupPane({ client }: { client: LettaiClient }) {
     onError: (err) => setActionError(err),
   })
 
-  const exportBackupMutation = useMutation({
-    mutationFn: () =>
-      client.e2eeBackupExport({
-        passphrase: exportPass,
-        includeSecrets: exportIncludeSecrets,
-      }),
-    onSuccess: (outcome) => {
-      setExportError(null)
-      setActionError(null)
-      if (outcome === 'saved') {
-        setExportDialogOpen(false)
-        setExportPass('')
-        setExportPassConfirm('')
-        setExportIncludeSecrets(false)
-        setNoticeText(t('syncBackup.backupExportedNotice'))
-      }
-    },
-    onError: (err) => setExportError(err),
-  })
-
-  const pickBackupMutation = useMutation({
-    mutationFn: () => client.e2eeBackupPick(),
-    onSuccess: (picked) => {
-      setActionError(null)
-      if (picked) {
-        setPickedBackup(picked)
-        // A second archive must not inherit the first one's unlock material.
-        setImportUnlockMode('passphrase')
-        setImportPass('')
-        setImportRecoveryKey('')
-        setImportPreview(null)
-        setImportStrategy('merge')
-        setImportOutcome(null)
-        setImportError(null)
-      }
-    },
-    onError: (err) => setActionError(err),
-  })
-
-  const importUnlock =
-    importUnlockMode === 'recoveryKey'
-      ? { recoveryKey: importRecoveryKey }
-      : { passphrase: importPass }
-
-  const previewBackupMutation = useMutation({
-    mutationFn: () => {
-      if (!pickedBackup) throw new Error('no backup selected')
-      return client.e2eeBackupPreview({
-        backupToken: pickedBackup.backupToken,
-        ...importUnlock,
-      })
-    },
-    onSuccess: (preview) => {
-      setImportError(null)
-      setActionError(null)
-      setImportPreview(preview)
-    },
-    onError: (err) => setImportError(err),
-  })
-
-  const importBackupMutation = useMutation({
-    mutationFn: () => {
-      if (!pickedBackup) throw new Error('no backup selected')
-      return client.e2eeBackupImport({
-        backupToken: pickedBackup.backupToken,
-        ...importUnlock,
-        strategy: importStrategy,
-      })
-    },
-    onSuccess: (outcome) => {
-      setImportError(null)
-      setActionError(null)
-      setImportOutcome(outcome)
-      setPickedBackup(null)
-      setImportPreview(null)
-      setImportUnlockMode('passphrase')
-      setImportPass('')
-      setImportRecoveryKey('')
-      setNoticeText(t('syncBackup.backupImportedNotice', { count: outcome.appliedRecords }))
-      invalidateSyncedCaches(queryClient)
-      void queryClient.invalidateQueries({ queryKey: e2eeSyncKeys.status() })
-    },
-    onError: (err) => setImportError(err),
-  })
-
   if (statusQuery.isError) {
     return <SettingsLoadError error={statusQuery.error} onRetry={() => void statusQuery.refetch()} />
   }
@@ -1072,39 +895,7 @@ export function SyncBackupPane({ client }: { client: LettaiClient }) {
         </div>
       )}
 
-      {/* Card 1: Local Encrypted `.lettaibak` Backup File (Desktop Native Dialogs) */}
-      {supports('nativeSaveDialog') && (
-        <SettingsGroup title={t('syncBackup.backupFileSection')}>
-          <SettingsRow
-            label={t('syncBackup.backupAllLabel')}
-            description={t('syncBackup.backupAllDesc')}
-          >
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={exportBackupMutation.isPending}
-                onClick={() => {
-                  setExportError(null)
-                  setExportDialogOpen(true)
-                }}
-              >
-                {t('syncBackup.exportShortButton')}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={pickBackupMutation.isPending}
-                onClick={() => pickBackupMutation.mutate()}
-              >
-                {t('syncBackup.restoreShortButton')}
-              </Button>
-            </div>
-          </SettingsRow>
-        </SettingsGroup>
-      )}
+      <ConfigTransferSection client={client} />
 
       {/* Card 2: Cloud Sync (Server + Auto Sync + Sync / Restore from Remote) */}
       <SettingsGroup
@@ -1331,10 +1122,7 @@ export function SyncBackupPane({ client }: { client: LettaiClient }) {
 
         {(status.accountsNeedingOauth.length > 0 ||
           status.accountsNeedingSecurityConfirmation.length > 0 ||
-          status.skippedAttachmentsCount > 0 ||
-          (importOutcome &&
-            (importOutcome.accountsNeedingOauth.length > 0 ||
-              importOutcome.accountsNeedingSecurityConfirmation.length > 0))) && (
+          status.skippedAttachmentsCount > 0) && (
           <div className="flex flex-col gap-2 py-3 text-xs">
             {status.accountsNeedingOauth.length > 0 && (
               <div className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-200">
@@ -2655,194 +2443,6 @@ export function SyncBackupPane({ client }: { client: LettaiClient }) {
         </DialogContent>
       </Dialog>
 
-      {/* Export Local Encrypted Backup Dialog */}
-      <Dialog
-        open={exportDialogOpen}
-        onOpenChange={(open) => {
-          if (!open && !exportBackupMutation.isPending) {
-            setExportDialogOpen(false)
-            setExportPass('')
-            setExportPassConfirm('')
-            setExportIncludeSecrets(false)
-            setExportError(null)
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('syncBackup.exportBackupLabel')}</DialogTitle>
-            <DialogDescription>{t('syncBackup.exportDialogDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3">
-            {exportError != null && <ErrorNotice message={errorText(exportError)} />}
-            <Input
-              type="password"
-              value={exportPass}
-              placeholder={t('syncBackup.backupPassphrasePlaceholder')}
-              autoComplete="off"
-              onChange={(e) => setExportPass(e.target.value)}
-            />
-            <Input
-              type="password"
-              value={exportPassConfirm}
-              placeholder={t('syncBackup.confirmPassphrasePlaceholder')}
-              autoComplete="off"
-              onChange={(e) => setExportPassConfirm(e.target.value)}
-            />
-            <label className="flex items-start gap-2 text-xs">
-              <Checkbox
-                checked={exportIncludeSecrets}
-                onCheckedChange={(checked) => setExportIncludeSecrets(checked === true)}
-              />
-              <span className="leading-relaxed text-muted-foreground">
-                {t('syncBackup.exportIncludeSecrets')}
-              </span>
-            </label>
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={exportBackupMutation.isPending}
-              onClick={() => {
-                setExportDialogOpen(false)
-                setExportPass('')
-                setExportPassConfirm('')
-                setExportIncludeSecrets(false)
-                setExportError(null)
-              }}
-            >
-              {t('syncBackup.cancel')}
-            </Button>
-            <Button
-              type="button"
-              disabled={exportBackupMutation.isPending || exportPass.length === 0 || exportPass !== exportPassConfirm}
-              onClick={() => exportBackupMutation.mutate()}
-            >
-              {t('syncBackup.exportBackupButton')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Import Local Encrypted Backup Dialog */}
-      <Dialog
-        open={pickedBackup !== null}
-        onOpenChange={(open) => {
-          if (!open && !previewBackupMutation.isPending && !importBackupMutation.isPending) {
-            setPickedBackup(null)
-            setImportUnlockMode('passphrase')
-            setImportPass('')
-            setImportRecoveryKey('')
-            setImportPreview(null)
-            setImportError(null)
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('syncBackup.importBackupLabel')}</DialogTitle>
-            <DialogDescription>
-              {pickedBackup
-                ? t('syncBackup.importFileMeta', {
-                    name: pickedBackup.fileName,
-                    size: formatByteSize(pickedBackup.sizeBytes),
-                  })
-                : ''}
-            </DialogDescription>
-          </DialogHeader>
-          {importError != null && <ErrorNotice message={errorText(importError)} />}
-          {!importPreview ? (
-            <div className="flex flex-col gap-3">
-              <SettingsSegmentedControl
-                ariaLabel={t('syncBackup.unlockModeLabel')}
-                value={importUnlockMode}
-                options={[
-                  { value: 'passphrase', label: t('syncBackup.passphraseLabel') },
-                  { value: 'recoveryKey', label: t('syncBackup.recoveryKey') },
-                ]}
-                onChange={(mode) => {
-                  setImportUnlockMode(mode)
-                  setImportError(null)
-                }}
-              />
-              {importUnlockMode === 'passphrase' ? (
-                <Input
-                  type="password"
-                  value={importPass}
-                  placeholder={t('syncBackup.backupPassphrasePlaceholder')}
-                  autoComplete="off"
-                  onChange={(e) => setImportPass(e.target.value)}
-                />
-              ) : (
-                <textarea
-                  aria-label={t('syncBackup.recoveryKey')}
-                  value={importRecoveryKey}
-                  placeholder={t('syncBackup.recoveryKeyPlaceholder')}
-                  autoComplete="off"
-                  spellCheck={false}
-                  rows={3}
-                  className="w-full resize-none rounded-lg border border-input bg-transparent px-3 py-2 font-mono text-[13px] leading-relaxed outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                  onChange={(e) => setImportRecoveryKey(e.target.value)}
-                />
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3 text-sm">
-              <MergePreviewDetails preview={importPreview} />
-              <SettingsSegmentedControl
-                ariaLabel={t('syncBackup.mergeStrategyLabel')}
-                value={importStrategy}
-                options={[
-                  { value: 'merge', label: t('syncBackup.strategyMerge') },
-                  { value: 'preferRemote', label: t('syncBackup.strategyPreferRemote') },
-                  { value: 'preferLocal', label: t('syncBackup.strategyPreferLocal') },
-                ]}
-                onChange={setImportStrategy}
-              />
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={previewBackupMutation.isPending || importBackupMutation.isPending}
-              onClick={() => {
-                setPickedBackup(null)
-                setImportUnlockMode('passphrase')
-                setImportPass('')
-                setImportRecoveryKey('')
-                setImportPreview(null)
-                setImportError(null)
-              }}
-            >
-              {t('syncBackup.cancel')}
-            </Button>
-            {!importPreview ? (
-              <Button
-                type="button"
-                disabled={
-                  previewBackupMutation.isPending ||
-                  (importUnlockMode === 'recoveryKey'
-                    ? importRecoveryKey.trim().length === 0
-                    : importPass.length === 0)
-                }
-                onClick={() => previewBackupMutation.mutate()}
-              >
-                {t('syncBackup.decryptPreviewButton')}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                disabled={importBackupMutation.isPending}
-                onClick={() => importBackupMutation.mutate()}
-              >
-                {t('syncBackup.confirmImportButton')}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </SettingsPage>
   )
 }

@@ -261,7 +261,7 @@ describe('command palette', () => {
   it('offers the same views as the top of the sidebar, before the folders', async () => {
     const { palette } = await openPalette()
     const jumps = within(palette).getAllByRole('option').map((option) => option.textContent ?? '')
-    const views = ['此刻', '收件箱', '未读', '星标', '草稿', '已发送', '已归档', '垃圾邮件', '已删除']
+    const views = ['此刻', '日历', '收件箱', '未读', '星标', '草稿', '已发送', '已归档', '垃圾邮件', '已删除']
     expect(jumps.filter((label) => views.includes(label))).toEqual(views)
     expect(jumps.indexOf('已删除')).toBeLessThan(jumps.findIndex((label) => label.includes(' · ')))
     // A server archive folder keeps its own name, apart from the local archive.

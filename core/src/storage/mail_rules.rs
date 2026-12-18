@@ -17,7 +17,7 @@ use crate::{
         SaveMailRuleRequest,
         rules::{
             self, MAX_ACTIONS, MAX_CONDITIONS, MAX_RULE_NAME_CHARS, MAX_RULE_VALUE_CHARS,
-            MAX_RULES, RuleMail,
+            MAX_RULES, RuleMail, RuleMailbox,
         },
     },
 };
@@ -26,7 +26,9 @@ use super::Storage;
 use super::messages::SyncTarget;
 use super::moves::MoveMode;
 
-const APPLY_LIMIT: u32 = 500;
+// Manual and opt-in historical runs cover every cached message in the rule's
+// account scope. `candidate_messages` still receives a bound for the SQL API.
+const APPLY_LIMIT: u32 = u32::MAX;
 const MAX_COPY_ATTEMPTS: u32 = 5;
 
 /// A copy the write-back worker should `UID COPY` without touching the original.
@@ -89,9 +91,11 @@ impl Storage {
                 return Err(AppError::validation("accountIds"));
             }
         }
-        for action in &request.actions {
+        let mut actions = request.actions.clone();
+        for action in &mut actions {
             if let Some(folder_id) = action_folder(action) {
                 self.validate_rule_folder(folder_id, &account_ids)?;
+                self.anchor_folder(action);
             }
         }
         let now = timestamp();
@@ -149,7 +153,7 @@ impl Storage {
                 match_mode_name(request.match_mode),
                 serde_json::to_string(&account_ids).map_err(|_| AppError::new(ErrorCode::Validation))?,
                 serde_json::to_string(&conditions).map_err(|_| AppError::new(ErrorCode::Validation))?,
-                serde_json::to_string(&request.actions).map_err(|_| AppError::new(ErrorCode::Validation))?,
+                serde_json::to_string(&actions).map_err(|_| AppError::new(ErrorCode::Validation))?,
                 sort_order,
                 now,
             ],
@@ -211,8 +215,8 @@ impl Storage {
         self.list_mail_rules()
     }
 
-    /// Runs one enabled or disabled rule on mail already stored. At most
-    /// [`APPLY_LIMIT`] messages are considered, newest first.
+    /// Runs one enabled or disabled rule on every matching-scope message already
+    /// stored, newest first.
     pub(crate) fn apply_saved_rule(
         &mut self,
         id: &str,
@@ -513,16 +517,19 @@ impl Storage {
                 RuleAction::MarkUnread => wake |= self.rule_flag(message_id, Some(false), None),
                 RuleAction::Star => wake |= self.rule_flag(message_id, None, Some(true)),
                 RuleAction::Unstar => wake |= self.rule_flag(message_id, None, Some(false)),
-                RuleAction::Copy { folder_id } => {
-                    wake |= self.enqueue_copy(message_id, account_id, folder_id)
-                }
-                RuleAction::Move { folder_id } => {
-                    if self.folder_account(folder_id).as_deref() != Some(account_id) {
+                RuleAction::Copy { folder_id, mailbox } => {
+                    let Some(target) = self.resolve_folder(account_id, folder_id, mailbox) else {
                         continue;
-                    }
+                    };
+                    wake |= self.enqueue_copy(message_id, account_id, &target)
+                }
+                RuleAction::Move { folder_id, mailbox } => {
+                    let Some(target) = self.resolve_folder(account_id, folder_id, mailbox) else {
+                        continue;
+                    };
                     match self.schedule_move(
                         &[message_id.to_owned()],
-                        folder_id,
+                        &target,
                         MoveMode::Partial,
                         Utc::now(),
                         Duration::zero(),
@@ -629,6 +636,127 @@ impl Storage {
             .is_ok_and(|inserted| inserted > 0)
     }
 
+    /// Fills the portable mailbox path so a backup can retarget the folder.
+    fn anchor_folder(&self, action: &mut RuleAction) {
+        let Some(folder_id) = action_folder(action).map(str::to_owned) else {
+            return;
+        };
+        let found = self
+            .db
+            .query_row(
+                "SELECT account_id, remote_name FROM folders WHERE id = ?1",
+                [folder_id],
+                |row| {
+                    Ok(RuleMailbox {
+                        account_id: row.get(0)?,
+                        remote_name: row.get(1)?,
+                    })
+                },
+            )
+            .optional();
+        let Ok(Some(mailbox)) = found else {
+            return;
+        };
+        match action {
+            RuleAction::Move { mailbox: slot, .. } | RuleAction::Copy { mailbox: slot, .. } => {
+                *slot = Some(mailbox);
+            }
+            _ => {}
+        }
+    }
+
+    /// Prefers the folder id when it still belongs to this account. Otherwise
+    /// follows the mailbox path saved for another computer.
+    fn resolve_folder(
+        &self,
+        account_id: &str,
+        folder_id: &str,
+        mailbox: &Option<RuleMailbox>,
+    ) -> Option<String> {
+        if self.folder_account(folder_id).as_deref() == Some(account_id) {
+            return Some(folder_id.to_owned());
+        }
+        let mailbox = mailbox.as_ref()?;
+        if !mailbox.account_id.is_empty() && mailbox.account_id != account_id {
+            return None;
+        }
+        self.db
+            .query_row(
+                "SELECT id FROM folders WHERE account_id = ?1 AND remote_name = ?2 LIMIT 1",
+                params![account_id, mailbox.remote_name],
+                |row| row.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub(crate) fn export_portable_mail_rules(&self) -> Result<Vec<MailRule>, AppError> {
+        let mut rules = self.list_mail_rules()?;
+        for rule in &mut rules {
+            for action in &mut rule.actions {
+                self.anchor_folder(action);
+            }
+        }
+        Ok(rules)
+    }
+
+    pub(crate) fn apply_synced_mail_rule(
+        &mut self,
+        rule: &MailRule,
+        now: &str,
+    ) -> Result<(), AppError> {
+        let name = clean_text(&rule.name, MAX_RULE_NAME_CHARS, "name")?;
+        if rule.conditions.is_empty() || rule.conditions.len() > MAX_CONDITIONS {
+            return Err(AppError::new(ErrorCode::SyncCorruptData));
+        }
+        if rule.actions.is_empty() || rule.actions.len() > MAX_ACTIONS {
+            return Err(AppError::new(ErrorCode::SyncCorruptData));
+        }
+        if Uuid::parse_str(&rule.id).is_err() {
+            return Err(AppError::new(ErrorCode::SyncCorruptData));
+        }
+        for condition in &rule.conditions {
+            clean_text(&condition.value, MAX_RULE_VALUE_CHARS, "value")?;
+        }
+        let created_at: String = self
+            .db
+            .query_row(
+                "SELECT created_at FROM mail_rules WHERE id = ?1",
+                [&rule.id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or_else(|| now.to_owned());
+        self.db.execute(
+            "INSERT INTO mail_rules (id, name, enabled, match_mode, account_ids, conditions, actions, sort_order, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name, enabled = excluded.enabled, match_mode = excluded.match_mode,
+                account_ids = excluded.account_ids, conditions = excluded.conditions, actions = excluded.actions,
+                sort_order = excluded.sort_order, updated_at = excluded.updated_at",
+            params![
+                rule.id,
+                name,
+                rule.enabled,
+                match_mode_name(rule.match_mode),
+                serde_json::to_string(&rule.account_ids).map_err(|_| AppError::new(ErrorCode::SyncCorruptData))?,
+                serde_json::to_string(&rule.conditions).map_err(|_| AppError::new(ErrorCode::SyncCorruptData))?,
+                serde_json::to_string(&rule.actions).map_err(|_| AppError::new(ErrorCode::SyncCorruptData))?,
+                rule.sort_order,
+                created_at,
+                now,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn delete_synced_mail_rule(&self, id: &str) -> Result<(), AppError> {
+        self.db
+            .execute("DELETE FROM mail_rules WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     fn folder_account(&self, folder_id: &str) -> Option<String> {
         self.db
             .query_row(
@@ -658,7 +786,7 @@ fn rule_applies(rule: &MailRule, account_id: &str) -> bool {
 
 fn action_folder(action: &RuleAction) -> Option<&str> {
     match action {
-        RuleAction::Move { folder_id } | RuleAction::Copy { folder_id } => Some(folder_id),
+        RuleAction::Move { folder_id, .. } | RuleAction::Copy { folder_id, .. } => Some(folder_id),
         _ => None,
     }
 }
@@ -894,6 +1022,7 @@ mod tests {
                 }],
                 actions: vec![RuleAction::Move {
                     folder_id: fixture.work.clone(),
+                    mailbox: None,
                 }],
             })
             .unwrap();
@@ -987,5 +1116,39 @@ mod tests {
                 .unwrap(),
             0
         );
+    }
+
+    #[test]
+    fn applying_a_saved_rule_scans_more_than_the_old_batch_size() {
+        let mut fixture = setup();
+        let rule = fixture
+            .service
+            .storage_mut()
+            .save_mail_rule(&SaveMailRuleRequest {
+                id: None,
+                name: "全部历史邮件".into(),
+                enabled: true,
+                match_mode: RuleMatch::Any,
+                account_ids: vec![],
+                conditions: vec![RuleCondition {
+                    field: RuleField::From,
+                    operator: RuleOperator::Contains,
+                    value: "shopify.com".into(),
+                }],
+                actions: vec![RuleAction::Star],
+            })
+            .unwrap();
+        let messages: Vec<_> = (1..=501)
+            .map(|uid| record(uid, "mailer@shopify.com"))
+            .collect();
+        fixture
+            .service
+            .store_message_batch(&fixture.inbox, &messages, 501)
+            .unwrap();
+
+        let (run, _) = fixture.service.apply_saved_rule(&rule.id).unwrap();
+        assert_eq!(run.considered, 501);
+        assert_eq!(run.matched, 501);
+        assert_eq!(hits(&fixture.db, &rule.id), 501);
     }
 }

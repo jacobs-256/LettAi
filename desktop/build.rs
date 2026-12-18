@@ -1,5 +1,17 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        // Debug builds also embed the usage strings. The dev runner launches an
+        // app bundle, which is what Calendar privacy actually records; this
+        // section covers a bare debug binary. Release bundles use Info.plist.
+        if std::env::var("PROFILE").as_deref() == Ok("debug") {
+            let usage = std::path::Path::new("macos/privacy-usage.plist");
+            println!("cargo:rerun-if-changed={}", usage.display());
+            let usage = std::fs::canonicalize(usage).expect("macos privacy usage plist");
+            println!(
+                "cargo:rustc-link-arg=-Wl,-sectcreate,__TEXT,__info_plist,{}",
+                usage.display()
+            );
+        }
         // Adds the foreground-presentation callback to the notification
         // delegate mac-notification-sys installs; see the file's header.
         let source = "src/notifications/foreground.m";
@@ -317,6 +329,15 @@ fn main() {
             "e2ee_backup_pick",
             "e2ee_backup_preview",
             "e2ee_backup_import",
+            "schedules_window",
+            "schedules_save_event",
+            "schedules_delete_event",
+            "schedules_subscribe",
+            "schedules_refresh",
+            "schedules_delete_source",
+            "schedules_set_visible",
+            "schedules_set_sync",
+            "schedules_import_macos",
         ]),
     ))
     .expect("failed to prepare the LettAi desktop host");

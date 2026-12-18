@@ -65,7 +65,7 @@ export function exampleSyncState(overrides: Partial<AccountSyncState> = {}): Acc
 }
 
 export function testClient(rows: Account[] = [], startup: StartupStatus = { state: 'ready', revision: 1 }) {
-  let preferences: import('@/generated/accounts').AppSettings = { profiles: { profiles: [], activeProfileId: null, shortcutSlots: [] }, general: { language: 'zh-CN', autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: DEFAULT_APPEARANCE, security: { remoteImages: 'ask', senderAvatars: false, trustedImageSenders: [], trustedImageDomains: [] }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: false, senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false } }, translation: { provider: null, microsoftRegion: '', route: { kind: 'inherit' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } }
+  let preferences: import('@/generated/accounts').AppSettings = { profiles: { profiles: [], activeProfileId: null, shortcutSlots: [] }, general: { language: 'zh-CN', autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: DEFAULT_APPEARANCE, security: { remoteImages: 'ask', senderAvatars: false, trustedImageSenders: [], trustedImageDomains: [] }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: false, senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false }, autoTag: false }, translation: { provider: null, microsoftRegion: '', route: { kind: 'inherit' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } }
   let networkProxyPasswordConfigured = false
   let settingsRevision = 0
   let autostart = { enabled: false, available: true }
@@ -262,6 +262,7 @@ export function testClient(rows: Account[] = [], startup: StartupStatus = { stat
       id: 'tag-1',
       name: request.name,
       color: request.color,
+      showInSidebar: true,
       sortOrder: 0,
       unreadCount: 0,
       totalCount: 0,
@@ -272,6 +273,7 @@ export function testClient(rows: Account[] = [], startup: StartupStatus = { stat
       id: request.id,
       name: request.name ?? 'Tag',
       color: request.color ?? '#2563eb',
+      showInSidebar: request.showInSidebar ?? true,
       sortOrder: 0,
       unreadCount: 0,
       totalCount: 0,
@@ -285,7 +287,16 @@ export function testClient(rows: Account[] = [], startup: StartupStatus = { stat
       processedCount: request.emailIds.length,
       skippedIds: [],
     })),
-    getMailOverview: vi.fn<LettaiClient['getMailOverview']>().mockResolvedValue({ newMail: { total: 0, accounts: [], latest: [], senders: [] }, starredUnread: 0, unreadSenders: [], verificationCodes: [], codeCandidates: [], recentAttachments: [], generatedAt: new Date(0).toISOString() }),
+    getMailOverview: vi.fn<LettaiClient['getMailOverview']>().mockResolvedValue({ newMail: { total: 0, accounts: [], latest: [], senders: [] }, starredUnread: 0, unreadSenders: [], verificationCodes: [], codeCandidates: [], recentAttachments: [], tagWeek: [], generatedAt: new Date(0).toISOString() }),
+    schedulesWindow: vi.fn<LettaiClient['schedulesWindow']>().mockResolvedValue({ sources: [], events: [], syncMinutes: 30 }),
+    schedulesSaveEvent: vi.fn<LettaiClient['schedulesSaveEvent']>().mockRejectedValue(new Error('unavailable')),
+    schedulesDeleteEvent: vi.fn<LettaiClient['schedulesDeleteEvent']>().mockResolvedValue(undefined),
+    schedulesSubscribe: vi.fn<LettaiClient['schedulesSubscribe']>().mockRejectedValue(new Error('unavailable')),
+    schedulesRefresh: vi.fn<LettaiClient['schedulesRefresh']>().mockRejectedValue(new Error('unavailable')),
+    schedulesDeleteSource: vi.fn<LettaiClient['schedulesDeleteSource']>().mockResolvedValue(undefined),
+    schedulesSetVisible: vi.fn<LettaiClient['schedulesSetVisible']>().mockResolvedValue(undefined),
+    schedulesSetSync: vi.fn<LettaiClient['schedulesSetSync']>().mockResolvedValue(undefined),
+    schedulesImportMacos: vi.fn<LettaiClient['schedulesImportMacos']>().mockResolvedValue('unsupported'),
     getEmail: vi.fn<LettaiClient['getEmail']>().mockRejectedValue(new Error('not found')),
     getConversation: vi.fn<LettaiClient['getConversation']>().mockRejectedValue(new Error('not found')),
     fetchBody: vi.fn<LettaiClient['fetchBody']>().mockRejectedValue(new Error('unavailable')),
