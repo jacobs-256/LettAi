@@ -176,7 +176,7 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
   const visibleIds = new Set(sources.filter((source) => source.visible !== false).map((source) => source.id))
   const events = (schedules.data?.events ?? []).filter((event) => visibleIds.has(event.sourceId))
   const reloadSchedules = () => queryClient.invalidateQueries({ queryKey: ['schedules'] })
-  const nextSync = nextSubscriptionSync(sources, syncMinutes, now)
+  const nextSync = nextSubscriptionSync(sources, syncMinutes)
   useEffect(() => {
     if (!settingsOpen) return
     setNow(Date.now())

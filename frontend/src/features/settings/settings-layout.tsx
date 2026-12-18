@@ -41,9 +41,9 @@ export function SettingsLoadError({ error, onRetry, message, actionLabel, disabl
 }
 
 /** Show a failed write beside the group that edited those settings. */
-export function SettingsSaveError<T extends object>({ update, fields, message }: {
+export function SettingsSaveError<T extends object | void>({ update, fields, message }: {
   update: { isError: boolean; error: unknown; variables?: T }
-  fields?: readonly (keyof T)[]
+  fields?: readonly (keyof T & string)[]
   message?: string
 }) {
   const { t } = useTranslation('settings')

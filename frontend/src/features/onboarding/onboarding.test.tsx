@@ -71,7 +71,7 @@ describe('Welcome Island onboarding', () => {
   it('opens a guide-only settings dialog instead of the full settings page', async () => {
     renderWorkbench(createMockClient({ seed: 'empty' }))
     expect(await screen.findByRole('heading', { level: 1, name: '欢迎使用 LettAi' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '设置', exact: true }))
+    await userEvent.click(screen.getByRole('button', { name: /^设置$/ }))
     const dialog = await screen.findByRole('dialog', { name: '设置' })
     expect(within(dialog).getByLabelText('语言')).toBeInTheDocument()
     expect(within(dialog).getByText('设为系统默认邮件应用')).toBeInTheDocument()
