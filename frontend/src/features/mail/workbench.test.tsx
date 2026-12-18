@@ -283,7 +283,7 @@ describe('workbench', () => {
 
     await screen.findByRole('button', { name: '开始使用' })
     await userEvent.click(screen.getByRole('button', { name: '设置' }))
-    const dialog = await screen.findByRole('region', { name: '设置' })
+    const dialog = await screen.findByRole('dialog', { name: '设置' })
     const select = await within(dialog).findByRole('combobox', { name: '关闭主窗口时' })
     expect(select).toHaveTextContent('关闭窗口并继续运行')
     expect(within(dialog).getByRole('switch', { name: '在菜单栏显示 LettAi' })).toBeChecked()

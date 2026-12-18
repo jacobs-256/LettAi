@@ -937,7 +937,8 @@ describe('mock mail overview', () => {
     expect(contacts).toContain('chen.xiao@example.com')
     // Never written to, however much mail it sends.
     expect(contacts).not.toContain('notifications@github.example')
-    await expect(client.getMailOverview({ since: null, dayStarts: dayStarts.slice(1) })).rejects.toMatchObject({ failure: { code: 'validation', field: 'dayStarts' } })
+    expect((await client.getMailOverview({ since: null, dayStarts: dayStarts.slice(1) })).activity?.days).toHaveLength(13)
+    await expect(client.getMailOverview({ since: null, dayStarts: dayStarts.slice(0, 1) })).rejects.toMatchObject({ failure: { code: 'validation', field: 'dayStarts' } })
     await expect(client.getMailOverview({ since: null, dayStarts: [...dayStarts].reverse() })).rejects.toMatchObject({ failure: { code: 'validation', field: 'dayStarts' } })
   })
 })
