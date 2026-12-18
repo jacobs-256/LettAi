@@ -14,7 +14,7 @@ import { supports } from '@/lib/host'
 import { mailKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 import { lunarCaption, lunarDateLine } from './calendar'
-import { formatSyncCountdown, nextSubscriptionSync } from './calendar-sync'
+import { formatSyncCountdown, nextSubscriptionSync } from './calendar-sync-time'
 import { EventDialog, SubscribeDialog } from './schedule-dialogs'
 
 type CalendarMode = 'day' | 'week' | 'month'
@@ -179,7 +179,6 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
   const nextSync = nextSubscriptionSync(sources, syncMinutes)
   useEffect(() => {
     if (!settingsOpen) return
-    setNow(Date.now())
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [settingsOpen])
@@ -252,7 +251,7 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <Popover open={settingsOpen} onOpenChange={(open) => { setSettingsOpen(open); if (open) setNow(Date.now()) }}>
             <PopoverTrigger render={<button type="button" aria-label={t('calendarSettings')} className="rounded-full bg-muted/70 p-2 text-foreground hover:bg-muted" />}>
               <HugeiconsIcon icon={Settings01Icon} className="size-4" />
             </PopoverTrigger>
