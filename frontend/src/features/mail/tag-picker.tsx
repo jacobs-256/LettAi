@@ -269,7 +269,7 @@ export function TagPickerPopover({
       {trigger ? (
         <PopoverTrigger render={trigger} />
       ) : (
-        <Tooltip key={disabled ? 'disabled' : hasAnyTag ? 'tagged' : 'untagged'}>
+        <Tooltip key={disabled ? 'disabled' : 'enabled'}>
           {disabled ? (
             <TooltipTrigger render={<span tabIndex={0} className="inline-flex rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" />}>
               <Button

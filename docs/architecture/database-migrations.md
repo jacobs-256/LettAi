@@ -284,6 +284,22 @@ frontend/src/features/startup/
 
 `0071_mail_rules.sql` 增加 `mail_rules`、`mail_rule_hits` 与 `message_copies`。规则、条件和操作都存在本机；命中记录避免同一条规则对同一封邮件再执行一次。`message_copies` 是 IMAP `UID COPY` 队列，不删除、也不改指向原邮件。这些表不进入端到端同步。
 
+### 自动打标签的处理记录
+
+`0073_message_auto_tags.sql` 新建 `message_auto_tags`。一行表示自动打标签已经考虑过这封邮件，避免同一封邮件再次询问模型。只保存 `message_id` 与 `attempted_at`，不保存模型回复或邮件文字。`message_id` 外键引用 `messages(id)` 并随邮件级联删除。不改已有表与数据，也不进入端到端同步。
+
+### 标签侧边栏显示
+
+`0074_mail_tag_sidebar_visibility.sql` 为 `mail_tags` 增加 `show_in_sidebar`，默认值为 `1`。用户可以在设置中的标签列表分别关闭左侧导航显示；标签及其邮件绑定仍然保留，并继续出现在标签选择器和设置列表中。该偏好随标签的端到端同步数据传输。
+
+### 日历订阅颜色
+
+`0075_calendar_schedules.sql` 新建 `calendar_sources` 与 `calendar_events`。一份来源可以是本机手写日程，也可以是一个 https 订阅；刷新订阅只替换该来源的日程。这些表不进入端到端同步。
+
+`0076_calendar_source_color.sql` 为 `calendar_sources` 增加 `color`，默认值为 `#d97706`。已有订阅和本机日程都使用这个默认色；之后新建的订阅保存用户选择的预设颜色。颜色只存在这台电脑上，不进入端到端同步。
+
+`0077_calendar_visibility.sql` 为 `calendar_sources` 增加 `visible`，默认显示。取消选择只是不在日历里画出该来源的日程，不删除已保存的内容。同时新建 `calendar_prefs`，用一行保存订阅同步周期，默认 30 分钟，只能是 1、5、30 或 60。这些数据不进入端到端同步。
+
 ## 4. 版本与执行规则
 
 ### 4.1 沿用 v1 记录格式

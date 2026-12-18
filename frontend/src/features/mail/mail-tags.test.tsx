@@ -19,6 +19,7 @@ function makeTag(overrides: Partial<MailTag> & Pick<MailTag, 'id' | 'name' | 'co
     totalCount: 0,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
+    showInSidebar: true,
     ...overrides,
   }
 }

@@ -24,6 +24,7 @@ mod read_pool;
 pub(crate) use read_pool::{DEFAULT_READ_POOL_SIZE, ReadServiceGuard, ReadServicePool};
 pub(crate) mod received_as;
 mod removal;
+mod schedules;
 pub(crate) mod sent_copies;
 mod signatures;
 mod snoozes;

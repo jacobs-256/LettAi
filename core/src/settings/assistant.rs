@@ -223,6 +223,14 @@ pub struct AssistantSettings {
     pub summary: EmailSummarySettings,
     /// Calendar event and task extraction in the reader.
     pub action_items: ActionItemSettings,
+    /// After a new message's content is downloaded, add matching tags the user
+    /// already created. Off by default: it sends each new message to the model.
+    pub auto_tag: bool,
+    /// Messages received before this instant are left alone, so turning the
+    /// switch on does not label mail that was already here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub auto_tag_since: Option<String>,
 }
 
 impl Default for AssistantSettings {
@@ -244,8 +252,23 @@ impl Default for AssistantSettings {
             read_html: false,
             summary: EmailSummarySettings::default(),
             action_items: ActionItemSettings::default(),
+            auto_tag: false,
+            auto_tag_since: None,
         }
     }
+}
+
+fn resolved_auto_tag_since(auto_tag: bool, since: Option<String>) -> Option<String> {
+    if !auto_tag {
+        return None;
+    }
+    if let Some(since) = since.filter(|value| {
+        let value = value.trim();
+        !value.is_empty() && chrono::DateTime::parse_from_rfc3339(value).is_ok()
+    }) {
+        return Some(since.trim().to_owned());
+    }
+    Some(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
 }
 
 fn canonical_accounts(ids: &[String]) -> Option<Vec<String>> {
@@ -302,6 +325,7 @@ impl AssistantSettings {
             return Err(AppError::validation("assistant.instructions"));
         }
         let summary = self.summary.normalized()?;
+        let auto_tag_since = resolved_auto_tag_since(self.auto_tag, self.auto_tag_since);
         Ok(Self {
             model,
             summary_model,
@@ -310,6 +334,7 @@ impl AssistantSettings {
             excluded_accounts,
             instructions,
             summary,
+            auto_tag_since,
             ..self
         })
     }
@@ -340,6 +365,7 @@ impl AssistantSettings {
                 .trim()
                 .to_owned(),
             summary: self.summary.sanitized(),
+            auto_tag_since: resolved_auto_tag_since(self.auto_tag, self.auto_tag_since.clone()),
             ..self
         }
     }
@@ -359,7 +385,8 @@ pub(super) fn repair_assistant(value: &mut serde_json::Value) {
                 >(v.clone())
                 .is_ok()
         }
-        "enabled" | "saveHistory" | "readHtml" => v.is_boolean(),
+        "enabled" | "saveHistory" | "readHtml" | "autoTag" => v.is_boolean(),
+        "autoTagSince" => v.is_null() || v.is_string(),
         "model" | "summaryModel" => {
             v.is_null() || serde_json::from_value::<AiModelRef>(v.clone()).is_ok()
         }

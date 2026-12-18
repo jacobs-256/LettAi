@@ -19,6 +19,8 @@ pub struct MailTag {
     pub id: String,
     pub name: String,
     pub color: String,
+    #[serde(default = "default_show_in_sidebar")]
+    pub show_in_sidebar: bool,
     #[ts(type = "number")]
     pub sort_order: i32,
     #[ts(type = "number")]
@@ -46,6 +48,13 @@ pub struct UpdateMailTagRequest {
     #[serde(default)]
     #[ts(optional)]
     pub color: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub show_in_sidebar: Option<bool>,
+}
+
+fn default_show_in_sidebar() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

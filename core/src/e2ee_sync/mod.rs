@@ -2340,6 +2340,13 @@ impl CloudSyncManager {
                         svc.storage().delete_e2ee_sync_record(&key)?;
                     }
                 }
+                for rule in svc.storage().export_portable_mail_rules()? {
+                    let key = format!("{}:{}", record_kinds::MAIL_RULE, rule.id);
+                    if !is_live_in_remote(&key) {
+                        svc.storage().delete_synced_mail_rule(&rule.id)?;
+                        svc.storage().delete_e2ee_sync_record(&key)?;
+                    }
+                }
                 for rule in svc.storage().export_synced_sender_rules()? {
                     let rec_id = crypto::hmac_record_id(
                         &meta_key,
@@ -3792,6 +3799,22 @@ mod integration_tests {
                 },
             )
             .unwrap();
+        src_svc
+            .storage_mut()
+            .save_mail_rule(&crate::mail::SaveMailRuleRequest {
+                id: None,
+                name: "商店".into(),
+                enabled: true,
+                match_mode: crate::mail::RuleMatch::Any,
+                account_ids: vec![],
+                conditions: vec![crate::mail::RuleCondition {
+                    field: crate::mail::RuleField::From,
+                    operator: crate::mail::RuleOperator::Contains,
+                    value: "shop.example".into(),
+                }],
+                actions: vec![crate::mail::RuleAction::MarkRead],
+            })
+            .unwrap();
 
         // 1. Export WITHOUT secrets
         let bak_no_sec = export_backup_bytes(
@@ -3827,6 +3850,7 @@ mod integration_tests {
         assert_eq!(preview.remote_account_count, 2);
         assert_eq!(preview.remote_tag_count, 1);
         assert_eq!(preview.remote_rule_count, 1);
+        assert_eq!(preview.remote_mail_rule_count, 1);
         assert!(!preview.has_remote_secrets);
 
         let (outcome, _, _) = import_backup_bytes(
@@ -3840,7 +3864,10 @@ mod integration_tests {
             E2eeMergeStrategy::Merge,
         )
         .unwrap();
-        assert!(outcome.applied_records >= 4);
+        assert!(outcome.applied_records >= 5);
+        let restored_rules = dst_svc.storage().list_mail_rules().unwrap();
+        assert_eq!(restored_rules.len(), 1);
+        assert_eq!(restored_rules[0].name, "商店");
 
         // Plaintext dangerous account MUST require local security confirmation!
         assert!(
@@ -4511,6 +4538,7 @@ mod integration_tests {
                 id: remote_tag.id.clone(),
                 name: Some("LocallyRenamed".into()),
                 color: Some("#ef4444".into()),
+                show_in_sidebar: None,
             },
             crate::events::MailChangeSource::User,
         )
@@ -5214,6 +5242,7 @@ mod integration_tests {
                         id: remote_tag_id.clone(),
                         name: "URGENT".into(),
                         color: "#dc2626".into(),
+                        show_in_sidebar: true,
                         sort_order: 2,
                     },
                     "2026-12-10T03:02:00.000Z",
@@ -5232,6 +5261,7 @@ mod integration_tests {
                         id: Uuid::new_v4().to_string(),
                         name: "BadColor".into(),
                         color: "not-a-color".into(),
+                        show_in_sidebar: true,
                         sort_order: 3,
                     },
                     "2026-12-10T03:02:01.000Z",

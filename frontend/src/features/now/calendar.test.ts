@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { holidayOn, lunarDate, solarTermDate, solarTermOn } from './calendar'
+import { holidayOn, lunarCaption, lunarDate, lunarDateLine, solarTermDate, solarTermOn } from './calendar'
 
 describe('solar terms', () => {
   it.each([
@@ -32,6 +32,20 @@ describe('solar terms', () => {
 describe('holidays', () => {
   it('reads the Chinese calendar in this runtime', () => {
     expect(lunarDate(new Date(2026, 1, 17))).toEqual({ month: 1, day: 1, leap: false })
+  })
+
+  it('captions a lunar month the way a calendar cell does', () => {
+    expect(lunarCaption(new Date(2026, 1, 17))).toBe('正月')
+    expect(lunarCaption(new Date(2026, 1, 18))).toBe('初二')
+    expect(lunarCaption(new Date(2026, 1, 26))).toBe('初十')
+    expect(lunarCaption(new Date(2026, 2, 8))).toBe('二十')
+    expect(lunarCaption(new Date(2026, 2, 9))).toBe('廿一')
+    expect(lunarCaption(new Date(2009, 5, 23))).toBe('闰五月')
+    expect(lunarCaption(new Date(2009, 5, 27))).toBe('初五')
+  })
+
+  it('writes the day-view lunar line with the year name', () => {
+    expect(lunarDateLine(new Date(2026, 11, 15))).toBe('丙午年冬月初七')
   })
 
   it.each([

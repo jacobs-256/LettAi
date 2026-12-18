@@ -112,7 +112,7 @@ macOS 单条保险库不受此限，但整体仍随账号数增长。Linux 的 S
 identifier "app.lettai.desktop.dev" and certificate leaf = H"<固定证书指纹>"
 ```
 
-二进制重新编译时 CDHash 可以改变，但该身份要求保持一致。`scripts/tauri.mjs` 向 macOS 的 Cargo 目标注入 runner，每次 debug 二进制运行前先签名并严格验证，覆盖首次启动和 Tauri watch 的自动重编译。`scripts/macos-dev-runner.sh` 先调用签名入口，成功后通过 shell `exec` 启动应用，保留 runner 的 PID，使 Tauri 重编译和退出时能终止实际应用，避免中间启动器遗留旧进程。直接绕过入口运行 Cargo 不属于这一保证范围。
+二进制重新编译时 CDHash 可以改变，但该身份要求保持一致。`scripts/tauri.mjs` 向 macOS 的 Cargo 目标注入 runner，每次 debug 二进制运行前先签名并严格验证，覆盖首次启动和 Tauri watch 的自动重编译。`scripts/macos-dev-runner.sh` 先调用签名入口，成功后把程序放进 `LettAi Dev.app`，再通过 shell `exec` 启动包内的可执行文件，保留 runner 的 PID，使 Tauri 重编译和退出时能终止实际应用，避免中间启动器遗留旧进程。应用包的 Info.plist 带有日历和提醒事项的用途说明，macOS 才会把开发版记入隐私权限。直接绕过入口运行 Cargo 不属于这一保证范围。
 
 签名身份目录限制为当前用户访问，并检查目录与文件所有者、拒绝符号链接；初始化有排他锁，损坏、缺失或过期的既有身份不会被自动替换。开发流程不接受 release 构建或自定义 runner，避免签名步骤被绕过。该本机证书只用于开发构建，不替代正式安装包签名。
 

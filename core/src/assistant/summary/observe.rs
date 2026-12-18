@@ -331,6 +331,7 @@ mod tests {
                 .map(|(i, received)| DayActivity {
                     start: day_start(i),
                     received: *received,
+                    sent: 0,
                 })
                 .collect(),
             received_last_week: days[7..].iter().sum(),
@@ -357,6 +358,7 @@ mod tests {
             verification_codes: vec![],
             code_candidates: vec![],
             recent_attachments: vec![],
+            tag_week: vec![],
             activity,
             generated_at: "2026-11-18T06:00:00.000Z".into(),
         }

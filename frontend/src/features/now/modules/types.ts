@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import type { Account, CategoryUnreadCounts, EmailSummary, Folder, OverviewActivity, OverviewCode, OverviewSender, RecentAttachment } from '@/generated/accounts'
+import type { Account, CategoryUnreadCounts, EmailSummary, Folder, OverviewActivity, OverviewCode, OverviewSender, OverviewTagCount, RecentAttachment } from '@/generated/accounts'
 import type { LettaiClient } from '@/lib/lettai-client'
 import type { VerificationCodes, ReadyVerificationCode } from '@/features/mail/use-verification-codes'
 import type { Mailbox } from '@/features/mail/mailbox'
 import type { EntranceMode } from '../motion'
 
 /** The modules the page knows (now-page.md 4.3); the registry lists them in this default order. */
-export type NowModuleId = 'attention' | 'codes' | 'drafts' | 'away' | 'inbox' | 'cleanup' | 'activity' | 'attachments'
+export type NowModuleId = 'attention' | 'codes' | 'drafts' | 'away' | 'inbox' | 'cleanup' | 'activity' | 'tags'
 
 /**
  * A module's zone sets the base of its score (act 300, flow 200, review 100); the automatic
@@ -32,6 +32,8 @@ export type NowData = {
   attachments: RecentAttachment[]
   /** Absent while the overview is missing. */
   activity: OverviewActivity | undefined
+  /** Tagged mail from the last seven local days, most first. */
+  tagWeek: OverviewTagCount[]
   /** The time away and the new mail it brought; `senders` are the ones who wrote most. */
   away: { sinceTime: number; ms: number; total: number; senders: OverviewSender[] }
   /** Senders of at least three unread inbox messages, most first. */

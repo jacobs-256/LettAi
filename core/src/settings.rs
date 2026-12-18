@@ -1561,8 +1561,11 @@ pub enum SwipeAction {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MailSettings {
-    /// Fetch small, recently synced inbox messages before they are opened.
-    pub prefetch_inbox_bodies: bool,
+    /// After the message list syncs, download bodies in the background, newest first.
+    pub auto_download_bodies: bool,
+    /// While downloading bodies, also fetch attachments that would otherwise wait
+    /// until the message is opened.
+    pub auto_download_attachments: bool,
     /// Copy newly arrived, unambiguous verification codes to the system clipboard.
     /// Independent of notification delivery; never cleans up the email.
     pub auto_copy_verification_codes: bool,
@@ -1589,10 +1592,22 @@ pub struct MailSettings {
     pub unread_counts_main_list_only: bool,
 }
 
+impl MailSettings {
+    /// Attachment download is not a separate pass. Keeping the flag set while
+    /// body download is off would turn attachments back on with the next enable.
+    fn without_orphan_attachments(mut self) -> Self {
+        if !self.auto_download_bodies {
+            self.auto_download_attachments = false;
+        }
+        self
+    }
+}
+
 impl Default for MailSettings {
     fn default() -> Self {
         Self {
-            prefetch_inbox_bodies: false,
+            auto_download_bodies: false,
+            auto_download_attachments: false,
             auto_copy_verification_codes: false,
             trash_verification_mail_after_copy: false,
             sync_window: SyncWindow::default(),
@@ -1818,7 +1833,7 @@ impl AppSettings {
         Ok(Self {
             general: self.general,
             network: self.network.normalized()?,
-            mail: self.mail,
+            mail: self.mail.without_orphan_attachments(),
             security: self.security.normalized()?,
             layout,
             notifications,
@@ -1878,7 +1893,8 @@ impl AppSettings {
                     window => window,
                 },
                 ..self.mail
-            },
+            }
+            .without_orphan_attachments(),
             general: if valid_language(&self.general.language) {
                 GeneralSettings {
                     download_directory: normalize_download_directory(
@@ -2176,6 +2192,15 @@ impl SettingsStore {
         Ok(self.patch_with_previous_security(patch)?.1)
     }
 
+    /// Turning automatic tagging on also turns on background body download, and
+    /// starts the "new mail" window at that moment. Later edits keep the window.
+    fn arm_auto_tag(previous_auto_tag: bool, settings: &mut AppSettings) {
+        if settings.assistant.auto_tag && !previous_auto_tag {
+            settings.mail.auto_download_bodies = true;
+            settings.assistant.auto_tag_since = None;
+        }
+    }
+
     /// Atomically applies `patch` under the store lock and returns both the prior
     /// [`SecuritySettings`] and the newly persisted [`SettingsSnapshot`].
     pub fn patch_with_previous_security(
@@ -2184,7 +2209,8 @@ impl SettingsStore {
     ) -> Result<(SecuritySettings, SettingsSnapshot), AppError> {
         let mut state = self.state.lock().map_err(|_| storage_error())?;
         let previous_security = state.settings.security.clone();
-        let settings = AppSettings {
+        let previous_auto_tag = state.settings.assistant.auto_tag;
+        let mut settings = AppSettings {
             general: match patch.general {
                 // Only the host's native folder picker may change the download
                 // directory; whatever a patch carries for it is ignored.
@@ -2235,8 +2261,9 @@ impl SettingsStore {
                 None => state.settings.profiles.clone(),
             },
             ai: state.settings.ai.clone(),
-        }
-        .normalized()?;
+        };
+        Self::arm_auto_tag(previous_auto_tag, &mut settings);
+        let settings = settings.normalized()?;
         write_file(&self.directory, &settings)?;
         *state = State {
             revision: state.revision.saturating_add(1),
@@ -2480,13 +2507,15 @@ impl SettingsStore {
         change: impl FnOnce(&mut AssistantSettings) -> Result<R, AppError>,
     ) -> Result<R, AppError> {
         let mut state = self.state.lock().map_err(|_| storage_error())?;
+        let previous_auto_tag = state.settings.assistant.auto_tag;
         let mut assistant = state.settings.assistant.clone();
         let result = change(&mut assistant)?;
-        let settings = AppSettings {
+        let mut settings = AppSettings {
             assistant,
             ..state.settings.clone()
-        }
-        .normalized()?;
+        };
+        Self::arm_auto_tag(previous_auto_tag, &mut settings);
+        let settings = settings.normalized()?;
         write_file(&self.directory, &settings)?;
         *state = State {
             revision: state.revision.saturating_add(1),
@@ -2502,7 +2531,8 @@ impl SettingsStore {
     /// before the in-memory copy changes, so a failed write leaves both untouched.
     pub fn update(&self, settings: AppSettings) -> Result<SettingsSnapshot, AppError> {
         let mut state = self.state.lock().map_err(|_| storage_error())?;
-        let settings = AppSettings {
+        let previous_auto_tag = state.settings.assistant.auto_tag;
+        let mut settings = AppSettings {
             general: GeneralSettings {
                 download_directory: state.settings.general.download_directory.clone(),
                 ..settings.general
@@ -2515,8 +2545,9 @@ impl SettingsStore {
                 ..settings.assistant.clone()
             },
             ..settings
-        }
-        .normalized()?;
+        };
+        Self::arm_auto_tag(previous_auto_tag, &mut settings);
+        let settings = settings.normalized()?;
         write_file(&self.directory, &settings)?;
         *state = State {
             revision: state.revision.saturating_add(1),
@@ -2634,7 +2665,8 @@ fn read_file(path: &Path, metadata: &fs::Metadata) -> Option<AppSettings> {
         if let Some(mail) = settings.get_mut("mail") {
             if let Some(mail) = mail.as_object_mut() {
                 for key in [
-                    "prefetchInboxBodies",
+                    "autoDownloadBodies",
+                    "autoDownloadAttachments",
                     "autoCopyVerificationCodes",
                     "trashVerificationMailAfterCopy",
                     "autoMarkAsRead",
@@ -2645,6 +2677,17 @@ fn read_file(path: &Path, metadata: &fs::Metadata) -> Option<AppSettings> {
                     if mail.get(key).is_some_and(|value| !value.is_boolean()) {
                         mail.remove(key);
                     }
+                }
+                // Attachments are not a separate job. A file that asks for them
+                // without body download would turn them back on the next time
+                // bodies are enabled.
+                if mail.get("autoDownloadBodies") != Some(&serde_json::Value::Bool(true))
+                    && mail.get("autoDownloadAttachments") == Some(&serde_json::Value::Bool(true))
+                {
+                    mail.insert(
+                        "autoDownloadAttachments".into(),
+                        serde_json::Value::Bool(false),
+                    );
                 }
                 for key in ["swipeLeft", "swipeRight"] {
                     if mail.get(key).is_some_and(|value| {

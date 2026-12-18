@@ -927,6 +927,42 @@ impl Storage {
         Ok(changed)
     }
 
+    /// Messages that still need a background download, newest first.
+    /// Junk and Trash are left until the user opens them. `include_partial`
+    /// also returns ready messages whose large attachments were deferred.
+    pub(crate) fn list_auto_download_candidates(
+        &self,
+        account_id: &str,
+        include_partial: bool,
+        limit: u32,
+    ) -> Result<Vec<String>, AppError> {
+        let mut statement = self.db.prepare(
+            "SELECT m.id
+             FROM messages m
+             JOIN folders f ON f.id = m.folder_id
+             WHERE m.account_id = ?1
+               AND m.remote_state = 'present'
+               AND f.selectable = 1
+               AND f.origin = 'remote'
+               AND f.role NOT IN ('junk', 'trash')
+               AND NOT EXISTS (SELECT 1 FROM message_deletions d WHERE d.message_id = m.id)
+               AND (
+                    m.body_state = 'missing'
+                    OR (?2 = 1 AND m.body_state = 'ready' AND EXISTS (
+                        SELECT 1 FROM message_bodies b
+                        WHERE b.message_id = m.id AND b.is_partial = 1
+                    ))
+               )
+             ORDER BY m.received_at DESC, m.id DESC
+             LIMIT ?3",
+        )?;
+        let rows = statement.query_map(
+            params![account_id, i64::from(include_partial), limit],
+            |row| row.get(0),
+        )?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+    }
+
     pub(crate) fn body_is_partial(&self, identity: &BodyIdentity) -> Result<bool, AppError> {
         if !current(&self.db, identity)? {
             return Err(AppError::new(ErrorCode::NotFound));

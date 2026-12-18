@@ -53,20 +53,37 @@ pub struct RuleCondition {
     pub value: String,
 }
 
+/// A folder named by the account and the server mailbox path, so a backup can
+/// find the same folder on another computer after that computer syncs mail.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RuleMailbox {
+    pub account_id: String,
+    pub remote_name: String,
+}
+
 /// One thing a matching message should have done to it.
 ///
 /// `move` and `copy` name a folder. A folder from another account is ignored
 /// when the rule runs, so one rule can name a destination per account.
+/// `mailbox` is the portable path used when `folder_id` belongs to another
+/// computer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum RuleAction {
     #[serde(rename_all = "camelCase")]
     Move {
         folder_id: String,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mailbox: Option<RuleMailbox>,
     },
     #[serde(rename_all = "camelCase")]
     Copy {
         folder_id: String,
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mailbox: Option<RuleMailbox>,
     },
     Delete,
     MarkRead,

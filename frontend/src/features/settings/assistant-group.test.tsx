@@ -72,7 +72,18 @@ describe('AI settings: assistant', () => {
     expect(screen.getByRole('combobox', { name: '发送邮件' })).toBeDisabled()
     expect(screen.getByRole('checkbox', { name: '工作邮箱' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('textbox', { name: '自定义指令' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: '自动为新邮件打标签' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('switch', { name: '启用助手' })).toBeEnabled()
+  })
+
+  it('turns on automatic tagging and says that downloading message content turns on too', async () => {
+    const { client } = await setup()
+    expect(await screen.findByText(/会同时打开「自动下载邮件内容」/)).toBeInTheDocument()
+    const tagging = screen.getByRole('switch', { name: '自动为新邮件打标签' })
+    expect(tagging).not.toBeChecked()
+    expect(tagging).toBeEnabled()
+    await userEvent.click(tagging)
+    await waitFor(() => expect(lastAssistantPatch(client)).toMatchObject({ autoTag: true }))
   })
 
   it('follows the default model, or saves a preset for a connection', async () => {

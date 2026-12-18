@@ -305,6 +305,44 @@ fn assert_ready(detail: &EmailDetail) {
 }
 
 #[tokio::test]
+async fn auto_download_is_opt_in_and_fetches_the_newest_missing_body() {
+    let mut fixture = fixture(&[Some(RAW.len() as u32)]);
+    fixture
+        .manager
+        .auto_download(fixture.account.id.clone(), |_| {
+            panic!("disabled auto download reported cached messages");
+        });
+    assert!(
+        fixture
+            .manager
+            .shared
+            .flights
+            .lock()
+            .unwrap()
+            .auto_accounts
+            .is_empty()
+    );
+    assert!(fixture.manager.set_auto_download(true, false, 1).unwrap());
+    let (cached, mut cached_ids) = mpsc::unbounded_channel();
+    fixture
+        .manager
+        .auto_download(fixture.account.id.clone(), move |ids| {
+            cached.send(ids).unwrap();
+        });
+    let request = connection(&mut fixture).await;
+    let (session, release, server) = session(1, 7, RAW).await;
+    assert!(request.send(Ok(session)).is_ok());
+    release.send(()).unwrap();
+    server.await.unwrap();
+    let ids = timeout(Duration::from_secs(3), cached_ids.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(ids, vec![fixture.messages[0].clone()]);
+    assert_eq!(state(&fixture, 0), BodyState::Ready);
+}
+
+#[tokio::test]
 async fn prefetch_is_opt_in_and_only_downloads_eligible_messages() {
     let mut fixture = fixture(&[
         Some(RAW.len() as u32),

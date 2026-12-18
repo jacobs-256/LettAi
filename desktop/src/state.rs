@@ -408,8 +408,9 @@ impl DesktopState {
                             snapshot.settings.mail.unread_counts_main_list_only,
                         );
                         let _ = core.set_sync_window(snapshot.settings.mail.sync_window);
-                        let _ = core.set_inbox_prefetch(
-                            snapshot.settings.mail.prefetch_inbox_bodies,
+                        let _ = core.set_auto_download(
+                            snapshot.settings.mail.auto_download_bodies,
+                            snapshot.settings.mail.auto_download_attachments,
                             snapshot.revision,
                         );
                     }

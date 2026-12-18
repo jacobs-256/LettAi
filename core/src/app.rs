@@ -130,8 +130,8 @@ pub use organize::{
 };
 pub use overview::{
     AccountMailCount, CodeCandidate, DayActivity, MailOverview, MailOverviewQuery, NewMailOverview,
-    OverviewActivity, OverviewCode, OverviewContact, OverviewSender, RecentAttachment,
-    TodayActivity,
+    OverviewActivity, OverviewCode, OverviewContact, OverviewSender, OverviewTagCount,
+    RecentAttachment, TodayActivity,
 };
 pub use snooze::SnoozeOutcome;
 pub use translation::{
@@ -1302,71 +1302,19 @@ impl LettaiCore {
             .mail_folders_with_options(account_id, self.unread_counts_main_list_only())
     }
 
-    /// Creates a folder on the account's IMAP server, then stores the fresh
-    /// folder list. `parent_id` nests it under a remote folder of that account.
-    /// POP3, the local container, Exchange and Graph are refused.
+    /// Creates a folder in the local folder projection and queues the IMAP
+    /// CREATE for the account writer. `parent_id` nests it under a remote folder.
     pub async fn create_server_folder(
         &self,
         account_id: &str,
         name: &str,
         parent_id: Option<&str>,
     ) -> Result<Folder, AppError> {
-        let (plan, remote_name) = {
-            let service = self.accounts()?;
-            let prepared = service.prepare_server_folder(account_id, name, parent_id)?;
-            let plan = service
-                .sync_plan(account_id)
-                .map_err(server_folder_plan_error)?;
-            if plan.mailbox_source_id != prepared.mailbox_source_id {
-                return Err(AppError::new(ErrorCode::Conflict));
-            }
-            (plan, prepared.remote_name)
-        };
-        let mut session = crate::imap::open_session(&plan.route, &plan.login)
-            .await
-            .map_err(server_folder_imap_error)?;
-        if let Err(error) = session.create_mailbox(&remote_name).await {
-            let _ = session.logout().await;
-            return Err(server_folder_imap_error(error));
-        }
-        if let Err(error) = session.subscribe_mailbox(&remote_name).await
-            && !matches!(error, crate::imap::ImapError::Rejected)
-        {
-            let _ = session.logout().await;
-            self.sync.restart(account_id);
-            return Err(server_folder_imap_error(error));
-        }
-        let listed = session.mail_folders().await;
-        let _ = session.logout().await;
-        let remote = match listed {
-            Ok(remote) => remote,
-            Err(error) => {
-                self.sync.restart(account_id);
-                return Err(server_folder_imap_error(error));
-            }
-        };
-        let records = crate::sync::folders::interpret(&remote);
-        let main_list_only = self.unread_counts_main_list_only();
-        let created = {
-            let mut service = self.accounts()?;
-            if !service.store_folders(account_id, &plan.mailbox_source_id, &records)? {
-                None
-            } else {
-                Some(service.folder_created_on_server(
-                    account_id,
-                    &plan.mailbox_source_id,
-                    &remote_name,
-                    main_list_only,
-                ))
-            }
-        };
-        // CREATE already happened. A later sync should see the folder even when
-        // this LIST could not be stored or did not contain the new name yet.
-        self.sync.restart(account_id);
-        match created {
-            None => Err(AppError::new(ErrorCode::Conflict)),
-            Some(result) => result,
-        }
+        let folder = self
+            .accounts()?
+            .enqueue_server_folder_create(account_id, name, parent_id)?;
+        self.sync.changes_waiting(account_id);
+        Ok(folder)
     }
 
     /// Creates a folder in the local container, which is created on demand.
@@ -1421,6 +1369,11 @@ impl LettaiCore {
             }
             (plan, sync_plan)
         };
+        if matches!(action, crate::mail::ServerFolderMessages::Empty) {
+            let removed = self.accounts()?.enqueue_server_folder_empty_delete(&plan)?;
+            self.sync.changes_waiting(&plan.account_id);
+            return Ok(removed);
+        }
         let target_name = plan.target_remote_name.clone();
         let kind = match &action {
             crate::mail::ServerFolderMessages::Empty => RemoveKind::Empty,
@@ -1644,18 +1597,33 @@ impl LettaiCore {
         self.bodies.refetch(email_id).await
     }
 
-    /// The desktop opts into warming its inbox cache through the same body manager.
-    pub fn set_inbox_prefetch(&self, enabled: bool, revision: u64) -> Result<bool, AppError> {
-        self.bodies.set_prefetch_enabled(enabled, revision)
+    /// The runtime the core's background work uses.
+    pub(crate) fn runtime_handle(&self) -> Handle {
+        self._closing.runtime.clone()
     }
 
-    /// Queue a bounded pass for a successfully synced desktop account.
-    pub fn request_inbox_prefetch(
+    /// Notified after a message body is downloaded. The hook must return quickly.
+    pub fn on_body_downloaded(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
+        self.bodies.set_body_ready_hook(hook);
+    }
+
+    /// Enables background body downloads. Returns whether a pass should start.
+    pub fn set_auto_download(
+        &self,
+        bodies: bool,
+        attachments: bool,
+        revision: u64,
+    ) -> Result<bool, AppError> {
+        self.bodies.set_auto_download(bodies, attachments, revision)
+    }
+
+    /// Queue a newest-first body download for one synced account.
+    pub fn request_auto_download(
         &self,
         account_id: String,
         on_cached: impl FnMut(Vec<String>) + Send + 'static,
     ) {
-        self.bodies.prefetch_inbox(account_id, on_cached);
+        self.bodies.auto_download(account_id, on_cached);
     }
 
     /// Blocking variant of [`Self::fetch_body`] for the shared tool layer,
@@ -2234,6 +2202,84 @@ impl LettaiCore {
 
     pub fn templates_state(&self) -> Result<crate::TemplatesState, AppError> {
         self.accounts()?.templates_state()
+    }
+
+    pub fn schedule_window(
+        &self,
+        range: crate::schedules::ScheduleRange,
+    ) -> Result<crate::schedules::ScheduleWindow, AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.schedule_window(range)
+    }
+
+    pub fn save_schedule_event(
+        &self,
+        request: crate::schedules::SaveScheduleEvent,
+    ) -> Result<crate::schedules::ScheduleEvent, AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.save_schedule_event(request)
+    }
+
+    pub fn delete_schedule_event(&self, id: &str) -> Result<(), AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.delete_schedule_event(id)
+    }
+
+    pub fn calendar_subscription_url(&self, id: &str) -> Result<String, AppError> {
+        self.accounts()?.calendar_subscription_url(id)
+    }
+
+    pub fn subscribe_calendar(
+        &self,
+        url: &str,
+        name: Option<String>,
+        color: &str,
+        ics: &str,
+    ) -> Result<crate::schedules::ScheduleSource, AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.subscribe_calendar(url, name, color, ics)
+    }
+
+    pub fn refresh_calendar(
+        &self,
+        id: &str,
+        ics: &str,
+    ) -> Result<crate::schedules::ScheduleSource, AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.refresh_calendar(id, ics)
+    }
+
+    pub fn import_macos_calendar(
+        &self,
+        events: Vec<crate::schedules::ImportedCalendarEvent>,
+    ) -> Result<crate::schedules::ScheduleSource, AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.import_macos_calendar(events)
+    }
+
+    pub fn note_macos_calendar_error(&self) -> Result<(), AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.note_macos_calendar_error()
+    }
+
+    pub fn delete_calendar_source(&self, id: &str) -> Result<(), AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.delete_calendar_source(id)
+    }
+
+    pub fn set_calendar_visible(&self, id: &str, visible: bool) -> Result<(), AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.set_calendar_visible(id, visible)
+    }
+
+    pub fn set_calendar_sync_minutes(&self, minutes: u32) -> Result<(), AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.set_calendar_sync_minutes(minutes)
+    }
+
+    pub fn note_calendar_error(&self, id: &str) -> Result<(), AppError> {
+        let mut accounts = self.accounts()?;
+        accounts.note_calendar_error(id)
     }
 
     pub fn save_template(

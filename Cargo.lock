@@ -3872,7 +3872,7 @@ dependencies = [
 
 [[package]]
 name = "lettai-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "ammonia",
  "argon2",
@@ -3938,7 +3938,7 @@ dependencies = [
 
 [[package]]
 name = "lettai-desktop"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -3990,7 +3990,7 @@ dependencies = [
 
 [[package]]
 name = "lettai-host-rpc"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "lettai-core",
  "serde",
@@ -4001,7 +4001,7 @@ dependencies = [
 
 [[package]]
 name = "lettai-mcp-bridge"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "lettai-core",
  "lettai-mcp-server",
@@ -4013,7 +4013,7 @@ dependencies = [
 
 [[package]]
 name = "lettai-mcp-server"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "getrandom 0.3.4",
  "lettai-core",
@@ -4029,7 +4029,7 @@ dependencies = [
 
 [[package]]
 name = "lettai-server"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "argon2",
  "axum",

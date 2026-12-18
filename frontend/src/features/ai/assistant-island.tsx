@@ -281,10 +281,11 @@ function WidthHandle({ width, onResize, onCommit }: {
 }
 
 /**
- * The assistant's own island beside the mail (ai-chat-ui.md 5.1). It shows the shared conversation (the
- * same one as the Now page) and offers what is on screen as the context of the next message: a chip
- * above the input that can be dismissed for as long as the view stays the same. Esc inside stops a reply
- * and never closes the mail beside it; the island closes with its button or Cmd/Ctrl+J.
+ * The assistant's own island beside the mail (ai-chat-ui.md 5.1). An open email has its own conversation;
+ * the shared one (the same thread as the Now page) is used for anything else. The next message is offered
+ * what is on screen: a chip above the input that can be dismissed for as long as the view stays the same.
+ * Esc inside stops a reply and never closes the mail beside it; the island closes with its button or
+ * Cmd/Ctrl+J.
  *
  * `overlay` floats it over the mail island when the window is too narrow for both side by side.
  */
@@ -330,6 +331,14 @@ function AssistantIslandView({ client, chat, service, view, width, overlay, onWi
 
   const key = viewKey(view)
   const activeView = view && key !== dismissed ? view : null
+  // One thread per open email, applied before paint so the island never flashes another mail's
+  // conversation. Closing the island (or leaving the email) puts the shared thread back.
+  const emailScope = view?.context.type === 'email' ? view.context.emailId : null
+  const adoptScope = chat.adoptScope
+  useLayoutEffect(() => {
+    adoptScope(emailScope)
+    return () => { adoptScope(null) }
+  }, [adoptScope, emailScope])
   const messages = chat.messages
   const { attach, node: scroller, atBottom, scrollToBottom, onScroll, onWheel } = useStickToBottom(messages, { reduced })
 

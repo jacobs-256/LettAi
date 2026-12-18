@@ -99,6 +99,8 @@ import { clearRemovedAccount } from './account-removal'
 import { useDesktopActions } from '@/features/lifecycle/use-desktop-actions'
 import { invokeAppMenuCommand, menuModalSelector, useAppMenuCommands } from '@/features/app-menu/commands'
 import { NowPage } from '@/features/now/now-page'
+import { CalendarPage } from '@/features/now/calendar-page'
+import { CalendarSync } from '@/features/now/calendar-sync'
 import { OnboardingStage, type OnboardingAct, type OnboardingMode } from '@/features/onboarding/onboarding-stage'
 import { hasOnboardingPreviewParam, isOnboardingCompleted, markOnboardingCompleted } from '@/features/onboarding/onboarding-storage'
 import { AssistantChatProvider } from '@/features/ai/assistant-chat-provider'
@@ -285,12 +287,14 @@ export function Workbench({ client }: { client: LettaiClient }) {
   const setReaderCollapsed = setReaderChoice // stable, so effects may use it
   // The Now page replaces the panels; coming back mounts them anew, and they follow the state again.
   const nowPage = mailbox.kind === 'now'
+  const calendarPage = mailbox.kind === 'calendar'
+  const replacesMail = nowPage || calendarPage
   useLayoutEffect(() => {
     const reader = readerPanel.current
-    if (!layoutReady || !reader || nowPage || singlePane) return
+    if (!layoutReady || !reader || replacesMail || singlePane) return
     if (readerCollapsed && !reader.isCollapsed()) reader.collapse()
     else if (!readerCollapsed && reader.isCollapsed()) reader.expand()
-  }, [layoutReady, readerCollapsed, readerPanel, nowPage, singlePane])
+  }, [layoutReady, readerCollapsed, readerPanel, replacesMail, singlePane])
   // Each change is handed over as it happens; the debounce keeps only the last. Comparing
   // with the saved value here would let an earlier queued value win after a quick toggle back.
   useEffect(() => {
@@ -385,8 +389,8 @@ export function Workbench({ client }: { client: LettaiClient }) {
   const composeActions = useRef<ReturnType<typeof useComposeActions> | null>(null)
   const inline = useInlineComposer(client, {
     onShow: () => {
-      if (readerCollapsed && (!singleReading || (!nowPage && !singlePane))) setReaderChoice(false)
-      setMailbox((current) => current.kind === 'now' ? INITIAL_MAILBOX : current)
+      if (readerCollapsed && (!singleReading || (!replacesMail && !singlePane))) setReaderChoice(false)
+      setMailbox((current) => current.kind === 'now' || current.kind === 'calendar' ? INITIAL_MAILBOX : current)
     },
     onContinue: (draftId) => void composeActions.current?.openDraft(draftId),
   })
@@ -396,7 +400,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
   // and stays put if that fails. The Now page has no reader, so it waits for the save.
   const showMailbox = useCallback((next: Mailbox) => {
     if (inline.draftId() === null) return switchMailbox(next)
-    if (next.kind === 'now') {
+    if (next.kind === 'now' || next.kind === 'calendar') {
       void leaveInline().then((ok) => { if (ok) switchMailbox(next) })
       return
     }
@@ -571,7 +575,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
   const explicitLocalFolder = activeMailbox.kind === 'folder' && activeMailbox.folder.origin === 'local'
   const workspaceAccountIds = explicitLocalFolder ? null : profileAccountIds
   const openMode = settingsQuery.data?.settings.compose.openMode ?? 'window'
-  const inlineShown = inline.current !== null && !nowPage
+  const inlineShown = inline.current !== null && !replacesMail
   const sourceIdentity = JSON.stringify([
     activeProfileId,
     serverArchive ? serverFolders.map(({ id }) => id).sort() : null,
@@ -1813,8 +1817,8 @@ export function Workbench({ client }: { client: LettaiClient }) {
     selectAll: { run: selectionActions.onSelectAll, enabled: !menuBlocked && selectableListVisible && !selectionActions.busy },
     toggleReader: {
       run: () => setReaderCollapsed(!readerCollapsed),
-      enabled: !menuBlocked && accounts.length > 0 && layoutReady && !nowPage && !singlePane,
-      checked: !nowPage && !readerHidden,
+      enabled: !menuBlocked && accounts.length > 0 && layoutReady && !replacesMail && !singlePane,
+      checked: !replacesMail && !readerHidden,
     },
     toggleAssistant: {
       run: () => {
@@ -2253,8 +2257,8 @@ export function Workbench({ client }: { client: LettaiClient }) {
     showBlocked: senderRules.blockedCount > 0 || blockedView,
     onRefresh: (accountId: string) => client.refreshSync(accountId),
     onChangeAccountColor: changeAccountColor,
-    client,
-    onFoldersChanged: refreshAccounts,
+     client,
+     onFoldersChanged: refreshAccounts,
     onMarkScopeRead: requestScopedMarkRead,
     onEmptyFolder: (folder: Folder) => {
       const open = openedSummaryRef.current
@@ -2268,6 +2272,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
 
   return (
     <>
+      <CalendarSync client={client} />
       {/* The assistant conversation lives here, above the views, so it survives leaving the Now page. */}
       <AssistantChatProvider client={client}>
       <AvatarSourceProvider client={client} enabled={senderAvatars}>
@@ -2383,7 +2388,9 @@ export function Workbench({ client }: { client: LettaiClient }) {
           translation={mailView && !selecting && !readerHidden && !inlineShown && translation?.available ? translation : null}
         />
         )}</ReaderAddons>
-        {activeMailbox.kind === 'now' && layoutReady ? (
+        {activeMailbox.kind === 'calendar' && layoutReady ? (
+          <CalendarPage client={client} accountIds={profileAccountIds} weekStartsOn="sunday" />
+        ) : activeMailbox.kind === 'now' && layoutReady ? (
           <ReaderAddons slots={addons}>{({ verification }) => (
           <NowPage
             client={client}
@@ -2790,7 +2797,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
         </ResizablePanelGroup>
         )}
         {/* The Now page has no reader to fold. */}
-        {accounts.length > 0 && !nowPage && !singlePane && <ReaderToggle collapsed={readerCollapsed} onToggle={toggleReader} />}
+        {accounts.length > 0 && !replacesMail && !singlePane && <ReaderToggle collapsed={readerCollapsed} onToggle={toggleReader} />}
         {capsuleShown && <AssistantCapsule view={assistantView} onOpen={openAssistant} facts={capsuleFacts} onAsk={askAssistant} />}
         <div className="absolute inset-0 z-30 empty:hidden">{settingsPane}{accountsPane}</div>
       </ShellLayout>

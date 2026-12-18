@@ -34,6 +34,7 @@ describe('mail rail', () => {
     const composeIndex = names.findIndex((name) => name.startsWith('写邮件'))
     expect(composeIndex).toBe(0)
     expect(names[composeIndex + 1]).toBe('此刻')
+    expect(names[composeIndex + 2]).toBe('日历')
     expect(screen.getByRole('banner')).toContainElement(screen.getByRole('button', { name: '切换邮箱分组，当前为全部账号' }))
     await userEvent.click(rail.getByRole('button', { name: '此刻' }))
     expect(rail.getByRole('button', { name: '此刻' })).toHaveAttribute('aria-current', 'page')

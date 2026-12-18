@@ -239,6 +239,39 @@ export function AppearancePane({ client }: { client: LettaiClient }) {
   )
 }
 
+/** Theme, accent, and mail color. Used by the onboarding settings popup. */
+export function AppearanceColorSettings({ client }: { client: LettaiClient }) {
+  useTranslation()
+  const settings = useSettings(client)
+  const update = useUpdateAppearance(client)
+  const mailThemeOptions: { value: MailTheme; label: string }[] = [
+    { value: 'follow', label: t('settings:mailThemeFollow') },
+    { value: 'light', label: t('settings:mailThemeLight') },
+  ]
+  if (settings.isPending) {
+    return <Delayed><div className="flex justify-center p-10"><Spinner className="size-5 text-muted-foreground" /></div></Delayed>
+  }
+  if (settings.isError) return <SettingsLoadError error={settings.error} onRetry={() => void settings.refetch()} disabled={settings.isFetching} />
+  const appearance = settings.data.settings.appearance
+  return (
+    <SettingsGroup title={t('settings:color')}>
+      <ThemeChoice value={appearance.theme} onChange={(theme) => update.mutate({ theme })} />
+      <SettingsRow label={t('settings:accent')}>
+        <AccentChoice value={appearance.accentColor} onChange={(accentColor) => update.mutate({ accentColor })} />
+      </SettingsRow>
+      <SettingsRow label={t('settings:mailDarkMode')} description={t('settings:mailDarkModeDescription')}>
+        <SettingsSegmentedControl
+          ariaLabel={t('settings:mailDarkMode')}
+          value={appearance.mailTheme}
+          options={mailThemeOptions}
+          onChange={(mailTheme) => update.mutate({ mailTheme })}
+        />
+      </SettingsRow>
+      <SettingsSaveError update={update} fields={['theme', 'mailTheme', 'accentColor']} message={t('settings:saveFailed')} />
+    </SettingsGroup>
+  )
+}
+
 function ThemeChoice({ value, onChange }: { value: ThemeMode; onChange: (theme: ThemeMode) => void }) {
   useTranslation()
   const labelId = useId()

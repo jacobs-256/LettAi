@@ -12,12 +12,8 @@ use ts_rs::TS;
 use super::{OverviewScope, timestamp};
 use crate::{AppError, accounts::AccountService, accounts::messages::normalized_time};
 
-/// Day starts a query must send: the previous seven days and the last seven.
-pub const ACTIVITY_DAYS: usize = 14;
 /// Most contacts listed.
 pub const OVERVIEW_CONTACTS: usize = 3;
-/// The first day of the last seven.
-const LAST_WEEK: usize = ACTIVITY_DAYS - 7;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +56,8 @@ pub struct DayActivity {
     /// RFC 3339 UTC; the requested day start, normalized.
     pub start: String,
     pub received: u32,
+    /// Messages in the unified Sent view during the same interval.
+    pub sent: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
@@ -83,14 +81,14 @@ pub struct TodayActivity {
     pub unread: u32,
 }
 
-/// Exactly [`ACTIVITY_DAYS`] valid, strictly ascending instants, the last not
-/// after `now`; returned normalized.
+/// At least two valid, strictly ascending instants, the last not after `now`;
+/// returned normalized. The final interval ends at `now`.
 pub(super) fn validate_day_starts(
     starts: &[String],
     now: DateTime<Utc>,
 ) -> Result<Vec<String>, AppError> {
     const FIELD: &str = "dayStarts";
-    if starts.len() != ACTIVITY_DAYS {
+    if !(2..=32).contains(&starts.len()) {
         return Err(AppError::validation(FIELD));
     }
     let starts = starts
@@ -99,7 +97,7 @@ pub(super) fn validate_day_starts(
         .collect::<Result<Vec<_>, _>>()?;
     // Normalized values sort lexically in time order.
     let ascending = starts.windows(2).all(|pair| pair[0] < pair[1]);
-    if !ascending || starts[ACTIVITY_DAYS - 1] > timestamp(now) {
+    if !ascending || starts[starts.len() - 1] > timestamp(now) {
         return Err(AppError::validation(FIELD));
     }
     Ok(starts)
@@ -148,8 +146,9 @@ pub(super) fn activity_at(
     bounds.push(end.clone());
     let received = service.overview_received(scope, &bounds)?;
     let sum = |counts: &[u32]| counts.iter().fold(0u32, |sum, n| sum.saturating_add(*n));
-    let last_week = &starts[LAST_WEEK];
-    let today_start = &starts[ACTIVITY_DAYS - 1];
+    let split = starts.len().saturating_sub(7);
+    let last_week = &starts[split];
+    let today_start = starts.last().expect("validated activity starts");
     let (today_received, today_unread) = service.overview_inbox_unread(scope, today_start, &end)?;
     let first = DateTime::parse_from_rfc3339(&starts[0])
         .map_err(|_| AppError::validation("dayStarts"))?
@@ -159,13 +158,21 @@ pub(super) fn activity_at(
         days: starts
             .iter()
             .zip(&received)
-            .map(|(start, received)| DayActivity {
-                start: start.clone(),
-                received: *received,
+            .enumerate()
+            .map(|(index, (start, received))| {
+                Ok(DayActivity {
+                    start: start.clone(),
+                    received: *received,
+                    sent: service.overview_sent(
+                        scope,
+                        start,
+                        bounds.get(index + 1).expect("activity bound"),
+                    )?,
+                })
             })
-            .collect(),
-        received_last_week: sum(&received[LAST_WEEK..]),
-        received_previous_week: sum(&received[..LAST_WEEK]),
+            .collect::<Result<Vec<_>, AppError>>()?,
+        received_last_week: sum(&received[split..]),
+        received_previous_week: sum(&received[..split]),
         sent_last_week: service.overview_sent(scope, last_week, &end)?,
         sent_previous_week: service.overview_sent(scope, &starts[0], last_week)?,
         previous_week_complete: service.overview_history_complete(scope, &window_start_by)?,

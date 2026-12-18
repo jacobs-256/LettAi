@@ -38,6 +38,7 @@ import { AccountStagePreview } from './account-stage-preview'
 import { AiShowcaseStage } from './ai-showcase-stage'
 import { OnboardingFinale } from './onboarding-finale'
 import { markOnboardingCompleted } from './onboarding-storage'
+import { OnboardingSettingsDialog } from './onboarding-settings-dialog'
 import { WelcomeStep } from './welcome-step'
 
 export type OnboardingAct = 'welcome' | 'account' | 'ai'
@@ -86,6 +87,7 @@ export function OnboardingStage({
   const queryClient = useQueryClient()
   const ambientContext = useAmbientContext()
   const { segment } = ambientContext
+  const [quickSettings, setQuickSettings] = useState(false)
   const [ambientScene] = useNowAmbientScene()
   const [ambientMode] = useNowAmbientMode()
   const onboardingScene = resolveOnboardingScene(ambientScene)
@@ -278,7 +280,7 @@ export function OnboardingStage({
               variant="ghost"
               size="icon-sm"
               aria-label={t('settings:title')}
-              onClick={() => onOpenSettings({ section: 'general' })}
+              onClick={() => setQuickSettings(true)}
             >
               <HugeiconsIcon icon={Settings01Icon} strokeWidth={1.9} className="size-4" aria-hidden="true" />
             </Button>
@@ -290,6 +292,7 @@ export function OnboardingStage({
             )}
           </div>
         </header>
+        <OnboardingSettingsDialog client={client} open={quickSettings} onOpenChange={setQuickSettings} />
 
         {/* Main stage content: outer container clips entrance translateY so scrollbars never flash during transitions. */}
         <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -309,7 +312,7 @@ export function OnboardingStage({
               <WelcomeStep
                 segment={segment}
                 onStart={() => setAct('account')}
-                onOpenSettings={() => onOpenSettings({ section: 'general' })}
+                onOpenSettings={() => setQuickSettings(true)}
               />
             </div>
           )}

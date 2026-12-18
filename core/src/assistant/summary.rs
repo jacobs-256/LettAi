@@ -369,6 +369,7 @@ mod tests {
             verification_codes: vec![],
             code_candidates: vec![],
             recent_attachments: vec![],
+            tag_week: vec![],
             activity: Some(OverviewActivity {
                 days: days
                     .iter()
@@ -378,6 +379,7 @@ mod tests {
                             .to_utc()
                             .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
                         received: *received,
+                        sent: 0,
                     })
                     .collect(),
                 received_last_week: days[7..].iter().sum(),

@@ -263,7 +263,7 @@ fn list_tags_in(
     account_ids: Option<&[String]>,
 ) -> Result<Vec<MailTag>, AppError> {
     let mut stmt = conn.prepare_cached(
-        "SELECT id, name, color, sort_order, created_at, updated_at
+        "SELECT id, name, color, show_in_sidebar, sort_order, created_at, updated_at
          FROM mail_tags
          ORDER BY sort_order ASC, created_at ASC, id ASC",
     )?;
@@ -273,9 +273,10 @@ fn list_tags_in(
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
-                row.get::<_, i32>(3)?,
-                row.get::<_, String>(4)?,
+                row.get::<_, bool>(3)?,
+                row.get::<_, i32>(4)?,
                 row.get::<_, String>(5)?,
+                row.get::<_, String>(6)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -285,19 +286,22 @@ fn list_tags_in(
     let counts = tag_counts_in(conn, account_ids)?;
     Ok(raw
         .into_iter()
-        .map(|(id, name, color, sort_order, created_at, updated_at)| {
-            let (total_count, unread_count) = counts.get(&id).copied().unwrap_or((0, 0));
-            MailTag {
-                id,
-                name,
-                color,
-                sort_order,
-                unread_count,
-                total_count,
-                created_at,
-                updated_at,
-            }
-        })
+        .map(
+            |(id, name, color, show_in_sidebar, sort_order, created_at, updated_at)| {
+                let (total_count, unread_count) = counts.get(&id).copied().unwrap_or((0, 0));
+                MailTag {
+                    id,
+                    name,
+                    color,
+                    show_in_sidebar,
+                    sort_order,
+                    unread_count,
+                    total_count,
+                    created_at,
+                    updated_at,
+                }
+            },
+        )
         .collect())
 }
 
@@ -359,8 +363,8 @@ impl Storage {
         let id = Uuid::new_v4().to_string();
         let timestamp = now();
         tx.execute(
-            "INSERT INTO mail_tags (id, name, color, sort_order, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO mail_tags (id, name, color, show_in_sidebar, sort_order, created_at, updated_at)
+             VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6)",
             params![id, name, color, next_order, timestamp, timestamp],
         )?;
         tx.commit()?;
@@ -368,6 +372,7 @@ impl Storage {
             id,
             name,
             color,
+            show_in_sidebar: true,
             sort_order: next_order,
             unread_count: 0,
             total_count: 0,
@@ -381,7 +386,7 @@ impl Storage {
         request: &UpdateMailTagRequest,
     ) -> Result<MailTag, AppError> {
         let id = parse_canonical_uuid(&request.id, "id")?;
-        if request.name.is_none() && request.color.is_none() {
+        if request.name.is_none() && request.color.is_none() && request.show_in_sidebar.is_none() {
             return Err(AppError::validation("request"));
         }
         let new_name = request.name.as_deref().map(validate_tag_name).transpose()?;
@@ -391,23 +396,25 @@ impl Storage {
             .map(validate_tag_color)
             .transpose()?;
         let tx = self.db.transaction()?;
-        let current: Option<(String, String, i32, String)> = tx
+        let current: Option<(String, String, bool, i32, String)> = tx
             .query_row(
-                "SELECT name, color, sort_order, created_at FROM mail_tags WHERE id = ?1",
+                "SELECT name, color, show_in_sidebar, sort_order, created_at FROM mail_tags WHERE id = ?1",
                 [&id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )
             .optional()?;
-        let Some((cur_name, cur_color, sort_order, created_at)) = current else {
+        let Some((cur_name, cur_color, cur_show_in_sidebar, sort_order, created_at)) = current
+        else {
             return Err(AppError::new(ErrorCode::NotFound));
         };
         let final_name = new_name.unwrap_or(cur_name);
         let final_color = new_color.unwrap_or(cur_color);
+        let final_show_in_sidebar = request.show_in_sidebar.unwrap_or(cur_show_in_sidebar);
         ensure_unique_name(&tx, &final_name, Some(&id))?;
         let updated_at = now();
         tx.execute(
-            "UPDATE mail_tags SET name = ?1, color = ?2, updated_at = ?3 WHERE id = ?4",
-            params![final_name, final_color, updated_at, id],
+            "UPDATE mail_tags SET name = ?1, color = ?2, show_in_sidebar = ?3, updated_at = ?4 WHERE id = ?5",
+            params![final_name, final_color, final_show_in_sidebar, updated_at, id],
         )?;
         let counts = tag_counts_in(&tx, None)?;
         tx.commit()?;
@@ -416,6 +423,7 @@ impl Storage {
             id,
             name: final_name,
             color: final_color,
+            show_in_sidebar: final_show_in_sidebar,
             sort_order,
             unread_count,
             total_count,
@@ -943,6 +951,7 @@ mod tests {
                 id: first.id.clone(),
                 name: Some("紧急待复".into()),
                 color: Some("#DC2626".into()),
+                show_in_sidebar: None,
             })
             .unwrap();
         assert_eq!(updated.name, "紧急待复");

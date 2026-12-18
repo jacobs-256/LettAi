@@ -74,7 +74,8 @@ impl Storage {
         let mut ids: HashMap<String, String> = {
             let mut query = tx.prepare(
                 "SELECT remote_name, id FROM folders
-                 WHERE account_id = ?1 AND mailbox_source_id = ?2 AND origin = 'remote'",
+                  WHERE account_id = ?1 AND mailbox_source_id = ?2 AND origin = 'remote'
+                    AND local_state = 'synced'",
             )?;
             query
                 .query_map([account_id, mailbox_source_id], |row| {
@@ -101,7 +102,8 @@ impl Storage {
         {
             let mut existing = tx.prepare(
                 "SELECT remote_name FROM folders
-                 WHERE account_id = ?1 AND mailbox_source_id = ?2 AND origin = 'remote'",
+                  WHERE account_id = ?1 AND mailbox_source_id = ?2 AND origin = 'remote'
+                    AND local_state = 'synced'",
             )?;
             let stale: Vec<String> = existing
                 .query_map([account_id, mailbox_source_id], |row| row.get(0))?
@@ -135,7 +137,7 @@ impl Storage {
                uid_next = CASE WHEN ?16 THEN excluded.uid_next ELSE folders.uid_next END,
                uid_validity = CASE WHEN ?16 THEN excluded.uid_validity ELSE folders.uid_validity END,
                synced_at = CASE WHEN ?16 THEN excluded.synced_at ELSE folders.synced_at END
-             WHERE folders.origin = 'remote'",
+              WHERE folders.origin = 'remote' AND folders.local_state = 'synced'",
         )?;
         for record in records {
             let status = record.status.filter(|_| record.selectable);
@@ -191,37 +193,6 @@ impl Storage {
             .ok_or_else(|| AppError::new(ErrorCode::NotFound))
     }
 
-    /// Local id of a remote folder with this server name, exact match first.
-    pub fn remote_folder_id(
-        &self,
-        account_id: &str,
-        mailbox_source_id: &str,
-        remote_name: &str,
-    ) -> Result<Option<String>, AppError> {
-        let exact: Option<String> = self
-            .db
-            .query_row(
-                "SELECT id FROM folders
-                 WHERE account_id = ?1 AND mailbox_source_id = ?2 AND origin = 'remote' AND remote_name = ?3",
-                params![account_id, mailbox_source_id, remote_name],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if exact.is_some() {
-            return Ok(exact);
-        }
-        self.db
-            .query_row(
-                "SELECT id FROM folders
-                 WHERE account_id = ?1 AND mailbox_source_id = ?2 AND origin = 'remote'
-                   AND remote_name = ?3 COLLATE NOCASE",
-                params![account_id, mailbox_source_id, remote_name],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(Into::into)
-    }
-
     /// Folders cached for the account's current server, in no particular order.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn mail_folders(&self, account_id: &str) -> Result<Vec<Folder>, AppError> {
@@ -241,7 +212,7 @@ impl Storage {
              a.mailbox_source_id,
              f.origin
              FROM folders f JOIN accounts a ON a.id = f.account_id AND a.mailbox_source_id = f.mailbox_source_id
-             WHERE f.account_id = ?1",
+             WHERE f.account_id = ?1 AND f.local_state <> 'pending_delete'",
         )?;
         let rows: Vec<(Folder, String)> = query
             .query_map([account_id], |row| {

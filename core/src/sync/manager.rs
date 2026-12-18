@@ -21,7 +21,7 @@ use super::diagnostics::RoundDiagnostics;
 use super::idle::{self, IdleControl, IdleHealth};
 use super::{
     backfill::{self, BackfillTurn},
-    folders, messages, writeback,
+    folder_mutations, folders, messages, writeback,
 };
 use crate::accounts::AccountService;
 use crate::accounts::sync_plan::PlanError;
@@ -660,6 +660,22 @@ impl SyncManager {
                     });
                     if !live || shared.policy_blocked(&token) {
                         return;
+                    }
+                    let folder_result = folder_mutations::run_round(&service, &account).await;
+                    if folder_result == Some(false) {
+                        tokio::select! {
+                            () = tokio::time::sleep(Duration::from_secs(5)) => {}
+                            () = signal.notified() => {}
+                        }
+                        continue;
+                    }
+                    if folder_result == Some(true)
+                        && let Some(sync) = sync_wakers
+                            .lock()
+                            .ok()
+                            .and_then(|wakers| wakers.get(&account).cloned())
+                    {
+                        sync.notify();
                     }
                     let end = writeback::run_round(&service, &account).await;
                     if let writeback::RoundEnd::Done(report)

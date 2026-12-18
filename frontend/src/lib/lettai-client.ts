@@ -182,6 +182,7 @@ import type {
   UiArea,
 } from '@/generated/accounts'
 import type { StartupStatus } from '@/generated/startup'
+import type { SaveScheduleEvent, ScheduleEvent, ScheduleSource, ScheduleWindow, SubscribeSchedule } from '@/lib/schedule-types'
 import type { McpAgent, McpAgentId, McpClientConfig, McpDiagnostic, McpSetupResult, McpStatus } from '@/features/mcp/types'
 import type { UpdateSnapshot } from '@/features/updater/types'
 import {
@@ -567,6 +568,17 @@ export interface LettaiClient {
    * never downloads a body.
    */
   getMailOverview(query: MailOverviewQuery): Promise<MailOverview>
+  /** Local schedules and subscribed calendars overlapping `[start, end)`. */
+  schedulesWindow(range: { start: string, end: string }): Promise<ScheduleWindow>
+  schedulesSaveEvent(request: SaveScheduleEvent): Promise<ScheduleEvent>
+  schedulesDeleteEvent(id: string): Promise<void>
+  schedulesSubscribe(request: SubscribeSchedule): Promise<ScheduleSource>
+  schedulesRefresh(id: string): Promise<ScheduleSource>
+  schedulesDeleteSource(id: string): Promise<void>
+  schedulesSetVisible(id: string, visible: boolean): Promise<void>
+  schedulesSetSync(minutes: number): Promise<void>
+  /** Reads the macOS calendar into the single local source. Other systems return `unsupported`. */
+  schedulesImportMacos(): Promise<NativeAddOutcome>
   getEmail(emailId: string): Promise<EmailDetail>
   /** The locally known messages of the email's conversation, oldest first. */
   getConversation(emailId: string): Promise<ConversationPage>
@@ -1082,6 +1094,7 @@ export function createDesktopClient(): LettaiClient {
     getActionItemCapabilities: () => call<NativeCalendarCapabilities>('mail_action_item_capabilities', {}),
     addActionItemNative: (input) => call<NativeAddOutcome>('mail_add_action_item_native', { input }),
     openCalendarPrivacySettings: (kind) => call<void>('mail_open_calendar_privacy_settings', { kind }),
+    schedulesImportMacos: () => call<NativeAddOutcome>('schedules_import_macos', {}),
 
     // --- OS Preferences, Notifications & Autostart ---
     listSystemFonts: () => call<SystemFont[]>('settings_list_system_fonts'),

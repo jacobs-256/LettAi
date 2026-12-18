@@ -2,16 +2,16 @@ import { useCallback, useState } from 'react'
 import { act, cleanup, render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Account, AccountSyncState, CodeCandidate, EmailPage, EmailSummary, Folder, MailOverview, OutboxItem, OverviewActivity, OverviewCode, VerificationCodeStatus } from '@/generated/accounts'
+import type { Account, CodeCandidate, EmailPage, EmailSummary, Folder, MailOverview, OutboxItem, OverviewActivity, OverviewCode, VerificationCodeStatus } from '@/generated/accounts'
 import { exampleAccount, exampleSyncState, testClient } from '@/features/accounts/test-fixtures'
 import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { LettaiClient } from '@/lib/lettai-client'
+import type { ScheduleWindow } from '@/lib/schedule-types'
 import { useVerificationCodes, type VerificationTarget } from '@/features/mail/use-verification-codes'
 import { daySegment, localDay } from './greeting'
 import { ENTRANCE_KEY, LAST_VISIT_KEY } from './visit'
 import { NOW_AMBIENT_KEY, NOW_AMBIENT_SCENE_KEY } from './ambient/preference'
-import { ATTACHMENTS_OPEN_KEY } from './modules/attachments-view'
 import { dayStarts } from './activity'
 import { NowPage, type NowPageProps } from './now-page'
 import { SNOOZED_KEY } from './modules/snooze'
@@ -39,7 +39,7 @@ function page(items: EmailSummary[]): EmailPage {
 
 function activityOf(overrides: Partial<OverviewActivity> = {}): OverviewActivity {
   return {
-    days: dayStarts(new Date()).map((start, index) => ({ start, received: index === 13 ? 5 : index % 3 })),
+    days: dayStarts(new Date()).map((start, index) => ({ start, received: index === 13 ? 5 : index % 3, sent: index % 2 })),
     receivedLastWeek: 40, receivedPreviousWeek: 28, sentLastWeek: 10, sentPreviousWeek: 11, previousWeekComplete: true,
     topContacts: [{ address: 'zhao@example.com', name: '赵六', count: 6 }, { address: 'qian@example.com', name: null, count: 3 }],
     today: { received: 5, unread: 2 },
@@ -47,7 +47,7 @@ function activityOf(overrides: Partial<OverviewActivity> = {}): OverviewActivity
   }
 }
 
-const empty: MailOverview = { newMail: { total: 0, accounts: [], latest: [], senders: [] }, starredUnread: 0, unreadSenders: [], verificationCodes: [], codeCandidates: [], recentAttachments: [], generatedAt: new Date().toISOString() }
+const empty: MailOverview = { newMail: { total: 0, accounts: [], latest: [], senders: [] }, starredUnread: 0, unreadSenders: [], verificationCodes: [], codeCandidates: [], recentAttachments: [], tagWeek: [], generatedAt: new Date().toISOString() }
 
 function overviewCode(emailId: string, code: string, overrides: Partial<OverviewCode> = {}): OverviewCode {
   return {
@@ -73,7 +73,7 @@ function Harness({ client, accounts, handlers, props, requested }: HarnessProps)
   )
 }
 
-function setup({ overview = empty, unread = [], listEmails, accounts = [account], props = {}, statuses = {}, now }: {
+function setup({ overview = empty, unread = [], listEmails, accounts = [account], props = {}, statuses = {}, now, schedules }: {
   /** Saved module preferences. */
   now?: Partial<NowSettings>
   overview?: MailOverview
@@ -83,9 +83,11 @@ function setup({ overview = empty, unread = [], listEmails, accounts = [account]
   accounts?: Account[]
   props?: Partial<NowPageProps>
   statuses?: Record<string, Omit<VerificationCodeStatus, 'emailId'>>
+  schedules?: ScheduleWindow
 } = {}) {
   const client = testClient(accounts)
   client.getMailOverview.mockResolvedValue(overview)
+  if (schedules) client.schedulesWindow.mockResolvedValue(schedules)
   if (listEmails) client.listEmails.mockImplementation(listEmails)
   else client.listEmails.mockResolvedValue(page(unread))
   if (now) void client.updateSettings({ now: { arrangement: 'auto', order: [], hidden: [], ...now } })
@@ -110,8 +112,6 @@ const loaded = async () => {
   await waitFor(() => expect(heading.parentElement!.querySelectorAll('p')[1]).not.toBeEmptyDOMElement())
 }
 
-const synced = (overrides: Partial<AccountSyncState> = {}) => ({ [account.id]: exampleSyncState({ accountId: account.id, lastSyncedAt: new Date(Date.now() - 2 * 60_000).toISOString(), ...overrides }) })
-
 afterEach(() => {
   cleanup()
   localStorage.clear()
@@ -130,6 +130,23 @@ describe('Now page', () => {
     expect(client.getMailOverview).toHaveBeenCalledWith({ since: start.toISOString(), dayStarts: dayStarts(new Date()) })
   })
 
+  it('shows today\'s events beside the greeting and opens the calendar', async () => {
+    const start = new Date()
+    start.setHours(15, 0, 0, 0)
+    const { client, onSelectMailbox } = setup({
+      schedules: {
+        sources: [{ id: 'local', name: 'LettAi', color: '#2563eb', url: null, refreshedAt: null, error: null, visible: true }],
+        events: [{ id: 'e1', sourceId: 'local', title: '产品同步', location: null, startAt: start.toISOString(), endAt: new Date(start.getTime() + 3_600_000).toISOString(), allDay: false, manual: true, color: '#2563eb' }],
+        syncMinutes: 30,
+      },
+    })
+    await loaded()
+    expect(await screen.findByRole('region', { name: '今天' })).toHaveTextContent('产品同步')
+    expect(client.schedulesWindow).toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: /产品同步/ }))
+    expect(onSelectMailbox).toHaveBeenCalledWith({ kind: 'calendar' })
+  })
+
   it.each([{ ids: [account.id] }, { ids: [] }])('scopes overview and unread requests to $ids', async ({ ids }) => {
     const { client } = setup({ props: { accountIds: ids } })
     await loaded()
@@ -143,9 +160,8 @@ describe('Now page', () => {
     client.listEmails.mockResolvedValue(page([]))
     let resolveNext!: (overview: MailOverview) => void
     const nextOverview = new Promise<MailOverview>((resolve) => { resolveNext = resolve })
-    const existing = [{ email: email('work overview', { hasAttachment: true }), fileNames: ['work.pdf'] }]
     client.getMailOverview
-      .mockResolvedValueOnce({ ...empty, recentAttachments: existing })
+      .mockResolvedValueOnce({ ...empty, tagWeek: [{ id: 't1', name: '工作', color: '#2563eb', count: 2 }] })
       .mockReturnValueOnce(nextOverview)
     const makePage = (accountIds: string[]) => (
       <TooltipProvider>
@@ -156,11 +172,11 @@ describe('Now page', () => {
     )
     const view = render(makePage([account.id]))
     await loaded()
-    expect(await screen.findByRole('region', { name: '最近的附件' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: '最近 7 天的标签' })).toBeInTheDocument()
     view.rerender(makePage([]))
-    expect(screen.queryByRole('region', { name: '最近的附件' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '最近 7 天的标签' })).not.toBeInTheDocument()
     await act(async () => resolveNext(empty))
-    expect(screen.queryByRole('region', { name: '最近的附件' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '最近 7 天的标签' })).not.toBeInTheDocument()
   })
 
   it('greets without a name when the sending account has none', async () => {
@@ -290,6 +306,24 @@ describe('Now page', () => {
     })
   })
 
+  it('lists how many messages each tag got in the last seven days and opens that tag', async () => {
+    const { onSelectMailbox } = setup({
+      overview: {
+        ...empty,
+        tagWeek: [
+          { id: 't1', name: '待回复', color: '#d97706', count: 4 },
+          { id: 't2', name: '收据', color: '#2563eb', count: 1 },
+        ],
+      },
+    })
+    const section = await screen.findByRole('region', { name: '最近 7 天的标签' })
+    expect(section).toHaveClass('xl:col-span-12')
+    expect(within(section).getByRole('button', { name: /待回复/ })).toHaveTextContent('4 封')
+    expect(within(section).getByRole('button', { name: /收据/ })).toHaveTextContent('1 封')
+    await userEvent.click(within(section).getByRole('button', { name: /待回复/ }))
+    expect(onSelectMailbox).toHaveBeenCalledWith({ kind: 'tag', tagId: 't1' })
+  })
+
   describe('recent activity', () => {
     it('charts fourteen days with today emphasized and labeled for assistive technology', async () => {
       const activity = activityOf()
@@ -375,42 +409,6 @@ describe('Now page', () => {
       setup({ overview: { ...empty, activity: activityOf({ today }) } })
       const section = await screen.findByRole('region', { name: '近况' })
       expect(within(section).getByText(line)).toBeInTheDocument()
-    })
-  })
-
-  describe('sync line', () => {
-    const footer = () => document.querySelector('[data-slot="now-sync"]')
-
-    it('gives the oldest last sync with a check mark when every mailbox is synced', async () => {
-      const other = exampleAccount({ id: 'other' })
-      setup({
-        accounts: [account, other],
-        props: { syncStates: { ...synced(), other: exampleSyncState({ accountId: 'other', lastSyncedAt: new Date(Date.now() - 30_000).toISOString() }) } },
-      })
-      await loaded()
-      expect(footer()).toHaveTextContent('所有邮箱已同步 · 2分钟前')
-      expect(footer()!.querySelector('[data-slot="now-sync-icon"]')).toHaveAttribute('aria-hidden', 'true')
-    })
-
-    it('says syncing, without an icon, while a round runs', async () => {
-      setup({ props: { syncStates: synced({ phase: 'syncing' }) } })
-      await loaded()
-      expect(footer()).toHaveTextContent('正在同步…')
-      expect(footer()!.querySelector('svg')).toBeNull()
-    })
-
-    it('reports a sync problem, without an icon', async () => {
-      // The failure has lasted past the quiet window, so the line reports it.
-      setup({ props: { syncStates: synced({ phase: 'failed', failure: { code: 'network', message: '', detail: null, willRetry: true }, failureSince: new Date(Date.now() - 60_000).toISOString() }) } })
-      await loaded()
-      expect(footer()).toHaveTextContent('部分邮箱同步异常')
-      expect(footer()!.querySelector('svg')).toBeNull()
-    })
-
-    it('is absent before the accounts report their state', async () => {
-      setup()
-      await loaded()
-      expect(footer()).toBeNull()
     })
   })
 
@@ -529,52 +527,6 @@ describe('Now page', () => {
     })
     await screen.findByRole('region', { name: '收件箱' })
     expect(screen.queryByRole('region', { name: '验证码' })).not.toBeInTheDocument()
-  })
-
-  describe('recent attachments', () => {
-    const overview = () => {
-      const named = email('a1', { hasAttachment: true })
-      const unnamed = email('a2', { hasAttachment: true })
-      return { named, unnamed, overview: { ...empty, recentAttachments: [{ email: named, fileNames: ['合同.pdf', '附录.docx'] }, { email: unnamed, fileNames: [] }] } }
-    }
-
-    it('is one muted line without a title, collapsed until opened', async () => {
-      setup({ overview: overview().overview })
-      const section = await screen.findByRole('region', { name: '最近的附件' })
-      expect(within(section).queryByRole('heading')).not.toBeInTheDocument()
-      const toggle = within(section).getByRole('button', { name: '最近 7 天有 2 封邮件带附件' })
-      expect(toggle).toHaveAttribute('aria-expanded', 'false')
-      expect(within(section).queryByText('合同.pdf')).not.toBeInTheDocument()
-      // Its menu is still there for the keyboard.
-      expect(within(section).getByRole('button', { name: '「最近的附件」的更多操作' })).toBeInTheDocument()
-    })
-
-    it('opens to the list, by file name or a generic label, and remembers it', async () => {
-      const { named, unnamed, overview: data } = overview()
-      const { onOpenEmail } = setup({ overview: data })
-      const section = await screen.findByRole('region', { name: '最近的附件' })
-      await userEvent.click(within(section).getByRole('button', { name: /^最近 7 天有/ }))
-      expect(within(section).getByRole('button', { name: /^最近 7 天有/ })).toHaveAttribute('aria-expanded', 'true')
-      expect(within(section).getByText('合同.pdf')).toBeInTheDocument()
-      expect(within(section).getByText('等 1 个文件')).toBeInTheDocument()
-      expect(localStorage.getItem(ATTACHMENTS_OPEN_KEY)).toBe('1')
-      await userEvent.click(within(section).getByRole('button', { name: /^附件/ }))
-      expect(onOpenEmail).toHaveBeenCalledWith(unnamed)
-      expect(named.id).toBe('a1')
-      // The next visit starts open; closing is remembered too.
-      cleanup()
-      setup({ overview: data })
-      const again = await screen.findByRole('region', { name: '最近的附件' })
-      expect(within(again).getByRole('button', { name: /^最近 7 天有/ })).toHaveAttribute('aria-expanded', 'true')
-      await userEvent.click(within(again).getByRole('button', { name: /^最近 7 天有/ }))
-      expect(localStorage.getItem(ATTACHMENTS_OPEN_KEY)).toBe('0')
-    })
-
-    it('says "at least" when the overview list is full', async () => {
-      const rows = Array.from({ length: 5 }, (_, index) => ({ email: email(`a${index}`, { hasAttachment: true }), fileNames: [] }))
-      setup({ overview: { ...empty, recentAttachments: rows } })
-      expect(await screen.findByRole('button', { name: '最近 7 天至少有 5 封邮件带附件' })).toHaveAttribute('aria-expanded', 'false')
-    })
   })
 
   describe('while you were away', () => {
@@ -771,7 +723,7 @@ describe('Now page', () => {
     it('shows drafts as their own module right after the codes', async () => {
       setup(everything)
       await screen.findByRole('region', { name: '草稿' })
-      await waitFor(() => expect(regions()).toEqual(['近况', '验证码', '草稿', '收件箱', '最近的附件']))
+      await waitFor(() => expect(regions()).toEqual(['近况', '验证码', '草稿', '收件箱']))
     })
 
     it('gives only the modules that can be hidden a menu, shown to the keyboard', async () => {
@@ -832,13 +784,13 @@ describe('Now page', () => {
     it('leaves out the modules the settings hide', async () => {
       setup({ ...everything, now: { hidden: ['codes', 'activity', 'future'] } })
       await screen.findByRole('region', { name: '草稿' })
-      await waitFor(() => expect(regions()).toEqual(['草稿', '收件箱', '最近的附件']))
+      await waitFor(() => expect(regions()).toEqual(['草稿', '收件箱']))
     })
 
     it('follows a fixed order from the settings, with attention first, and appends the unplaced ones', async () => {
       setup({ ...everything, now: { arrangement: 'fixed', order: ['activity', 'inbox'] }, props: { ...everything.props, outbox: [{ id: 'o1', state: 'failed' } as OutboxItem] } })
       await screen.findByRole('region', { name: '近况' })
-      await waitFor(() => expect(regions()).toEqual(['近况', '需要处理', '收件箱', '验证码', '草稿', '最近的附件']))
+      await waitFor(() => expect(regions()).toEqual(['近况', '需要处理', '收件箱', '验证码', '草稿']))
     })
 
     it('reports a failed overview once, where its first module would be, and retries', async () => {

@@ -2,9 +2,10 @@
 // when a development executable is rebuilt. No mailbox credentials live here.
 import { execFileSync } from "node:child_process";
 import { randomBytes, X509Certificate } from "node:crypto";
-import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const developmentIdentifier = "app.lettai.desktop.dev";
 
@@ -188,4 +189,59 @@ export function signDevelopmentBinary(binary, directory = signingDirectory()) {
   includeKeychain(identity.keychain);
   command("/usr/bin/codesign", ["--force", "--sign", identity.fingerprint, "--keychain", identity.keychain, "--identifier", developmentIdentifier, "--requirements", `=designated => ${requirement}`, "--preserve-metadata=entitlements", "--timestamp=none", binary]);
   command("/usr/bin/codesign", ["--verify", "--strict", "-R", `=${requirement}`, binary]);
+}
+
+const usagePlistPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "../desktop/macos/privacy-usage.plist");
+
+/** Bundle Info.plist: the dev identifier plus the calendar and reminder usage strings. */
+export function developmentAppPlist(usagePlist) {
+  if (!usagePlist.includes("NSCalendarsFullAccessUsageDescription") || usagePlist.includes("LSUIElement")) {
+    throw new Error("Development app Info.plist is missing the calendar usage description.");
+  }
+  const keys = [
+    ["CFBundlePackageType", "APPL"],
+    ["CFBundleIdentifier", developmentIdentifier],
+    ["CFBundleName", "LettAi"],
+    ["CFBundleDisplayName", "LettAi"],
+    ["CFBundleExecutable", "lettai-desktop"],
+    ["CFBundleInfoDictionaryVersion", "6.0"],
+    ["CFBundleVersion", "1"],
+    ["CFBundleShortVersionString", "1"],
+  ].map(([key, value]) => `  <key>${key}</key>\n  <string>${value}</string>`).join("\n");
+  const plist = usagePlist.replace("<dict>", `<dict>\n${keys}`);
+  if (plist === usagePlist) throw new Error("Development app Info.plist could not be assembled.");
+  return plist;
+}
+
+function refuseUnsafe(file) {
+  if (existsSync(file) && lstatSync(file).isSymbolicLink()) {
+    throw new Error("Development signing refuses an unsafe app bundle path.");
+  }
+}
+
+/**
+ * macOS only records Calendar privacy for an app bundle. Copy the signed debug
+ * binary into one and return the executable path inside it.
+ */
+export function installDevelopmentApp(binary, directory = signingDirectory()) {
+  const parent = path.dirname(binary);
+  const app = path.join(parent, "LettAi Dev.app");
+  refuseUnsafe(app);
+  const macos = path.join(app, "Contents", "MacOS");
+  mkdirSync(macos, { recursive: true, mode: 0o755 });
+  const executable = path.join(macos, "lettai-desktop");
+  refuseUnsafe(executable);
+  writeFileSync(path.join(app, "Contents", "Info.plist"), developmentAppPlist(readFileSync(usagePlistPath, "utf8")), { mode: 0o644 });
+  copyFileSync(binary, executable);
+  chmodSync(executable, 0o755);
+  const bridge = path.join(parent, "lettai-mcp");
+  if (existsSync(bridge) && lstatSync(bridge).isFile() && !lstatSync(bridge).isSymbolicLink()) {
+    const bundledBridge = path.join(macos, "lettai-mcp");
+    refuseUnsafe(bundledBridge);
+    copyFileSync(bridge, bundledBridge);
+    chmodSync(bundledBridge, 0o755);
+  }
+  signDevelopmentBinary(executable, directory);
+  signDevelopmentBinary(app, directory);
+  return executable;
 }

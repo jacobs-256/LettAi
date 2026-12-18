@@ -15,7 +15,7 @@ use super::*;
 use crate::{
     accounts::{AccountService, messages::SyncTarget, sync_plan::tests::config, types::Account},
     imap::FolderStatus,
-    mail::FolderRole,
+    mail::{CreateMailTagRequest, FolderRole, SetEmailTagsRequest},
     secrets::test_support::MemorySecrets,
     sync::{folders::FolderRecord, headers::MessageRecord},
 };
@@ -812,6 +812,93 @@ impl Fixture {
 }
 
 #[test]
+fn tag_week_counts_tagged_mail_from_the_last_seven_local_days() {
+    let mut f = setup();
+    let recent = f.put_at(0, "INBOX", &[at_time(day(7)), at_time(day(13))]);
+    let also = f.put_at(0, "INBOX", &[at_time(day(10))]);
+    let old = f.put_at(0, "INBOX", &[at_time(day(6))]);
+    let junk = f.put_at(0, "Junk", &[at_time(day(12))]);
+    let sent = f.put_at(0, "Sent", &[at_time(day(12))]);
+    f.local_copy(0, day(11), "local-week@example.test", &["pat@example.test"]);
+    let local_id: String =
+        f.db.query_row(
+            "SELECT id FROM outbox WHERE message_id = '<local-week@example.test>'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let receipts = f
+        .service
+        .create_mail_tag(&CreateMailTagRequest {
+            name: "收据".into(),
+            color: "#2563eb".into(),
+        })
+        .unwrap();
+    let later = f
+        .service
+        .create_mail_tag(&CreateMailTagRequest {
+            name: "待回复".into(),
+            color: "#d97706".into(),
+        })
+        .unwrap();
+    let quiet = f
+        .service
+        .create_mail_tag(&CreateMailTagRequest {
+            name: "旧的".into(),
+            color: "#475569".into(),
+        })
+        .unwrap();
+    let tag = |f: &mut Fixture, ids: Vec<String>, tag_id: &str| {
+        f.service
+            .set_email_tags(
+                &SetEmailTagsRequest {
+                    email_ids: ids,
+                    add_tag_ids: vec![tag_id.to_owned()],
+                    remove_tag_ids: vec![],
+                },
+                false,
+            )
+            .unwrap();
+    };
+    tag(
+        &mut f,
+        vec![
+            recent[0].clone(),
+            recent[1].clone(),
+            old[0].clone(),
+            junk[0].clone(),
+            sent[0].clone(),
+        ],
+        &receipts.id,
+    );
+    tag(
+        &mut f,
+        vec![also[0].clone(), format!("local-sent:{local_id}")],
+        &later.id,
+    );
+    tag(&mut f, vec![old[0].clone()], &quiet.id);
+
+    let overview = overview_at(
+        &f.service,
+        None,
+        Some(&day_starts()),
+        f.now,
+        &OverviewScope::default(),
+    )
+    .unwrap();
+    let names: Vec<&str> = overview
+        .tag_week
+        .iter()
+        .map(|tag| tag.name.as_str())
+        .collect();
+    assert_eq!(names, ["收据", "待回复"]);
+    assert_eq!(overview.tag_week[0].count, 3);
+    assert_eq!(overview.tag_week[0].color, "#2563eb");
+    assert_eq!(overview.tag_week[1].count, 2);
+    assert!(f.overview(None).tag_week.is_empty());
+}
+
+#[test]
 fn activity_counts_inbox_mail_per_local_day() {
     let mut f = setup();
     let ms = Duration::milliseconds(1);
@@ -1152,11 +1239,16 @@ fn day_starts_are_validated() {
     let mut offset = valid.clone();
     offset[13] = "2026-11-14T00:00:00+08:00".into();
     assert_eq!(check(offset).unwrap().1, Some(valid.clone()));
-    // Count.
-    assert_eq!(check(valid[1..].to_vec()), error);
+    // Count: one boundary is not a range, and more than a month of bounds is too many.
+    assert_eq!(check(valid[..1].to_vec()), error);
+    assert!(check(valid[1..].to_vec()).is_ok());
     let mut more = valid.clone();
     more.push(stamp(now));
-    assert_eq!(check(more), error);
+    assert!(check(more).is_ok());
+    let too_many = (0..33)
+        .map(|index| stamp(day(13) - Duration::days(32 - index)))
+        .collect::<Vec<_>>();
+    assert_eq!(check(too_many), error);
     assert_eq!(check(vec![]), error);
     // Order: equal or descending starts.
     let mut equal = valid.clone();

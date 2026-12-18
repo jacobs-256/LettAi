@@ -277,6 +277,10 @@ pub enum DiagnosticEvent {
         stage: OAuthDiagnosticStage,
         code: crate::ErrorCode,
     },
+    /// Automatic labeling of a downloaded message failed. No message text or ids.
+    AutoTagFailed {
+        code: crate::ErrorCode,
+    },
 }
 
 /// Interface areas that report their own render failures. Names only, so a

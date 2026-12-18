@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
@@ -7,6 +7,10 @@ import type { AttachmentDisplay, SyncWindow, ThreadOrder } from '@/generated/acc
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Image01Icon, Pdf01Icon } from '@hugeicons/core-free-icons'
 import { ErrorNotice } from '@/components/error-notice'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Delayed } from '@/components/ui/delayed'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -16,8 +20,10 @@ import { Switch } from '@/components/ui/switch'
 import { supports } from '@/lib/host'
 import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
+import { acceptSettingsSnapshot, committedSettings, settingsSession } from '@/lib/settings-cache'
 import { SettingsGroup, SettingsLoadError, SettingsPage, SettingsRow, SettingsSaveError, SettingsSegmentedControl } from './settings-layout'
 import {
+  DEFAULT_ASSISTANT,
   useClearDownloadDirectory,
   usePickDownloadDirectory,
   useSettings,
@@ -76,6 +82,22 @@ export function ReceivingPane({ client }: { client: LettaiClient }) {
   const updateGeneral = useUpdateGeneral(client)
   const pickDownloadDirectory = usePickDownloadDirectory(client)
   const clearDownloadDirectory = useClearDownloadDirectory(client)
+  const [confirmStopDownload, setConfirmStopDownload] = useState(false)
+  const stopDownloadAndTagging = useMutation({
+    mutationFn: async () => {
+      const current = committedSettings(queryClient)
+      if (!current) throw new Error('settings unavailable')
+      return client.updateSettings({
+        mail: { ...current.mail, autoDownloadBodies: false, autoDownloadAttachments: false },
+        assistant: { ...DEFAULT_ASSISTANT, ...current.assistant, autoTag: false },
+      })
+    },
+    onMutate: () => settingsSession(queryClient),
+    onSuccess: (snapshot, _value, epoch) => {
+      acceptSettingsSnapshot(queryClient, snapshot, epoch)
+      setConfirmStopDownload(false)
+    },
+  })
 
   if (settings.isPending) {
     return (
@@ -159,14 +181,34 @@ export function ReceivingPane({ client }: { client: LettaiClient }) {
           </Select>
         </SettingsRow>
         {client.onInboxBodiesCached && (
-          <SettingsRow label={t('settings:prefetchInboxBodies')} description={t('settings:prefetchInboxBodiesHint')} htmlFor="mail.prefetchInboxBodies">
+          <>
+            <SettingsRow label={t('settings:autoDownloadBodies')} description={t('settings:autoDownloadBodiesHint')} htmlFor="mail.autoDownloadBodies">
             <Switch
-              id="mail.prefetchInboxBodies"
-              checked={settings.data?.settings.mail.prefetchInboxBodies ?? false}
+              id="mail.autoDownloadBodies"
+              checked={settings.data?.settings.mail.autoDownloadBodies ?? false}
               disabled={!settings.data}
-              onCheckedChange={(prefetchInboxBodies) => updateMail.mutate({ prefetchInboxBodies })}
-            />
-          </SettingsRow>
+              onCheckedChange={(autoDownloadBodies) => {
+                if (!autoDownloadBodies && settings.data.settings.assistant.autoTag) {
+                  setConfirmStopDownload(true)
+                  return
+                }
+                updateMail.mutate(
+                  autoDownloadBodies
+                    ? { autoDownloadBodies }
+                    : { autoDownloadBodies, autoDownloadAttachments: false },
+                )
+              }}
+              />
+            </SettingsRow>
+            <SettingsRow label={t('settings:autoDownloadAttachments')} description={t('settings:autoDownloadAttachmentsHint')} htmlFor="mail.autoDownloadAttachments">
+            <Switch
+              id="mail.autoDownloadAttachments"
+              checked={(settings.data?.settings.mail.autoDownloadBodies ?? false) && (settings.data?.settings.mail.autoDownloadAttachments ?? false)}
+              disabled={!settings.data || !(settings.data.settings.mail.autoDownloadBodies ?? false)}
+              onCheckedChange={(autoDownloadAttachments) => updateMail.mutate({ autoDownloadAttachments })}
+              />
+            </SettingsRow>
+          </>
         )}
         <SettingsRow label={t('settings:offlineMarker')} description={t('settings:offlineMarkerHint')} htmlFor="appearance.showOfflineMarker">
           <Switch
@@ -176,7 +218,8 @@ export function ReceivingPane({ client }: { client: LettaiClient }) {
             onCheckedChange={(next) => updateAppearance.mutate({ showOfflineMarker: next })}
           />
         </SettingsRow>
-        <SettingsSaveError update={updateMail} fields={['syncWindow', 'prefetchInboxBodies']} />
+        <SettingsSaveError update={updateMail} fields={['syncWindow', 'autoDownloadBodies', 'autoDownloadAttachments']} />
+        <SettingsSaveError update={stopDownloadAndTagging} />
         <SettingsSaveError update={updateAppearance} fields={['showOfflineMarker']} />
       </SettingsGroup>
 
@@ -259,6 +302,18 @@ export function ReceivingPane({ client }: { client: LettaiClient }) {
           </>
         )}
       </SettingsGroup>
+      <AlertDialog open={confirmStopDownload} onOpenChange={(open) => { if (!stopDownloadAndTagging.isPending) setConfirmStopDownload(open) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('settings:autoDownloadBodiesDisableTagTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('settings:autoDownloadBodiesDisableTagBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={stopDownloadAndTagging.isPending}>{t('settings:autoDownloadBodiesDisableTagCancel')}</AlertDialogCancel>
+            <AlertDialogAction disabled={stopDownloadAndTagging.isPending} onClick={() => { stopDownloadAndTagging.mutate() }}>{t('settings:autoDownloadBodiesDisableTagConfirm')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </SettingsPage>
   )
 }

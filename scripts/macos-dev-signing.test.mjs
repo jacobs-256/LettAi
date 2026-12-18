@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { designatedRequirement, ensureSigningIdentity, loadSigningIdentity, removeSigningKeychain, signDevelopmentBinary } from "./macos-dev-signing.mjs";
+import { designatedRequirement, developmentAppPlist, ensureSigningIdentity, loadSigningIdentity, removeSigningKeychain, signDevelopmentBinary } from "./macos-dev-signing.mjs";
 
 function temporary(run) {
   const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "lettai-dev-signing-test-")));
@@ -21,6 +21,15 @@ test("the development identity binds the identifier and certificate, rather than
   for (const invalid of ["", "-", "A1", "a1".repeat(20), '" or true']) {
     expect(() => designatedRequirement(invalid)).toThrow();
   }
+});
+
+test("the development app plist keeps the dev identifier and the calendar usage string", () => {
+  const usage = readFileSync(fileURLToPath(new URL("../desktop/macos/privacy-usage.plist", import.meta.url)), "utf8");
+  const plist = developmentAppPlist(usage);
+  expect(plist).toContain("app.lettai.desktop.dev");
+  expect(plist).toContain("NSCalendarsFullAccessUsageDescription");
+  expect(plist).not.toContain("LSUIElement");
+  expect(() => developmentAppPlist("<plist><dict></dict></plist>")).toThrow();
 });
 
 const macTest = process.platform === "darwin" ? test : test.skip;

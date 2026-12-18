@@ -25,6 +25,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { Delayed } from '@/components/ui/delayed'
 import { Spinner } from '@/components/ui/spinner'
 import { TagDot } from '@/features/mail/tag-badge'
@@ -130,6 +131,9 @@ export function TagsPane({ client }: { client: LettaiClient }) {
                 busy={mailTags.busy}
                 onEdit={setEditing}
                 onDelete={setRemoving}
+                onToggleSidebar={(tag, showInSidebar) => {
+                  void mailTags.updateTag({ id: tag.id, showInSidebar }).catch(() => undefined)
+                }}
                 onReorder={handleReorder}
               />
             </>
@@ -200,12 +204,14 @@ function SortableTagList({
   busy,
   onEdit,
   onDelete,
+  onToggleSidebar,
   onReorder,
 }: {
   tags: MailTag[]
   busy: boolean
   onEdit: (tag: MailTag) => void
   onDelete: (tag: MailTag) => void
+  onToggleSidebar: (tag: MailTag, showInSidebar: boolean) => void
   onReorder: (tagIds: string[]) => void
 }) {
   useTranslation(['settings', 'mail'])
@@ -278,6 +284,7 @@ function SortableTagList({
               reducedMotion={reducedMotion}
               onEdit={onEdit}
               onDelete={onDelete}
+              onToggleSidebar={onToggleSidebar}
               onMove={moveBy}
             />
           )
@@ -296,6 +303,7 @@ function SortableTagRow({
   reducedMotion,
   onEdit,
   onDelete,
+  onToggleSidebar,
   onMove,
 }: {
   tag: MailTag
@@ -306,6 +314,7 @@ function SortableTagRow({
   reducedMotion: boolean
   onEdit: (tag: MailTag) => void
   onDelete: (tag: MailTag) => void
+  onToggleSidebar: (tag: MailTag, showInSidebar: boolean) => void
   onMove: (id: string, offset: number) => void
 }) {
   const { ref, handleRef, isDragging } = useSortable({
@@ -339,6 +348,13 @@ function SortableTagRow({
         {t('mail:tagTotalCount', { count: tag.totalCount })}
       </span>
       <div className="flex shrink-0 items-center gap-0.5">
+        <Switch
+          checked={tag.showInSidebar}
+          disabled={busy}
+          aria-label={t('settings:tagsSidebarVisibility', { tag: tag.name })}
+          title={t(tag.showInSidebar ? 'settings:tagsSidebarShown' : 'settings:tagsSidebarHidden')}
+          onCheckedChange={(showInSidebar) => onToggleSidebar(tag, showInSidebar)}
+        />
         <Button
           variant="ghost"
           size="icon-sm"

@@ -69,11 +69,29 @@ fn extract(raw: &[u8]) -> Vec<DetectedActionItem> {
 
 /// Parses an RFC 5545 iCalendar text into normalized `DetectedActionItem`s.
 pub fn parse_ics(ics: &str) -> Vec<DetectedActionItem> {
-    if ics.len() > MAX_ICS_PART_BYTES {
-        return Vec::new();
+    parse_ics_limited(ics, MAX_ICS_PART_BYTES, MAX_ICS_EVENTS_PER_MESSAGE).events
+}
+
+/// One subscribed calendar. Larger than a single email part, still bounded.
+pub struct IcsFeed {
+    pub name: Option<String>,
+    pub events: Vec<DetectedActionItem>,
+}
+
+pub fn parse_ics_feed(ics: &str) -> IcsFeed {
+    parse_ics_limited(ics, 4 * 1024 * 1024, 8_000)
+}
+
+fn parse_ics_limited(ics: &str, max_bytes: usize, max_events: usize) -> IcsFeed {
+    if ics.len() > max_bytes {
+        return IcsFeed {
+            name: None,
+            events: Vec::new(),
+        };
     }
     let lines = unfold_lines(ics);
     let mut method = String::new();
+    let mut calendar_name = None;
     let mut in_vevent = false;
     let mut in_nested = 0usize; // Skip VALARM etc. inside VEVENT
     let mut current = RawVEvent::default();
@@ -98,8 +116,11 @@ pub fn parse_ics(ics: &str) -> Vec<DetectedActionItem> {
                     && seen_keys.insert(item.id.clone())
                 {
                     items.push(item);
-                    if items.len() >= MAX_ICS_EVENTS_PER_MESSAGE {
-                        break;
+                    if items.len() >= max_events {
+                        return IcsFeed {
+                            name: calendar_name,
+                            events: items,
+                        };
                     }
                 }
                 in_vevent = false;
@@ -130,13 +151,21 @@ pub fn parse_ics(ics: &str) -> Vec<DetectedActionItem> {
             if let Some((name, params, value)) = parse_property(&line) {
                 current.apply(name, params, value);
             }
-        } else if let Some((name, _, value)) = parse_property(&line)
-            && name.eq_ignore_ascii_case("METHOD")
-        {
-            method = value.trim().to_ascii_uppercase();
+        } else if let Some((name, _, value)) = parse_property(&line) {
+            if name.eq_ignore_ascii_case("METHOD") {
+                method = value.trim().to_ascii_uppercase();
+            } else if name.eq_ignore_ascii_case("X-WR-CALNAME") && calendar_name.is_none() {
+                let cleaned = clean_text(&unescape_ics_text(value), 200, false);
+                if !cleaned.is_empty() {
+                    calendar_name = Some(cleaned);
+                }
+            }
         }
     }
-    items
+    IcsFeed {
+        name: calendar_name,
+        events: items,
+    }
 }
 
 #[derive(Default)]
@@ -660,6 +689,35 @@ fn fold_ics_line(line: &str, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_a_subscribed_feed_with_a_name_and_an_all_day_event() {
+        let ics = "\
+BEGIN:VCALENDAR\r\n\
+X-WR-CALNAME:Odoo Calendar\r\n\
+BEGIN:VEVENT\r\n\
+UID:timed-1\r\n\
+DTSTART:20260126T013000Z\r\n\
+DTEND:20260126T023000Z\r\n\
+SUMMARY:Standup\r\n\
+LOCATION:Room A\r\n\
+END:VEVENT\r\n\
+BEGIN:VEVENT\r\n\
+UID:day-1\r\n\
+DTSTART;VALUE=DATE:20260130\r\n\
+DTEND;VALUE=DATE:20260131\r\n\
+SUMMARY:Holiday\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+        let feed = parse_ics_feed(ics);
+        assert_eq!(feed.name.as_deref(), Some("Odoo Calendar"));
+        assert_eq!(feed.events.len(), 2);
+        assert_eq!(feed.events[0].title, "Standup");
+        assert!(!feed.events[0].all_day);
+        assert_eq!(feed.events[1].title, "Holiday");
+        assert!(feed.events[1].all_day);
+        assert_eq!(feed.events[1].start_at.as_deref(), Some("2026-01-30"));
+    }
 
     #[test]
     fn parses_windows_tzid_rrule_and_deduplicates_uid() {

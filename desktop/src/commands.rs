@@ -187,6 +187,15 @@ desktop_rpc_commands!(
     openpgp_lookup_key,
     openpgp_compose_status,
     openpgp_decrypt_message,
+    // schedules
+    schedules_window,
+    schedules_save_event,
+    schedules_delete_event,
+    schedules_subscribe,
+    schedules_refresh,
+    schedules_delete_source,
+    schedules_set_visible,
+    schedules_set_sync,
 );
 
 pub(crate) fn parse<T: DeserializeOwned>(body: &InvokeBody) -> Result<T, AppError> {

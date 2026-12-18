@@ -58,6 +58,7 @@ import type {
   SnoozeOutcome,
   OverviewActivity,
   OverviewSender,
+  OverviewTagCount,
   RouteConfig,
   TranslationProviderId,
   TranslationStatus,
@@ -243,7 +244,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
   let networkProxyPasswordValue: string | null = null
   let defaultRouteRevision = 1
   // A stored settings file that opens on the inbox (the app default is the Now page): the workbench tests start from the list.
-  let settings: import('@/generated/accounts').SettingsSnapshot = { effectiveLocale: cachedLanguage().effectiveLocale, revision: 1, settings: { profiles: mergeMockProfiles(undefined), general: { language: cachedLanguage().language, autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: emptySeed ? 'now' : 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: cachedAppearance(), security: { remoteImages: 'ask' as const, senderAvatars: false, trustedImageSenders: [], trustedImageDomains: [] }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: false, senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false } }, translation: { provider: 'microsoftFree', microsoftRegion: '', route: { kind: 'inherit' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } }, stored: !emptySeed, recovered: false }
+  let settings: import('@/generated/accounts').SettingsSnapshot = { effectiveLocale: cachedLanguage().effectiveLocale, revision: 1, settings: { profiles: mergeMockProfiles(undefined), general: { language: cachedLanguage().language, autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: emptySeed ? 'now' : 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: cachedAppearance(), security: { remoteImages: 'ask' as const, senderAvatars: false, trustedImageSenders: [], trustedImageDomains: [] }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: false, senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false }, autoTag: false }, translation: { provider: 'microsoftFree', microsoftRegion: '', route: { kind: 'inherit' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } }, stored: !emptySeed, recovered: false }
 
   function readStoredSettings() {
     try {
@@ -254,7 +255,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
           ['appearance', 'security', 'layout', 'notifications', 'compose'].every((key) =>
             typeof value.settings[key as keyof typeof value.settings] === 'object')) {
         // Like the core, fields a stored copy lacks (saved by an older preview) take their defaults.
-        settings = { ...value, settings: { ...value.settings, network: value.settings.network ?? { route: { kind: 'system' } }, profiles: mergeMockProfiles(value.settings.profiles), mail: { prefetchInboxBodies: value.settings.mail?.prefetchInboxBodies === true, autoCopyVerificationCodes: value.settings.mail?.autoCopyVerificationCodes === true, trashVerificationMailAfterCopy: value.settings.mail?.trashVerificationMailAfterCopy === true, syncWindow: value.settings.mail?.syncWindow ?? 'days30', detectActionItems: value.settings.mail?.detectActionItems !== false, swipeLeft: value.settings.mail?.swipeLeft ?? 'archive', swipeRight: value.settings.mail?.swipeRight ?? 'read', autoMarkAsRead: value.settings.mail?.autoMarkAsRead !== false, markReadOnArchiveOrDelete: value.settings.mail?.markReadOnArchiveOrDelete === true, focusedInbox: value.settings.mail?.focusedInbox !== false, unreadCountsMainListOnly: value.settings.mail?.unreadCountsMainListOnly === true }, notifications: { ...DEFAULT_NOTIFICATIONS, ...value.settings.notifications, scope: value.settings.notifications?.scope ?? (value.settings.notifications?.priorityOnly ? 'priorityOnly' : 'all') }, translation: value.settings.translation ?? settings.settings.translation,
+        settings = { ...value, settings: { ...value.settings, network: value.settings.network ?? { route: { kind: 'system' } }, profiles: mergeMockProfiles(value.settings.profiles), mail: { autoDownloadBodies: value.settings.mail?.autoDownloadBodies === true, autoDownloadAttachments: value.settings.mail?.autoDownloadAttachments === true, autoCopyVerificationCodes: value.settings.mail?.autoCopyVerificationCodes === true, trashVerificationMailAfterCopy: value.settings.mail?.trashVerificationMailAfterCopy === true, syncWindow: value.settings.mail?.syncWindow ?? 'days30', detectActionItems: value.settings.mail?.detectActionItems !== false, swipeLeft: value.settings.mail?.swipeLeft ?? 'archive', swipeRight: value.settings.mail?.swipeRight ?? 'read', autoMarkAsRead: value.settings.mail?.autoMarkAsRead !== false, markReadOnArchiveOrDelete: value.settings.mail?.markReadOnArchiveOrDelete === true, focusedInbox: value.settings.mail?.focusedInbox !== false, unreadCountsMainListOnly: value.settings.mail?.unreadCountsMainListOnly === true }, notifications: { ...DEFAULT_NOTIFICATIONS, ...value.settings.notifications, scope: value.settings.notifications?.scope ?? (value.settings.notifications?.priorityOnly ? 'priorityOnly' : 'all') }, translation: value.settings.translation ?? settings.settings.translation,
           assistant: { ...settings.settings.assistant, ...value.settings.assistant },
           appearance: {
             ...DEFAULT_APPEARANCE,
@@ -1021,7 +1022,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
   /** Global exact-address priority/block/category rules. */
   const senderRules = new Map<string, { isPriority: boolean; isBlocked: boolean; categoryOverride: MailCategory | null; showInMainList: boolean; updatedAt: string }>()
   /** Local mail tags and email -> tagIds bindings. */
-  const mailTags: Array<{ id: string; name: string; color: string; sortOrder: number; createdAt: string; updatedAt: string }> = []
+  const mailTags: Array<{ id: string; name: string; color: string; showInSidebar: boolean; sortOrder: number; createdAt: string; updatedAt: string }> = []
   const mailRules: import('@/generated/accounts').MailRule[] = []
   const emailTagSets = new Map<string, Set<string>>()
 
@@ -1299,6 +1300,11 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
     ...accounts.filter((account) => account.emailAddress).map((account) => account.emailAddress),
     ...aliases.filter((alias) => !alias.isWildcard).map((alias) => alias.address),
   ])
+  const scheduleSources: import('@/lib/schedule-types').ScheduleSource[] = [
+    { id: 'local', name: 'local', color: '#475569', url: null, refreshedAt: null, error: null, visible: true },
+  ]
+  let scheduleSyncMinutes = 30
+  const scheduleEvents: import('@/lib/schedule-types').ScheduleEvent[] = []
 
   const client: LettaiClient = {
     available: true,
@@ -1955,11 +1961,100 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
           // Names are known once the body is cached, as in the core.
           fileNames: email.summary.bodyState === 'ready' ? email.attachments.filter((part) => !part.isInline).map((part) => part.filename ?? '').filter(Boolean) : [],
         })),
+        tagWeek: mockTagWeek(scopedMail, role, query.dayStarts, now, (id) => orderedTagIdsFor(id), mailTags, isBlockedSummary),
         ...(query.dayStarts == null ? {} : {
           activity: mockActivity(scopedMail, role, ownAddresses(), query.dayStarts, now),
         }),
         generatedAt: new Date(now).toISOString(),
       })
+    },
+    async schedulesWindow(range) {
+      const start = Date.parse(range.start)
+      const end = Date.parse(range.end)
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+        throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'calendar.range' })
+      }
+      return {
+        sources: structuredClone(scheduleSources),
+        events: scheduleEvents.filter((event) => Date.parse(event.startAt) < end && Date.parse(event.endAt) > start).map((event) => structuredClone(event)),
+        syncMinutes: scheduleSyncMinutes,
+      }
+    },
+    async schedulesSaveEvent(request) {
+      const title = request.title.trim()
+      if (!title) throw new LettaiClientError({ code: 'validation', message: '请填写日程标题。', field: 'calendar.title' })
+      const start = Date.parse(request.startAt)
+      const end = Date.parse(request.endAt)
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+        throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'calendar.time' })
+      }
+      const event = {
+        id: request.id || `event-${scheduleEvents.length + 1}`,
+        sourceId: 'local',
+        title,
+        location: request.location?.trim() || null,
+        startAt: new Date(start).toISOString(),
+        endAt: new Date(end).toISOString(),
+        allDay: request.allDay,
+        manual: true,
+        color: '#475569',
+      }
+      const index = scheduleEvents.findIndex((row) => row.id === event.id)
+      if (request.id && index < 0) throw notFound()
+      if (index >= 0) scheduleEvents[index] = event
+      else scheduleEvents.push(event)
+      return structuredClone(event)
+    },
+    async schedulesDeleteEvent(id) {
+      const index = scheduleEvents.findIndex((row) => row.id === id)
+      if (index < 0) throw notFound()
+      if (!scheduleEvents[index].manual) throw new LettaiClientError({ code: 'forbidden', message: '', field: null })
+      scheduleEvents.splice(index, 1)
+    },
+    async schedulesSubscribe(request) {
+      if (!request.url.startsWith('https://') || request.url.includes('@')) {
+        throw new LettaiClientError({ code: 'validation', message: '请填写 https 订阅地址。', field: 'calendar.url' })
+      }
+      if (scheduleSources.some((source) => source.url === request.url)) {
+        throw new LettaiClientError({ code: 'conflict', message: '已经订阅了这个地址。', field: null })
+      }
+      const source = {
+        id: `sub-${scheduleSources.length + 1}`,
+        name: request.name?.trim() || 'Calendar',
+        url: request.url,
+        color: request.color,
+        refreshedAt: new Date().toISOString(),
+        error: null,
+        visible: true,
+      }
+      scheduleSources.push(source)
+      return structuredClone(source)
+    },
+    async schedulesRefresh(id) {
+      const source = scheduleSources.find((row) => row.id === id)
+      if (!source?.url) throw new LettaiClientError({ code: 'validation', message: '请填写 https 订阅地址。', field: 'calendar.url' })
+      source.refreshedAt = new Date().toISOString()
+      source.error = null
+      return structuredClone(source)
+    },
+    async schedulesDeleteSource(id) {
+      const index = scheduleSources.findIndex((row) => row.id === id)
+      if (index < 0 || id === 'local') throw new LettaiClientError({ code: 'forbidden', message: '', field: null })
+      scheduleSources.splice(index, 1)
+    },
+    async schedulesSetVisible(id, visible) {
+      const source = scheduleSources.find((row) => row.id === id)
+      if (!source) throw notFound()
+      source.visible = visible
+    },
+    async schedulesSetSync(minutes) {
+      if (![1, 5, 30, 60].includes(minutes)) {
+        throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'calendar.sync' })
+      }
+      scheduleSyncMinutes = minutes
+    },
+    async schedulesImportMacos() {
+      return 'unsupported' as const
     },
     async getEmail(emailId) {
       const email = emails.find((row) => row.summary.id === emailId)
@@ -2031,7 +2126,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
       }
       const timestamp = new Date().toISOString()
       const sortOrder = mailTags.reduce((max, tag) => Math.max(max, tag.sortOrder), -1) + 1
-      const created = { id: crypto.randomUUID(), name, color, sortOrder, createdAt: timestamp, updatedAt: timestamp }
+       const created = { id: crypto.randomUUID(), name, color, showInSidebar: true, sortOrder, createdAt: timestamp, updatedAt: timestamp }
       mailTags.push(created)
       emitTagChange()
       return { ...created, unreadCount: 0, totalCount: 0 }
@@ -2051,8 +2146,9 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
       if (mailTags.some((tag) => tag.id !== existing.id && tag.name.toLowerCase() === nextName.toLowerCase())) {
         throw new LettaiClientError({ code: 'conflict', message: '已存在同名标签。', field: 'name' })
       }
-      existing.name = nextName
-      existing.color = nextColor
+       existing.name = nextName
+       existing.color = nextColor
+       if (request.showInSidebar !== undefined) existing.showInSidebar = request.showInSidebar
       existing.updatedAt = new Date().toISOString()
       emitTagChange()
       return structuredClone(listMockTags().find((tag) => tag.id === existing.id)!)
@@ -3766,6 +3862,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
         remoteTemplateCount: 1,
         remoteTagCount: 2,
         remoteRuleCount: 1,
+        remoteMailRuleCount: 0,
         hasRemotePreferences: true,
         hasRemoteSecrets: false,
         passthroughRecordCount: 0,
@@ -3799,7 +3896,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
           const next = JSON.parse(event.newValue) as typeof settings
           if (typeof next.revision === 'number' && next.revision > settings.revision &&
               (next.effectiveLocale === 'en' || next.effectiveLocale === 'zh-CN') && next.settings?.general) {
-            settings = { ...next, settings: { ...next.settings, network: next.settings.network ?? { route: { kind: 'system' } }, profiles: mergeMockProfiles(next.settings.profiles), mail: { prefetchInboxBodies: next.settings.mail?.prefetchInboxBodies === true, autoCopyVerificationCodes: next.settings.mail?.autoCopyVerificationCodes === true, trashVerificationMailAfterCopy: next.settings.mail?.trashVerificationMailAfterCopy === true, syncWindow: next.settings.mail?.syncWindow ?? 'days30', detectActionItems: next.settings.mail?.detectActionItems !== false, swipeLeft: next.settings.mail?.swipeLeft ?? 'archive', swipeRight: next.settings.mail?.swipeRight ?? 'read', autoMarkAsRead: next.settings.mail?.autoMarkAsRead !== false, markReadOnArchiveOrDelete: next.settings.mail?.markReadOnArchiveOrDelete === true, focusedInbox: next.settings.mail?.focusedInbox !== false, unreadCountsMainListOnly: next.settings.mail?.unreadCountsMainListOnly === true }, notifications: { ...DEFAULT_NOTIFICATIONS, ...next.settings.notifications, scope: next.settings.notifications?.scope ?? (next.settings.notifications?.priorityOnly ? 'priorityOnly' : 'all') }, now: { ...DEFAULT_NOW, ...next.settings.now } } }
+            settings = { ...next, settings: { ...next.settings, network: next.settings.network ?? { route: { kind: 'system' } }, profiles: mergeMockProfiles(next.settings.profiles), mail: { autoDownloadBodies: next.settings.mail?.autoDownloadBodies === true, autoDownloadAttachments: next.settings.mail?.autoDownloadAttachments === true, autoCopyVerificationCodes: next.settings.mail?.autoCopyVerificationCodes === true, trashVerificationMailAfterCopy: next.settings.mail?.trashVerificationMailAfterCopy === true, syncWindow: next.settings.mail?.syncWindow ?? 'days30', detectActionItems: next.settings.mail?.detectActionItems !== false, swipeLeft: next.settings.mail?.swipeLeft ?? 'archive', swipeRight: next.settings.mail?.swipeRight ?? 'read', autoMarkAsRead: next.settings.mail?.autoMarkAsRead !== false, markReadOnArchiveOrDelete: next.settings.mail?.markReadOnArchiveOrDelete === true, focusedInbox: next.settings.mail?.focusedInbox !== false, unreadCountsMainListOnly: next.settings.mail?.unreadCountsMainListOnly === true }, notifications: { ...DEFAULT_NOTIFICATIONS, ...next.settings.notifications, scope: next.settings.notifications?.scope ?? (next.settings.notifications?.priorityOnly ? 'priorityOnly' : 'all') }, now: { ...DEFAULT_NOW, ...next.settings.now } } }
             listener({ revision: settings.revision })
           }
         } catch { /* Ignore an invalid preview cache. */ }
@@ -4686,6 +4783,38 @@ function mockSenders(mails: EmailDetail[], min: number): OverviewSender[] {
  * inbox as listed, and the three addresses you corresponded with most that
  * you have written to at least once, never your own.
  */
+/** The core's `tagWeek`: tagged mail in the last seven local days, junk and trash left out. */
+function mockTagWeek(
+  emails: EmailDetail[],
+  role: (email: EmailDetail) => FolderRole | null | undefined,
+  dayStarts: string[] | null | undefined,
+  now: number,
+  tagIdsOf: (id: string) => string[],
+  tags: Array<{ id: string; name: string; color: string; sortOrder: number }>,
+  blocked: (summary: EmailSummary) => boolean,
+): OverviewTagCount[] {
+  if (dayStarts == null || dayStarts.length < 7) return []
+  const from = Date.parse(dayStarts[dayStarts.length - 7]!)
+  if (Number.isNaN(from)) return []
+  const to = now + 1
+  const counts = new Map<string, number>()
+  for (const email of emails) {
+    const folderRole = role(email)
+    if (folderRole === 'junk' || folderRole === 'trash' || blocked(email.summary)) continue
+    const at = Date.parse(email.summary.receivedAt)
+    if (at < from || at >= to) continue
+    for (const tagId of tagIdsOf(email.summary.id)) counts.set(tagId, (counts.get(tagId) ?? 0) + 1)
+  }
+  return [...counts]
+    .flatMap(([id, count]) => {
+      const tag = tags.find((item) => item.id === id)
+      return tag ? [{ id, name: tag.name, color: tag.color, count, sortOrder: tag.sortOrder }] : []
+    })
+    .sort((a, b) => b.count - a.count || a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
+    .slice(0, 12)
+    .map(({ id, name, color, count }) => ({ id, name, color, count }))
+}
+
 function mockActivity(
   emails: EmailDetail[],
   role: (email: EmailDetail) => FolderRole | null | undefined,
@@ -4695,8 +4824,8 @@ function mockActivity(
 ): OverviewActivity {
   const invalid = () => new LettaiClientError({ code: 'validation', field: 'dayStarts', message: '配置参数无效。' })
   const starts = dayStarts.map((start) => Date.parse(start))
-  if (starts.length !== 14 || starts.some(Number.isNaN)) throw invalid()
-  if (starts.some((start, index) => index > 0 && start <= starts[index - 1]) || starts[13] > now) throw invalid()
+   if (starts.length < 2 || starts.length > 32 || starts.some(Number.isNaN)) throw invalid()
+   if (starts.some((start, index) => index > 0 && start <= starts[index - 1]) || starts.at(-1)! > now) throw invalid()
   const time = (email: EmailDetail) => Date.parse(email.summary.receivedAt)
   // Half-open ranges; the last one ends at `now` inclusive, as in the core.
   const end = now + 1
@@ -4718,10 +4847,11 @@ function mockActivity(
     if (value && (!row.name || row.name.at < at)) row.name = { at, value }
     tally.set(address, row)
   }
-  for (const email of inbox.filter((row) => between(row, starts[7], end))) {
+   const split = Math.max(0, starts.length - 7)
+   for (const email of inbox.filter((row) => between(row, starts[split], end))) {
     mention(email.summary.from.address.toLowerCase(), time(email), email.summary.from.name)
   }
-  for (const email of sent.filter((row) => between(row, starts[7], end))) {
+   for (const email of sent.filter((row) => between(row, starts[split], end))) {
     for (const address of recipients(email)) {
       mention(address, time(email), [...email.to, ...email.cc].find((row) => row.address.toLowerCase() === address && row.name)?.name)
     }
@@ -4731,13 +4861,13 @@ function mockActivity(
     .sort(([a, x], [b, y]) => y.count - x.count || y.last - x.last || a.localeCompare(b))
     .slice(0, 3)
     .map(([address, row]) => ({ address, name: row.name?.value ?? null, count: row.count }))
-  const today = inbox.filter((email) => !email.summary.archived && between(email, starts[13], end))
+   const today = inbox.filter((email) => !email.summary.archived && between(email, starts.at(-1)!, end))
   return {
-    days: starts.map((start, index) => ({ start: new Date(start).toISOString(), received: received[index] })),
-    receivedLastWeek: sum(received.slice(7)),
-    receivedPreviousWeek: sum(received.slice(0, 7)),
-    sentLastWeek: sent.filter((email) => between(email, starts[7], end)).length,
-    sentPreviousWeek: sent.filter((email) => between(email, starts[0], starts[7])).length,
+    days: starts.map((start, index) => ({ start: new Date(start).toISOString(), received: received[index], sent: sent.filter((email) => between(email, starts[index], starts[index + 1] ?? end)).length })),
+     receivedLastWeek: sum(received.slice(split)),
+     receivedPreviousWeek: sum(received.slice(0, split)),
+     sentLastWeek: sent.filter((email) => between(email, starts[split], end)).length,
+     sentPreviousWeek: sent.filter((email) => between(email, starts[0], starts[split])).length,
     // The mock holds every message it will ever show.
     previousWeekComplete: true,
     topContacts,

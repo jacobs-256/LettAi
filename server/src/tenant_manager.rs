@@ -474,8 +474,11 @@ impl TenantManager {
                     snap.settings.mail.unread_counts_main_list_only,
                 );
                 let _ = core.set_sync_window(snap.settings.mail.sync_window);
-                let _ = core
-                    .set_inbox_prefetch(snap.settings.mail.prefetch_inbox_bodies, snap.revision);
+                let _ = core.set_auto_download(
+                    snap.settings.mail.auto_download_bodies,
+                    snap.settings.mail.auto_download_attachments,
+                    snap.revision,
+                );
             }
 
             let inline_draft_ref = Arc::new(Mutex::new(None::<Uuid>));
@@ -486,7 +489,7 @@ impl TenantManager {
                 &uid_for_open,
             ));
 
-            Ok(Arc::new(UserRuntime {
+            let runtime = Arc::new(UserRuntime {
                 user_id: uid_for_open,
                 user_dir,
                 core,
@@ -502,7 +505,14 @@ impl TenantManager {
                 sse_seq,
                 active_sse_clients: Arc::new(AtomicUsize::new(0)),
                 last_active: AtomicI64::new(Utc::now().timestamp()),
-            }))
+            });
+            if let Ok(assistant) = runtime.assistant() {
+                let notify = assistant.body_downloaded_notifier();
+                runtime
+                    .core
+                    .on_body_downloaded(move |email_id| notify(email_id));
+            }
+            Ok(runtime)
         })
         .await
         .map_err(|_| TenantError::Core(AppError::new(ErrorCode::Internal)))?

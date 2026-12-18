@@ -52,6 +52,10 @@ export function AssistantGroup({ client, ai, chat = false }: { client: LettaiCli
       <ConsentRow client={client} ai={ai} assistant={assistant} off={off} />
       <AccountsRow client={client} assistant={assistant} off={off} update={update} />
       <SettingsSaveError update={update} fields={['excludedAccounts']} />
+      <SettingsRow label={t('settings:assistantAutoTag')} description={t('settings:assistantAutoTagDescription')} htmlFor="assistant.autoTag">
+        <Switch id="assistant.autoTag" checked={assistant.autoTag} disabled={off} onCheckedChange={(autoTag) => update.mutate({ autoTag })} />
+      </SettingsRow>
+      <SettingsSaveError update={update} fields={['autoTag']} />
     </SettingsGroup>
     <SettingsGroup title={t('settings:assistantSummaryGroup')}>
       <SummaryRows client={client} assistant={assistant} off={off} update={update} />

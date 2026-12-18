@@ -23,7 +23,7 @@ pub(crate) fn start_synced_accounts(app: &AppHandle, core: &LettaiCore) {
 
 fn request(app: &AppHandle, core: &LettaiCore, account_id: String) {
     let app = app.clone();
-    core.request_inbox_prefetch(account_id, move |ids| {
+    core.request_auto_download(account_id, move |ids| {
         let _ = app.emit_to(
             EventTarget::webview_window(MAIN_WINDOW),
             "lettai://inbox-bodies-cached",

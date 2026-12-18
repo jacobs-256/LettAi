@@ -683,6 +683,7 @@ export function createHttpClient(): LettaiClient {
     }),
     addActionItemNative: async (): Promise<NativeAddOutcome> => 'unsupported',
     openCalendarPrivacySettings: async () => undefined,
+    schedulesImportMacos: async (): Promise<NativeAddOutcome> => 'unsupported',
 
     // --- Desktop-Only Shell Settings & Notifications ---
     listSystemFonts: async (): Promise<SystemFont[]> => [],

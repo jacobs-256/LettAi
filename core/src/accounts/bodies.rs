@@ -139,6 +139,16 @@ impl AccountService {
         Ok(reset)
     }
 
+    pub(crate) fn list_auto_download_candidates(
+        &self,
+        account_id: &str,
+        include_partial: bool,
+        limit: u32,
+    ) -> Result<Vec<String>, AppError> {
+        self.storage
+            .list_auto_download_candidates(account_id, include_partial, limit)
+    }
+
     pub(crate) fn body_is_partial(&self, identity: &BodyIdentity) -> Result<bool, AppError> {
         self.storage.body_is_partial(identity)
     }

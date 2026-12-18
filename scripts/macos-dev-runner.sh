@@ -7,5 +7,9 @@ signer=$2
 binary=$3
 shift 3
 
-"$runtime" "$signer" --sign-development "$binary"
-exec "$binary" "$@"
+launched=$("$runtime" "$signer" --sign-development "$binary")
+# An empty reply keeps the original binary, which the runner tests rely on.
+if [ -z "$launched" ]; then
+  launched=$binary
+fi
+exec "$launched" "$@"

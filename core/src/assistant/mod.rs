@@ -19,6 +19,7 @@
 //! request, so a revocation also stops runs that are already going.
 mod action_items;
 mod agent;
+mod auto_tag;
 mod compose;
 mod confirm;
 mod conversations;
@@ -86,6 +87,9 @@ pub(crate) struct Inner {
     /// Saving a conversation and deleting one never overlap, so a save in
     /// flight cannot bring a deleted conversation back.
     save_gate: tokio::sync::Mutex<()>,
+    /// Downloaded message ids waiting to be labeled. The worker holds only a
+    /// weak reference, so this sender does not keep the assistant alive.
+    auto_tag_tx: tokio::sync::mpsc::UnboundedSender<String>,
 }
 
 /// What a run needs, resolved from the settings at one moment.
@@ -162,23 +166,38 @@ impl Assistant {
         tools: Tools,
         events: Events,
     ) -> Self {
-        Self {
-            inner: Arc::new(Inner {
-                core,
-                ai,
-                settings,
-                tools: Arc::new(tools),
-                runs: Runs::new(events.clone()),
-                conversations: Arc::new(Conversations::default()),
-                summaries: SummaryCache::default(),
-                confirmation_timeout_ms: AtomicU64::new(
-                    u64::try_from(agent::CONFIRMATION_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
-                ),
-                allow_local_files: AtomicBool::new(true),
-                events,
-                save_gate: tokio::sync::Mutex::new(()),
-            }),
-        }
+        let (auto_tag_tx, auto_tag_rx) = tokio::sync::mpsc::unbounded_channel();
+        let inner = Arc::new(Inner {
+            core,
+            ai,
+            settings,
+            tools: Arc::new(tools),
+            runs: Runs::new(events.clone()),
+            conversations: Arc::new(Conversations::default()),
+            summaries: SummaryCache::default(),
+            confirmation_timeout_ms: AtomicU64::new(
+                u64::try_from(agent::CONFIRMATION_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
+            ),
+            allow_local_files: AtomicBool::new(true),
+            events,
+            save_gate: tokio::sync::Mutex::new(()),
+            auto_tag_tx,
+        });
+        let worker = Arc::downgrade(&inner);
+        inner
+            .core
+            .runtime_handle()
+            .spawn(async move { auto_tag::run(worker, auto_tag_rx).await });
+        Self { inner }
+    }
+
+    /// Notifies the labeling worker that a message body finished downloading.
+    /// The returned function does not keep the assistant alive.
+    pub fn body_downloaded_notifier(&self) -> Arc<dyn Fn(&str) + Send + Sync> {
+        let tx = self.inner.auto_tag_tx.clone();
+        Arc::new(move |email_id| {
+            let _ = tx.send(email_id.to_owned());
+        })
     }
 
     /// Disables `files:read` tool grants for hosted multi-tenant `lettai-server` runtimes.

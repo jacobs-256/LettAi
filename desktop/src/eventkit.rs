@@ -59,6 +59,48 @@ pub(crate) fn add_native(input: &ActionItemExportInput) -> Result<NativeAddOutco
     }
 }
 
+/// Reads about a year on either side of today from every calendar on this Mac.
+/// Call only after `begin_calendar_read_access` reported that access was granted.
+pub(crate) fn read_local_calendar()
+-> Result<Vec<lettai_core::schedules::ImportedCalendarEvent>, NativeAddOutcome> {
+    #[cfg(target_os = "macos")]
+    {
+        if !macos::is_macos_14_or_newer() {
+            return Err(NativeAddOutcome::Unsupported);
+        }
+        macos::read_events()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err(NativeAddOutcome::Unsupported)
+    }
+}
+
+/// Whether LettAi may read the calendars on this Mac.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CalendarAccess {
+    Granted,
+    Denied,
+}
+
+/// Starts the full-access prompt on the calling thread and returns immediately.
+/// The result is sent later, after the system dialog is dismissed.
+/// The caller must already be on the main thread.
+pub(crate) fn begin_calendar_read_access(done: std::sync::mpsc::Sender<CalendarAccess>) {
+    #[cfg(target_os = "macos")]
+    {
+        if !macos::is_macos_14_or_newer() {
+            let _ = done.send(CalendarAccess::Denied);
+            return;
+        }
+        macos::begin_read_access(done);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = done.send(CalendarAccess::Denied);
+    }
+}
+
 pub(crate) fn privacy_settings_url(kind: ActionItemKind) -> Option<&'static str> {
     #[cfg(target_os = "macos")]
     {
@@ -93,7 +135,8 @@ mod macos {
     };
     use objc2::runtime::Bool;
     use objc2_event_kit::{
-        EKAuthorizationStatus, EKEntityType, EKEvent, EKEventStore, EKReminder, EKSpan,
+        EKAuthorizationStatus, EKEntityType, EKEvent, EKEventStatus, EKEventStore, EKReminder,
+        EKSpan,
     };
     use objc2_foundation::{
         NSDate, NSDateComponents, NSError, NSOperatingSystemVersion, NSProcessInfo, NSString, NSURL,
@@ -129,6 +172,36 @@ mod macos {
         }
         rx.recv_timeout(std::time::Duration::from_secs(60))
             .unwrap_or(false)
+    }
+
+    pub(super) fn begin_read_access(done: mpsc::Sender<super::CalendarAccess>) {
+        // SAFETY: Authorization status is a POD enum. The store and the completion
+        // block are leaked for this request so they outlive the system dialog;
+        // dropping them when this function returns would cancel the prompt.
+        unsafe {
+            let status = EKEventStore::authorizationStatusForEntityType(EKEntityType::Event);
+            match status {
+                EKAuthorizationStatus::FullAccess => {
+                    let _ = done.send(super::CalendarAccess::Granted);
+                }
+                EKAuthorizationStatus::Denied | EKAuthorizationStatus::Restricted => {
+                    let _ = done.send(super::CalendarAccess::Denied);
+                }
+                _ => {
+                    let store = EKEventStore::new();
+                    let block = RcBlock::new(move |granted: Bool, _err: *mut NSError| {
+                        let _ = done.send(if granted.as_bool() {
+                            super::CalendarAccess::Granted
+                        } else {
+                            super::CalendarAccess::Denied
+                        });
+                    });
+                    store.requestFullAccessToEventsWithCompletion(&*block as *const _ as *mut _);
+                    std::mem::forget(store);
+                    std::mem::forget(block);
+                }
+            }
+        }
     }
 
     fn request_reminder_access(store: &EKEventStore) -> bool {
@@ -294,6 +367,75 @@ mod macos {
                 Ok(()) => Ok(NativeAddOutcome::Added),
                 Err(_) => Ok(NativeAddOutcome::Unavailable),
             }
+        }
+    }
+
+    pub(super) fn read_events()
+    -> Result<Vec<lettai_core::schedules::ImportedCalendarEvent>, NativeAddOutcome> {
+        use chrono::Utc;
+        use lettai_core::schedules::ImportedCalendarEvent;
+
+        fn timestamp_rfc3339(seconds: f64) -> Option<String> {
+            chrono::DateTime::from_timestamp(seconds.floor() as i64, 0)
+                .map(|time| time.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+        }
+
+        // SAFETY: The store is created and used on this thread. Strings and dates
+        // are copied into owned Rust values before the store is dropped.
+        unsafe {
+            let store = EKEventStore::new();
+            let now = Utc::now();
+            let start = NSDate::dateWithTimeIntervalSince1970(
+                (now - Duration::days(365)).timestamp() as f64,
+            );
+            let end = NSDate::dateWithTimeIntervalSince1970(
+                (now + Duration::days(365)).timestamp() as f64,
+            );
+            let predicate =
+                store.predicateForEventsWithStartDate_endDate_calendars(&start, &end, None);
+            let found = store.eventsMatchingPredicate(&predicate);
+            let mut events = Vec::new();
+            let mut index = 0;
+            while index < found.count() && events.len() < 8_000 {
+                let event = found.objectAtIndex(index);
+                index += 1;
+                if event.status() == EKEventStatus::Canceled {
+                    continue;
+                }
+                let Some(identifier) = event.eventIdentifier() else {
+                    continue;
+                };
+                let start_at_secs = event.startDate().timeIntervalSince1970();
+                let mut end_at_secs = event.endDate().timeIntervalSince1970();
+                let all_day = event.isAllDay();
+                if !start_at_secs.is_finite() || !end_at_secs.is_finite() {
+                    continue;
+                }
+                if end_at_secs <= start_at_secs {
+                    end_at_secs = start_at_secs + if all_day { 86_400.0 } else { 3_600.0 };
+                }
+                let Some(start_at) = timestamp_rfc3339(start_at_secs) else {
+                    continue;
+                };
+                let Some(end_at) = timestamp_rfc3339(end_at_secs) else {
+                    continue;
+                };
+                let title = event.title().to_string();
+                let location = event
+                    .location()
+                    .map(|value| value.to_string())
+                    .filter(|value| !value.trim().is_empty());
+                let uid = format!("{}:{}", identifier.to_string(), start_at_secs as i64);
+                events.push(ImportedCalendarEvent {
+                    uid,
+                    title,
+                    location,
+                    start_at,
+                    end_at,
+                    all_day,
+                });
+            }
+            Ok(events)
         }
     }
 }

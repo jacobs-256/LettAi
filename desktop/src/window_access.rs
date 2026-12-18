@@ -351,6 +351,15 @@ const MAIN_ONLY: &[&str] = &[
     "e2ee_backup_pick",
     "e2ee_backup_preview",
     "e2ee_backup_import",
+    "schedules_window",
+    "schedules_save_event",
+    "schedules_delete_event",
+    "schedules_subscribe",
+    "schedules_refresh",
+    "schedules_delete_source",
+    "schedules_set_visible",
+    "schedules_set_sync",
+    "schedules_import_macos",
 ];
 
 /// Commands both kinds may call.
@@ -946,6 +955,15 @@ mod tests {
             ("e2ee_backup_pick", true, false),
             ("e2ee_backup_preview", true, false),
             ("e2ee_backup_import", true, false),
+            ("schedules_window", true, false),
+            ("schedules_save_event", true, false),
+            ("schedules_delete_event", true, false),
+            ("schedules_subscribe", true, false),
+            ("schedules_refresh", true, false),
+            ("schedules_delete_source", true, false),
+            ("schedules_set_visible", true, false),
+            ("schedules_set_sync", true, false),
+            ("schedules_import_macos", true, false),
         ];
         for (command, by_main, by_composer) in table {
             assert_eq!(command_allowed(main, command), by_main, "main {command}");

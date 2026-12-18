@@ -236,6 +236,34 @@ describe('asking again', () => {
     await emit(event(2, { type: 'text', delta: '后半' }, 'r2'), event(3, { type: 'state', state: 'completed' }, 'r2'))
     await waitFor(() => expect(said(result.current.messages)).toEqual(['写长一点', '前半后半']))
   })
+
+  it('keeps each email in its own conversation and restores the shared one', async () => {
+    const { client, result, emit } = setup()
+    await act(async () => { await result.current.send('看看今天') })
+    await emit(event(2, { type: 'text', delta: '今天很少。' }), event(3, { type: 'state', state: 'completed' }))
+    await waitFor(() => expect(result.current.busy).toBe(false))
+
+    act(() => result.current.adoptScope('e1'))
+    expect(result.current.messages).toEqual([])
+    await act(async () => { await result.current.send('这封说了什么', { type: 'email', emailId: 'e1' }) })
+    expect(client.assistantStart).toHaveBeenLastCalledWith({ kind: { type: 'chat', message: '这封说了什么', context: { type: 'email', emailId: 'e1' } } })
+    await emit(event(2, { type: 'text', delta: '一封通知。' }), event(3, { type: 'state', state: 'completed' }))
+    await waitFor(() => expect(result.current.busy).toBe(false))
+
+    client.assistantStart.mockResolvedValue(snapshot({ runId: 'r2', conversationId: 'c2' }))
+    act(() => result.current.adoptScope('e2'))
+    expect(result.current.messages).toEqual([])
+    await act(async () => { await result.current.send('这封说了什么', { type: 'email', emailId: 'e2' }) })
+    expect(client.assistantStart).toHaveBeenLastCalledWith({ kind: { type: 'chat', message: '这封说了什么', context: { type: 'email', emailId: 'e2' } } })
+
+    act(() => result.current.adoptScope('e1'))
+    expect(said(result.current.messages)).toEqual(['这封说了什么', '一封通知。'])
+    expect(result.current.conversationId).toBe('c1')
+
+    act(() => result.current.adoptScope(null))
+    expect(said(result.current.messages)).toEqual(['看看今天', '今天很少。'])
+    expect(result.current.conversationId).toBe('c1')
+  })
 })
 
 describe('turnFragments', () => {
