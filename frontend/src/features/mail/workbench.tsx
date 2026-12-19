@@ -1651,23 +1651,22 @@ export function Workbench({ client }: { client: LettaiClient }) {
   // History of a conversation started under one email: open that email and continue beside it.
   // The island applies the saved thread only after its scope is that email. A missing email
   // returns false so history opens the conversation where it was clicked.
-  const showEmailConversation = useEffectEvent((email: { id: string; accountId: string }, conversationId: string) => {
-    setResumeEmailChat({ emailId: email.id, conversationId })
-    setAssistantOpen(true)
-    setAssistantFocus((token) => token + 1)
-    if (mailbox.kind === 'now' || mailbox.kind === 'calendar') openFromNow(email)
-    else openEmail(email)
-  })
-  const openEmailConversation = useCallback(async (link: { emailId: string; conversationId: string }) => {
+  const openEmailConversation = async (link: { emailId: string; conversationId: string }) => {
     try {
       const detail = await client.getEmail(link.emailId)
       const email = { id: detail.summary.id, accountId: detail.summary.accountId }
-      openOutsideProfile(email.accountId, () => showEmailConversation(email, link.conversationId))
+      openOutsideProfile(email.accountId, () => {
+        setResumeEmailChat({ emailId: email.id, conversationId: link.conversationId })
+        setAssistantOpen(true)
+        setAssistantFocus((token) => token + 1)
+        if (mailbox.kind === 'now' || mailbox.kind === 'calendar') openFromNow(email)
+        else openEmail(email)
+      })
       return true
     } catch {
       return false
     }
-  }, [client, openOutsideProfile])
+  }
   // The Now page's unread links: the unified inbox, Unread filter on, no search left over.
   const openUnreadFromNow = () => {
     showMailbox({ kind: 'unified', role: 'inbox' })

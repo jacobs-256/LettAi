@@ -159,9 +159,9 @@ function HistoryList({ client, chat, saveHistory, close, onStartOver, onOpened, 
     if (emailId && onOpenEmailConversation) {
       let opened = false
       try {
-        opened = await onOpenEmailConversation({ emailId, conversationId: id })
+        opened = Boolean(await onOpenEmailConversation({ emailId, conversationId: id }))
       } catch {
-        opened = false
+        // The host could not open the email. Fall through and open the conversation here.
       }
       // The email is still there: the host opens it and shows this conversation beside it.
       // Gone, or the host could not open it: fall through and open the conversation here.
