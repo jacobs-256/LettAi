@@ -1,8 +1,8 @@
 import { t } from '@/i18n'
-import type { OverviewActivity } from '@/generated/accounts'
+import type { OverviewActivity, WeekStartsOn } from '@/generated/accounts'
 import { SenderAvatar } from '@/features/mail/sender-avatar'
 import { cn } from '@/lib/utils'
-import { compareWeeks } from '../activity'
+import { compareWeeks, thisWeekChart } from '../activity'
 import { ActivityChart } from '../activity-chart'
 import { useCountUp, type EntranceMode } from '../motion'
 import type { NowRenderEnv } from './types'
@@ -36,9 +36,11 @@ function Metric({ label, value, mode, delta }: {
   )
 }
 
-/** The last two weeks: soft surface with the daily chart on the left and KPI strip + details on the right on wide screens. */
-export function ActivityView({ activity, language, mode, contactAccountId, onOpenContact }: {
+/** This week beside last week: the daily chart on the left, counts on the right. */
+export function ActivityView({ activity, now, weekStartsOn, language, mode, contactAccountId, onOpenContact }: {
   activity: OverviewActivity
+  now: Date
+  weekStartsOn: WeekStartsOn
   language: string
   mode: EntranceMode
   /** Any account; avatars are looked up by address. */
@@ -63,7 +65,7 @@ export function ActivityView({ activity, language, mode, contactAccountId, onOpe
           {showSent && <Metric label={t('now:metricSent7d')} value={activity.sentLastWeek} mode={mode} delta={sentDelta} />}
           <Metric label={t('now:metricToday')} value={today.received} mode={mode} />
         </div>
-        <ActivityChart days={activity.days} language={language} mode={mode} />
+        <ActivityChart days={thisWeekChart(activity.days, now, weekStartsOn)} now={now} language={language} mode={mode} />
       </div>
 
       <div data-slot="now-activity-lines" className="flex flex-col gap-2 text-sm text-muted-foreground">

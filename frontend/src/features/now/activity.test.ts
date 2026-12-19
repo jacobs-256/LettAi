@@ -5,22 +5,33 @@ import { compareWeeks, dayStarts, syncSummary } from './activity'
 import { useMinuteClock } from './visit'
 
 describe('day starts', () => {
-  it('are fourteen ascending local midnights ending with today', () => {
+  it('runs from the start of last week through today', () => {
+    // Saturday 14 Nov 2026. A Monday week starts this week on the 9th and last week on the 2nd.
     const now = new Date(2026, 10, 14, 15, 30)
     const starts = dayStarts(now).map((start) => new Date(start))
-    expect(starts).toHaveLength(14)
-    expect(starts[13]).toEqual(new Date(2026, 10, 14))
-    expect(starts[0]).toEqual(new Date(2026, 10, 1))
+    expect(starts).toHaveLength(13)
+    expect(starts[0]).toEqual(new Date(2026, 10, 2))
+    expect(starts[7]).toEqual(new Date(2026, 10, 9))
+    expect(starts.at(-1)).toEqual(new Date(2026, 10, 14))
     for (const [index, start] of starts.entries()) {
       expect([start.getHours(), start.getMinutes()]).toEqual([0, 0])
       if (index > 0) expect(start.getTime()).toBeGreaterThan(starts[index - 1].getTime())
     }
   })
 
+  it('follows the configured first day of the week', () => {
+    const now = new Date(2026, 10, 14, 15, 30)
+    const starts = dayStarts(now, 'sunday').map((start) => new Date(start))
+    expect(starts[0]).toEqual(new Date(2026, 10, 1))
+    expect(starts[7]).toEqual(new Date(2026, 10, 8))
+    expect(starts.at(-1)).toEqual(new Date(2026, 10, 14))
+  })
+
   it('crosses the turn of a month and a year', () => {
+    // Sunday 3 Jan 2027. Last Monday is 21 Dec 2026.
     const starts = dayStarts(new Date(2027, 0, 3, 8)).map((start) => new Date(start))
     expect(starts[0]).toEqual(new Date(2026, 11, 21))
-    expect(starts[13]).toEqual(new Date(2027, 0, 3))
+    expect(starts.at(-1)).toEqual(new Date(2027, 0, 3))
   })
 
   describe('in a zone with daylight saving time', () => {
@@ -37,12 +48,13 @@ describe('day starts', () => {
       // Only meaningful when the runtime honors the zone change.
       if (new Date(2026, 6, 1).getTimezoneOffset() !== 240) return
       // Clocks went back on 1 November 2026, so that day lasted 25 hours.
-      const starts = dayStarts(new Date(2026, 10, 14, 12)).map((start) => new Date(start))
-      expect(starts.map((start) => start.getHours())).toEqual(Array(14).fill(0))
+      // A Sunday week includes that day as the start of last week.
+      const starts = dayStarts(new Date(2026, 10, 14, 12), 'sunday').map((start) => new Date(start))
+      expect(starts.map((start) => start.getHours())).toEqual(Array(starts.length).fill(0))
       expect(starts.map((start) => start.getDate())).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
       expect(starts[1].getTime() - starts[0].getTime()).toBe(25 * 3_600_000)
       expect(starts[0].toISOString()).toBe('2026-11-01T04:00:00.000Z')
-      expect(starts[13].toISOString()).toBe('2026-11-14T05:00:00.000Z')
+      expect(starts.at(-1)!.toISOString()).toBe('2026-11-14T05:00:00.000Z')
     })
   })
 })

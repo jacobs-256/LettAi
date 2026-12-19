@@ -81,10 +81,7 @@ fn conversation(
     if input.email_id.is_empty() || input.email_id.chars().count() > 256 {
         return Err(ToolError::invalid("emailId", "invalid"));
     }
-    let limit = input.limit.unwrap_or(call.policy.default_page_size);
-    if limit == 0 || limit > call.policy.max_page_size {
-        return Err(ToolError::invalid("limit", "out of range"));
-    }
+    let limit = super::mail::list_limit(call, input.limit)?;
     let seed = call.core.get_email(&input.email_id)?;
     call.require_account(&seed.summary.account_id)?;
     call.note_resource(&seed.summary.account_id);

@@ -103,6 +103,8 @@ pub struct MailRule {
     pub account_ids: Vec<String>,
     pub conditions: Vec<RuleCondition>,
     pub actions: Vec<RuleAction>,
+    #[serde(default = "default_stop_processing")]
+    pub stop_processing: bool,
     #[ts(type = "number")]
     pub sort_order: i64,
 }
@@ -119,6 +121,12 @@ pub struct SaveMailRuleRequest {
     pub account_ids: Vec<String>,
     pub conditions: Vec<RuleCondition>,
     pub actions: Vec<RuleAction>,
+    #[serde(default = "default_stop_processing")]
+    pub stop_processing: bool,
+}
+
+fn default_stop_processing() -> bool {
+    true
 }
 
 /// How many stored messages a manual run looked at, and how many matched.

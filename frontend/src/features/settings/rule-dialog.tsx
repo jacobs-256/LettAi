@@ -40,9 +40,9 @@ function blankAction(): DraftAction {
   return { kind: 'move', folderId: '' }
 }
 
-function fromRule(rule: MailRule | null): { name: string; enabled: boolean; allAccounts: boolean; accountIds: string[]; matchMode: RuleMatch; conditions: DraftCondition[]; actions: DraftAction[] } {
+function fromRule(rule: MailRule | null): { name: string; enabled: boolean; allAccounts: boolean; accountIds: string[]; matchMode: RuleMatch; conditions: DraftCondition[]; actions: DraftAction[]; stopProcessing: boolean } {
   if (!rule) {
-    return { name: '', enabled: true, allAccounts: true, accountIds: [], matchMode: 'any', conditions: [blankCondition()], actions: [blankAction()] }
+    return { name: '', enabled: true, allAccounts: true, accountIds: [], matchMode: 'any', conditions: [blankCondition()], actions: [blankAction()], stopProcessing: true }
   }
   return {
     name: rule.name,
@@ -55,6 +55,7 @@ function fromRule(rule: MailRule | null): { name: string; enabled: boolean; allA
       kind: action.kind,
       folderId: action.kind === 'move' || action.kind === 'copy' ? action.folderId : '',
     })),
+    stopProcessing: rule.stopProcessing,
   }
 }
 
@@ -156,6 +157,7 @@ export function RuleDialog({
   const [matchMode, setMatchMode] = useState<RuleMatch>(initial.matchMode)
   const [conditions, setConditions] = useState(initial.conditions)
   const [actions, setActions] = useState(initial.actions)
+  const [stopProcessing, setStopProcessing] = useState(initial.stopProcessing)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [applyExisting, setApplyExisting] = useState(false)
@@ -205,6 +207,7 @@ export function RuleDialog({
           ? { kind: action.kind, folderId: action.folderId }
           : { kind: action.kind }
       )) as RuleAction[],
+      stopProcessing,
     }
     setSaving(true)
     setError(null)
@@ -352,6 +355,10 @@ export function RuleDialog({
               )
             })}
           </div>
+          <label className="flex items-center gap-2 text-xs/relaxed">
+            <Checkbox checked={stopProcessing} onCheckedChange={(checked) => setStopProcessing(checked === true)} />
+            {t('settings:rulesStopProcessing')}
+          </label>
           {!rule && (
             <label className="flex items-center gap-2 text-xs/relaxed">
               <Checkbox checked={applyExisting} onCheckedChange={(checked) => setApplyExisting(checked === true)} />

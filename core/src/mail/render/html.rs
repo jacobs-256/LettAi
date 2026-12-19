@@ -936,6 +936,163 @@ pub(crate) fn plain_text(html: &str) -> String {
     out.finish()
 }
 
+/// Headings, list items, table rows, links and image descriptions from sanitized
+/// HTML. Scripts, styles and the tags themselves are left out. The assistant
+/// shows this instead of the markup when the user allows HTML structure.
+pub(crate) fn structure_outline(html: &str) -> String {
+    let document = Html::parse_fragment(html);
+    let mut lines = Vec::new();
+    outline_walk(document.tree.root(), &mut lines);
+    let mut out = String::new();
+    for line in lines {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let next = out.chars().count() + line.chars().count() + usize::from(!out.is_empty());
+        if next > 4_000 {
+            break;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+fn outline_walk(node: ego_tree::NodeRef<'_, Node>, lines: &mut Vec<String>) {
+    let Node::Element(element) = node.value() else {
+        for child in node.children() {
+            outline_walk(child, lines);
+        }
+        return;
+    };
+    let name = element.name();
+    if matches!(name, "style" | "script" | "head" | "title" | "template") {
+        return;
+    }
+    match name {
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+            let text = outline_text(node);
+            if !text.is_empty() {
+                lines.push(format!("heading: {text}"));
+            }
+        }
+        "li" => {
+            let text = outline_text(node);
+            if !text.is_empty() {
+                lines.push(format!("- {text}"));
+            }
+        }
+        "tr" => {
+            let cells: Vec<String> = node
+                .children()
+                .filter_map(|child| match child.value() {
+                    Node::Element(cell) if matches!(cell.name(), "td" | "th") => {
+                        let text = outline_text(child);
+                        (!text.is_empty()).then_some(text)
+                    }
+                    _ => None,
+                })
+                .collect();
+            if !cells.is_empty() {
+                lines.push(cells.join(" | "));
+            }
+        }
+        "a" => {
+            if let Some(href) = element.attr("href").and_then(outline_href) {
+                let text = outline_text(node);
+                lines.push(if text.is_empty() {
+                    format!("link: {href}")
+                } else {
+                    format!("link: {text} {href}")
+                });
+            }
+            return;
+        }
+        "img" => {
+            if let Some(alt) = element
+                .attr("alt")
+                .map(str::trim)
+                .filter(|alt| !alt.is_empty())
+            {
+                lines.push(format!("image: {}", outline_clip(alt)));
+            }
+            return;
+        }
+        _ => {}
+    }
+    for child in node.children() {
+        outline_walk(child, lines);
+    }
+}
+
+/// Visible words of a node, skipping nested lists and tables so those emit
+/// their own lines.
+fn outline_text(node: ego_tree::NodeRef<'_, Node>) -> String {
+    let mut raw = String::new();
+    outline_collect(node, &mut raw);
+    outline_clip(&raw)
+}
+
+fn outline_collect(node: ego_tree::NodeRef<'_, Node>, out: &mut String) {
+    for child in node.children() {
+        match child.value() {
+            Node::Text(text) => {
+                out.push(' ');
+                out.push_str(text.text.as_ref());
+            }
+            Node::Element(element) => {
+                if matches!(
+                    element.name(),
+                    "ul" | "ol"
+                        | "menu"
+                        | "table"
+                        | "script"
+                        | "style"
+                        | "head"
+                        | "title"
+                        | "template"
+                ) {
+                    continue;
+                }
+                outline_collect(child, out);
+            }
+            _ => outline_collect(child, out),
+        }
+    }
+}
+
+fn outline_clip(text: &str) -> String {
+    let mut out = String::new();
+    for word in text.split_whitespace() {
+        if out.chars().count() + word.chars().count() + usize::from(!out.is_empty()) > 200 {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+fn outline_href(href: &str) -> Option<&str> {
+    let href = href.trim();
+    let lower = href.as_bytes();
+    let scheme_end = lower.iter().position(|byte| *byte == b':')?;
+    let scheme = href[..scheme_end].trim();
+    if scheme.eq_ignore_ascii_case("https")
+        || scheme.eq_ignore_ascii_case("http")
+        || scheme.eq_ignore_ascii_case("mailto")
+    {
+        Some(href)
+    } else {
+        None
+    }
+}
+
 #[derive(Default)]
 struct TextOut {
     buf: String,

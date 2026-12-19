@@ -3813,6 +3813,7 @@ mod integration_tests {
                     value: "shop.example".into(),
                 }],
                 actions: vec![crate::mail::RuleAction::MarkRead],
+                stop_processing: true,
             })
             .unwrap();
 

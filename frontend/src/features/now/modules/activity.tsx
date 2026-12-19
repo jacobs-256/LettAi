@@ -16,7 +16,7 @@ function lookBackFits({ now, firstToday, data }: NowContext): boolean {
   return quiet || (now.getDay() === 1 && firstToday) || now.getHours() >= EVENING_HOUR
 }
 
-/** The last two weeks: received and sent, the people in touch most, today. */
+/** This week against last week: received and sent, the people in touch most, today. */
 export const activityModule: NowModule = {
   id: 'activity',
   zone: 'review',
@@ -28,7 +28,7 @@ export const activityModule: NowModule = {
     ? [...activity.days.map((day) => day.received), activity.sentLastWeek, activity.sentPreviousWeek, activity.today.received, activity.today.unread].join('|')
     : '',
   hasContent: ({ activity }) => hasActivity(activity),
-  render: ({ data, language, mode, contactAccountId, actions }) => data.activity && (
-    <ActivityView activity={data.activity} language={language} mode={mode} contactAccountId={contactAccountId} onOpenContact={actions.onOpenContact} />
+  render: ({ data, now, weekStartsOn, language, mode, contactAccountId, actions }) => data.activity && (
+    <ActivityView activity={data.activity} now={now} weekStartsOn={weekStartsOn} language={language} mode={mode} contactAccountId={contactAccountId} onOpenContact={actions.onOpenContact} />
   ),
 }

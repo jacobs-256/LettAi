@@ -96,16 +96,20 @@ pub struct MailOverview {
     /// hand them to the shared verification-code recognizer, which may
     /// download the body; one counts as a code only once it answers.
     pub code_candidates: Vec<CodeCandidate>,
-    /// Newest first, at most five inbox messages from the last seven days.
+    /// Newest first, at most five inbox messages. With a previous week in
+    /// `dayStarts` (more than seven midnights) this is this week; otherwise
+    /// the last seven days.
     pub recent_attachments: Vec<RecentAttachment>,
-    /// Tags on mail received during the last seven local days, most first.
+    /// Tags on mail received this week, most first. The week starts at
+    /// `dayStarts[7]` when the host sent the previous week first, otherwise
+    /// at the first midnight.
     /// Present only when the query sent `dayStarts`. Junk and Trash are left
     /// out; the rest matches the sidebar tag counts, including archived mail.
     /// At most twelve. Empty when none of that mail is tagged, or when
     /// `dayStarts` was omitted.
     #[serde(default)]
     pub tag_week: Vec<OverviewTagCount>,
-    /// Received, sent and contact statistics of the last two weeks; present
+    /// This week and the week before; present
     /// only when the query sent `dayStarts`.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -129,7 +133,7 @@ pub struct NewMailOverview {
     pub senders: Vec<OverviewSender>,
 }
 
-/// How many messages received in the last seven local days carry one tag.
+/// How many messages received this week carry one tag.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OverviewTagCount {
@@ -354,7 +358,11 @@ pub(crate) fn overview_at(
             None => {}
         }
     }
-    let attachment_since = timestamp(now - Duration::days(OVERVIEW_ATTACHMENT_DAYS));
+    let attachment_since = day_starts
+        .as_ref()
+        .filter(|starts| starts.len() > 7)
+        .map(|starts| starts[7].clone())
+        .unwrap_or_else(|| timestamp(now - Duration::days(OVERVIEW_ATTACHMENT_DAYS)));
     let recent_attachments = service
         .overview_attachments(scope, &attachment_since, OVERVIEW_ATTACHMENTS)?
         .into_iter()
@@ -364,7 +372,7 @@ pub(crate) fn overview_at(
     let end = timestamp(now + Duration::milliseconds(1));
     let tag_week = match day_starts {
         Some(starts) => service
-            .overview_recent_tags(scope, &starts[starts.len() - 7], &end)?
+            .overview_recent_tags(scope, &starts[if starts.len() > 7 { 7 } else { 0 }], &end)?
             .into_iter()
             .map(|tag| OverviewTagCount {
                 id: tag.id,

@@ -250,11 +250,12 @@ export function testClient(rows: Account[] = [], startup: StartupStatus = { stat
       accountIds: request.accountIds,
       conditions: request.conditions,
       actions: request.actions,
+      stopProcessing: request.stopProcessing,
       sortOrder: 0,
     })),
     deleteMailRule: vi.fn<LettaiClient['deleteMailRule']>().mockResolvedValue(undefined),
     setMailRuleEnabled: vi.fn<LettaiClient['setMailRuleEnabled']>().mockImplementation(async (id, enabled) => ({
-      id, name: '规则', enabled, matchMode: 'any', accountIds: [], conditions: [], actions: [{ kind: 'markRead' }], sortOrder: 0,
+       id, name: '规则', enabled, matchMode: 'any', accountIds: [], conditions: [], actions: [{ kind: 'markRead' }], stopProcessing: true, sortOrder: 0,
     })),
     reorderMailRules: vi.fn<LettaiClient['reorderMailRules']>().mockResolvedValue([]),
     applyMailRule: vi.fn<LettaiClient['applyMailRule']>().mockResolvedValue({ ruleId: 'rule-1', considered: 0, matched: 0 }),

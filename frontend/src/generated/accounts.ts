@@ -565,9 +565,9 @@ focusedOnly?: boolean, };
 
 export type MailTag = { id: string, name: string, color: string, showInSidebar: boolean, sortOrder: number, unreadCount: number, totalCount: number, createdAt: string, updatedAt: string, };
 
-export type MailRule = { id: string, name: string, enabled: boolean, matchMode: RuleMatch, accountIds: Array<string>, conditions: Array<RuleCondition>, actions: Array<RuleAction>, sortOrder: number, };
+export type MailRule = { id: string, name: string, enabled: boolean, matchMode: RuleMatch, accountIds: Array<string>, conditions: Array<RuleCondition>, actions: Array<RuleAction>, stopProcessing: boolean, sortOrder: number, };
 
-export type SaveMailRuleRequest = { id: string | null, name: string, enabled: boolean, matchMode: RuleMatch, accountIds: Array<string>, conditions: Array<RuleCondition>, actions: Array<RuleAction>, };
+export type SaveMailRuleRequest = { id: string | null, name: string, enabled: boolean, matchMode: RuleMatch, accountIds: Array<string>, conditions: Array<RuleCondition>, actions: Array<RuleAction>, stopProcessing: boolean, };
 
 export type MailRuleRun = { ruleId: string, considered: number, matched: number, };
 
@@ -789,21 +789,20 @@ export type OverviewActivity = {
  */
 days: Array<DayActivity>,
 /**
- * Sum of the last seven days.
+ * Sum of this week (every day after the first seven).
  */
 receivedLastWeek: number,
 /**
- * Sum of the seven days before them.
+ * Sum of the previous week, the first seven days.
  */
 receivedPreviousWeek: number,
 /**
  * Messages of the unified Sent view (sent-role folders and local Sent
- * copies, a copy matched to its server copy counted once) in the last
- * seven days.
+ * copies, a copy matched to its server copy counted once) this week.
  */
 sentLastWeek: number,
 /**
- * The same for the seven days before them.
+ * The same for the previous week.
  */
 sentPreviousWeek: number,
 /**
@@ -818,7 +817,7 @@ sentPreviousWeek: number,
  */
 previousWeekComplete: boolean,
 /**
- * At most three addresses with the most messages in the last seven days:
+ * At most three addresses with the most messages this week:
  * inbox mail received from them (archived included) plus Sent view
  * messages addressed to them. Only addresses the Sent view holds at least
  * one message to qualify, and the accounts' own addresses never do.
@@ -872,11 +871,15 @@ verificationCodes: Array<OverviewCode>,
  */
 codeCandidates: Array<CodeCandidate>,
 /**
- * Newest first, at most five inbox messages from the last seven days.
+ * Newest first, at most five inbox messages. With a previous week in
+ * `dayStarts` (more than seven midnights) this is this week; otherwise
+ * the last seven days.
  */
 recentAttachments: Array<RecentAttachment>,
 /**
- * Tags on mail received during the last seven local days, most first.
+ * Tags on mail received this week, most first. The week starts at
+ * `dayStarts[7]` when the host sent the previous week first, otherwise
+ * at the first midnight.
  * Present only when the query sent `dayStarts`. Junk and Trash are left
  * out; the rest matches the sidebar tag counts, including archived mail.
  * At most twelve. Empty when none of that mail is tagged, or when
@@ -884,7 +887,7 @@ recentAttachments: Array<RecentAttachment>,
  */
 tagWeek: Array<OverviewTagCount>,
 /**
- * Received, sent and contact statistics of the last two weeks; present
+ * This week and the week before; present
  * only when the query sent `dayStarts`.
  */
 activity?: OverviewActivity,

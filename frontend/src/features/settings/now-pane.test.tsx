@@ -20,7 +20,7 @@ async function renderPane(now?: Partial<NowSettings>) {
   return { client, group }
 }
 
-const ID = { 验证码: 'codes', 草稿: 'drafts', 你不在的时候: 'away', 收件箱: 'inbox', 一键清理: 'cleanup', 近况: 'activity', '最近 7 天的标签': 'tags' } as Record<string, string>
+const ID = { 验证码: 'codes', 草稿: 'drafts', 你不在的时候: 'away', 收件箱: 'inbox', 一键清理: 'cleanup', 近况: 'activity', '本周的标签': 'tags' } as Record<string, string>
 const names = (group: HTMLElement) => [...group.querySelectorAll('li label')].map((label) => ID[label.textContent!])
 
 describe('Now settings', () => {
@@ -43,7 +43,7 @@ describe('Now settings', () => {
     const { group } = await renderPane()
     expect(within(group).getByRole('radio', { name: '自动' })).toBeChecked()
     expect(names(group)).toEqual(['codes', 'drafts', 'away', 'inbox', 'cleanup', 'activity', 'tags'])
-    for (const name of ['验证码', '草稿', '你不在的时候', '收件箱', '一键清理', '近况', '最近 7 天的标签']) expect(within(group).getByRole('switch', { name: name })).toBeChecked()
+    for (const name of ['验证码', '草稿', '你不在的时候', '收件箱', '一键清理', '近况', '本周的标签']) expect(within(group).getByRole('switch', { name: name })).toBeChecked()
     expect(within(group).queryByRole('switch', { name: '需要处理' })).not.toBeInTheDocument()
     // Nothing to reorder while the arrangement is automatic.
     expect(within(group).queryByRole('button', { name: /^上移/ })).not.toBeInTheDocument()
@@ -64,7 +64,7 @@ describe('Now settings', () => {
     expect(lastNow(client)).toEqual({ arrangement: 'fixed', order: [], hidden: [] })
     await waitFor(() => expect(within(group).getAllByRole('button', { name: /^调整 .* 的顺序$/ })).toHaveLength(7))
     expect(within(group).getByRole('button', { name: '上移 验证码' })).toBeDisabled()
-    expect(within(group).getByRole('button', { name: '下移 最近 7 天的标签' })).toBeDisabled()
+    expect(within(group).getByRole('button', { name: '下移 本周的标签' })).toBeDisabled()
 
     await userEvent.click(within(group).getByRole('button', { name: '下移 验证码' }))
     expect(lastNow(client)).toEqual({ arrangement: 'fixed', order: ['drafts', 'codes', 'away', 'inbox', 'cleanup', 'activity', 'tags'], hidden: [] })

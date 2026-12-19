@@ -130,15 +130,18 @@ fn read(inner: &Inner, run_id: &str, context: &ChatContext, with_tools: bool) ->
         }
         agent::collect_addresses(item, &mut addresses);
     }
-    let content = match context {
-        ChatContext::Emails { .. } => json!({ "emails": items }),
-        _ => items.into_iter().next().unwrap_or_default(),
+    let rendered = match context {
+        ChatContext::Draft { .. } => serde_json::to_string(&items[0]).unwrap_or_default(),
+        _ => items
+            .iter()
+            .map(|item| {
+                super::mail_text::project("mail_read", item)
+                    .unwrap_or_else(|| serde_json::to_string(item).unwrap_or_default())
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n"),
     };
-    let text: String = serde_json::to_string(&content)
-        .unwrap_or_default()
-        .chars()
-        .take(MAX_RESULT_CHARS)
-        .collect();
+    let text: String = rendered.chars().take(MAX_RESULT_CHARS).collect();
     Some(Described {
         note: note(what, context, with_tools, &text),
         accounts: accounts.into_iter().collect(),

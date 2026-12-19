@@ -44,7 +44,7 @@ pub(crate) struct PendingCopy {
 impl Storage {
     pub(crate) fn list_mail_rules(&self) -> Result<Vec<MailRule>, AppError> {
         let mut statement = self.db.prepare(
-            "SELECT id, name, enabled, match_mode, account_ids, conditions, actions, sort_order
+            "SELECT id, name, enabled, match_mode, account_ids, conditions, actions, stop_processing, sort_order
              FROM mail_rules ORDER BY sort_order, created_at",
         )?;
         let rows = statement.query_map([], read_rule)?;
@@ -140,11 +140,12 @@ impl Storage {
                     .unwrap_or(0)
             });
         self.db.execute(
-            "INSERT INTO mail_rules (id, name, enabled, match_mode, account_ids, conditions, actions, sort_order, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)
+            "INSERT INTO mail_rules (id, name, enabled, match_mode, account_ids, conditions, actions, stop_processing, sort_order, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)
              ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name, enabled = excluded.enabled, match_mode = excluded.match_mode,
                 account_ids = excluded.account_ids, conditions = excluded.conditions, actions = excluded.actions,
+                stop_processing = excluded.stop_processing,
                 updated_at = excluded.updated_at",
             params![
                 id,
@@ -154,6 +155,7 @@ impl Storage {
                 serde_json::to_string(&account_ids).map_err(|_| AppError::new(ErrorCode::Validation))?,
                 serde_json::to_string(&conditions).map_err(|_| AppError::new(ErrorCode::Validation))?,
                 serde_json::to_string(&actions).map_err(|_| AppError::new(ErrorCode::Validation))?,
+                request.stop_processing,
                 sort_order,
                 now,
             ],
@@ -397,7 +399,7 @@ impl Storage {
     fn mail_rule(&self, id: &str) -> Result<Option<MailRule>, AppError> {
         self.db
             .query_row(
-                "SELECT id, name, enabled, match_mode, account_ids, conditions, actions, sort_order
+            "SELECT id, name, enabled, match_mode, account_ids, conditions, actions, stop_processing, sort_order
                  FROM mail_rules WHERE id = ?1",
                 [id],
                 read_rule,
@@ -500,7 +502,7 @@ impl Storage {
         if queued && !wake.iter().any(|existing| existing == &message.account_id) {
             wake.push(message.account_id.clone());
         }
-        Ok((true, left))
+        Ok((true, left || rule.stop_processing))
     }
 
     /// `(queued server work, message left this folder)`.
@@ -729,11 +731,12 @@ impl Storage {
             .optional()?
             .unwrap_or_else(|| now.to_owned());
         self.db.execute(
-            "INSERT INTO mail_rules (id, name, enabled, match_mode, account_ids, conditions, actions, sort_order, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+            "INSERT INTO mail_rules (id, name, enabled, match_mode, account_ids, conditions, actions, stop_processing, sort_order, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name, enabled = excluded.enabled, match_mode = excluded.match_mode,
                 account_ids = excluded.account_ids, conditions = excluded.conditions, actions = excluded.actions,
+                stop_processing = excluded.stop_processing,
                 sort_order = excluded.sort_order, updated_at = excluded.updated_at",
             params![
                 rule.id,
@@ -743,6 +746,7 @@ impl Storage {
                 serde_json::to_string(&rule.account_ids).map_err(|_| AppError::new(ErrorCode::SyncCorruptData))?,
                 serde_json::to_string(&rule.conditions).map_err(|_| AppError::new(ErrorCode::SyncCorruptData))?,
                 serde_json::to_string(&rule.actions).map_err(|_| AppError::new(ErrorCode::SyncCorruptData))?,
+                rule.stop_processing,
                 rule.sort_order,
                 created_at,
                 now,
@@ -830,7 +834,8 @@ fn read_rule(row: &rusqlite::Row<'_>) -> rusqlite::Result<MailRule> {
         account_ids: serde_json::from_str(&accounts).unwrap_or_default(),
         conditions: serde_json::from_str(&conditions).unwrap_or_default(),
         actions: serde_json::from_str(&actions).unwrap_or_default(),
-        sort_order: row.get(7)?,
+        stop_processing: row.get::<_, i64>(7)? != 0,
+        sort_order: row.get(8)?,
     })
 }
 
@@ -1024,6 +1029,7 @@ mod tests {
                     folder_id: fixture.work.clone(),
                     mailbox: None,
                 }],
+                stop_processing: true,
             })
             .unwrap();
         fixture
@@ -1069,6 +1075,7 @@ mod tests {
                     value: "shopify.com".into(),
                 }],
                 actions: vec![RuleAction::MarkRead],
+                stop_processing: true,
             })
             .unwrap();
         fixture
@@ -1100,6 +1107,7 @@ mod tests {
                     value: "shopify.com".into(),
                 }],
                 actions: vec![RuleAction::MarkRead],
+                stop_processing: true,
             })
             .unwrap();
         assert!(
@@ -1136,6 +1144,7 @@ mod tests {
                     value: "shopify.com".into(),
                 }],
                 actions: vec![RuleAction::Star],
+                stop_processing: true,
             })
             .unwrap();
         let messages: Vec<_> = (1..=501)

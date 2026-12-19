@@ -15,6 +15,24 @@ fn rendered_html(body: &str) -> Rendered {
 }
 
 #[test]
+fn structure_outline_keeps_structure_and_drops_markup_and_scripts() {
+    let outline = structure_outline(
+        "<h1>标题</h1><script>alert(1)</script><style>.x{}</style><ul><li>一条</li></ul>\
+         <table><tr><td>左</td><td>右</td></tr></table>\
+         <a href=\"javascript:alert(1)\">坏</a><a href=\"https://example.test/a\">链接</a>\
+         <img alt=\"图表\">",
+    );
+    assert!(outline.contains("heading: 标题"));
+    assert!(outline.contains("- 一条"));
+    assert!(outline.contains("左 | 右"));
+    assert!(outline.contains("link: 链接 https://example.test/a"));
+    assert!(outline.contains("image: 图表"));
+    assert!(!outline.contains("alert"));
+    assert!(!outline.contains(".x"));
+    assert!(!outline.contains('<'));
+}
+
+#[test]
 fn plain_text_is_escaped_never_parsed_as_markup() {
     let result = render(
         &email(

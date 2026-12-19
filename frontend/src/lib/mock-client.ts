@@ -2201,7 +2201,8 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
         matchMode: request.matchMode,
         accountIds: [...request.accountIds],
         conditions: structuredClone(request.conditions),
-        actions: structuredClone(request.actions),
+         actions: structuredClone(request.actions),
+         stopProcessing: request.stopProcessing,
         sortOrder: existing?.sortOrder ?? mailRules.length,
       }
       if (existing) Object.assign(existing, saved)
@@ -4783,7 +4784,7 @@ function mockSenders(mails: EmailDetail[], min: number): OverviewSender[] {
  * inbox as listed, and the three addresses you corresponded with most that
  * you have written to at least once, never your own.
  */
-/** The core's `tagWeek`: tagged mail in the last seven local days, junk and trash left out. */
+/** The core's `tagWeek`: tagged mail this week, junk and trash left out. */
 function mockTagWeek(
   emails: EmailDetail[],
   role: (email: EmailDetail) => FolderRole | null | undefined,
@@ -4793,8 +4794,8 @@ function mockTagWeek(
   tags: Array<{ id: string; name: string; color: string; sortOrder: number }>,
   blocked: (summary: EmailSummary) => boolean,
 ): OverviewTagCount[] {
-  if (dayStarts == null || dayStarts.length < 7) return []
-  const from = Date.parse(dayStarts[dayStarts.length - 7]!)
+  if (dayStarts == null || dayStarts.length === 0) return []
+  const from = Date.parse(dayStarts[dayStarts.length > 7 ? 7 : 0]!)
   if (Number.isNaN(from)) return []
   const to = now + 1
   const counts = new Map<string, number>()
@@ -4847,7 +4848,7 @@ function mockActivity(
     if (value && (!row.name || row.name.at < at)) row.name = { at, value }
     tally.set(address, row)
   }
-   const split = Math.max(0, starts.length - 7)
+   const split = starts.length > 7 ? 7 : 0
    for (const email of inbox.filter((row) => between(row, starts[split], end))) {
     mention(email.summary.from.address.toLowerCase(), time(email), email.summary.from.name)
   }

@@ -45,7 +45,7 @@ pub(crate) type NewMailRows = (Vec<(String, u32)>, Vec<EmailSummary>);
 
 /// Most attachment names returned for one message.
 const MAX_FILE_NAMES: u32 = 20;
-/// Most tags listed for the last seven days.
+/// Most tags listed for the current week.
 const MAX_RECENT_TAGS: u32 = 12;
 
 /// One tag and how many visible messages carrying it arrived in a window.

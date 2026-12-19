@@ -292,6 +292,10 @@ frontend/src/features/startup/
 
 `0074_mail_tag_sidebar_visibility.sql` 为 `mail_tags` 增加 `show_in_sidebar`，默认值为 `1`。用户可以在设置中的标签列表分别关闭左侧导航显示；标签及其邮件绑定仍然保留，并继续出现在标签选择器和设置列表中。该偏好随标签的端到端同步数据传输。
 
+### 规则终止后续处理
+
+`0075_mail_rule_stop_processing.sql`（清单版本 78，排在日历迁移之后）为 `mail_rules` 增加 `stop_processing`，默认值为 `1`。规则命中并执行操作后，默认不再对同一封邮件执行排序靠后的规则；关闭该选项后，后续规则仍会继续评估。旧规则迁移后默认采用终止后续处理行为。
+
 ### 日历订阅颜色
 
 `0075_calendar_schedules.sql` 新建 `calendar_sources` 与 `calendar_events`。一份来源可以是本机手写日程，也可以是一个 https 订阅；刷新订阅只替换该来源的日程。这些表不进入端到端同步。

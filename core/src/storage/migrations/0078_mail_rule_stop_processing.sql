@@ -1,0 +1,1 @@
+ALTER TABLE mail_rules ADD COLUMN stop_processing INTEGER NOT NULL DEFAULT 1;

@@ -1,15 +1,37 @@
-import type { Account, AccountSyncState } from '@/generated/accounts'
+import type { Account, AccountSyncState, DayActivity, WeekStartsOn } from '@/generated/accounts'
 import { accountProblem } from '@/features/accounts/account-status'
+import { dateGroupBoundaries } from '@/features/mail/date-groups'
 
 /**
- * The overview's `dayStarts`: the local start of each of the last fourteen
- * days, oldest first, the last one the start of today. Built from the local
- * calendar date, so a day with a daylight-saving change is 23 or 25 hours
- * long instead of shifting every start by an hour.
+ * The overview's `dayStarts`: local midnights from the start of last week
+ * through today. The first seven are the previous calendar week; the rest are
+ * this week so far. Built from the local calendar date, so a day with a
+ * daylight-saving change is 23 or 25 hours long.
  */
-export function dayStarts(now: Date): string[] {
-  return Array.from({ length: 14 }, (_, index) =>
-    new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13 + index).toISOString())
+export function dayStarts(now: Date, weekStartsOn: WeekStartsOn = 'monday'): string[] {
+  const { lastWeek, today } = dateGroupBoundaries(now, weekStartsOn)
+  const starts: string[] = []
+  const cursor = new Date(lastWeek)
+  while (cursor.getTime() <= today) {
+    starts.push(new Date(cursor).toISOString())
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return starts
+}
+
+/** The seven local days of the current week, future days included with no mail. */
+export function thisWeekChart(days: DayActivity[], now: Date, weekStartsOn: WeekStartsOn = 'monday'): DayActivity[] {
+  const { thisWeek } = dateGroupBoundaries(now, weekStartsOn)
+  const key = (time: number) => {
+    const date = new Date(time)
+    return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+  }
+  const byDay = new Map(days.map((day) => [key(Date.parse(day.start)), day]))
+  return Array.from({ length: 7 }, (_, index) => {
+    const start = new Date(thisWeek)
+    start.setDate(start.getDate() + index)
+    return byDay.get(key(start.getTime())) ?? { start: start.toISOString(), received: 0, sent: 0 }
+  })
 }
 
 export type WeekComparison =
@@ -18,7 +40,7 @@ export type WeekComparison =
   | { kind: 'more' | 'fewer'; diff: number }
 
 /**
- * How the last seven days compare with the seven before: only when the cache
+ * How this week compares with last week: only when the cache
  * holds both weeks, and a small change (two messages or a tenth) counts as the same.
  */
 export function compareWeeks(last: number, previous: number, complete: boolean): WeekComparison {

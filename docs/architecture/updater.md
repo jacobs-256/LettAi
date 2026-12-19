@@ -21,7 +21,7 @@
 
 ## 3. 签名密钥
 
-- 更新器签名用 Tauri 的 minisign 密钥对。公钥（密钥 ID `B0DE08C9ED9EA8E9`）写入 `desktop/tauri.conf.json` 的 `plugins.updater.pubkey`，随应用发布。
+- 更新器签名用 Tauri 的 minisign 密钥对。公钥（密钥 ID `31F62D5A57A05DEA`）放在 `desktop/lettai-updater.key.pub`，并写入 `desktop/tauri.conf.json` 的 `plugins.updater.pubkey`，随应用发布。
 - 私钥与密码只放在 GitHub `release` 环境的 secrets：`TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，私钥由维护者离线保管。修改密钥配置后需重新验证构建与更新。
 - 按[发版流程](../development/release.md#8-更新器签名)记录，`release` 环境的部署分支 / 标签已限制为 **`v*` 标签和 `main` 分支**。构建任务都在这个环境里跑；打开 `createUpdaterArtifacts` 后没有私钥的构建会失败，因此 `workflow_dispatch` 的试跑同样需要它。从 `main` 触发允许，从其他分支触发会被环境拒绝。这是 GitHub 环境设置，代码里不配置。
 - 私钥或密码丢失：已安装用户无法再自动更新，只能手动安装带新公钥的版本。更换公钥同理，需要过渡版本。
