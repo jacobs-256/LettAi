@@ -151,7 +151,7 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
   const queryClient = useQueryClient()
   const [mode, setMode] = useState<CalendarMode>('month')
   const [cursor, setCursor] = useState(() => new Date())
-  const [creating, setCreating] = useState(false)
+  const [createDay, setCreateDay] = useState<Date | null>(null)
   const [subscribing, setSubscribing] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -232,7 +232,7 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
               <HugeiconsIcon icon={Add01Icon} className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-36">
-              <DropdownMenuItem onClick={() => setCreating(true)}>{t('calendarNewEvent')}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setCreateDay(startOfDay(cursor))}>{t('calendarNewEvent')}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setSubscribing(true)}>{t('calendarNewSubscription')}</DropdownMenuItem>
               {supports('localCalendar') && (
                 <DropdownMenuItem
@@ -315,11 +315,11 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
           ))}
           {weeks.flat().map((day) => {
             const inMonth = day.getMonth() === cursor.getMonth()
-            return <DayCell key={dayKey(day)} day={day} inMonth={inMonth} language={language} today={today} numbers={inMonth ? stat(day) : null} events={inMonth ? eventsOn(events, day) : []} receivedLabel={receivedLabel} sentLabel={sentLabel} onOpen={openDay} ruled />
+            return <DayCell key={dayKey(day)} day={day} inMonth={inMonth} language={language} today={today} numbers={inMonth ? stat(day) : null} events={inMonth ? eventsOn(events, day) : []} receivedLabel={receivedLabel} sentLabel={sentLabel} onCreate={(chosen) => setCreateDay(startOfDay(chosen))} ruled />
           })}
         </div>
       )}
-      {creating && <EventDialog key={dayKey(cursor)} client={client} day={startOfDay(cursor)} open onClose={() => setCreating(false)} onSaved={reloadSchedules} />}
+      {createDay && <EventDialog key={dayKey(createDay)} client={client} day={createDay} open onClose={() => setCreateDay(null)} onSaved={reloadSchedules} />}
       <SubscribeDialog client={client} open={subscribing} onClose={() => setSubscribing(false)} onChanged={reloadSchedules} />
     </section>
   )
@@ -337,7 +337,7 @@ function solarCaption(day: Date, language: string, isToday: boolean) {
   return String(day.getDate())
 }
 
-function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel, sentLabel, onOpen, showWeekday = false, ruled = false }: {
+function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel, sentLabel, onOpen, onCreate, showWeekday = false, ruled = false }: {
   day: Date
   inMonth: boolean
   language: string
@@ -346,7 +346,10 @@ function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel
   events: ScheduleEvent[]
   receivedLabel: string
   sentLabel: string
-  onOpen: (day: Date) => void
+  /** Week view: a click opens that day. Month view leaves this unset. */
+  onOpen?: (day: Date) => void
+  /** Month view: a double-click starts a new event on this day. */
+  onCreate?: (day: Date) => void
   showWeekday?: boolean
   /** Month grid: a line on the right and bottom, so each day is its own cell. */
   ruled?: boolean
@@ -354,7 +357,7 @@ function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel
   const todayCell = inMonth && dayKey(day) === dayKey(today)
   const lunar = language.startsWith('zh') ? lunarCaption(day) : null
   return (
-    <button type="button" onClick={() => onOpen(day)} className={cn('flex min-h-0 flex-col px-1.5 py-1 text-left hover:bg-foreground/5', ruled && 'border-r border-b border-foreground/10', isWeekend(day) && 'bg-muted/40', !inMonth && 'text-muted-foreground/55')}>
+    <button type="button" onClick={() => onOpen?.(day)} onDoubleClick={() => onCreate?.(day)} className={cn('flex min-h-0 flex-col px-1.5 py-1 text-left hover:bg-foreground/5', ruled && 'border-r border-b border-foreground/10', isWeekend(day) && 'bg-muted/40', !inMonth && 'text-muted-foreground/55')}>
       {showWeekday && <span className="mb-1 text-center text-xs text-muted-foreground">{new Intl.DateTimeFormat(language, { weekday: 'short' }).format(day)}</span>}
       <span className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
         <span className={cn('max-w-16 truncate text-[13px] leading-5', inMonth ? 'text-foreground/65' : undefined)}>{lunar}</span>
