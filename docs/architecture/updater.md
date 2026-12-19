@@ -35,7 +35,7 @@
   ```json
   {
     "version": "0.2.0",
-    "notes": "<该 GitHub Release 的正文；正文为空时才用 CHANGELOG.md 中该版本的小节>",
+    "notes": "<该 GitHub Release 的正文；正文为空时没有说明>",
     "pub_date": "2026-11-01T08:00:00Z",
     "platforms": {
       "darwin-aarch64": { "signature": "<.sig 文件内容>", "url": "https://github.com/jacobs-256/LettAi/releases/download/v0.2.0/LettAi_0.2.0_macos-arm64.app.tar.gz" },
@@ -45,7 +45,7 @@
   ```
 
   文件名由 `scripts/release-assets.mjs` 统一改为 `LettAi_<版本>_<平台><扩展名>`，平台取发布矩阵的名字，`.sig` 跟随同名。当前清单只要求 `darwin-aarch64`（`_macos-arm64.app.tar.gz`）和 `windows-x86_64`（`_windows-x64-setup.exe`）。这两个更新包和签名都必须齐全。
-- 更新说明取自 `notes`：一次请求同时拿到版本与说明，不访问 GitHub API。`notes` 是上传时复制的该 Release 正文，所以应用里看到的就是 GitHub Release 页面上的说明。上传之后再改网页上的正文，要重跑发版工作流才会写进新的 `latest.json`。正文为空时才退回 `CHANGELOG.md` 里该版本的小节。
+- 更新说明取自 `notes`：一次请求同时拿到版本与说明，不访问 GitHub API。`notes` 是上传时复制的该 Release 正文，所以应用里看到的就是 GitHub Release 页面上的说明。上传之后再改网页上的正文，要重跑发版工作流才会写进新的 `latest.json`。正文为空时，`notes` 为空，对话框显示没有说明。
 
 ## 5. 网络路径
 
