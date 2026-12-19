@@ -26,7 +26,7 @@ jobs:
   #   - docs:    documentation and text only, including the user guides; nothing to build;
   #   - site:    accepted from an older classifier and treated like docs;
   #   - release: only a version bump written by `version:bump` / `version:set`
-  #              plus CHANGELOG.md, checked by the light release job below;
+  #              The light release job checks the version files only.
   #   - draft:   a draft pull request; nothing runs until it is ready for review;
   #   - code:    everything else.
   # Rust and the server image are not jobs in this workflow. Installers are
@@ -132,7 +132,7 @@ jobs:
             fi
             if [ -f "$base_scripts/check-changelog-pr.mjs" ]; then
               if ! bun "$base_scripts/check-changelog-pr.mjs" "$BASE" "$HEAD" "$kind" "$PR_LABELS"; then
-                echo "::error::Regular pull requests must not edit CHANGELOG.md. Release notes are compiled during the release PR."
+                echo "::error::This repository does not keep release notes. Write them on the GitHub Release page."
                 exit 1
               fi
             fi

@@ -10,7 +10,7 @@
 
 当前优先完善桌面邮件工作台及「此刻」助手的验证，服务器宿主仍为后续阶段。M0–M3 记录桌面能力和验证缺口，M4 是桌面发布的通用检查清单，M5 保留服务器方向。
 
-仓库 [jacobs-256/LettAi](https://github.com/jacobs-256/LettAi) 已公开，采用 Apache-2.0，已有预发布构建；工程版本和发布记录以根 `package.json`、CHANGELOG 与 GitHub Releases 为准。
+仓库 [jacobs-256/LettAi](https://github.com/jacobs-256/LettAi) 已公开，采用 Apache-2.0，已有预发布构建；工程版本以根 `package.json` 为准，已发布版本和说明以 GitHub Releases 为准。
 
 ## M0：工程骨架与关键可行性
 
@@ -105,7 +105,7 @@
 
 ## M4：桌面发布准备
 
-每次桌面发布按[发版流程](../development/release.md)执行，并根据实际交付范围复核以下项目。具体版本号、变更内容与发布状态由版本文件、CHANGELOG 和 GitHub Releases 记录。
+每次桌面发布按[发版流程](../development/release.md)执行，并根据实际交付范围复核以下项目。具体版本号由版本文件记录，已发布版本和说明在 GitHub Releases。
 
 - [ ] 最终提交的自动检查与 CI 通过；Windows / macOS / Linux 安装包分别做启动、凭据、收读发、正文隔离、托盘退出与更新冒烟，按证据说明支持范围。
 - [ ] 本地全文搜索实机验证；补齐真实服务商收发、代理、IDLE 睡眠唤醒、断网恢复及发送 unknown 的必要证据。
@@ -115,7 +115,7 @@
 - [x] 确定使用 Apache-2.0，并添加根目录 [LICENSE](../../LICENSE)。
 - [x] 已建立 GitHub Releases 发布渠道和 [SECURITY.md](../../SECURITY.md) 安全报告说明；仓库已公开。
 - [ ] 发布前检查提交历史与敏感信息、归属声明，以及私有漏洞报告入口是否可用。
-- [ ] 通过版本脚本设置目标版本、整理 CHANGELOG 并审阅发布说明；版本提交合入后推送对应标签，再核对并发布草稿 Release。
+- [ ] 通过版本脚本设置目标版本；版本提交合入后推送对应标签，在 GitHub Release 页面写说明，再核对并发布。
 
 完成条件：每项公开支持声明都有证据，未验证的能力或平台明确标注；许可证与渠道已落实；没有已知的重复发送、数据破坏或权限绕过阻断问题。发布草稿、公开 Release 和触发所有用户更新是不同步骤，按发版流程逐项核对。
 

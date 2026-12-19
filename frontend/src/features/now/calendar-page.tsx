@@ -309,13 +309,13 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
           })}
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-7" style={{ gridTemplateRows: `auto repeat(${weeks.length}, minmax(0, 1fr))` }}>
+        <div className="grid min-h-0 flex-1 grid-cols-7 border-t border-l border-foreground/10" style={{ gridTemplateRows: `auto repeat(${weeks.length}, minmax(0, 1fr))` }}>
           {weekdayDates.map((day) => (
-            <div key={day.getDay()} className={cn('px-2 py-2 text-center text-xs text-muted-foreground', isWeekend(day) && 'bg-muted/40')}>{new Intl.DateTimeFormat(language, { weekday: 'short' }).format(day)}</div>
+            <div key={day.getDay()} className={cn('border-r border-b border-foreground/10 px-2 py-2 text-center text-xs text-muted-foreground', isWeekend(day) && 'bg-muted/40')}>{new Intl.DateTimeFormat(language, { weekday: 'short' }).format(day)}</div>
           ))}
           {weeks.flat().map((day) => {
             const inMonth = day.getMonth() === cursor.getMonth()
-            return <DayCell key={dayKey(day)} day={day} inMonth={inMonth} language={language} today={today} numbers={inMonth ? stat(day) : null} events={inMonth ? eventsOn(events, day) : []} receivedLabel={receivedLabel} sentLabel={sentLabel} onOpen={openDay} />
+            return <DayCell key={dayKey(day)} day={day} inMonth={inMonth} language={language} today={today} numbers={inMonth ? stat(day) : null} events={inMonth ? eventsOn(events, day) : []} receivedLabel={receivedLabel} sentLabel={sentLabel} onOpen={openDay} ruled />
           })}
         </div>
       )}
@@ -337,7 +337,7 @@ function solarCaption(day: Date, language: string, isToday: boolean) {
   return String(day.getDate())
 }
 
-function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel, sentLabel, onOpen, showWeekday = false }: {
+function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel, sentLabel, onOpen, showWeekday = false, ruled = false }: {
   day: Date
   inMonth: boolean
   language: string
@@ -348,21 +348,23 @@ function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel
   sentLabel: string
   onOpen: (day: Date) => void
   showWeekday?: boolean
+  /** Month grid: a line on the right and bottom, so each day is its own cell. */
+  ruled?: boolean
 }) {
   const todayCell = inMonth && dayKey(day) === dayKey(today)
   const lunar = language.startsWith('zh') ? lunarCaption(day) : null
   return (
-    <button type="button" onClick={() => onOpen(day)} className={cn('flex min-h-0 flex-col px-1.5 py-1 text-left hover:bg-foreground/5', isWeekend(day) && 'bg-muted/40', !inMonth && 'text-muted-foreground/55')}>
+    <button type="button" onClick={() => onOpen(day)} className={cn('flex min-h-0 flex-col px-1.5 py-1 text-left hover:bg-foreground/5', ruled && 'border-r border-b border-foreground/10', isWeekend(day) && 'bg-muted/40', !inMonth && 'text-muted-foreground/55')}>
       {showWeekday && <span className="mb-1 text-center text-xs text-muted-foreground">{new Intl.DateTimeFormat(language, { weekday: 'short' }).format(day)}</span>}
       <span className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
-        <span className="max-w-14 truncate text-[11px] leading-4 text-muted-foreground">{lunar}</span>
+        <span className={cn('max-w-16 truncate text-[13px] leading-5', inMonth ? 'text-foreground/65' : undefined)}>{lunar}</span>
         <span className="flex min-w-0 justify-center">
           {numbers && <MailCount received={numbers.received} sent={numbers.sent} receivedLabel={receivedLabel} sentLabel={sentLabel} />}
         </span>
-        <span className={cn('justify-self-end text-[13px] leading-none tabular-nums', todayCell && 'flex size-7 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground')}>{solarCaption(day, language, todayCell)}</span>
+        <span className={cn('justify-self-end font-medium leading-none tabular-nums', todayCell ? 'flex size-7 items-center justify-center rounded-full bg-primary text-[13px] text-primary-foreground' : cn('text-[15px]', inMonth && 'text-foreground'))}>{solarCaption(day, language, todayCell)}</span>
       </span>
       <span className="mt-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden">
-        {events.slice(0, 3).map((event) => <EventLine key={event.id} event={event} label={eventLabel(event)} className="text-[11px] leading-4 text-foreground" />)}
+        {events.slice(0, 3).map((event) => <EventLine key={event.id} event={event} label={eventLabel(event)} className="text-[11px] leading-4 text-muted-foreground" />)}
         {events.length > 3 && <span className="px-1 text-[11px] text-muted-foreground">+{events.length - 3}</span>}
       </span>
     </button>
