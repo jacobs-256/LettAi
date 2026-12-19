@@ -1,6 +1,6 @@
 # LettAi 文档入口
 
-状态：**桌面收发、本地全文搜索与本地 MCP 已有实现；通用 OAuth 基础已有实现但生产服务商未开放；服务器 Web 宿主与内置助手已有实现**。此目录记录产品行为、架构边界、开发流程和设计依据，接口与技术选型仍可演化。验证什么、怎么验证、什么算验证通过写在[验证指引](development/validation.md)；具体结果、测试数量与实际测试过的平台、服务商、客户端组合写进 PR 描述与 CI 运行记录，发布状态以 [CHANGELOG](../CHANGELOG.md) 与 [GitHub Releases](https://github.com/jacobs-256/LettAi/releases) 为准。
+状态：**桌面收发、本地全文搜索与本地 MCP 已有实现；通用 OAuth 基础已有实现但生产服务商未开放；服务器 Web 宿主与内置助手已有实现**。此目录记录产品行为、架构边界、开发流程和设计依据，接口与技术选型仍可演化。验证什么、怎么验证、什么算验证通过写在[验证指引](development/validation.md)；具体结果、测试数量与实际测试过的平台、服务商、客户端组合写进 PR 描述与 CI 运行记录，发布状态以 [GitHub Releases](https://github.com/jacobs-256/LettAi/releases) 为准。
 
 **演化约定：** 后续可以出现新的设计，技术栈、模块边界、产品范围、接口和里程碑都允许调整或替换。文中的“采用”“必须”“不允许”描述的是该草案内部为保证一致性所需的条件，不意味着永久冻结该方案。新方案落地时更新相关文档与状态即可，无需为偏离初始设想单独取得批准。
 
@@ -12,7 +12,7 @@
 - 安装与使用：阅读[用户入门](guides/README.md)（[简体中文](guides/zh-CN/README.md)），了解账号接入、本地缓存、发送、MCP 配置与已知限制。
 - 自托管 Web：查看[服务器架构](architecture/web-server.md)与[自托管指南](guides/zh-CN/self-hosting.md)，了解认证、租户隔离、远程 MCP、部署和恢复。
 - 开始编码：先看[开发指南](development/README.md)和[实施路线图](roadmap/README.md)，根据当前实现与验证缺口选择任务。
-- 准备发布：阅读[发版流程](development/release.md)和[验证指引](development/validation.md)，核对版本、更新日志、安装包与本次 PR 中记录的平台结果。
+- 准备发布：阅读[发版流程](development/release.md)和[验证指引](development/validation.md)，核对版本、GitHub Release 上的说明、安装包与本次 PR 中记录的平台结果。
 - 理解当前账号能力：阅读[账号配置与凭证生命周期](architecture/account-configuration.md)和[应用 API](contracts/app-api.md)。
 - 数据库启动与迁移：阅读[应用数据库版本化迁移与启动](architecture/database-migrations.md)，迁移覆盖账号、邮件缓存、草稿、发件箱、全文索引与邮件整理等状态；具体编号清单以 `core/src/storage/migrations.rs` 为准，启动准入和失败重试已实现。
 - 桌面后台运行：阅读[关闭窗口、托盘与退出](architecture/desktop-lifecycle.md)，默认每次询问、平台差异和草稿安全退出已有实现，三平台实机证据分别记录。
@@ -45,7 +45,7 @@
 
 ## 状态与维护规则
 
-常规文档描述长期适用的能力、行为与边界，不复制当前发布版本、候选提交、核对日期或最新测试进度。版本与变更以根 `package.json`、[CHANGELOG](../CHANGELOG.md) 和 Releases 为准；工具链与依赖版本指向各自配置文件；验证要求写在[验证指引](development/validation.md)，具体测试环境、日期和结果写进当次 PR 描述与 CI 运行记录，不沉淀为文档里的历史日志。历史设计依据、迁移编号与命令示例保留必要的上下文。
+常规文档描述长期适用的能力、行为与边界，不复制当前发布版本、候选提交、核对日期或最新测试进度。版本以根 `package.json` 为准，已发布版本和说明以 GitHub Releases 为准；工具链与依赖版本指向各自配置文件；验证要求写在[验证指引](development/validation.md)，具体测试环境、日期和结果写进当次 PR 描述与 CI 运行记录，不沉淀为文档里的历史日志。历史设计依据、迁移编号与命令示例保留必要的上下文。
 
 - **Initial draft**：项目启动时的一版可实施设想，尚无运行证据，可由后续设计替换。
 - **Draft**：可随首批实现调整的契约，尚未承诺对外兼容。

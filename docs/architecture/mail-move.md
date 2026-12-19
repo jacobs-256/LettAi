@@ -240,7 +240,7 @@ MCP 的 `mail_move` 复用该移动队列，限制同账号、同源文件夹和
 
 ## 13. 需同步更新的文档
 
-[应用接口](../contracts/app-api.md)（新命令、事件与错误码）、[邮件同步](mail-sync.md)（移动小节与第 4 节）、[数据库迁移](database-migrations.md)、[实施路线图](../roadmap/README.md)、[验证指引](../development/validation.md)、中英文用户指南（`docs/guides/zh-CN/`、`docs/guides/en/` 中阅读与整理相关页面，删除“尚不支持移动到任意服务器文件夹”）、`CHANGELOG.md` 的 `[Unreleased]`。
+[应用接口](../contracts/app-api.md)（新命令、事件与错误码）、[邮件同步](mail-sync.md)（移动小节与第 4 节）、[数据库迁移](database-migrations.md)、[实施路线图](../roadmap/README.md)、[验证指引](../development/validation.md)、中英文用户指南（`docs/guides/zh-CN/`、`docs/guides/en/` 中阅读与整理相关页面，删除“尚不支持移动到任意服务器文件夹”）。发行说明不写入仓库。
 
 ## 14. 在服务器上新建文件夹
 

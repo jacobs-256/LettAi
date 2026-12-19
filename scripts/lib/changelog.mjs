@@ -137,9 +137,8 @@ export function checkChangelogPrPolicy({ files, isRelease = false, labels = [] }
   return {
     allowed: false,
     reason:
-      `Regular pull requests must not edit ${CHANGELOG_FILE}. Release notes are compiled during the release PR from merged PRs since the last tag. ` +
-      `(Add the "${CHANGELOG_FIX_LABEL}" label only for standalone historical changelog fixes.)\n` +
-      `普通 PR 请勿修改 ${CHANGELOG_FILE}。更新日志会在发版 PR 中根据上一个版本标签以来的合并记录统一汇总。（仅修复历史日志错字时可添加 "${CHANGELOG_FIX_LABEL}" 标签豁免。）`,
+      `This repository does not keep release notes in ${CHANGELOG_FILE}. Write them on the GitHub Release page.\n` +
+      `本仓库不在 ${CHANGELOG_FILE} 保存发行说明。请写在 GitHub Release 页面上。`,
   };
 }
 

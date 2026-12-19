@@ -2,7 +2,7 @@
 
 English | [简体中文](SECURITY.zh-CN.md)
 
-Released versions are listed in [Releases](https://github.com/jacobs-256/LettAi/releases), and changes are in the [CHANGELOG](CHANGELOG.md).
+Released versions and their notes are on [Releases](https://github.com/jacobs-256/LettAi/releases). This repository does not keep release notes.
 
 ## Supported versions
 

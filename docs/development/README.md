@@ -40,11 +40,10 @@ bun run tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 # 版本入口校验：根 package.json、frontend/package.json、Cargo workspace、Cargo.lock
 bun run version:check
 
-# 版本进位 / 直接设置（只改文件）、发版脚本测试、预览发布说明；流程见 release.md
+# 版本进位 / 直接设置（只改版本文件，不写发行说明）、发版脚本测试；流程见 release.md
 bun run version:bump pre --dry-run
 bun run version:set 0.2.0-alpha.1 --dry-run
 bun run version:test
-bun run release:notes
 
 # 独立检查核心，不构建桌面 GUI
 cargo check -p lettai-core --locked

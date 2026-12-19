@@ -58,7 +58,7 @@ LettAi 当前 `oauth2` 输入返回 `unsupported`（`core/src/accounts/mod.rs`�
 | 服务商图标 | 本地打包 iCloud 官网用于 Mail / Mail2 的蓝底白信封 PNG 原件，保留完整图形、背景、透明度和细字。复用账号图标偏好，默认显示官方图标，关闭后回到首字母头像；来源链、尺寸与 SHA-256 见[图标说明](../../frontend/src/assets/providers/README.md#icloud-mail)。 |
 | 服务商兼容 | `imap.mail.me.com` 使用标准默认策略，没有 iCloud 专属兼容模块；已有前端入口不构成新增服务端特判的证据，见[兼容层约定](../architecture/provider-compatibility.md)。 |
 
-本次同步更新双语用户指南、账号说明、相关入口与 CHANGELOG。预设和引导已有实现，真实登录、收读发及写回仍待验证；不把入口存在或公开握手成功写成完整兼容证明。
+本次同步更新双语用户指南、账号说明与相关入口。预设和引导已有实现，真实登录、收读发及写回仍待验证；不把入口存在或公开握手成功写成完整兼容证明。
 
 ## 4. 重点兼容边界
 

@@ -4,7 +4,7 @@
 
 > English summary: please report vulnerabilities privately through GitHub's private vulnerability reporting (Security Advisories) and never in public issues; do not include real credentials or real mail content in reports.
 
-已发布版本以 [Releases](https://github.com/jacobs-256/LettAi/releases) 为准，版本变更见 [CHANGELOG](CHANGELOG.md)。
+已发布版本和说明以 [Releases](https://github.com/jacobs-256/LettAi/releases) 为准。本仓库不保存发行说明。
 
 ## 受支持的版本
 
