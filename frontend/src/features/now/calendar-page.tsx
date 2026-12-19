@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, Delete02Icon, Mail01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Delete02Icon, Mail01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { IconButton } from '@/components/icon-button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -133,12 +133,19 @@ function eventLabel(event: ScheduleEvent) {
   return `${clock} ${event.title}`
 }
 
-function EventLine({ event, label, className }: { event: ScheduleEvent, label: string, className?: string }) {
+function EventLine({ event, label, selected, onSelect, onEdit, className }: { event: ScheduleEvent, label: string, selected: boolean, onSelect: (id: string) => void, onEdit: (event: ScheduleEvent) => void, className?: string }) {
   return (
-    <span className={cn('flex min-w-0 items-center gap-1', className)}>
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={(pointer) => { pointer.stopPropagation(); onSelect(event.id) }}
+      onDoubleClick={(pointer) => { pointer.stopPropagation(); onEdit(event) }}
+      className={cn('flex min-w-0 items-center gap-1 rounded px-1 text-left', className, selected && 'text-foreground')}
+      style={selected ? { backgroundColor: `color-mix(in srgb, ${event.color} 28%, transparent)` } : undefined}
+    >
       <span aria-hidden className="h-3 w-0.5 shrink-0 rounded-full" style={{ backgroundColor: event.color }} />
       <span className="min-w-0 truncate">{label}</span>
-    </span>
+    </button>
   )
 }
 
@@ -151,7 +158,8 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
   const queryClient = useQueryClient()
   const [mode, setMode] = useState<CalendarMode>('month')
   const [cursor, setCursor] = useState(() => new Date())
-  const [createDay, setCreateDay] = useState<Date | null>(null)
+  const [draft, setDraft] = useState<{ day: Date, hour: number | null } | { event: ScheduleEvent } | null>(null)
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null)
   const [subscribing, setSubscribing] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -198,10 +206,6 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
   ] as const
   const weekdayDates = Array.from({ length: 7 }, (_, index) => addDays(weekStart(new Date(2026, 0, 4), weekStartsOn), index))
   const weeks = monthWeeks(cursor, weekStartsOn)
-  const openDay = (day: Date) => {
-    setCursor(day)
-    setMode('day')
-  }
   const stat = (day: Date) => {
     if (day.getTime() > today.getTime()) return null
     const row = counts.get(dayKey(day))
@@ -232,7 +236,7 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
               <HugeiconsIcon icon={Add01Icon} className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-36">
-              <DropdownMenuItem onClick={() => setCreateDay(startOfDay(cursor))}>{t('calendarNewEvent')}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setDraft({ day: startOfDay(cursor), hour: null })}>{t('calendarNewEvent')}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setSubscribing(true)}>{t('calendarNewSubscription')}</DropdownMenuItem>
               {supports('localCalendar') && (
                 <DropdownMenuItem
@@ -301,11 +305,11 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
       </div>
       {macosNotice && <p role="alert" className="px-5 pb-2 text-xs text-destructive sm:px-8">{macosNotice}</p>}
       {query.isError ? <p className="px-5 text-sm text-muted-foreground sm:px-8">{t('calendarUnavailable')}</p> : mode === 'day' ? (
-        <DayView day={startOfDay(cursor)} future={startOfDay(cursor).getTime() > today.getTime()} hours={hours} events={eventsOn(events, startOfDay(cursor))} now={new Date()} language={language} receivedLabel={receivedLabel} sentLabel={sentLabel} futureLabel={t('calendarFuture')} />
+        <DayView day={startOfDay(cursor)} future={startOfDay(cursor).getTime() > today.getTime()} hours={hours} events={eventsOn(events, startOfDay(cursor))} now={new Date()} language={language} receivedLabel={receivedLabel} sentLabel={sentLabel} futureLabel={t('calendarFuture')} onCreate={(hour) => setDraft({ day: startOfDay(cursor), hour })} selectedEventId={selectedEventId} onSelectEvent={setSelectedEventId} onEdit={(event) => setDraft({ event })} />
       ) : mode === 'week' ? (
         <div className="grid min-h-0 flex-1 grid-cols-7">
           {Array.from({ length: 7 }, (_, index) => addDays(weekStart(cursor, weekStartsOn), index)).map((day) => {
-            return <DayCell key={dayKey(day)} day={day} inMonth language={language} today={today} numbers={stat(day)} events={eventsOn(events, day)} receivedLabel={receivedLabel} sentLabel={sentLabel} onOpen={openDay} showWeekday />
+            return <DayCell key={dayKey(day)} day={day} inMonth language={language} today={today} numbers={stat(day)} events={eventsOn(events, day)} receivedLabel={receivedLabel} sentLabel={sentLabel} onCreate={(chosen) => setDraft({ day: startOfDay(chosen), hour: null })} selectedEventId={selectedEventId} onSelectEvent={setSelectedEventId} onEdit={(event) => setDraft({ event })} showWeekday />
           })}
         </div>
       ) : (
@@ -315,11 +319,13 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
           ))}
           {weeks.flat().map((day) => {
             const inMonth = day.getMonth() === cursor.getMonth()
-            return <DayCell key={dayKey(day)} day={day} inMonth={inMonth} language={language} today={today} numbers={inMonth ? stat(day) : null} events={inMonth ? eventsOn(events, day) : []} receivedLabel={receivedLabel} sentLabel={sentLabel} onCreate={(chosen) => setCreateDay(startOfDay(chosen))} ruled />
+            return <DayCell key={dayKey(day)} day={day} inMonth={inMonth} language={language} today={today} numbers={inMonth ? stat(day) : null} events={inMonth ? eventsOn(events, day) : []} receivedLabel={receivedLabel} sentLabel={sentLabel} onCreate={(chosen) => setDraft({ day: startOfDay(chosen), hour: null })} selectedEventId={selectedEventId} onSelectEvent={setSelectedEventId} onEdit={(event) => setDraft({ event })} ruled />
           })}
         </div>
       )}
-      {createDay && <EventDialog key={dayKey(createDay)} client={client} day={createDay} open onClose={() => setCreateDay(null)} onSaved={reloadSchedules} />}
+      {draft && ('event' in draft
+        ? <EventDialog key={draft.event.id} client={client} day={new Date(draft.event.startAt)} event={draft.event} open onClose={() => setDraft(null)} onSaved={reloadSchedules} />
+        : <EventDialog key={`${dayKey(draft.day)}-${draft.hour ?? 'day'}`} client={client} day={draft.day} hour={draft.hour ?? undefined} open onClose={() => setDraft(null)} onSaved={reloadSchedules} />)}
       <SubscribeDialog client={client} open={subscribing} onClose={() => setSubscribing(false)} onChanged={reloadSchedules} />
     </section>
   )
@@ -337,7 +343,7 @@ function solarCaption(day: Date, language: string, isToday: boolean) {
   return String(day.getDate())
 }
 
-function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel, sentLabel, onOpen, onCreate, showWeekday = false, ruled = false }: {
+function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel, sentLabel, onCreate, selectedEventId, onSelectEvent, onEdit, showWeekday = false, ruled = false }: {
   day: Date
   inMonth: boolean
   language: string
@@ -346,18 +352,23 @@ function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel
   events: ScheduleEvent[]
   receivedLabel: string
   sentLabel: string
-  /** Week view: a click opens that day. Month view leaves this unset. */
-  onOpen?: (day: Date) => void
-  /** Month view: a double-click starts a new event on this day. */
+  /** A double-click starts a new event on this day. A single click does not change the view. */
   onCreate?: (day: Date) => void
+  selectedEventId: string | null
+  onSelectEvent: (id: string | null) => void
+  onEdit: (event: ScheduleEvent) => void
   showWeekday?: boolean
   /** Month grid: a line on the right and bottom, so each day is its own cell. */
   ruled?: boolean
 }) {
   const todayCell = inMonth && dayKey(day) === dayKey(today)
   const lunar = language.startsWith('zh') ? lunarCaption(day) : null
+  const { t } = useTranslation('mail')
+  const [expanded, setExpanded] = useState(false)
+  const hidden = Math.max(0, events.length - 3)
+  const shown = expanded ? events : events.slice(0, 3)
   return (
-    <button type="button" onClick={() => onOpen?.(day)} onDoubleClick={() => onCreate?.(day)} className={cn('flex min-h-0 flex-col px-1.5 py-1 text-left hover:bg-foreground/5', ruled && 'border-r border-b border-foreground/10', isWeekend(day) && 'bg-muted/40', !inMonth && 'text-muted-foreground/55')}>
+    <div onClick={() => onSelectEvent(null)} onDoubleClick={() => onCreate?.(day)} className={cn('flex min-h-0 flex-col px-1.5 py-1 text-left hover:bg-foreground/5', ruled && 'border-r border-b border-foreground/10', isWeekend(day) && 'bg-muted/40', !inMonth && 'text-muted-foreground/55')}>
       {showWeekday && <span className="mb-1 text-center text-xs text-muted-foreground">{new Intl.DateTimeFormat(language, { weekday: 'short' }).format(day)}</span>}
       <span className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
         <span className={cn('max-w-16 truncate text-[13px] leading-5', inMonth ? 'text-foreground/65' : undefined)}>{lunar}</span>
@@ -366,11 +377,23 @@ function DayCell({ day, inMonth, language, today, numbers, events, receivedLabel
         </span>
         <span className={cn('justify-self-end font-medium leading-none tabular-nums', todayCell ? 'flex size-7 items-center justify-center rounded-full bg-primary text-[13px] text-primary-foreground' : cn('text-[15px]', inMonth && 'text-foreground'))}>{solarCaption(day, language, todayCell)}</span>
       </span>
-      <span className="mt-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden">
-        {events.slice(0, 3).map((event) => <EventLine key={event.id} event={event} label={eventLabel(event)} className="text-[11px] leading-4 text-muted-foreground" />)}
-        {events.length > 3 && <span className="px-1 text-[11px] text-muted-foreground">+{events.length - 3}</span>}
-      </span>
-    </button>
+      <div className={cn('mt-1 flex min-h-0 flex-1 flex-col gap-0.5', expanded ? 'overflow-y-auto' : 'overflow-hidden')}>
+        {shown.map((event) => <EventLine key={event.id} event={event} label={eventLabel(event)} selected={event.id === selectedEventId} onSelect={onSelectEvent} onEdit={onEdit} className="text-[11px] leading-4 text-muted-foreground" />)}
+        {hidden > 0 && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={t(expanded ? 'calendarFewerEvents' : 'calendarMoreEvents', { count: hidden })}
+            onClick={(pointer) => { pointer.stopPropagation(); setExpanded((open) => !open) }}
+            onDoubleClick={(pointer) => pointer.stopPropagation()}
+            className="inline-flex w-fit shrink-0 items-center gap-0.5 rounded px-1 text-[11px] leading-4 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+          >
+            {!expanded && `+${hidden}`}
+            <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden className={cn('size-3 transition-transform', expanded && 'rotate-180')} />
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -382,7 +405,7 @@ function weekTitle(start: Date, language: string) {
   return `${day.format(start)} – ${day.format(end)}`
 }
 
-function DayView({ day, future, hours, events, now, language, receivedLabel, sentLabel, futureLabel }: {
+function DayView({ day, future, hours, events, now, language, receivedLabel, sentLabel, futureLabel, onCreate, selectedEventId, onSelectEvent, onEdit }: {
   day: Date
   future: boolean
   hours: Map<string, { received: number, sent: number }>
@@ -392,18 +415,22 @@ function DayView({ day, future, hours, events, now, language, receivedLabel, sen
   receivedLabel: string
   sentLabel: string
   futureLabel: string
+  onCreate: (hour: number) => void
+  selectedEventId: string | null
+  onSelectEvent: (id: string | null) => void
+  onEdit: (event: ScheduleEvent) => void
 }) {
   const lunar = language.startsWith('zh') ? lunarDateLine(day) : null
   const allDay = events.filter((event) => event.allDay)
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-6 sm:px-8">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-6 sm:px-8" onClick={() => onSelectEvent(null)}>
       <div className="mb-3 flex items-start justify-between gap-4">
         <p className="text-sm text-muted-foreground">{new Intl.DateTimeFormat(language, { weekday: 'long' }).format(day)}</p>
         {lunar && <p className="text-sm text-muted-foreground">{lunar}</p>}
       </div>
       {allDay.length > 0 && (
         <div className="mb-3 flex flex-col gap-1">
-          {allDay.map((event) => <EventLine key={event.id} event={event} label={event.title} className="py-1 text-sm" />)}
+          {allDay.map((event) => <EventLine key={event.id} event={event} label={event.title} selected={event.id === selectedEventId} onSelect={onSelectEvent} onEdit={onEdit} className="py-1 text-sm" />)}
         </div>
       )}
       {future && allDay.length === 0 && events.length === 0 && <p className="mb-3 text-sm text-muted-foreground">{futureLabel}</p>}
@@ -413,7 +440,7 @@ function DayView({ day, future, hours, events, now, language, receivedLabel, sen
           const row = future || at.getTime() > now.getTime() ? null : hours.get(hourKey(at))
           const hourEvents = events.filter((event) => !event.allDay && new Date(event.startAt).getHours() === hour && dayKey(new Date(event.startAt)) === dayKey(day))
           return (
-            <div key={hour} className="relative h-16">
+            <div key={hour} className="relative h-16" onDoubleClick={() => onCreate(hour)}>
               <div className="flex items-center gap-3">
                 <span className="w-11 shrink-0 -translate-y-1/2 text-[11px] tabular-nums text-muted-foreground">{`${String(hour).padStart(2, '0')}:00`}</span>
                 <span className="h-px flex-1 bg-foreground/10" />
@@ -425,7 +452,7 @@ function DayView({ day, future, hours, events, now, language, receivedLabel, sen
               )}
               {hourEvents.length > 0 && (
                 <div className="absolute top-3 right-0 left-28 flex flex-col gap-1">
-                  {hourEvents.map((event) => <EventLine key={event.id} event={event} label={eventLabel(event)} className="text-xs" />)}
+                  {hourEvents.map((event) => <EventLine key={event.id} event={event} label={eventLabel(event)} selected={event.id === selectedEventId} onSelect={onSelectEvent} onEdit={onEdit} className="text-xs" />)}
                 </div>
               )}
             </div>

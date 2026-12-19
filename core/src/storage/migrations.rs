@@ -526,6 +526,18 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         required_tables: &["assistant_conversations"],
         sql: include_str!("migrations/0079_assistant_conversation_email.sql"),
     },
+    Migration {
+        version: 80,
+        description: "local edits of subscribed and Mac calendar events",
+        required_tables: &["calendar_events"],
+        sql: include_str!("migrations/0080_calendar_event_local_edits.sql"),
+    },
+    Migration {
+        version: 81,
+        description: "hidden subscribed and Mac calendar events",
+        required_tables: &["calendar_event_hides"],
+        sql: include_str!("migrations/0081_calendar_event_hides.sql"),
+    },
 ];
 
 pub(crate) fn checksum(sql: &str) -> String {

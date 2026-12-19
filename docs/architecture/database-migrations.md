@@ -304,6 +304,10 @@ frontend/src/features/startup/
 
 `0077_calendar_visibility.sql` 为 `calendar_sources` 增加 `visible`，默认显示。取消选择只是不在日历里画出该来源的日程，不删除已保存的内容。同时新建 `calendar_prefs`，用一行保存订阅同步周期，默认 30 分钟，只能是 1、5、30 或 60。这些数据不进入端到端同步。
 
+`0080_calendar_event_local_edits.sql` 为 `calendar_events` 增加 `locally_edited`，默认 0。订阅或 Mac 日历里被改过的日程在刷新时先记下来，用来源里的同一 uid 放回去，不把修改写回订阅地址或“日历”应用。来源里已经没有这条 uid 时，本地修改一并消失。不进入端到端同步。
+
+`0081_calendar_event_hides.sql` 新建 `calendar_event_hides`，记下用户从订阅或 Mac 日历里删除的 uid。刷新时跳过这些 uid，不写回原来的日历。删除该来源时这些记录一并删除，所以重新添加这个订阅或重新同步本地日历后，日程会再出现。不进入端到端同步。
+
 ### 助手对话所属邮件
 
 `0079_assistant_conversation_email.sql` 为 `assistant_conversations` 增加可空的 `email_id`。只表示这段对话是在哪一封打开的邮件下开始的；共用对话和更早的记录为空。它不是外键：邮件删除后对话还在，历史里点开时改为只打开对话。不进入端到端同步。
