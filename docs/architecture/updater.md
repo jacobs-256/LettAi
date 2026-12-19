@@ -11,11 +11,11 @@
 
 ## 2. 发版规则：Pre-release 标记就是推送开关
 
-- 应用以 GitHub **Latest Release** 为唯一发布权威。检查与下载固定先请求 **GitHub**（`https://github.com/jacobs-256/LettAi/releases/latest/download/latest.json`）；连不上时自动改试 **CNB** 镜像（`https://cnb.cool/jacobs-256/LettAi/-/releases/latest/download/latest.json`）。CNB 只是传输镜像，不作为发布权威，关于页也不再提供切换。所有发布页与项目链接均固定指向 GitHub。GitHub 的 Latest 是最近一个非草稿、非 pre-release 的 Release，按 Release 所基于提交的时间排序。
+- 应用以 GitHub **Latest Release** 为唯一发布权威。检查与下载只请求 **GitHub**（`https://github.com/jacobs-256/LettAi/releases/latest/download/latest.json`），没有第二台镜像。所有发布页与项目链接均固定指向 GitHub。GitHub 的 Latest 是最近一个非草稿、非 pre-release 的 Release，按 Release 所基于提交的时间排序。
 - 因此规则只有一条：**发布时不勾 Pre-release = 推送给所有用户**，与版本后缀（`alpha`、`beta`、`rc`）无关。想发一个不推送的测试版，就勾上 Pre-release。
 - 发版工作流**不再按后缀自动勾 Pre-release**，草稿默认是普通 Release，由维护者在发布时决定。发布说明开头的“预发布版本”提示仍按后缀显示。
 - 更新器只在远端版本按 SemVer **高于**当前版本时提示，所以不会降级；`0.2.0-rc.1 < 0.2.0`，装了 rc 的用户会正常收到正式版。
-- **撤回**：发出的版本有严重问题时，把它改回 Pre-release、退回草稿或删除，GitHub Latest 回到上一个版本，同时 CNB 同步工作流也会将该版本在 CNB 标记为 Pre-release 并恢复 CNB 的 `latest` 指向当前 GitHub Latest；后续成功检查时更新目标或移除已撤回的待安装包。已经完成下载的运行中实例可能在下一次检查前退出并安装，因此撤回不保证即时阻止所有安装；已更新的用户不会被降级，仍需发更高版本号的修复版。
+- **撤回**：发出的版本有严重问题时，把它改回 Pre-release、退回草稿或删除，GitHub Latest 回到上一个版本；后续成功检查时更新目标或移除已撤回的待安装包。已经完成下载的运行中实例可能在下一次检查前退出并安装，因此撤回不保证即时阻止所有安装；已更新的用户不会被降级，仍需发更高版本号的修复版。
 - 只维护一条版本线，总在最新 `main` 上打标签，Latest 总会指向最新版本。以后若给旧版本线补发修复，发布时用 `make_latest=false`。
 - 已发布的 `v0.1.0-alpha.1`、`v0.1.0-alpha.2` 没有内置更新器公钥，**永远不会自动更新**，这些用户需要手动安装第一个带更新器的版本。
 
@@ -38,17 +38,13 @@
     "notes": "<CHANGELOG.md 中该版本的小节，不含安装说明页脚和预发布提示>",
     "pub_date": "2026-11-01T08:00:00Z",
     "platforms": {
-      "darwin-aarch64": { "signature": "<.sig 文件内容>", "url": "https://github.com/jacobs-256/LettAi/releases/download/v0.2.0/LettAi.app.tar.gz" },
-      "darwin-x86_64": { "signature": "…", "url": "…" },
-      "windows-x86_64": { "signature": "…", "url": "…" },
-      "windows-aarch64": { "signature": "…", "url": "…" },
-      "linux-x86_64": { "signature": "…", "url": "…" },
-      "linux-aarch64": { "signature": "…", "url": "…" }
+      "darwin-aarch64": { "signature": "<.sig 文件内容>", "url": "https://github.com/jacobs-256/LettAi/releases/download/v0.2.0/LettAi_0.2.0_macos-arm64.app.tar.gz" },
+      "windows-x86_64": { "signature": "…", "url": "…" }
     }
   }
   ```
 
-  文件名由 `scripts/release-assets.mjs` 统一改为 `LettAi_<版本>_<平台><扩展名>`，平台取发布矩阵的名字，`.sig` 跟随同名。`windows-x86_64` 对应 `_windows-x64-setup.exe`，`windows-aarch64` 对应 `_windows-arm64-setup.exe`，`linux-x86_64` 对应 `_linux-x64.AppImage`，`linux-aarch64` 对应 `_linux-arm64.AppImage`。清单按当前版本的完整文件名匹配，每个更新包和签名都必须齐全。
+  文件名由 `scripts/release-assets.mjs` 统一改为 `LettAi_<版本>_<平台><扩展名>`，平台取发布矩阵的名字，`.sig` 跟随同名。当前清单只要求 `darwin-aarch64`（`_macos-arm64.app.tar.gz`）和 `windows-x86_64`（`_windows-x64-setup.exe`）。这两个更新包和签名都必须齐全。
 - 更新说明取自 `notes`：一次请求同时拿到版本与说明，不访问 GitHub API。在网页上修改 Release 正文不会同步到 `notes`，正本仍是 `CHANGELOG.md`。
 
 ## 5. 网络路径
@@ -61,7 +57,7 @@
   - `hyper-util-0.1.21/src/client/proxy/matcher.rs:238-247`（`from_system`）：先读环境变量（`HTTPS_PROXY` / `NO_PROXY` 等），再按平台读系统设置——macOS 走 `mac::with_system`（SystemConfiguration 的代理设置），Windows 走 `win::with_system`（注册表 Internet Settings）。
   - **Linux 只读环境变量**，不读桌面环境（GNOME / KDE）的代理设置；Linux 用户需要代理时应通过 `HTTPS_PROXY` 启动应用。这是结论，不是已验证的行为（本机未在 Linux 上运行）。
   - 宿主不使用 `core/src/net`，也不读任何账号的代理；自定义账号代理失败“不得回退直连”的规则只约束邮件协议连接，与更新请求无关。
-- 只请求 `github.com` 与 `cnb.cool` 的 Release 下载地址（含各自重定向目标，如 `objects.githubusercontent.com`、`asset.cnb.cool`）；不新增其他域名。
+- 更新检查与下载只请求 `github.com` 的 Release 地址（含重定向目标，如 `objects.githubusercontent.com`）；不新增其他域名。
 
 ## 6. 检查与自动更新设置
 
@@ -73,7 +69,7 @@
 
 启动和定时检查始终开启，与“自动更新”无关。自动检查失败静默保留已有状态，等待下一轮；手动检查失败提供原因与重试。发现版本后仍保留定时检查，以便识别被替代或撤回的版本；检查和下载不并发，退出期间不开始新的更新工作。
 
-设置 → 关于只提供“自动更新”（`general.autoUpdate`，默认 true）。检查与下载固定先走 GitHub，失败时自动改试 CNB；不再读取或展示 `general.updateSource`（旧设置文件里的值保留但不生效）。
+设置 → 关于只提供“自动更新”（`general.autoUpdate`，默认 true）。检查与下载只走 GitHub；不再读取或展示 `general.updateSource`（旧设置文件里的值保留但不生效）。
 
 - **自动更新**开启：发现可安装的新版本后后台下载并验签；完成后提醒用户重启，或在正常退出时安装。不会自动重启。
 - 关闭：继续检查，只提示可用版本；用户可手动下载。关闭时停止自动发起的在途下载，并取消自动下载包的退出安装安排；已经完整下载的包仍可由用户主动重启安装。
@@ -94,7 +90,7 @@
 
 只有下载完整且签名有效的安装包才提交到本地缓存。缓存记录目标版本、下载地址、签名及是否由用户主动下载；部分下载不落为可用包，不支持断点续传。取消或过期下载的迟到结果不能重新提交为已同意安装的更新。
 
-进程重新启动后，先成功获取新的发布清单，再匹配缓存身份并重新验签；同一版本、同一文件名与同一签名的包在 GitHub 与 CNB 镜像间可跨源复用，无须重复下载。离线启动时不会仅凭磁盘缓存恢复可安装状态，后续成功检查才可复用。被替代、撤回或身份不匹配的包不按旧目标安装；具体缓存读写由 `desktop/src/updater/cache.rs` 管理，不触及邮件数据库。
+进程重新启动后，先成功获取新的发布清单，再匹配缓存身份并重新验签；同一版本、同一文件名与同一签名的包无须重复下载。离线启动时不会仅凭磁盘缓存恢复可安装状态，后续成功检查才可复用。被替代、撤回或身份不匹配的包不按旧目标安装；具体缓存读写由 `desktop/src/updater/cache.rs` 管理，不触及邮件数据库。
 
 ### 7.3 安装与工作保护
 
@@ -159,7 +155,7 @@
 ### 8.5 设置 → 关于
 
 - 品牌与当前版本卡片在存在已安装版本的本地说明时提供“本次更新内容”按钮，可直接回看该版本更新日志。下方的“软件更新”区显示状态行：已是最新 / 正在检查 / 有可用更新 / 正在下载（含实时百分比）/ 已下载就绪 / 失败原因；除常驻的“检查更新”按钮外，按阶段并列提供“立即更新 / 查看更新”“查看进度”“立即重启”或“重试”按钮。手动检查确认已是最新版本时，额外弹出一次成功提示。**不显示上次检查时间**。
-- 不提供更新源切换。检查与下载固定先走 GitHub，失败时自动改试 CNB。
+- 不提供更新源切换。检查与下载只走 GitHub。
 - 提供“自动更新”开关，说明自动下载、退出安装、不会自动重启与关闭后仍检查的行为；不支持应用内安装时禁用并提示使用发布页或原包管理渠道。
 - 关于页项目链接、更新弹窗“在 GitHub 查看”与更新说明始终固定指向 GitHub，使用通用的 `LettaiClient.openExternalLink`（`links_open_external`），由系统浏览器打开，更新器不再提供自己的外链命令；更新说明里哪些链接可点仍按上文只放行 `https:`。界面布局见[界面设计](ui-design.md)。
 

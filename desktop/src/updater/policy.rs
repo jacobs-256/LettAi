@@ -14,11 +14,10 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// The release manifest is a few kilobytes: a slow answer means a broken
 /// network, not a slow link.
 pub(crate) const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
-/// Each source gets half of the check budget so primary + fallback still
-/// completes within `CHECK_TIMEOUT`.
-pub(crate) const CHECK_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(CHECK_TIMEOUT.as_secs() / 2);
+/// One check against GitHub. There is no second host.
+pub(crate) const CHECK_ATTEMPT_TIMEOUT: Duration = CHECK_TIMEOUT;
 /// If no chunk arrives for this long during an active download, treat the
-/// transfer as stalled and fall back to the secondary mirror.
+/// transfer as stalled.
 pub(crate) const DOWNLOAD_STALL_TIMEOUT: Duration = Duration::from_secs(15);
 /// The installer is over 10 MB. `tauri-plugin-updater` applies one request
 /// timeout to the whole download (`Update::download`, the `self.timeout`
@@ -29,18 +28,13 @@ pub(crate) const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 
 pub(crate) const GITHUB_MANIFEST_URL: &str =
     "https://github.com/jacobs-256/LettAi/releases/latest/download/latest.json";
-pub(crate) const CNB_MANIFEST_URL: &str =
-    "https://cnb.cool/jacobs-256/LettAi/-/releases/latest/download/latest.json";
 pub(crate) const GITHUB_RELEASE_DOWNLOAD_PREFIX: &str =
     "https://github.com/jacobs-256/LettAi/releases/download/";
 pub(crate) const CNB_RELEASE_DOWNLOAD_PREFIX: &str =
     "https://cnb.cool/jacobs-256/LettAi/-/releases/download/";
 
-pub(crate) fn check_endpoints(source: lettai_core::UpdateSource) -> [&'static str; 2] {
-    match source {
-        lettai_core::UpdateSource::Github => [GITHUB_MANIFEST_URL, CNB_MANIFEST_URL],
-        lettai_core::UpdateSource::Cnb => [CNB_MANIFEST_URL, GITHUB_MANIFEST_URL],
-    }
+pub(crate) fn check_endpoints() -> [&'static str; 1] {
+    [GITHUB_MANIFEST_URL]
 }
 
 fn valid_segment(segment: &str) -> bool {
@@ -65,8 +59,9 @@ fn release_asset_suffix(url: &str) -> Option<&str> {
     (valid_segment(tag) && valid_segment(filename)).then_some(suffix)
 }
 
-/// Whether two download URLs refer to the exact same asset (either identical or
-/// mirrored across GitHub and CNB under the same `<tag>/<filename>`).
+/// Whether two download URLs refer to the exact same asset. A CNB address is
+/// recognized only so an older cached package still matches the GitHub file;
+/// nothing is downloaded from CNB.
 pub(crate) fn same_release_asset_url(a: &str, b: &str) -> bool {
     a == b
         || release_asset_suffix(a)
@@ -74,25 +69,14 @@ pub(crate) fn same_release_asset_url(a: &str, b: &str) -> bool {
             .is_some_and(|(left, right)| left == right)
 }
 
-/// Ordered download candidates for an update package: the user's preferred
-/// source first, with the other mirror as fallback when the URL belongs to a
-/// known LettAi release host.
-pub(crate) fn download_candidates(
-    source: lettai_core::UpdateSource,
-    download_url: &str,
-) -> Vec<String> {
+/// The one GitHub download for a LettAi release asset. A CNB address is
+/// rewritten to GitHub. Any other address is left unchanged and is not paired
+/// with a second host.
+pub(crate) fn download_candidates(download_url: &str) -> Vec<String> {
     let Some(suffix) = release_asset_suffix(download_url) else {
         return vec![download_url.to_owned()];
     };
-    let (primary, fallback) = match source {
-        lettai_core::UpdateSource::Github => {
-            (GITHUB_RELEASE_DOWNLOAD_PREFIX, CNB_RELEASE_DOWNLOAD_PREFIX)
-        }
-        lettai_core::UpdateSource::Cnb => {
-            (CNB_RELEASE_DOWNLOAD_PREFIX, GITHUB_RELEASE_DOWNLOAD_PREFIX)
-        }
-    };
-    vec![format!("{primary}{suffix}"), format!("{fallback}{suffix}")]
+    vec![format!("{GITHUB_RELEASE_DOWNLOAD_PREFIX}{suffix}")]
 }
 
 pub(crate) const PROGRESS_EMIT_GAP: Duration = Duration::from_millis(250);
@@ -798,21 +782,14 @@ mod tests {
     }
 
     #[test]
-    fn check_endpoints_try_selected_source_first_within_budget() {
-        assert_eq!(CHECK_ATTEMPT_TIMEOUT * 2, CHECK_TIMEOUT);
+    fn check_endpoints_use_github_only() {
+        assert_eq!(CHECK_ATTEMPT_TIMEOUT, CHECK_TIMEOUT);
         assert_eq!(DOWNLOAD_STALL_TIMEOUT, Duration::from_secs(15));
-        assert_eq!(
-            check_endpoints(lettai_core::UpdateSource::Github),
-            [GITHUB_MANIFEST_URL, CNB_MANIFEST_URL]
-        );
-        assert_eq!(
-            check_endpoints(lettai_core::UpdateSource::Cnb),
-            [CNB_MANIFEST_URL, GITHUB_MANIFEST_URL]
-        );
+        assert_eq!(check_endpoints(), [GITHUB_MANIFEST_URL]);
     }
 
     #[test]
-    fn download_candidates_and_mirror_identity_pair_github_and_cnb() {
+    fn download_candidates_use_github_and_never_cnb() {
         let github = "https://github.com/jacobs-256/LettAi/releases/download/v0.8.0/LettAi_0.8.0_windows-x64-setup.exe";
         let cnb = "https://cnb.cool/jacobs-256/LettAi/-/releases/download/v0.8.0/LettAi_0.8.0_windows-x64-setup.exe";
         let other = "https://github.com/jacobs-256/LettAi/releases/download/v0.8.1/LettAi_0.8.1_windows-x64-setup.exe";
@@ -821,23 +798,10 @@ mod tests {
         assert!(!same_release_asset_url(github, other));
         assert!(!same_release_asset_url(github, "../unexpected"));
 
+        assert_eq!(download_candidates(github), vec![github.to_owned()]);
+        assert_eq!(download_candidates(cnb), vec![github.to_owned()]);
         assert_eq!(
-            download_candidates(lettai_core::UpdateSource::Github, github),
-            vec![github.to_owned(), cnb.to_owned()]
-        );
-        assert_eq!(
-            download_candidates(lettai_core::UpdateSource::Cnb, github),
-            vec![cnb.to_owned(), github.to_owned()]
-        );
-        assert_eq!(
-            download_candidates(lettai_core::UpdateSource::Github, cnb),
-            vec![github.to_owned(), cnb.to_owned()]
-        );
-        assert_eq!(
-            download_candidates(
-                lettai_core::UpdateSource::Cnb,
-                "https://example.invalid/package"
-            ),
+            download_candidates("https://example.invalid/package"),
             vec!["https://example.invalid/package".to_owned()]
         );
         for bad in [
@@ -846,11 +810,7 @@ mod tests {
             "https://github.com/jacobs-256/LettAi/releases/download/v0.8.0/foo%2Fbar.exe",
             "https://github.com/jacobs-256/LettAi/releases/download/v0.8.0/with space.exe",
         ] {
-            assert_eq!(
-                download_candidates(lettai_core::UpdateSource::Cnb, bad),
-                vec![bad.to_owned()],
-                "{bad}"
-            );
+            assert_eq!(download_candidates(bad), vec![bad.to_owned()], "{bad}");
         }
     }
 }

@@ -21,7 +21,7 @@ Verification codes are recognized locally. Automatically copying incoming codes 
 | --- | --- | --- |
 | Your mail provider | Signing in, receiving and sending mail, and downloading message contents and attachments when those downloads are enabled | Your sign-in details and your mail |
 | Microsoft sign-in and mail service | Adding an Outlook or Microsoft 365 account, staying signed in, and syncing or sending mail | Sign-in details and your mail (directly over encrypted HTTPS to Microsoft's sign-in and mail service; your password is typed only in the browser) |
-| GitHub, then CNB if needed | Checking for and downloading updates at launch and while running (always GitHub first, then the CNB mirror if GitHub is unreachable; automatic download can be turned off); and running a connectivity check to GitHub only when you click the test button in Settings → Network or Settings → Sync & Backup | No mail content or account data |
+| GitHub | Checking for and downloading updates at launch and while running (automatic download can be turned off); and running a connectivity check to GitHub only when you click the test button in Settings → Network or Settings → Sync & Backup | No mail content or account data |
 | A translation service | After you agree to and use translation | The subject and text of the message |
 | The AI provider you add | After you agree to and use AI | See below |
 | models.dev | Opening AI settings | Downloads the public list of AI providers and models and their icons; no mail content or keys |

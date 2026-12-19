@@ -100,13 +100,9 @@ describe("renameAssets", () => {
       files,
       readSignature: (name) => `sig: ${name}`,
     });
-    expect(Object.keys(manifest.platforms).sort()).toEqual(["darwin-aarch64", "darwin-x86_64", "linux-aarch64", "linux-x86_64", "windows-aarch64", "windows-x86_64"]);
-    expect(manifest.platforms["darwin-x86_64"].url).toEndWith("LettAi_0.1.0-alpha.4_macos-x64.app.tar.gz");
+    expect(Object.keys(manifest.platforms).sort()).toEqual(["darwin-aarch64", "windows-x86_64"]);
     expect(manifest.platforms["darwin-aarch64"].url).toEndWith("LettAi_0.1.0-alpha.4_macos-arm64.app.tar.gz");
-    expect(manifest.platforms["linux-x86_64"].url).toEndWith("LettAi_0.1.0-alpha.4_linux-x64.AppImage");
-    expect(manifest.platforms["linux-aarch64"].url).toEndWith("LettAi_0.1.0-alpha.4_linux-arm64.AppImage");
     expect(manifest.platforms["windows-x86_64"].url).toEndWith("LettAi_0.1.0-alpha.4_windows-x64-setup.exe");
-    expect(manifest.platforms["windows-aarch64"].url).toEndWith("LettAi_0.1.0-alpha.4_windows-arm64-setup.exe");
   });
 
   test("an unknown platform is refused before anything moves", () => {

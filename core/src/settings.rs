@@ -1456,8 +1456,8 @@ pub struct GeneralSettings {
     /// Download new versions automatically and install on a normal application
     /// exit. Update checks always run; the desktop never restarts by itself.
     pub auto_update: bool,
-    /// Kept for older settings files. The desktop updater always prefers GitHub
-    /// and falls back to CNB; the About page no longer changes this field.
+    /// Kept for older settings files. The desktop updater uses GitHub only;
+    /// the About page no longer changes this field.
     pub update_source: UpdateSource,
     /// Ask until the user chooses whether closing should keep LettAi running.
     /// The desktop host applies platform and tray availability constraints.

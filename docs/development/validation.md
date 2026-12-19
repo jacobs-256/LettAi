@@ -122,8 +122,6 @@ git diff --check
 
 发版 PR（只改版本文件与 `CHANGELOG.md`，且与 `version:bump` 的输出一致）只运行版本与日志的轻量检查。合并到 `main` 时，若推送前的提交 `CI result` 已通过，合并提交同样只跑轻量检查，否则跑全量检查；发版工作流在构建前核对该提交的 `CI result` 已通过。验证这一规则时，确认推送前提交 CI 未完成或失败、推送含其他改动、判定出错时都回到全量检查；规则见[发布流程](release.md#发版-pr-的-ci)。判定脚本另有单元测试。
 
-CI、手动 Linux 打包检查与 Release 共用 `scripts/install-linux-build-deps.sh`。x64 优先使用官方 HTTPS archive / security 镜像，ARM64 使用 Ubuntu Ports。失败时恢复 runner 原镜像，再回退到相应架构的社区镜像。APT 校验 Ubuntu 存档签名，并保留下载重试与连接 / 读取超时。每次尝试的索引更新限 3 分钟、依赖安装限 5 分钟，整个步骤上限 20 分钟。修改镜像策略后运行 `actionlint` 和 ShellCheck，并核对两种架构的工作流结果。
-
 `.github/workflows/ci.yml` 在每个 PR 和推送到 main 时运行，应用的常规 Linux Rust / 前端任务运行在 `ubuntu-24.04` 上，运行哪些任务由变更范围决定（见[发版流程](release.md#发版-pr-的-ci)）：
 
 - Ubuntu 前端与仓库门禁（`Frontend and repository checks`）：任意代码改动都运行 `version:check`、`version:test`、`i18n:check` 与 `guardrails:check`（多宿主 `host-rpc` 对齐与后端分层门禁）；当改动涉及前端输入（`frontend=true`，即触及 `frontend/`、`locales/`、`branding/`、前端依赖 / CI 清单、通用脚本或未分类路径）时，继续运行 `typecheck`、`frontend:lint:ci`、`frontend:test` 与 Vite 打包（`frontend:build:bundle`，跳过与 `typecheck` 重复的 `tsc -b`）。仅改 Rust / 后端 / 容器代码（`frontend=false`，含推送到已通过 CI 的 `main` 且 `frontend=false`）在通过仓库门禁后跳过前端界面检查。跨边界 DTO 不在这次 CI 里由 Rust 任务校验，发版编译前应在本地运行 `bun run types:check`。
@@ -139,13 +137,9 @@ CI、手动 Linux 打包检查与 Release 共用 `scripts/install-linux-build-de
 
 `rust:test:ci` 用 [cargo-nextest](https://nexte.st/) 运行与 `rust:test` 相同的测试，配置在 `.config/nextest.toml` 的 `ci` 档：每个测试单独进程、失败后继续跑完、超过 30 秒标记为慢测试、超过 5 分钟判为失败，结束时列出慢测试。仓库没有文档测试，nextest 不运行文档测试不影响覆盖。依赖在开发与测试构建中也按 `opt-level = 2` 编译（`.cargo/config.toml`），工作区自身的 crate 不优化。Rust 缓存只在推送到 main 时保存，PR 只读取；缓存键包含 `.cargo/config.toml` 的哈希，改动构建档后不会复用旧设置编译的产物；版本号变化不影响缓存。缓存失效后的首次冷编译在 Windows 上要 40 多分钟，任务上限为 60 分钟。
 
-`.github/workflows/linux-appimage.yml` 通过 `workflow_dispatch` 手动触发，在原生 `ubuntu-24.04` 与 `ubuntu-24.04-arm` runner 上通过 `scripts/build-linux-installers.sh` 在同架构 `ubuntu:22.04` 容器中构建无更新签名的 x64 和 ARM64 AppImage、DEB、RPM。检查安装包架构、DEB `Depends` / `Recommends` 与 RPM 结构化 `REQUIRENAME` / `RECOMMENDNAME` 依赖元数据、以及包内全部 ELF 与 AppImage runtime 的架构和 `GLIBC_2.35` 需求上限；并在干净的同架构 `ubuntu:22.04`、`debian:12`、`ubuntu:24.04` 容器中用 APT 安装 DEB（验证已安装状态与动态库解析），在干净的 `fedora:41` 容器中用 DNF 安装 RPM。图形界面启动与各国产桌面发行版仍需在目标发行版上实测。
+邮箱服务商的 TLS 检查不进 CI，也不再有单独的 Actions 工作流。需要时在本机运行被忽略的 `live_provider_tls` 测试：它经生产代码的 TLS 回退路径连接账号预设和 OAuth 服务商的每个 IMAP / SMTP 端点并读取服务器问候，不使用账号或凭证。通过标准：每个端点返回 IMAP `* OK`、SMTP `220` 或 STARTTLS 后的 `250`。系统默认禁用了[回退](../architecture/provider-compatibility.md#7-连接-tls-实现)所需套件的平台（如 Windows Server）不计入结论。修改 TLS 回退规则、`native-tls` 版本或预设端点后运行。检查其他服务器时，设置 `LETTAI_TLS_SURVEY="host:port ..."` 再运行同一测试。
 
-- AppImage 冒烟检查同时运行无系统 AppIndicator 的 `ubuntu:22.04` 与 `ubuntu:24.04` Docker 环境。检查包内 ELF 和 AppImage runtime 的架构及 glibc 需求上限 `2.35`（共用 `scripts/lib/check-linux-elf.py`），以及五个托盘库的 SONAME、依赖解析与动态加载。正常启动和移除 AppIndicator 后的降级启动都须显示主窗口、持续存活并建立隔离的空数据库。容器以非 root 运行，断网、移除全部 capabilities，并放开外层 seccomp / AppArmor 以保留 WebKit 沙箱。证据按架构与发行版存入 `linux-appimage-evidence-*`。可在有 Docker 的同架构 Linux 主机上运行 `bash scripts/smoke-linux-appimage.sh <AppImage 路径>` 重现。发布前还应在有桌面的 Linux 上核对相应环境中的托盘交互。
-
-`.github/workflows/provider-tls.yml` 手动触发，不进入 PR CI，不使用账号或凭证。它运行被忽略的 `live_provider_tls` 测试，经生产代码的 TLS 回退路径连接账号预设和 OAuth 服务商的每个 IMAP / SMTP 端点并读取服务器问候。通过标准：每个端点返回 IMAP `* OK`、SMTP `220` 或 STARTTLS 后的 `250`。系统默认禁用了[回退](../architecture/provider-compatibility.md#7-连接-tls-实现)所需套件的平台（如 Windows Server）不计入结论。修改 TLS 回退规则、`native-tls` 版本或预设端点后运行。检查其他服务器时，在本机设置 `LETTAI_TLS_SURVEY="host:port ..."` 运行同一测试。
-
-Windows ARM64 安装包由 Release 工作流在 `windows-11-arm` 上原生构建，构建后检查主程序与 MCP sidecar 为 ARM64（PE `Machine` 为 `0xAA64`）。自动检查只证明能构建且架构正确；安装、启动、托盘、开机自启、通知、收发邮件与应用内更新须在 ARM64 Windows 真机上确认。
+当前 Release 工作流不构建 Windows ARM64。需要时仍可用 `scripts/check-windows-binaries.mjs --platform windows-arm64` 核对主程序与 MCP sidecar 的 PE `Machine` 是否为 `0xAA64`；安装、启动、托盘、开机自启、通知、收发邮件与应用内更新须在 ARM64 Windows 真机上确认。
 
 <a id="body-native-validation"></a>
 
@@ -630,9 +624,9 @@ Windows 额外通过插件的 WebView2 设置关闭浏览器快捷键、触摸�
 行为规则见[更新器设计](../architecture/updater.md)。
 
 - **自动检查**：用宿主测试核对检查调度、旧设置迁移和开关切换、撤回与替换、下载取消和重试、包验签和缓存恢复、安装记录匹配。前端用状态替身核对响应顺序、通知去重、后台延后和版本链接。检查发布说明跨阶段保留，不执行 HTML 或非 HTTPS 链接，并限制长度；更新命令仅对可信主窗口开放。
-- **签名产物**：按[发版流程](release.md#8-更新器签名)试跑各平台构建，核对更新包及 `.sig`。标签构建另核对 `latest.json` 的版本、下载地址与签名，确认两种 Linux 架构分别指向对应的 AppImage。更新包验签和系统代码签名分开验证。
-- **macOS 签名与公证**：发布工作流在构建后要求 `.app` 与 `.dmg` 通过 `codesign --verify --deep --strict`、`spctl --assess` 和 `stapler validate`，内嵌的 `lettai-mcp` 带同样的签名，任何一项不通过即不出包（见[发版流程](release.md#9-macos-代码签名与公证)）。真实 macOS 上另需确认：下载的 `.dmg` 直接打开无需右键；从更早的未签名版本升级时钥匙串只请求一次授权、之后升级不再询问；断网时公证票据仍可通过验证；Intel 与 Apple 芯片两种构建都覆盖。Windows 的 Authenticode 签名尚未实现。
-- **实机升级**：在 macOS、Windows、AppImage 用带更新器的旧版分别验证自动下载、关闭自动更新后手动下载、立即重启和退出安装，核对新版本与原有数据。覆盖取消、断网重试、系统代理、缓存恢复、安装失败及写信和发信中的退出保护。分别记录相邻与跨版本升级；deb / rpm 核对仅提示和手动更新入口。
+- **签名产物**：按[发版流程](release.md#8-更新器签名)试跑当前发布的两份安装包，核对更新包及 `.sig`。标签构建另核对 `latest.json` 的版本、下载地址与签名，确认只包含 `darwin-aarch64` 与 `windows-x86_64`。更新包验签和系统代码签名分开验证。
+- **macOS 签名与公证**：发布工作流在构建后要求 `.app` 与 `.dmg` 通过 `codesign --verify --deep --strict`、`spctl --assess` 和 `stapler validate`，内嵌的 `lettai-mcp` 带同样的签名，任何一项不通过即不出包（见[发版流程](release.md#9-macos-代码签名与公证)）。真实 macOS 上另需确认：下载的 `.dmg` 直接打开无需右键；从更早的未签名版本升级时钥匙串只请求一次授权、之后升级不再询问；断网时公证票据仍可通过验证。当前发布只覆盖 Apple 芯片。Windows 的 Authenticode 签名尚未实现。
+- **实机升级**：在 Apple 芯片的 macOS 和 Windows x64 上，用带更新器的旧版分别验证自动下载、关闭自动更新后手动下载、立即重启和退出安装，核对新版本与原有数据。覆盖取消、断网重试、系统代理、缓存恢复、安装失败及写信和发信中的退出保护。分别记录相邻与跨版本升级。
 - **成功提示与单语更新说明**：两种安装路径均须在主窗口就绪并切到前台时只提示一次，包括离线和静默启动后唤醒。“更新说明”在存在本地保存说明时打开应用内「已更新至」弹窗（并可在「设置 → 关于」再次打开），无说明时回退打开实际安装版本的 GitHub 发布页；全新安装、同版重开、安装失败不应显示成功提示。另核对更新说明在简体中文与英文之间切换时正确拆分单语条目、分类标题与多 PR 链接，其他语言或自由格式回退原文，且发布日期跟随应用语言。
 
 ## 21. 用户指南

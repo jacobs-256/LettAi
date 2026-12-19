@@ -6,11 +6,7 @@ import { MissingPlatforms, PLATFORMS, buildManifest, notesForUpdater } from "./u
 
 const assets = [
   "LettAi_0.2.0_macos-arm64.app.tar.gz",
-  "LettAi_0.2.0_macos-x64.app.tar.gz",
   "LettAi_0.2.0_windows-x64-setup.exe",
-  "LettAi_0.2.0_windows-arm64-setup.exe",
-  "LettAi_0.2.0_linux-x64.AppImage",
-  "LettAi_0.2.0_linux-arm64.AppImage",
 ];
 const all = assets.flatMap((name) => [name, `${name}.sig`]);
 
@@ -36,33 +32,13 @@ describe("latest.json", () => {
       url: "https://github.com/jacobs-256/LettAi/releases/download/v0.2.0/LettAi_0.2.0_macos-arm64.app.tar.gz",
     });
     expect(built.platforms["windows-x86_64"].url).toEndWith("LettAi_0.2.0_windows-x64-setup.exe");
-    expect(built.platforms["windows-aarch64"].url).toEndWith("LettAi_0.2.0_windows-arm64-setup.exe");
-  });
-
-  test("pairs each Linux architecture with its signed AppImage regardless of file order", () => {
-    const baseUrl = "https://example.com/download/v0.2.0";
-    for (const files of [all, [...all].reverse()]) {
-      const built = manifest(files, { baseUrl });
-      expect(built.platforms["linux-x86_64"]).toEqual({
-        signature: "signature of LettAi_0.2.0_linux-x64.AppImage.sig",
-        url: `${baseUrl}/LettAi_0.2.0_linux-x64.AppImage`,
-      });
-      expect(built.platforms["linux-aarch64"]).toEqual({
-        signature: "signature of LettAi_0.2.0_linux-arm64.AppImage.sig",
-        url: `${baseUrl}/LettAi_0.2.0_linux-arm64.AppImage`,
-      });
-    }
+    expect(built.platforms["darwin-x86_64"]).toBeUndefined();
   });
 
   test("fails, naming what is missing, when a platform has no bundle or signature", () => {
     const cases = [
       [all.filter((name) => !name.includes("macos-arm64")), ["darwin-aarch64"]],
       [all.filter((name) => name !== "LettAi_0.2.0_windows-x64-setup.exe.sig"), ["windows-x86_64"]],
-      [all.filter((name) => !name.startsWith("LettAi_0.2.0_windows-arm64-setup.exe")), ["windows-aarch64"]],
-      [all.filter((name) => !name.includes("macos-x64")), ["darwin-x86_64"]],
-      [all.filter((name) => name !== "LettAi_0.2.0_linux-x64.AppImage"), ["linux-x86_64"]],
-      [all.filter((name) => name !== "LettAi_0.2.0_linux-arm64.AppImage.sig"), ["linux-aarch64"]],
-      [all.map((name) => name.includes("linux-arm64") ? name.replace("0.2.0", "0.1.0") : name), ["linux-aarch64"]],
       [[], PLATFORMS.map((platform) => platform.key)],
     ];
     for (const [files, missing] of cases) {
@@ -77,18 +53,16 @@ describe("latest.json", () => {
     }
   });
 
-  test("ignores the other installers that ships in the same directory", () => {
+  test("ignores installers that are not an updater bundle", () => {
     const built = manifest([
       ...all,
-      "LettAi_0.2.0_macos-x64.dmg",
-      "LettAi_0.2.0_linux-x64.deb",
-      "LettAi_0.2.0_linux-x64.rpm",
-      "LettAi_0.2.0_linux-arm64.deb",
-      "LettAi_0.2.0_linux-arm64.rpm",
+      "LettAi_0.2.0_macos-arm64.dmg",
+      "LettAi_0.2.0_macos-x64.app.tar.gz",
+      "LettAi_0.2.0_macos-x64.app.tar.gz.sig",
       "SHA256SUMS.txt",
     ]);
-    expect(built.platforms["linux-x86_64"].url).toEndWith(".AppImage");
-    expect(built.platforms["linux-aarch64"].url).toEndWith(".AppImage");
+    expect(Object.keys(built.platforms).sort()).toEqual(["darwin-aarch64", "windows-x86_64"]);
+    expect(built.platforms["darwin-aarch64"].url).toEndWith(".app.tar.gz");
   });
 
   test("notes come from the changelog without the prerelease banner or install footer", () => {

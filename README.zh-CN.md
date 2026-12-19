@@ -103,19 +103,15 @@ Gmail · iCloud 邮箱 · Outlook · Microsoft 365 · Exchange（自建服务器
 | 平台 | 文件 |
 | --- | --- |
 | macOS（Apple 芯片） | `LettAi_<版本>_macos-arm64.dmg` |
-| macOS（Intel） | `LettAi_<版本>_macos-x64.dmg` |
 | Windows（x64） | `LettAi_<版本>_windows-x64-setup.exe` |
-| Windows（ARM64） | `LettAi_<版本>_windows-arm64-setup.exe` |
-| Linux（x64） | `.AppImage`、`.deb` 或 `.rpm`（`linux-x64`） |
-| Linux（ARM64） | `.AppImage`、`.deb` 或 `.rpm`（`linux-arm64`） |
 
-Windows ARM64 与 Linux 安装包以各版本的发布文件为准。Linux x64 与 ARM64 安装包需 Ubuntu 22.04、Debian 12、Deepin 23、openKylin 2.0 或更新版本（`glibc 2.35+`）。
+当前版本只发布这两份安装包。Intel Mac、Windows ARM 和 Linux 暂不提供。
 
-macOS 安装包已使用 Developer ID 签名并公证，下载后可以直接打开。Windows 与 Linux 安装包尚未做代码签名，系统可能拦截首次启动，各版本发布说明里的安装说明介绍了打开方法。macOS、Windows 和 AppImage 版本可以在应用内自动更新。这些构建尚未在每个平台上逐一验证。
+macOS 安装包已使用 Developer ID 签名并公证，下载后可以直接打开。Windows 安装包尚未做代码签名，系统可能拦截首次启动，各版本发布说明里的安装说明介绍了打开方法。这两份安装包都可以在应用内自动更新。
 
 ### Homebrew（macOS）
 
-在 Apple 芯片或 Intel Mac 上通过 [Homebrew](https://brew.sh/) 安装已公证的 macOS 应用：
+在 Apple 芯片的 Mac 上通过 [Homebrew](https://brew.sh/) 安装已公证的 macOS 应用：
 
 ```sh
 brew install --cask lettai
@@ -152,7 +148,7 @@ bun run check                 # 运行版本、i18n、类型生成、类型、Li
 | --- | --- | --- |
 | 邮件、草稿与附件 | 本地数据库与文件（缓存本身未加密） | 无 LettAi 账号、云端中转或遥测收集 |
 | 密码与 API 密钥 | 系统钥匙串（Keychain / 凭据管理器 / Secret Service） | 应用内不会再次明文显示 |
-| 邮箱连接与更新检查 | 你的邮件服务器（含 Outlook / Microsoft 365 浏览器登录直连的微软登录 `login.microsoftonline.com` 与 Microsoft Graph `graph.microsoft.com` HTTPS 接口，以及同步、发信、按需阅读与桌面端可选的近期收件箱提前下载）；固定先走 GitHub，连不上时改试 CNB 镜像（启动时与每小时检查更新；以及在网络或同步与备份设置手动点击连通性测试时向 GitHub 发起握手检查） | 支持应用默认与单账号 / 单功能 SOCKS5/HTTP 代理（失败直接停止不回退直连）；提前下载与自动下载更新均可关闭 |
+| 邮箱连接与更新检查 | 你的邮件服务器（含 Outlook / Microsoft 365 浏览器登录直连的微软登录 `login.microsoftonline.com` 与 Microsoft Graph `graph.microsoft.com` HTTPS 接口，以及同步、发信、按需阅读与桌面端可选的近期收件箱提前下载）；更新检查只走 GitHub（启动时与每小时检查；以及在网络或同步与备份设置手动点击连通性测试时向 GitHub 发起握手检查） | 支持应用默认与单账号 / 单功能 SOCKS5/HTTP 代理（失败直接停止不回退直连）；提前下载与自动下载更新均可关闭 |
 | 远程图片与发件人头像 | 对应图片服务 | 远程图片默认先询问；头像查询默认关闭 |
 | 在线查找 OpenPGP 公钥 | 该地址所属的邮件域名与 keys.openpgp.org（发送所查地址） | 仅在你搜索时；使用所选账号的代理 |
 | 日历订阅 | 你填写的 https 地址 | 仅在订阅或刷新时请求；地址和日程保存在这台电脑上 |
