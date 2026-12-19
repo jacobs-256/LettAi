@@ -134,11 +134,17 @@ pub(super) fn show_plain(
             (waiting < MAX_WAITING).then_some(waiting + 1)
         })
         .is_ok();
+    // The banner's left icon is the app icon. A dev bundle without one shows
+    // the system placeholder, so point the notification at the bundled icon.
+    let icon = bundle_icon();
     let spawned = std::thread::Builder::new()
         .name("lettai-notification".into())
         .spawn(move || {
             let mut notification = mac_notification_sys::Notification::new();
             notification.title(&title).message(&body).maybe_sound(sound);
+            if let Some(icon) = icon.as_deref() {
+                notification.app_icon(icon);
+            }
             if wait {
                 notification.wait_for_click(true);
             } else {
@@ -162,6 +168,17 @@ pub(super) fn show_plain(
         return Err(());
     }
     Ok(())
+}
+
+/// `LettAi.app` and `LettAi Dev.app` both keep the icon at `Contents/Resources/icon.icns`.
+fn bundle_icon() -> Option<String> {
+    let executable = std::env::current_exe().ok()?;
+    let icon = executable
+        .parent()?
+        .parent()?
+        .join("Resources")
+        .join("icon.icns");
+    icon.is_file().then(|| icon.to_string_lossy().into_owned())
 }
 
 fn button_action(kind: &CodeNotificationKind) -> &'static str {

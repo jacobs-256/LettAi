@@ -7,7 +7,7 @@ import type { Mailbox } from '@/features/mail/mailbox'
 import type { EntranceMode } from '../motion'
 
 /** The modules the page knows (now-page.md 4.3); the registry lists them in this default order. */
-export type NowModuleId = 'attention' | 'codes' | 'drafts' | 'away' | 'inbox' | 'cleanup' | 'activity' | 'tags'
+export type NowModuleId = 'attention' | 'codes' | 'drafts' | 'away' | 'inbox' | 'cleanup' | 'activity'
 
 /**
  * A module's zone sets the base of its score (act 300, flow 200, review 100); the automatic

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { t } from '@/i18n'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
-import { AiMagicIcon, ArrowRight01Icon, CloudSyncIcon, ComputerIcon, FilterIcon, GlobalIcon, HardDriveIcon, InboxIcon, KeyboardIcon, LanguagesIcon, MagicWand01Icon, McpServerIcon, Notification03Icon, PaintBoardIcon, PencilEdit02Icon, Shield01Icon, SquareLock02Icon, SunriseIcon, Tag01Icon, UserMultiple02Icon } from '@hugeicons/core-free-icons'
+import { AiMagicIcon, ArrowRight01Icon, CloudSyncIcon, ComputerIcon, FilterIcon, GlobalIcon, HardDriveIcon, InboxIcon, LanguagesIcon, MagicWand01Icon, McpServerIcon, Notification03Icon, PaintBoardIcon, PencilEdit02Icon, Shield01Icon, SquareLock02Icon, SunriseIcon, Tag01Icon, UserMultiple02Icon } from '@hugeicons/core-free-icons'
 import {
   Sidebar,
   SidebarGroup,
@@ -34,11 +34,10 @@ import { RulesPane } from './rules-pane'
 import { McpPane } from './mcp-pane'
 import { SyncBackupPane } from './sync-backup-pane'
 import { AboutPane } from './about-pane'
-import { ShortcutsPane } from './shortcuts-pane'
 import { cn } from '@/lib/utils'
 
 /** `about` has no entry in the navigation; it opens from the LettAi name and version at its foot. */
-export type SettingsSection = 'general' | 'network' | 'appearance' | 'now' | 'shortcuts' | 'notifications' | 'receiving' | 'compose' | 'contacts' | 'mailEnhancements' | 'localFolders' | 'tags' | 'rules' | 'security' | 'encryption' | 'translation' | 'ai' | 'mcp' | 'syncBackup' | 'about'
+export type SettingsSection = 'general' | 'network' | 'appearance' | 'now' | 'notifications' | 'receiving' | 'compose' | 'contacts' | 'mailEnhancements' | 'localFolders' | 'tags' | 'rules' | 'security' | 'encryption' | 'translation' | 'ai' | 'mcp' | 'syncBackup' | 'about'
 /** Where the settings pane opens. */
 export type SettingsTarget = { section: SettingsSection; contactsTab?: ContactsTab }
 
@@ -66,7 +65,6 @@ export function SettingsDialog({ client, target, onClose, onOpenAccounts, onRepl
         { id: 'network', name: t('settings:networkNav'), icon: GlobalIcon },
         { id: 'appearance', name: t('settings:appearance'), icon: PaintBoardIcon },
         { id: 'now', name: t('settings:now'), icon: SunriseIcon },
-        { id: 'shortcuts', name: t('settings:shortcuts'), icon: KeyboardIcon },
         { id: 'notifications', name: t('settings:notifications'), icon: Notification03Icon },
       ],
     },
@@ -187,7 +185,6 @@ export function SettingsDialog({ client, target, onClose, onOpenAccounts, onRepl
               {section === 'network' && <NetworkPane client={client} onNavigate={selectSection} onOpenAccounts={onOpenAccounts} />}
               {section === 'appearance' && <AppearancePane client={client} />}
               {section === 'now' && <NowPane client={client} />}
-              {section === 'shortcuts' && <ShortcutsPane client={client} />}
               {section === 'notifications' && (
                 <NotificationsPane
                   client={client}

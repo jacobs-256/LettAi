@@ -1,7 +1,8 @@
 /**
  * Keyboard shortcuts of the main window, in one place: the workbench matches
- * key presses against this list, and the help overlay and the settings page
- * render it. Single-key shortcuts can be turned off in the settings; the ones
+ * key presses against this list, and the help overlay (opened by `?` and the
+ * Help menu) renders it. Single-key shortcuts can be turned off under
+ * Settings → General; the ones
  * with a modifier (and Esc) are handled where they always were and stay on.
  */
 

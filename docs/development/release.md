@@ -77,11 +77,10 @@
    git tag -a vX.Y.Z -m "LettAi X.Y.Z"
    git push origin vX.Y.Z
    ```
-7. **等待构建**：推标签触发 `Release` 工作流（Actions 页）。依次是校验版本、macOS Apple Silicon 与 Windows x64 两份安装包、全部成功后创建**草稿** Release。
-8. **验证草稿**：在仓库 `Releases` 页找到带 `Draft` 标记的条目，下载各平台安装包，走安装、登录、同步、阅读、发信与本次变更的冒烟；核对文件名中的版本号、`SHA256SUMS.txt`、更新包 / 签名和 `latest.json`。未验证的平台或场景须在发布说明中明确；检查范围见上面的发布前检查。
-9. **（可选）修改说明**：草稿的 `Edit`（铅笔）页可改正文，但只改 GitHub 上那份，不会回写 `CHANGELOG.md`。有价值的改动请同步进日志；想让正文重新生成，见第 7 节。
-10. **发布**：草稿的 `Edit` 页底部点 **Publish release**（命令行：`gh release edit vX.Y.Z --draft=false`）。**发布前决定要不要勾 Pre-release**：不勾就是推送给所有用户，见第 4 节。工作流不会替你勾。
-11. **观察更新**：已装带更新器版本的用户在启动约 5 秒后检查，之后每 1 小时检查，间隔从上次自动检查完成后计算。当前默认开启自动更新，发现版本后先后台下载，完成才提醒重启；关闭自动更新的用户只收到版本提示。用旧版分别验证自动与手动下载、说明与进度、立即重启、正常退出安装和数据保留，记录对应客户端版本与平台。
+7. **先建 Release**：在仓库 `Releases` 页用这个标签新建并发布。正文自己写。**发布前决定要不要勾 Pre-release**：不勾就是推送给所有用户，见第 4 节。工作流不会替你创建，也不会改这个选择。
+8. **等待构建**：推标签触发 `Release` 工作流（Actions 页）。依次是校验版本、macOS Apple Silicon 与 Windows x64 两份安装包。全部成功后生成 `latest.json` 和 `SHA256SUMS.txt`，并把安装包、签名和这两份文件上传到该标签已有的 Release。同名文件会被这次构建替换。Release 还不存在时，这一步失败而不会新建。
+9. **验证**：从该 Release 下载安装包，核对文件名中的版本号、`SHA256SUMS.txt`、更新包 / 签名和 `latest.json`，并走安装、登录、同步、阅读、发信与本次变更的冒烟。未验证的平台或场景须在发布说明中明确；检查范围见上面的发布前检查。
+10. **观察更新**：已装带更新器版本的用户在启动约 5 秒后检查，之后每 1 小时检查，间隔从上次自动检查完成后计算。当前默认开启自动更新，发现版本后先后台下载，完成才提醒重启；关闭自动更新的用户只收到版本提示。用旧版分别验证自动与手动下载、说明与进度、立即重启、正常退出安装和数据保留，记录对应客户端版本与平台。客户端只认已发布且未勾 Pre-release 的 Release 上的 `latest.json`。
 
 发版后**不需要**再把版本改成下一个开发版本；`main` 保持在最近发布的版本号，下次发版再改。
 
@@ -93,20 +92,20 @@ CI 的变更检测把 PR 分成三类：只改文档（含用户指南）、发�
 
 ## 6. 工作流做了什么
 
-只有 `.github/workflows/release.yml` 会编译安装包。推送 `v*` 标签时它构建当前要发布的两份安装包并留下草稿：macOS Apple Silicon（`macos-26`）和 Windows x64（`windows-2025`，64 位 x86，不是 32 位，也不是 ARM）。macOS 这一份用 Developer ID 签名并公证，校验不通过就不上传，避免 Safari 下载后被系统报成“已损坏”。没有配置更新器私钥时，这两份安装包仍会打出来，只是不附带可自动更新的签名包。发布 GitHub Release 不会再启动第二条构建。手动 `Run workflow` 只把安装包留在该次运行的产物里 7 天，不创建 Release。
+只有 `.github/workflows/release.yml` 会编译安装包。推送 `v*` 标签时它构建当前要发布的两份安装包：macOS Apple Silicon（`macos-26`）和 Windows x64（`windows-2025`，64 位 x86，不是 32 位，也不是 ARM）。macOS 这一份用 Developer ID 签名并公证，校验不通过就不上传，避免 Safari 下载后被系统报成“已损坏”。没有配置更新器私钥时，这两份安装包仍会打出来，只是不附带可自动更新的签名包。工作流不创建 GitHub Release，也不改标题、说明、草稿或 Pre-release。维护者先建好该标签的 Release，工作流再把文件传上去；已发布的 Release 也可以接收这些文件。发布 GitHub Release 不会再启动第二条构建。手动 `Run workflow` 只构建安装包，不生成 `latest.json`，也不上传。
 
 当前不构建 Intel Mac、Windows ARM 和 Linux 安装包，`latest.json` 也不列出这些平台，所以这些系统上的旧版本不会被这次更新推到一个不存在的安装包。
 
 - **触发**：推送 `v*` 标签；或在 Actions 页手动 `Run workflow`（只构建、产物留在该次运行里 7 天，不创建 Release，用来调试工作流）。
 - **verify**：标签必须等于仓库版本（`v` + `package.json` 的 `version`）；`CHANGELOG.md` 必须可发布；标签指向的提交必须是 `main` 的祖先，且该提交在 `main` 上的 `CI result` 必须已经通过（发版提交在 `main` 上的判定规则见上文“发版 PR 的 CI”）。版本后缀只决定发布说明中的预发布提示，不设置 GitHub 的 Pre-release 标记。
 - **build**：macOS arm64（`macos-26`）与 Windows x64（`windows-2025`），都在 GitHub 的 `release` 环境里运行。`bun run tauri build` 生成 `.dmg` 和 `-setup.exe`，并在 `bundle.createUpdaterArtifacts` 打开时额外生成可自更新的包（macOS `.app.tar.gz`、Windows NSIS `-setup.exe`）与各自的 `.sig`。macOS 包必须用 SDK 26 或更新版本构建：macOS 26 起，用旧 SDK 构建的应用会进入兼容模式，红绿灯的大小和位置与标题栏布局不符。构建后由 `scripts/check-macos-sdk.sh` 用 `otool` 检查 `.app` 内每个可执行文件的 SDK 版本；未知或低于 26 均失败；本地开发构建使用本机的 Xcode 或命令行工具，版本可能与 CI 不同。Windows 构建后由 `scripts/check-windows-binaries.mjs` 读取主程序与 MCP sidecar 的 PE 头，确认 CPU 类型是 x64（`0x8664`；NSIS 安装程序外壳本身始终是 x86，不在检查范围）。收集时统一改为 `LettAi_<版本>_<平台><扩展名>`，例如 `LettAi_<版本>_macos-arm64.app.tar.gz` 与 `LettAi_<版本>_windows-x64-setup.exe`。任一平台失败即整体失败。
-- **release**：仅标签触发，两份安装包都成功后，用 `scripts/updater-manifest.mjs` 从收集到的包与 `CHANGELOG.md` 生成 `latest.json`（缺 `darwin-aarch64` 或 `windows-x86_64` 就直接失败，不发出不完整的清单），再生成 `SHA256SUMS.txt` 并创建草稿 Release。同一标签重跑会替换自己上一次的草稿，已发布的 Release 绝不覆盖。
+- **upload**：仅标签触发，两份安装包都成功后，用 `scripts/updater-manifest.mjs` 从收集到的包与 `CHANGELOG.md` 生成 `latest.json`（缺 `darwin-aarch64` 或 `windows-x86_64` 就直接失败，不发出不完整的清单），再生成 `SHA256SUMS.txt`，然后用 `gh release upload --clobber` 把这些文件上传到该标签已有的 Release。没有这个 Release 就失败。
 
 在 main 上手动触发 Release 工作流，核对两份安装包及签名产物后再打标签。`release` 环境只允许 main 和 `v*` 标签。
 
 ## 7. 出问题时
 
-- **构建失败**：修复走新的 PR。签名失败时会报 `TAURI_SIGNING_PRIVATE_KEY` 之类的错误：检查 `release` 环境的 secrets 是否还在，以及 `…_PASSWORD` 是否与私钥的密码一致。私钥丢失后，已安装用户无法再自动更新，只能发一个内置新公钥的过渡版本。删除标签后在新的 main 提交上重打同名标签：`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`，再按第 6 步重新打标签。草稿 Release 会被替换。
+- **构建失败**：修复走新的 PR。签名失败时会报 `TAURI_SIGNING_PRIVATE_KEY` 之类的错误：检查 `release` 环境的 secrets 是否还在，以及 `…_PASSWORD` 是否与私钥的密码一致。私钥丢失后，已安装用户无法再自动更新，只能发一个内置新公钥的过渡版本。删除标签后在新的 main 提交上重打同名标签：`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`，再按第 6 步重新打标签。已经发布的 Release 要换安装包时，重跑该标签的工作流，它会替换同名附件。
 - **想改发布说明并重新生成**：改 `CHANGELOG.md` 走 PR 合并，然后同上删标签重打（版本号未发布前可以这样做）。
 - **已发布的版本有严重问题**：发一个新的补丁版，**不要复用版本号**，也不要移动已发布的标签。必要时优先把有问题的 Release 改回 Pre-release，或改回草稿 / 删除，让 GitHub 的 `latest` 回退到上一个版本。
 

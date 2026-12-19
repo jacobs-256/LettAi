@@ -1,5 +1,6 @@
 import { useAppMenuCommands } from '@/features/app-menu/commands'
 import { useLifecycle } from '@/features/lifecycle/lifecycle-context'
+import { requestShortcutHelp } from '@/features/mail/shortcut-help-requests'
 import { useUpdater } from '@/features/updater/updater-context'
 import type { ThemeMode } from '@/generated/accounts'
 import { i18n } from '@/i18n'
@@ -43,7 +44,7 @@ export function PreferencesMenuActions() {
     settings: { run: () => requestSettings({ section: 'general' }) },
     signatures: { run: () => requestSettings({ section: 'compose' }) },
     about: { run: () => requestSettings({ section: 'about' }) },
-    shortcuts: { run: () => requestSettings({ section: 'shortcuts' }) },
+    shortcuts: { run: () => requestShortcutHelp() },
     update: {
       enabled: snapshot.phase !== 'checking',
       run: () => {

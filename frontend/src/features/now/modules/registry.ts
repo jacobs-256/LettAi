@@ -1,5 +1,4 @@
 import { activityModule } from './activity'
-import { tagsModule } from './tags'
 import { attentionModule } from './attention'
 import { awayModule } from './away'
 import { cleanupModule } from './cleanup'
@@ -21,7 +20,6 @@ export const NOW_MODULES: readonly NowModule[] = [
   inboxModule,
   cleanupModule,
   activityModule,
-  tagsModule,
 ]
 
 export const HIDEABLE_MODULES: readonly NowModule[] = NOW_MODULES.filter((module) => module.hideable)

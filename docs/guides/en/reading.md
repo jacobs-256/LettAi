@@ -7,11 +7,11 @@ Once your mailboxes are added, LettAi syncs your recent mail and brings everythi
 
 ## Start with Now
 
-**Now**, at the top of the sidebar, gives you a quick overview of your day: anything that needs attention, local drafts, verification codes from the last 15 minutes, new mail and recent activity. When today has events, they sit beside the greeting; choose one to open Calendar. Mail tagged this week is shown as a pie chart by tag, with a count; click a slice or a row to open that tag. The week follows First day of the week in Appearance, Monday by default. Everything on this page is worked out on your computer and never sent anywhere.
+**Now**, at the top of the sidebar, gives you a quick overview of your day: anything that needs attention, local drafts, verification codes from the last 15 minutes, new mail and recent activity. When today has events, they sit beside the greeting; choose one to open Calendar. This week's tagged mail sits in the same recent-activity card, as a pie chart with a count; click a slice or a row to open that tag. That week runs Sunday through Saturday, the same as Calendar. Everything on this page is worked out on your computer and never sent anywhere.
 
 - Click any item to jump straight to that email or draft; hover over an unread row to star, mark read or archive in place, or use the per-account unread pills to jump directly into an account's inbox. When Focused Inbox is enabled, unread rows prioritize main-list mail alongside clickable **Notifications** and **Newsletters** unread pills.
 - Click **···** at the right of a section's title to **Hide for today** (it comes back automatically when there is something new) or **Don't show again**.
-- Under **Settings → Now**, choose or preview the backdrop's ambient scene (Classic fine-line scenes that follow the time of day, or Seasonal minimalist scenes that adapt locally to your time zone's holidays, solar terms, and seasons, with static-only and off options), turn hidden sections back on, or switch the order from Automatic to Fixed and drag sections into the order you prefer.
+- Under **Settings → Now**, choose or preview the backdrop's ambient scene (Classic fine-line scenes that follow the time of day, or Seasonal minimalist scenes that adapt locally to your time zone's holidays, solar terms, and seasons, with static-only and off options), turn hidden sections back on, or switch the order from Automatic to Fixed and drag sections into the order you prefer. Recent activity stays under the greeting and is only shown or hidden, not dragged.
 - Prefer to open straight into your inbox? Change it under **Settings → General → Open at startup**.
 
 ## Calendar

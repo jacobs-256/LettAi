@@ -16,7 +16,7 @@ describe('useModuleOrder', () => {
     expect(result.current).toBeNull()
     rerender({ ready: true, settings: auto, ctx: context(0) })
     const first = result.current
-    expect(first).toEqual(['attention', 'codes', 'drafts', 'away', 'inbox', 'cleanup', 'activity', 'tags'])
+    expect(first).toEqual(['attention', 'codes', 'drafts', 'away', 'inbox', 'cleanup', 'activity'])
     // New data does not order again.
     rerender({ ready: true, settings: auto, ctx: context(2) })
     expect(result.current).toBe(first)
@@ -24,6 +24,6 @@ describe('useModuleOrder', () => {
     rerender({ ready: true, settings: { ...auto, hidden: ['codes'] }, ctx: context(2) })
     expect(result.current).toBe(first)
     rerender({ ready: true, settings: { arrangement: 'fixed', order: ['activity'], hidden: [] }, ctx: context(2) })
-    expect(result.current).toEqual(['attention', 'activity', 'codes', 'drafts', 'away', 'inbox', 'cleanup', 'tags'])
+    expect(result.current).toEqual(['attention', 'activity', 'codes', 'drafts', 'away', 'inbox', 'cleanup'])
   })
 })

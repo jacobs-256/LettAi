@@ -73,6 +73,7 @@ import { useListSelection } from './use-list-selection'
 import { selectionAvailability, useSelectionActions } from './use-selection-actions'
 import { SelectionSummary } from './selection-summary'
 import { ShortcutHelpDialog } from './shortcut-help'
+import { useShortcutHelpRequests } from './shortcut-help-requests'
 import type { SingleKeyShortcutId } from './shortcuts'
 import { useMailShortcuts } from './use-mail-shortcuts'
 import { useDeleteEmail } from './use-delete-email'
@@ -1678,6 +1679,8 @@ export function Workbench({ client }: { client: LettaiClient }) {
   // skipped. Acting needs the opened message on screen, with the reader toolbar's rules.
   const singleKeys = settingsQuery.data?.settings.general.singleKeyShortcuts ?? true
   const [helpOpen, setHelpOpen] = useState(false)
+  const openShortcutHelp = useCallback(() => setHelpOpen(true), [setHelpOpen])
+  useShortcutHelpRequests(openShortcutHelp)
   const [reveal, setReveal] = useState<RevealRequest | null>(null)
   const actionSummary = mailView && opened && !readerHidden && !inlineShown && body.email?.summary.id === opened.id ? body.email.summary : null
   const selectionState = selectionAvailability(selection, selectionActions)
@@ -2818,9 +2821,10 @@ export function Workbench({ client }: { client: LettaiClient }) {
       <ShortcutHelpDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}
+        singleKeyOff={!singleKeys}
         onOpenSettings={() => {
           setHelpOpen(false)
-          setSettings({ section: 'shortcuts' })
+          setSettings({ section: 'general' })
         }}
       />
       <DeleteForGoodDialog {...deleteEmail.confirmation} />

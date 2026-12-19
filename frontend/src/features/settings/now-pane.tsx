@@ -18,7 +18,7 @@ import type { NowArrangement, NowSettings } from '@/generated/accounts'
 import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { LettaiClient } from '@/lib/lettai-client'
-import { fixedOrder } from '@/features/now/modules/arrange'
+import { ANCHORED_ID, fixedOrder } from '@/features/now/modules/arrange'
 import { DEFAULT_NOW } from '@/features/now/modules/defaults'
 import { HIDEABLE_MODULES, moduleById } from '@/features/now/modules/registry'
 import type { NowModuleId } from '@/features/now/modules/types'
@@ -126,7 +126,9 @@ function NowGroup({ client, now }: { client: LettaiClient; now: NowSettings }) {
   useTranslation()
   const update = useUpdateNow(client)
   const fixed = now.arrangement === 'fixed'
-  const ids = HIDEABLE_MODULES.map((module) => module.id)
+  // Recent activity is anchored under the greeting on the page, so it is listed
+  // first and is not part of the order the user can rearrange.
+  const ids = HIDEABLE_MODULES.map((module) => module.id).filter((id) => id !== ANCHORED_ID)
   const listed = fixed ? fixedOrder(ids, now.order) : ids
   const isDefault = now.arrangement === DEFAULT_NOW.arrangement && now.order.length === 0 && now.hidden.length === 0
   const nameId = useId()
@@ -145,11 +147,19 @@ function NowGroup({ client, now }: { client: LettaiClient; now: NowSettings }) {
       </SettingsRow>
       <div role="group" aria-labelledby={nameId} className="flex flex-col gap-2 border-t border-(--settings-divider)">
         <p id={nameId} className="text-sm font-medium">{t('settings:nowModules')}</p>
-        {fixed && <p className="text-xs text-muted-foreground">{t('settings:nowModuleOrderHint')}</p>}
         {fixed
-          ? <SortableModules ids={listed} hidden={now.hidden} onShow={show} onReorder={reorder} />
+          ? (
+            <>
+              <ul className="flex flex-col gap-0.5">
+                <AnchoredModule hidden={now.hidden} onShow={show} />
+              </ul>
+              <p className="text-xs text-muted-foreground">{t('settings:nowModuleOrderHint')}</p>
+              <SortableModules ids={listed} hidden={now.hidden} onShow={show} onReorder={reorder} />
+            </>
+          )
           : (
             <ul className="flex flex-col gap-0.5">
+              <AnchoredModule hidden={now.hidden} onShow={show} />
               {listed.map((id) => (
                 <li key={id} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
                   <ModuleSwitch id={id} hidden={now.hidden} onShow={show} />
@@ -185,13 +195,26 @@ function ArrangementChoice({ value, onChange }: { value: NowArrangement; onChang
   )
 }
 
+/** Recent activity, in the same place the page draws it: first, and not sortable. */
+function AnchoredModule({ hidden, onShow }: { hidden: string[]; onShow: (id: string, shown: boolean) => void }) {
+  return (
+    <li className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+      <ModuleSwitch id={ANCHORED_ID} hidden={hidden} onShow={onShow} hint={t('settings:nowActivityPlace')} />
+    </li>
+  )
+}
+
 /** The name and its switch; the switch is named by the module, not by the row. */
-function ModuleSwitch({ id, hidden, onShow }: { id: string; hidden: string[]; onShow: (id: string, shown: boolean) => void }) {
+function ModuleSwitch({ id, hidden, onShow, hint }: { id: string; hidden: string[]; onShow: (id: string, shown: boolean) => void; hint?: string }) {
   const switchId = `now-module-${id}`
+  const hintId = hint ? `${switchId}-hint` : undefined
   return (
     <>
-      <label htmlFor={switchId} className="min-w-0 flex-1 truncate text-sm">{title(id)}</label>
-      <Switch id={switchId} checked={!hidden.includes(id)} onCheckedChange={(shown) => onShow(id, shown)} />
+      <div className="min-w-0 flex-1">
+        <label htmlFor={switchId} className="block truncate text-sm">{title(id)}</label>
+        {hint && <p id={hintId} className="truncate text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      <Switch id={switchId} aria-describedby={hintId} checked={!hidden.includes(id)} onCheckedChange={(shown) => onShow(id, shown)} />
     </>
   )
 }

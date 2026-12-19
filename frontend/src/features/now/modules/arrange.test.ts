@@ -21,7 +21,7 @@ const ATTENTION = { id: 'failed' } as NowData['attention'][number]
 const SENDER = { address: 'shop@example.test', name: 'Shop', count: 4 }
 const TODAY = '2026-11-26'
 const AUTO: NowSettings = { arrangement: 'auto', order: [], hidden: [] }
-const DEFAULT_ORDER = ['attention', 'codes', 'drafts', 'away', 'inbox', 'cleanup', 'activity', 'tags']
+const DEFAULT_ORDER = ['attention', 'codes', 'drafts', 'away', 'inbox', 'cleanup', 'activity']
 
 const by = (id: string) => NOW_MODULES.find((module) => module.id === id)!
 const score = (id: string, ctx: NowContext = context()) => by(id).score(ctx)
@@ -56,10 +56,6 @@ describe('scores (the table in now-page.md 4.3)', () => {
 
   it('cleanup: 240', () => {
     expect(score('cleanup')).toBe(240)
-  })
-
-  it('tags: 95, after activity', () => {
-    expect(score('tags')).toBe(95)
   })
 
   it('activity: 100 on a busy weekday morning', () => {
@@ -114,9 +110,9 @@ describe('automatic order', () => {
 
   it('puts a boosted activity after inbox and cleanup but before tags', () => {
     const order = orderModules(NOW_MODULES, context(BUSY, { now: new Date(2026, 10, 26, 20) }), AUTO)
-    expect(order).toEqual(['attention', 'codes', 'drafts', 'away', 'inbox', 'cleanup', 'activity', 'tags'])
+    expect(order).toEqual(['attention', 'codes', 'drafts', 'away', 'inbox', 'cleanup', 'activity'])
     // Without the boost it drops below, with the tag week after it.
-    expect(orderModules(NOW_MODULES, context(BUSY), AUTO).slice(-2)).toEqual(['activity', 'tags'])
+    expect(orderModules(NOW_MODULES, context(BUSY), AUTO).at(-1)).toBe('activity')
   })
 
   it('orders empty modules too, so a module that gains content later has its slot', () => {
@@ -136,7 +132,7 @@ describe('automatic order', () => {
         for (const newMail of [0, 5, 20, 500]) {
           const ctx = context({ codes: [CODE], draftCount: 2, inbox: { newMail, unread: newMail, starredUnread: 0, rows: [] }, unreadSenders: [SENDER] }, { now: new Date(2026, 10, day, hour), firstToday: true, awayMs: 99 * 3_600_000 })
           const order = orderModules(NOW_MODULES, ctx, AUTO)
-          for (const id of ['away', 'inbox', 'cleanup', 'activity', 'tags'] as NowModuleId[]) {
+          for (const id of ['away', 'inbox', 'cleanup', 'activity'] as NowModuleId[]) {
             expect(order.indexOf(id)).toBeGreaterThan(order.indexOf('codes'))
             expect(order.indexOf(id)).toBeGreaterThan(order.indexOf('drafts'))
           }
@@ -152,7 +148,7 @@ describe('automatic order', () => {
           const ctx = context({ inbox: { newMail, unread, starredUnread: 0, rows: [] } }, { now: new Date(2026, 10, 23, hour), firstToday: true })
           const order = orderModules(NOW_MODULES, ctx, AUTO)
           expect(order.indexOf('activity')).toBeGreaterThan(order.indexOf('inbox'))
-          expect(order[order.length - 1]).toBe('tags')
+          expect(order[order.length - 1]).toBe('activity')
         }
       }
     }
@@ -164,17 +160,17 @@ describe('fixed order', () => {
 
   it('follows the user order with attention first, whatever the order says', () => {
     expect(orderModules(NOW_MODULES, context(), fixed(['activity', 'inbox', 'attention', 'drafts', 'codes', 'tags'])))
-      .toEqual(['attention', 'activity', 'inbox', 'drafts', 'codes', 'tags', 'away', 'cleanup'])
+      .toEqual(['attention', 'activity', 'inbox', 'drafts', 'codes', 'away', 'cleanup'])
   })
 
   it('appends modules missing from the order in the default order', () => {
     expect(orderModules(NOW_MODULES, context(), fixed(['activity', 'drafts'])))
-      .toEqual(['attention', 'activity', 'drafts', 'codes', 'away', 'inbox', 'cleanup', 'tags'])
+      .toEqual(['attention', 'activity', 'drafts', 'codes', 'away', 'inbox', 'cleanup'])
   })
 
   it('ignores unknown ids and repeats, and an empty order is the default order', () => {
     expect(orderModules(NOW_MODULES, context(), fixed(['future', 'inbox', 'inbox', 'x'])))
-      .toEqual(['attention', 'inbox', 'codes', 'drafts', 'away', 'cleanup', 'activity', 'tags'])
+      .toEqual(['attention', 'inbox', 'codes', 'drafts', 'away', 'cleanup', 'activity'])
     expect(orderModules(NOW_MODULES, context(), fixed([]))).toEqual(DEFAULT_ORDER)
   })
 
@@ -192,9 +188,9 @@ describe('hiding', () => {
   const [attention, codes] = NOW_MODULES
 
   it('removes modules the user hid for good, in either arrangement', () => {
-    expect(arrange(NOW_MODULES, context(), { ...AUTO, hidden: ['codes', 'activity'] }, {}, TODAY)).toEqual(['attention', 'drafts', 'away', 'inbox', 'cleanup', 'tags'])
+    expect(arrange(NOW_MODULES, context(), { ...AUTO, hidden: ['codes', 'activity'] }, {}, TODAY)).toEqual(['attention', 'drafts', 'away', 'inbox', 'cleanup'])
     expect(arrange(NOW_MODULES, context(), { arrangement: 'fixed', order: ['activity', 'codes'], hidden: ['codes'] }, {}, TODAY))
-      .toEqual(['attention', 'activity', 'drafts', 'away', 'inbox', 'cleanup', 'tags'])
+      .toEqual(['attention', 'activity', 'drafts', 'away', 'inbox', 'cleanup'])
   })
 
   it('never removes a module that cannot be hidden', () => {

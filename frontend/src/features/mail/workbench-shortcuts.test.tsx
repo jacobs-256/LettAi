@@ -5,6 +5,7 @@ import type { EmailDetail, EmailPage, EmailSummary, Folder } from '@/generated/a
 import { exampleAccount, exampleFolderSyncState, exampleSyncState, testClient } from '@/features/accounts/test-fixtures'
 import { Toaster } from '@/components/ui/toast'
 import { withTitleBar } from '@/test/title-bar'
+import { requestShortcutHelp } from './shortcut-help-requests'
 import { SHORTCUTS } from './shortcuts'
 import { Workbench } from './workbench'
 
@@ -234,12 +235,22 @@ describe('single-key mail shortcuts', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '键盘快捷键' })).not.toBeInTheDocument())
   })
 
-  it('the overlay leads to the shortcut settings', async () => {
+  it('the overlay leads to the single-key setting under General', async () => {
     const { user } = await setup([email('a')])
     await user.keyboard('?')
     await user.click(await screen.findByRole('button', { name: '快捷键设置' }))
     const settings = within(await screen.findByRole('region', { name: '设置' }))
     expect(await settings.findByRole('switch', { name: '单键快捷键' })).toBeInTheDocument()
+    expect(settings.queryByRole('button', { name: '快捷键' })).not.toBeInTheDocument()
+  })
+
+  it('Help → Keyboard shortcuts opens the overlay, including when single keys are off', async () => {
+    await setup([email('a')], { singleKeyShortcuts: false })
+    act(() => requestShortcutHelp())
+    const dialog = await screen.findByRole('dialog', { name: '键盘快捷键' })
+    expect(await within(dialog).findByText('单键快捷键已关闭，带修饰键的快捷键和 Esc 仍可用。')).toBeInTheDocument()
+    expect(dialog.querySelector('[data-shortcut="archive"]')).toHaveAttribute('data-off', '')
+    expect(dialog.querySelector('[data-shortcut="compose"]')).not.toHaveAttribute('data-off')
   })
 
   it('/ opens the search', async () => {

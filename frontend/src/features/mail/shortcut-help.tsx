@@ -4,11 +4,13 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ShortcutList } from './shortcut-list'
 
-/** The `?` overlay: every shortcut, and the way to the settings page that can turn the single keys off. */
-export function ShortcutHelpDialog({ open, onOpenChange, onOpenSettings }: {
+/** The shortcut list: opened by `?` and by Help → Keyboard shortcuts. */
+export function ShortcutHelpDialog({ open, onOpenChange, onOpenSettings, singleKeyOff = false }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onOpenSettings: () => void
+  /** Dim single-key rows when that setting is off. */
+  singleKeyOff?: boolean
 }) {
   useTranslation()
   return (
@@ -27,7 +29,8 @@ export function ShortcutHelpDialog({ open, onOpenChange, onOpenSettings }: {
           <DialogTitle>{t('mail:shortcutsTitle')}</DialogTitle>
           <DialogDescription>{t('mail:shortcutsDescription')}</DialogDescription>
         </DialogHeader>
-        <ShortcutList className="min-h-0 overflow-y-auto" />
+        {singleKeyOff && <p className="text-xs text-muted-foreground">{t('settings:singleKeyShortcutsOff')}</p>}
+        <ShortcutList singleKeyOff={singleKeyOff} className="min-h-0 overflow-y-auto" />
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={onOpenSettings}>{t('mail:shortcutsOpenSettings')}</Button>
         </DialogFooter>
