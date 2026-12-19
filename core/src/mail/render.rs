@@ -18,6 +18,7 @@ mod quotes;
 
 pub(crate) use html::plain_text as html_plain_text;
 pub(crate) use html::sanitize as sanitize_document;
+pub(crate) use html::structure_outline;
 pub use quotes::fold_quotes;
 
 pub use html::{

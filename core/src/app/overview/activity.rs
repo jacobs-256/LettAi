@@ -1,8 +1,10 @@
-//! The two-week activity section of the overview: mail received and sent per
-//! local day, today's inbox and the people corresponded with most.
+//! Activity for the current calendar week and the week before it: mail
+//! received and sent per local day, today's inbox and the people corresponded
+//! with most.
 //!
-//! The host sends the local day starts, so the core never needs the user's
-//! time zone and days stay correct across daylight-saving changes.
+//! The host sends local day starts, so the core never needs the user's time
+//! zone. The first seven midnights are the previous week; everything after
+//! them is this week through today.
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
@@ -22,15 +24,14 @@ pub struct OverviewActivity {
     /// that day, locally archived mail included. Junk, Trash and Sent never
     /// count. The last day ends at `generatedAt`.
     pub days: Vec<DayActivity>,
-    /// Sum of the last seven days.
+    /// Sum of this week (every day after the first seven).
     pub received_last_week: u32,
-    /// Sum of the seven days before them.
+    /// Sum of the previous week, the first seven days.
     pub received_previous_week: u32,
     /// Messages of the unified Sent view (sent-role folders and local Sent
-    /// copies, a copy matched to its server copy counted once) in the last
-    /// seven days.
+    /// copies, a copy matched to its server copy counted once) this week.
     pub sent_last_week: u32,
-    /// The same for the seven days before them.
+    /// The same for the previous week.
     pub sent_previous_week: u32,
     /// Whether the local cache can be trusted to hold both weeks, so the
     /// week-over-week comparison means something. True only when every
@@ -41,7 +42,7 @@ pub struct OverviewActivity {
     /// first day start (the margin covers servers that read the window's
     /// date in their own time zone).
     pub previous_week_complete: bool,
-    /// At most three addresses with the most messages in the last seven days:
+    /// At most three addresses with the most messages this week:
     /// inbox mail received from them (archived included) plus Sent view
     /// messages addressed to them. Only addresses the Sent view holds at least
     /// one message to qualify, and the accounts' own addresses never do.
@@ -146,7 +147,9 @@ pub(super) fn activity_at(
     bounds.push(end.clone());
     let received = service.overview_received(scope, &bounds)?;
     let sum = |counts: &[u32]| counts.iter().fold(0u32, |sum, n| sum.saturating_add(*n));
-    let split = starts.len().saturating_sub(7);
+    // A list longer than a week leads with the previous week. Shorter lists
+    // are one span, with nothing before them.
+    let split = if starts.len() > 7 { 7 } else { 0 };
     let last_week = &starts[split];
     let today_start = starts.last().expect("validated activity starts");
     let (today_received, today_unread) = service.overview_inbox_unread(scope, today_start, &end)?;

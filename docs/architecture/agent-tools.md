@@ -80,7 +80,7 @@ core 目前没有日志后端，存储中也没有审计表；工具层因此把
 | --- | --- | --- | --- |
 | `accounts_list` | ✓ | ✓ | 范围内账号 id、显示名、邮箱地址、实际默认标记 `isDefault`、同步状态 `syncStatus`（`ok` / `syncing` / `authError` / `connectionError` / `unknown`，取自同步管理器，不含服务器原文）与 `lastSyncedAt?` |
 | `mail_search` | ✓ | ✓ | 本地检索，限量摘要与游标；默认排除 trash / junk 文件夹，可选 `folderRole` 只搜某一角色（含 trash / junk）；可选 `folderId`（取自 `mail_folders`）只搜某个文件夹且不再默认排除 trash / junk |
-| `mail_read` | ✓ | ✓ | 纯文本片段（带 `textSource`：`plain` 或由 HTML 展平的 `html`）、发件方、附件元信息（含内嵌图片 `isInline`，报告被拦截的远程图片 `remoteImagesBlocked`），按字符分页；仅内置 Agent 且设置 `assistant.readHtml` 开启时另带净化后的 `html`；可选 `download` 在正文未缓存时按需下载（不标已读、60 秒上限） |
+| `mail_read` | ✓ | ✓ | 纯文本片段（带 `textSource`：`plain` 或由 HTML 展平的 `html`）、发件方、附件元信息（含内嵌图片 `isInline`，报告被拦截的远程图片 `remoteImagesBlocked`），按字符分页；仅内置 Agent 且设置 `assistant.readHtml` 开启时工具结果另带净化后的 `html`，交给模型前收成标题、列表、表格和链接的文字提纲；可选 `download` 在正文未缓存时按需下载（不标已读、60 秒上限） |
 | `mail_folders` | ✓ | ✓ | 范围内账号的已同步文件夹：`id`、`accountId`、`name`、`role`，计数已知时带未读 / 总数；只读本地，需要 `mail:read` |
 | `draft_reply` | ✓ | ✓ | 回复 / 全部回复 / 转发草稿，调用方文字放在引用之上，原邮件超出引用预算被截断时 `quoteTruncated` 为 true，来源标记随主体；原邮件正文须已缓存，永不发送 |
 | `draft_create` | ✓ | ✓ | 只建本地草稿，不代表发送；UI 标出创建来源：MCP 主体写 `mcp`，内置 Agent 主体写 `ai`（`Draft.origin` 与界面标记已有） |
@@ -122,7 +122,7 @@ core 目前没有日志后端，存储中也没有审计表；工具层因此把
 | 正文未缓存 | 返回 `bodyNotCached`，界面可提示用户获取 | 默认返回 `bodyNotCached`，不隐式下载；调用方显式传 `download: true` 才下载 |
 | 结果去向 | 发送给所选模型提供商，属于内容披露 | 返回给外部客户端，LettAi 无法约束其后续处理 |
 
-当前 `AudiencePolicy::DEFAULT` 两个入口取相同数值：搜索默认 20、上限 100 条；正文默认 8,000、上限 32,000 字符。`ToolDescriptor.limits` 返回列出该入口时适用的值。
+当前 `AudiencePolicy::DEFAULT` 两个入口取相同数值：搜索默认 20、上限 100 条；正文默认 8,000、上限 32,000 字符。`ToolDescriptor.limits` 返回列出该入口时适用的值。内置助手调用 `mail_search` 与 `mail_conversation` 时，省略 `limit` 按 15 封，大于 15 的请求收成 15 封（超过 100 仍拒绝）；MCP 不收成。助手交给模型的是纯文本行，MCP 仍是 JSON。
 
 内置 Agent 的工具结果会进入模型请求，因此每次工具调用都按 [AI Runtime](../ai-runtime/README.md) 的披露规则计入范围；MCP 侧的风险提示在授权界面说明。
 

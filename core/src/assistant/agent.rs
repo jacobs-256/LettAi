@@ -46,7 +46,8 @@ pub(crate) const MAX_TURNS: usize = 20;
 pub(crate) const MAX_TOOL_CALLS_PER_TURN: usize = 8;
 /// Assumed context window when the selected model has no known limit.
 pub(crate) const DEFAULT_CONTEXT_TOKENS: u32 = 32_000;
-/// A conversation stops growing at this share of the window.
+/// Share of the window at which older history is compacted. A request that
+/// still cannot fit after that stops with [`ErrorCode::AssistantContextFull`].
 const CONTEXT_SHARE_PERCENT: u64 = 80;
 /// Longest tool result handed to the model, in characters.
 pub(super) const MAX_RESULT_CHARS: usize = 64_000;
@@ -84,7 +85,7 @@ fn report(inner: &Inner, run_id: &str, outcome: Outcome) {
 
 /// Tokens of a text: about four characters each, one per character beyond
 /// ASCII (CJK is far denser than that).
-fn estimate(text: &str) -> u64 {
+pub(super) fn estimate(text: &str) -> u64 {
     let (ascii, other) = text.chars().fold((0u64, 0u64), |(a, o), c| {
         if c.is_ascii() { (a + 1, o) } else { (a, o + 1) }
     });
@@ -93,7 +94,7 @@ fn estimate(text: &str) -> u64 {
 
 /// What `messages` cost on a request to `origin`: stored reasoning counts
 /// only where it will be sent back.
-fn estimate_messages(messages: &[ChatMessage], origin: &ReasoningOrigin) -> u64 {
+pub(super) fn estimate_messages(messages: &[ChatMessage], origin: &ReasoningOrigin) -> u64 {
     messages
         .iter()
         .map(|message| match message {
@@ -116,14 +117,14 @@ fn estimate_messages(messages: &[ChatMessage], origin: &ReasoningOrigin) -> u64 
         .sum()
 }
 
-fn budget(target: &crate::ai::AiModelTarget) -> u64 {
+pub(super) fn budget(target: &crate::ai::AiModelTarget) -> u64 {
     u64::from(target.context_length.unwrap_or(DEFAULT_CONTEXT_TOKENS)) * CONTEXT_SHARE_PERCENT / 100
 }
 
 // ------------------------------------------------------------------- stream
 
 /// The server and model a request goes to, for keeping reasoning apart.
-fn origin(target: &crate::ai::AiModelTarget) -> ReasoningOrigin {
+pub(super) fn origin(target: &crate::ai::AiModelTarget) -> ReasoningOrigin {
     ReasoningOrigin {
         protocol: target.protocol,
         connection_id: target.binding.connection_id.clone(),
@@ -283,10 +284,27 @@ fn definitions(tools: &Tools) -> Vec<ToolDefinition> {
     tools
         .list(Audience::BuiltinAgent)
         .into_iter()
-        .map(|tool| ToolDefinition {
-            name: tool.id.to_owned(),
-            description: tool.description.to_owned(),
-            input_schema: tool.input_schema,
+        .map(|tool| {
+            let mut description = tool.description.to_owned();
+            match tool.id {
+                "mail_search" | "mail_conversation" => description.push_str(
+                    " For you, omit limit or pass at most 15: a larger page is shortened. \
+                     The result is plain-text lines (time, sender, subject, a short preview, id), \
+                     not JSON and not HTML. Read one id with mail_read; do not page through every \
+                     message before answering.",
+                ),
+                "mail_read" => description.push_str(
+                    " You receive headers and plain text. When mail formatting is enabled, \
+                     structure is a text outline of headings, lists, tables and links, never \
+                     HTML, CSS or scripts.",
+                ),
+                _ => {}
+            }
+            ToolDefinition {
+                name: tool.id.to_owned(),
+                description,
+                input_schema: tool.input_schema,
+            }
         })
         .collect()
 }
@@ -305,6 +323,10 @@ async fn chat_loop(
     continuing: bool,
 ) -> Outcome {
     let definitions = definitions(&inner.tools);
+    // What the model sees. The stored `messages` stay complete so the
+    // conversation can be shown and continued; this copy is compacted when
+    // the request would pass the window.
+    let mut surface = messages.clone();
     let definitions_cost = estimate(
         &serde_json::to_string(
             &definitions
@@ -359,17 +381,17 @@ async fn chat_loop(
             );
         }
         let tools_cost = if with_tools { definitions_cost } else { 0 };
-        let cost =
-            estimate(&system) + tools_cost + estimate_messages(messages, &origin(&ready.target));
-        if cost > budget(&ready.target) {
-            return Outcome::Failed(ErrorCode::AssistantContextFull);
+        if let Err(code) =
+            super::compact::fit_surface(&ready, estimate(&system) + tools_cost, &mut surface).await
+        {
+            return Outcome::Failed(code);
         }
         let mut turn = match model_turn(
             inner,
             run_id,
             &ready,
             &system,
-            messages,
+            &surface,
             tools,
             ready.target.output_length,
         )
@@ -378,11 +400,13 @@ async fn chat_loop(
             Ok(turn) => turn,
             Err(code) => return Outcome::Failed(code),
         };
-        messages.push(ChatMessage::Assistant {
+        let assistant = ChatMessage::Assistant {
             reasoning: turn.reasoning(origin(&ready.target)),
             text: std::mem::take(&mut turn.text),
             tool_calls: turn.calls.clone(),
-        });
+        };
+        surface.push(assistant.clone());
+        messages.push(assistant);
         if turn.calls.is_empty() {
             inner
                 .conversations
@@ -427,11 +451,13 @@ async fn chat_loop(
                 },
             );
             extras.accounts.extend(result.accounts);
-            messages.push(ChatMessage::ToolResult {
+            let result_message = ChatMessage::ToolResult {
                 call_id: call.id.clone(),
                 content: result.content,
                 is_error: result.is_error,
-            });
+            };
+            surface.push(result_message.clone());
+            messages.push(result_message);
         }
         // The turn is whole again: assistant message and all its results.
         inner
@@ -667,7 +693,8 @@ fn execute(
         .call_traced(&context, &call.name, call.arguments.clone());
     Step::Done(match result {
         Ok(output) => {
-            let text = serde_json::to_string(&output).unwrap_or_default();
+            let text = super::mail_text::project(&call.name, &output)
+                .unwrap_or_else(|| serde_json::to_string(&output).unwrap_or_default());
             let text: String = text.chars().take(MAX_RESULT_CHARS).collect();
             let mut addresses = Vec::new();
             if matches!(

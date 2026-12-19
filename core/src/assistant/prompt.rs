@@ -3,7 +3,7 @@
 use crate::SupportedLocale;
 
 /// Part of the Now summary cache key.
-pub(crate) const PROMPT_VERSION: u32 = 4;
+pub(crate) const PROMPT_VERSION: u32 = 5;
 
 /// Part of the email summary cache key: bump it with any change to
 /// [`email_summary_system`].
@@ -60,7 +60,9 @@ pub(crate) fn chat_system(
          Actions: never say an action happened unless a tool result says so. If a tool result \
          says the user declined or the action was not permitted, say so and do not try to work \
          around it. Do not send mail unless the user clearly asked you to send it. Prefer a few \
-         precise searches over many broad ones, and keep answers short.\n\
+         precise searches over many broad ones, and keep answers short. When the user asks for \
+          a summary of many messages, answer from a small sample and say that you sampled. Do not \
+          page through the mailbox or open message after message until the context is full.\n\
          \n\
          Replies, replies to all and forwards: when the user answers or passes on a mail they \
          name or that is in view, start from `draft_reply` with mode reply, replyAll or \
@@ -106,7 +108,7 @@ pub(crate) fn summary_system(locale: SupportedLocale) -> String {
              - 周五了，那封标星的邮件还静静躺在未读里。\n\
              - 今天邮件来得格外勤，已经 14 封了，比往常热闹不少。\n\
              - 立冬这天，今天收到的邮件已经全部读完，清清爽爽。",
-            "过去7天收到了42封邮件，其中1封带有附件；再往前7天则是67封。",
+            "本周收到了42封邮件，其中1封带有附件；上周则是67封。",
         ),
         SupportedLocale::En => (
             "At most about 25 words.",
@@ -116,7 +118,7 @@ pub(crate) fn summary_system(locale: SupportedLocale) -> String {
              - It's Friday, and one starred message is still waiting, unread.\n\
              - Mail is arriving in force today: 14 already, and the day isn't over.\n\
              - New Year's Day, and everything that came in today is already read.",
-            "You received 42 emails in the last 7 days, 1 with an attachment, versus 67 the week before.",
+            "You received 42 emails this week, 1 with an attachment, versus 67 last week.",
         ),
     };
     format!(
@@ -364,7 +366,7 @@ mod tests {
 
     #[test]
     fn the_summary_prompt_asks_for_one_noticed_thing_in_a_set_style() {
-        assert_eq!(PROMPT_VERSION, 4);
+        assert_eq!(PROMPT_VERSION, 5);
         for locale in [SupportedLocale::ZhCn, SupportedLocale::En] {
             let prompt = summary_system(locale);
             for needle in [
@@ -396,12 +398,12 @@ mod tests {
         assert!(zh.contains("Simplified Chinese"));
         assert!(zh.contains("about 40 Chinese characters"));
         assert!(zh.contains("三天没来，收件箱悄悄攒了 12 封新邮件。"));
-        assert!(zh.contains("过去7天收到了42封邮件"), "the bad example");
+        assert!(zh.contains("本周收到了42封邮件"), "the bad example");
         assert!(!zh.contains("Three days away"));
         let en = summary_system(SupportedLocale::En);
         assert!(en.contains("about 25 words"));
         assert!(en.contains("Three days away, and 12 new messages"));
-        assert!(en.contains("You received 42 emails in the last 7 days"));
+        assert!(en.contains("You received 42 emails this week"));
         assert!(!en.contains("三天没来"));
     }
 

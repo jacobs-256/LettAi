@@ -162,7 +162,8 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
   const showAiPrompt = Boolean(onConnectAi && assistantEnabled && !assistant.usable && !aiPromptDismissed)
   const chatOn = chat !== null && assistant.usable
   // Recomputed when the day clock passes midnight; the key changes with it.
-  const starts = dayStarts(now)
+  const weekStartsOn = settings.data?.settings.appearance.weekStartsOn ?? 'monday'
+  const starts = dayStarts(now, weekStartsOn)
   const profileScoped = accountIds != null
   const scopeKey = JSON.stringify(accountIds ?? null)
   const overview = useQuery({
@@ -328,6 +329,8 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
     minute,
     mode,
     sinceTime,
+    now,
+    weekStartsOn,
     verification,
     contactAccountId: accounts[0]?.id ?? '',
     accountIds,

@@ -23,14 +23,20 @@ function dayLabel(day: DayActivity, language: string): string {
 }
 
 /**
- * Mail received per day over the last fourteen days, one series: today in the
+ * Mail received each day of this week, one series: today in the
  * accent, the other days in a quiet gray, no axes or gridlines. Each column is
  * a hit target the full height and width of its slot; one tab stop for the
  * chart, arrow keys move between days, and hover or focus shows the value.
  */
-export function ActivityChart({ days, language, mode }: { days: DayActivity[]; language: string; mode: EntranceMode }) {
+function sameLocalDay(start: string, now: Date): boolean {
+  const date = new Date(start)
+  return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+}
+
+export function ActivityChart({ days, now, language, mode }: { days: DayActivity[]; now: Date; language: string; mode: EntranceMode }) {
   const max = Math.max(1, ...days.map((day) => day.received))
-  const [active, setActive] = useState(days.length - 1)
+  const todayIndex = Math.max(0, days.findIndex((day) => sameLocalDay(day.start, now)))
+  const [active, setActive] = useState(todayIndex)
   const columns = useRef<(HTMLDivElement | null)[]>([])
   const move = (event: KeyboardEvent, index: number) => {
     const last = days.length - 1
@@ -46,7 +52,7 @@ export function ActivityChart({ days, language, mode }: { days: DayActivity[]; l
     <div className="w-full">
       <div role="group" aria-label={t('now:chartLabel')} className="flex h-18 items-end gap-0.5">
         {days.map((day, index) => {
-          const today = index === days.length - 1
+          const today = index === todayIndex
           const label = dayLabel(day, language)
           const height = day.received === 0 ? STUB : Math.max(MIN_BAR, Math.round((day.received / max) * HEIGHT))
           return (
@@ -84,8 +90,8 @@ export function ActivityChart({ days, language, mode }: { days: DayActivity[]; l
         })}
       </div>
       <div aria-hidden className="mt-2 flex justify-between px-px text-xs text-muted-foreground/85">
-        <span>{t('now:chartStart')}</span>
-        <span>{t('now:chartToday')}</span>
+        <span>{new Intl.DateTimeFormat(language, { weekday: 'short' }).format(new Date(days[0]?.start ?? now))}</span>
+        <span>{new Intl.DateTimeFormat(language, { weekday: 'short' }).format(new Date(days.at(-1)?.start ?? now))}</span>
       </div>
     </div>
   )

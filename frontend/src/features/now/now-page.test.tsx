@@ -12,7 +12,7 @@ import { useVerificationCodes, type VerificationTarget } from '@/features/mail/u
 import { daySegment, localDay } from './greeting'
 import { ENTRANCE_KEY, LAST_VISIT_KEY } from './visit'
 import { NOW_AMBIENT_KEY, NOW_AMBIENT_SCENE_KEY } from './ambient/preference'
-import { dayStarts } from './activity'
+import { dayStarts, thisWeekChart } from './activity'
 import { NowPage, type NowPageProps } from './now-page'
 import { SNOOZED_KEY } from './modules/snooze'
 import type { NowSettings } from '@/generated/accounts'
@@ -39,7 +39,7 @@ function page(items: EmailSummary[]): EmailPage {
 
 function activityOf(overrides: Partial<OverviewActivity> = {}): OverviewActivity {
   return {
-    days: dayStarts(new Date()).map((start, index) => ({ start, received: index === 13 ? 5 : index % 3, sent: index % 2 })),
+    days: dayStarts(new Date()).map((start, index, all) => ({ start, received: index === all.length - 1 ? 5 : index % 3, sent: index % 2 })),
     receivedLastWeek: 40, receivedPreviousWeek: 28, sentLastWeek: 10, sentPreviousWeek: 11, previousWeekComplete: true,
     topContacts: [{ address: 'zhao@example.com', name: '赵六', count: 6 }, { address: 'qian@example.com', name: null, count: 3 }],
     today: { received: 5, unread: 2 },
@@ -172,11 +172,11 @@ describe('Now page', () => {
     )
     const view = render(makePage([account.id]))
     await loaded()
-    expect(await screen.findByRole('region', { name: '最近 7 天的标签' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: '本周的标签' })).toBeInTheDocument()
     view.rerender(makePage([]))
-    expect(screen.queryByRole('region', { name: '最近 7 天的标签' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '本周的标签' })).not.toBeInTheDocument()
     await act(async () => resolveNext(empty))
-    expect(screen.queryByRole('region', { name: '最近 7 天的标签' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '本周的标签' })).not.toBeInTheDocument()
   })
 
   it('greets without a name when the sending account has none', async () => {
@@ -306,7 +306,7 @@ describe('Now page', () => {
     })
   })
 
-  it('lists how many messages each tag got in the last seven days and opens that tag', async () => {
+  it('lists how many messages each tag got this week and opens that tag', async () => {
     const { onSelectMailbox } = setup({
       overview: {
         ...empty,
@@ -316,7 +316,7 @@ describe('Now page', () => {
         ],
       },
     })
-    const section = await screen.findByRole('region', { name: '最近 7 天的标签' })
+    const section = await screen.findByRole('region', { name: '本周的标签' })
     expect(section).toHaveClass('xl:col-span-12')
     expect(within(section).getByRole('button', { name: /待回复/ })).toHaveTextContent('4 封')
     expect(within(section).getByRole('button', { name: /收据/ })).toHaveTextContent('1 封')
@@ -325,38 +325,43 @@ describe('Now page', () => {
   })
 
   describe('recent activity', () => {
-    it('charts fourteen days with today emphasized and labeled for assistive technology', async () => {
+    it('charts this week with today emphasized and labeled for assistive technology', async () => {
       const activity = activityOf()
       setup({ overview: { ...empty, activity } })
       const section = await screen.findByRole('region', { name: '近况' })
-      const chart = within(section).getByRole('group', { name: '近 14 天每天收到的邮件' })
+      const chart = within(section).getByRole('group', { name: '本周每天收到的邮件' })
       const columns = within(chart).getAllByRole('img')
-      expect(columns).toHaveLength(14)
-      const today = columns[13]
+      const week = thisWeekChart(activity.days, new Date(), 'monday')
+      expect(columns).toHaveLength(7)
+      const todayIndex = week.findIndex((day) => new Date(day.start).toDateString() === new Date().toDateString())
+      const today = columns[todayIndex]
       expect(today).toHaveAttribute('data-today')
       expect(today.querySelector('[data-slot="activity-bar"]')).toHaveClass('bg-primary')
-      expect(columns[0].querySelector('[data-slot="activity-bar"]')).not.toHaveClass('bg-primary')
-      // A day without mail is a 2px stub at the baseline.
-      expect(columns[0].querySelector<HTMLElement>('[data-slot="activity-bar"]')!.style.height).toBe('2px')
-      const date = new Date(activity.days[13].start)
+      for (const column of columns.slice(todayIndex + 1)) {
+        expect(column.querySelector<HTMLElement>('[data-slot="activity-bar"]')!.style.height).toBe('2px')
+      }
+      const date = new Date(week[todayIndex].start)
       const expected = `${new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }).format(date)} ${new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)} · 5 封`
       expect(today).toHaveAccessibleName(expected)
-      expect(within(section).getByText('14 天前')).toBeInTheDocument()
-      expect(within(section).getByText('今天')).toBeInTheDocument()
+      const weekday = (day: { start: string }) => new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(new Date(day.start))
+      expect(within(section).getByText(weekday(week[0]))).toBeInTheDocument()
+      expect(within(section).getByText(weekday(week[6]))).toBeInTheDocument()
     })
 
     it('shows a day in a tooltip on keyboard focus and moves with the arrow keys', async () => {
       setup({ overview: { ...empty, activity: activityOf() } })
-      const chart = await screen.findByRole('group', { name: '近 14 天每天收到的邮件' })
+      const chart = await screen.findByRole('group', { name: '本周每天收到的邮件' })
       const columns = within(chart).getAllByRole('img')
+      const today = columns.find((column) => column.getAttribute('data-today') !== null)!
+      const todayIndex = columns.indexOf(today)
       // One tab stop for the chart, on today.
-      expect(columns.filter((column) => column.tabIndex === 0)).toEqual([columns[13]])
-      for (let i = 0; i < 20 && document.activeElement !== columns[13]; i++) await userEvent.tab()
-      expect(columns[13]).toHaveFocus()
-      const name = columns[13].getAttribute('aria-label')!
+      expect(columns.filter((column) => column.tabIndex === 0)).toEqual([today])
+      for (let i = 0; i < 20 && document.activeElement !== today; i++) await userEvent.tab()
+      expect(today).toHaveFocus()
+      const name = today.getAttribute('aria-label')!
       expect(await screen.findByText(name, { selector: '[data-slot="tooltip-content"]' })).toBeInTheDocument()
       await userEvent.keyboard('{ArrowLeft}')
-      expect(columns[12]).toHaveFocus()
+      expect(columns[Math.max(0, todayIndex - 1)]).toHaveFocus()
       await userEvent.keyboard('{Home}')
       expect(columns[0]).toHaveFocus()
     })
@@ -364,14 +369,14 @@ describe('Now page', () => {
     it('compares the weeks: more, about the same, and only the count while the earlier week is incomplete', async () => {
       setup({ overview: { ...empty, activity: activityOf() } })
       const section = await screen.findByRole('region', { name: '近况' })
-      expect(within(section).getByText('近 7 天收到 40 封，比前 7 天多 12 封')).toBeInTheDocument()
-      expect(within(section).getByText('发出 10 封，和前 7 天差不多')).toBeInTheDocument()
+      expect(within(section).getByText('本周收到 40 封，比上周多 12 封')).toBeInTheDocument()
+      expect(within(section).getByText('发出 10 封，和上周差不多')).toBeInTheDocument()
     })
 
     it('states only the counts when the earlier week is not fully cached', async () => {
       setup({ overview: { ...empty, activity: activityOf({ previousWeekComplete: false }) } })
       const section = await screen.findByRole('region', { name: '近况' })
-      expect(within(section).getByText('近 7 天收到 40 封')).toBeInTheDocument()
+      expect(within(section).getByText('本周收到 40 封')).toBeInTheDocument()
       expect(within(section).getByText('发出 10 封')).toBeInTheDocument()
     })
 
@@ -633,7 +638,7 @@ describe('Now page', () => {
     // The bars grow from the baseline, a little after one another.
     const bars = document.querySelectorAll<HTMLElement>('[data-slot="activity-bar"]')
     expect(bars[0]).toHaveClass('animate-now-bar-grow')
-    expect(bars[13].style.animationDelay).toBe('260ms')
+    expect(bars[6].style.animationDelay).toBe('120ms')
   })
 
   it('plays a lighter entrance on a later visit the same day: a short rise, no count-up, quick bars', async () => {
@@ -655,7 +660,7 @@ describe('Now page', () => {
     const bars = document.querySelectorAll<HTMLElement>('[data-slot="activity-bar"]')
     expect(bars[0]).toHaveClass('animate-now-bar-grow-quick')
     expect(bars[0]).not.toHaveClass('animate-now-bar-grow')
-    expect(bars[13].style.animationDelay).toBe('104ms')
+    expect(bars[6].style.animationDelay).toBe('48ms')
     expect(raf).not.toHaveBeenCalled()
   })
 

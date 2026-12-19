@@ -21,7 +21,7 @@ pub(super) const MAX_OBSERVATIONS: usize = 5;
 pub(super) const AWAY_HOURS: i64 = 24;
 /// Today is busy at this many messages or more...
 pub(super) const BUSY_MIN: u32 = 5;
-/// ...and at least this many times the daily average of the previous 13 days.
+/// ...and at least this many times last week's daily average.
 pub(super) const BUSY_FACTOR: u32 = 2;
 /// Week over week, received mail needs at least this many in both weeks.
 pub(super) const RECEIVED_WEEK_MIN: u32 = 5;
@@ -106,29 +106,29 @@ fn away(inputs: &Inputs) -> Option<String> {
     ))
 }
 
-/// The previous 13 days' received mail, when the history can be trusted.
+/// Last week's received mail, when the history can be trusted.
 fn previous_days_total(inputs: &Inputs) -> Option<u32> {
     let activity = activity(inputs)?;
-    if !activity.previous_week_complete || activity.days.len() != 14 {
+    if !activity.previous_week_complete || activity.days.len() <= 7 {
         return None;
     }
-    Some(activity.days[..13].iter().map(|day| day.received).sum())
+    Some(activity.days[..7].iter().map(|day| day.received).sum())
 }
 
 fn busy_today(inputs: &Inputs) -> Option<String> {
     let today = activity(inputs)?.today.received;
     let before = previous_days_total(inputs)?;
-    if today < BUSY_MIN || u64::from(today) * 13 < u64::from(BUSY_FACTOR) * u64::from(before) {
+    if today < BUSY_MIN || u64::from(today) * 7 < u64::from(BUSY_FACTOR) * u64::from(before) {
         return None;
     }
-    let usual = (before + 6) / 13;
+    let usual = (before + 3) / 7;
     let usual = if usual == 0 {
         "fewer than one a day".to_owned()
     } else {
         format!("about {usual} a day")
     };
     Some(format!(
-        "Today is busier than usual: {today} messages received so far, against {usual} over the previous 13 days."
+        "Today is busier than usual: {today} messages received so far, against {usual} over last week."
     ))
 }
 
@@ -172,7 +172,7 @@ fn received_week(inputs: &Inputs) -> Option<String> {
     }
     let (direction, percent) = notable_change(now, before)?;
     Some(format!(
-        "Mail received in the last 7 days is {direction} {percent}% on the 7 days before ({now} against {before})."
+        "Mail received this week is {direction} {percent}% on last week ({now} against {before})."
     ))
 }
 
@@ -184,7 +184,7 @@ fn sent_week(inputs: &Inputs) -> Option<String> {
     }
     if now == 0 {
         return Some(format!(
-            "The user sent nothing in the last 7 days; in the 7 days before they sent {before}."
+            "The user sent nothing this week; last week they sent {before}."
         ));
     }
     if now < SENT_WEEK_MIN {
@@ -192,7 +192,7 @@ fn sent_week(inputs: &Inputs) -> Option<String> {
     }
     let (direction, percent) = notable_change(now, before)?;
     Some(format!(
-        "Mail sent in the last 7 days is {direction} {percent}% on the 7 days before ({now} against {before})."
+        "Mail sent this week is {direction} {percent}% on last week ({now} against {before})."
     ))
 }
 
@@ -207,21 +207,25 @@ fn top_contact(inputs: &Inputs) -> Option<String> {
         .filter(|name| !name.trim().is_empty())
         .unwrap_or(&contact.address);
     Some(format!(
-        "The most back-and-forth in the last 7 days is with \"{}\": {} counting both directions.",
+        "The most back-and-forth this week is with \"{}\": {} counting both directions.",
         clip(name, MAX_SENDER_CHARS),
         plural(contact.count, "message", "messages"),
     ))
 }
 
-/// The busiest of the six full days before today, when it clearly stands out
+/// The busiest full day of this week before today, when it clearly stands out
 /// and today (still going) is not busier.
 fn busiest_day(inputs: &Inputs) -> Option<String> {
     let activity = activity(inputs)?;
     let moment = inputs.moment?;
-    if activity.days.len() != 14 {
+    // The previous week is the first seven days when the host sent it.
+    // Full days of this week are everything after that, except today.
+    let len = activity.days.len();
+    let this_week = if len > 7 { 7 } else { 0 };
+    if len < this_week + 2 {
         return None;
     }
-    let full = &activity.days[7..13];
+    let full = &activity.days[this_week..len - 1];
     let (index, top) = full
         .iter()
         .enumerate()
@@ -247,7 +251,7 @@ fn busiest_day(inputs: &Inputs) -> Option<String> {
         weekday_name(moment.weekday_of_day(&top.start)?).to_owned()
     };
     Some(format!(
-        "{name} was the busiest of the last 7 days: {} received.",
+        "{name} was the busiest day this week: {} received.",
         plural(top_count, "message", "messages")
     ))
 }
@@ -464,7 +468,7 @@ mod tests {
 
     #[test]
     fn a_busy_day_is_at_least_double_the_usual_and_at_least_five() {
-        // Previous 13 days: 26 in all, an average of 2.
+        // Last week: 14 in all, an average of 2. Today is the last slot.
         let mut days = [2; 14];
         days[13] = 4;
         assert!(!has(&Case::new(Some(activity_with(days))).run(), "busier"));
@@ -473,11 +477,11 @@ mod tests {
         assert!(
             has(
                 &found,
-                "Today is busier than usual: 5 messages received so far, against about 2 a day over the previous 13 days."
+                "Today is busier than usual: 5 messages received so far, against about 2 a day over last week."
             ),
             "{found:?}"
         );
-        // Five is not enough when the usual is higher: 13 days of 3 doubled is 6.
+        // Five is not enough when the usual is higher: a week of 3 doubled is 6.
         let mut days = [3; 14];
         days[13] = 5;
         assert!(!has(&Case::new(Some(activity_with(days))).run(), "busier"));
@@ -505,16 +509,13 @@ mod tests {
             activity.received_previous_week = before;
         };
         set(&mut case, 15, 10);
-        assert!(has(
-            &case.run(),
-            "is up 50% on the 7 days before (15 against 10)"
-        ));
+        assert!(has(&case.run(), "is up 50% on last week (15 against 10)"));
         set(&mut case, 14, 10);
         assert!(!has(&case.run(), "Mail received"));
         set(&mut case, 67, 100);
         assert!(has(
             &case.run(),
-            "is down 33% on the 7 days before (67 against 100)"
+            "is down 33% on last week (67 against 100)"
         ));
         set(&mut case, 68, 100);
         assert!(!has(&case.run(), "Mail received"));
@@ -540,14 +541,14 @@ mod tests {
         set(&mut case, 0, 3);
         assert!(has(
             &case.run(),
-            "The user sent nothing in the last 7 days; in the 7 days before they sent 3."
+            "The user sent nothing this week; last week they sent 3."
         ));
         set(&mut case, 0, 2);
         assert!(!has(&case.run(), "sent"));
         set(&mut case, 6, 4);
         assert!(has(
             &case.run(),
-            "Mail sent in the last 7 days is up 50% on the 7 days before (6 against 4)"
+            "Mail sent this week is up 50% on last week (6 against 4)"
         ));
         set(&mut case, 2, 4);
         assert!(
@@ -576,7 +577,7 @@ mod tests {
         assert_eq!(
             case.run(),
             vec![
-                "The most back-and-forth in the last 7 days is with \"林夕\": 3 messages counting both directions."
+                "The most back-and-forth this week is with \"林夕\": 3 messages counting both directions."
             ]
         );
         // No name: the address. A long, multi-line name is flattened and cut.
@@ -604,7 +605,7 @@ mod tests {
         assert!(
             has(
                 &found,
-                "Saturday was the busiest of the last 7 days: 12 messages received."
+                "Saturday was the busiest day this week: 12 messages received."
             ),
             "{found:?}"
         );
@@ -612,7 +613,7 @@ mod tests {
         assert!(
             has(
                 &found,
-                "Yesterday was the busiest of the last 7 days: 12 messages received."
+                "Yesterday was the busiest day this week: 12 messages received."
             ),
             "{found:?}"
         );
@@ -756,7 +757,7 @@ mod tests {
         start(0, "The user is back after a while");
         start(1, "Today is busier than usual");
         // The weeks are 31 and 14 received.
-        start(2, "Mail received in the last 7 days is up");
+        start(2, "Mail received this week is up");
         start(3, "The user sent nothing");
         start(4, "The most back-and-forth");
     }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import type { Account, CategoryUnreadCounts, EmailSummary, Folder, OverviewActivity, OverviewCode, OverviewSender, OverviewTagCount, RecentAttachment } from '@/generated/accounts'
+import type { Account, CategoryUnreadCounts, EmailSummary, Folder, OverviewActivity, OverviewCode, OverviewSender, OverviewTagCount, RecentAttachment, WeekStartsOn } from '@/generated/accounts'
 import type { LettaiClient } from '@/lib/lettai-client'
 import type { VerificationCodes, ReadyVerificationCode } from '@/features/mail/use-verification-codes'
 import type { Mailbox } from '@/features/mail/mailbox'
@@ -32,7 +32,7 @@ export type NowData = {
   attachments: RecentAttachment[]
   /** Absent while the overview is missing. */
   activity: OverviewActivity | undefined
-  /** Tagged mail from the last seven local days, most first. */
+  /** Tagged mail from this week, most first. */
   tagWeek: OverviewTagCount[]
   /** The time away and the new mail it brought; `senders` are the ones who wrote most. */
   away: { sinceTime: number; ms: number; total: number; senders: OverviewSender[] }
@@ -57,6 +57,10 @@ export type NowRenderEnv = {
   /** The page's minute clock, for relative times. */
   minute: number
   mode: EntranceMode
+  /** The page clock, for this week's chart. */
+  now: Date
+  /** Where the calendar week starts; the Now page follows Appearance. */
+  weekStartsOn: WeekStartsOn
   /** When the user last looked, as a timestamp. */
   sinceTime: number
   verification: VerificationCodes

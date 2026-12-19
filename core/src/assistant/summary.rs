@@ -128,7 +128,7 @@ pub(crate) fn build_input(
     if attachments > 0 {
         let _ = writeln!(
             text,
-            "Inbox messages with attachments in the last 7 days (up to 5 counted): {attachments}"
+            "Inbox messages with attachments this week (up to 5 counted): {attachments}"
         );
     }
     if hidden.is_empty() {
@@ -152,18 +152,14 @@ pub(crate) fn build_input(
             );
             let _ = writeln!(
                 text,
-                "Mail received in the last 7 days: {}",
+                "Mail received this week: {}",
                 activity.received_last_week
             );
-            let _ = writeln!(
-                text,
-                "Mail sent in the last 7 days: {}",
-                activity.sent_last_week
-            );
+            let _ = writeln!(text, "Mail sent this week: {}", activity.sent_last_week);
             if activity.previous_week_complete {
                 let _ = writeln!(
                     text,
-                    "The 7 days before that: {} received, {} sent",
+                    "Last week: {} received, {} sent",
                     activity.received_previous_week, activity.sent_previous_week
                 );
             } else {

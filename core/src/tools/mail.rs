@@ -19,6 +19,9 @@ const MAX_ID_CHARS: usize = 64;
 const MAX_CURSOR_CHARS: usize = 1024;
 /// Longest a `mail_read` download may take before `downloadTimeout`.
 pub const BODY_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
+/// Search and conversation pages the built-in assistant keeps in one model
+/// turn. A larger request is shortened to this, not rejected. MCP is unchanged.
+pub(super) const ASSISTANT_LIST_PAGE: u32 = 15;
 
 #[cfg(test)]
 thread_local! {
@@ -523,6 +526,25 @@ fn mail_folders(
     Ok(ListFoldersOutput { folders })
 }
 
+/// Page size for `mail_search` and `mail_conversation`. The assistant never
+/// receives more than [`ASSISTANT_LIST_PAGE`] rows in one call.
+pub(super) fn list_limit(call: &ToolCall<'_>, requested: Option<u32>) -> Result<u32, ToolError> {
+    let assistant = call.ctx.principal.audience() == Audience::BuiltinAgent;
+    let limit = requested.unwrap_or(if assistant {
+        ASSISTANT_LIST_PAGE
+    } else {
+        call.policy.default_page_size
+    });
+    if limit == 0 || limit > call.policy.max_page_size {
+        return Err(ToolError::invalid("limit", "out of range"));
+    }
+    Ok(if assistant {
+        limit.min(ASSISTANT_LIST_PAGE)
+    } else {
+        limit
+    })
+}
+
 fn mail_search(
     call: &ToolCall<'_>,
     input: SearchEmailsInput,
@@ -534,11 +556,7 @@ fn mail_search(
     }) {
         return Err(ToolError::invalid("fromAddress", "invalid sender address"));
     }
-    let policy = call.policy;
-    let limit = input.limit.unwrap_or(policy.default_page_size);
-    if limit == 0 || limit > policy.max_page_size {
-        return Err(ToolError::invalid("limit", "out of range"));
-    }
+    let limit = list_limit(call, input.limit)?;
     if let Some(query) = &input.query
         && query.chars().count() > MAX_QUERY_CHARS
     {

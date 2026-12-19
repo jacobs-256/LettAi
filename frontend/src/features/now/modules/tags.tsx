@@ -2,7 +2,7 @@ import { t } from '@/i18n'
 import type { NowModule } from './types'
 import { TagWeekView } from './tags-view'
 
-/** Tagged mail from the last seven local days, most first. Not a thing to act on, so it stays in the review zone. */
+/** Tagged mail from this week, most first. Not a thing to act on, so it stays in the review zone. */
 export const tagsModule: NowModule = {
   id: 'tags',
   zone: 'review',

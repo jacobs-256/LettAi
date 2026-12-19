@@ -11,6 +11,7 @@
 **/playwright-report/
 
 # Local configuration and secrets
+/keys/
 .env
 .env.*
 .env_*

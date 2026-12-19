@@ -20,11 +20,13 @@
 mod action_items;
 mod agent;
 mod auto_tag;
+mod compact;
 mod compose;
 mod confirm;
 mod conversations;
 mod email_summary;
 mod history;
+mod mail_text;
 mod policy;
 mod prompt;
 mod runs;

@@ -117,23 +117,21 @@
   "newTag": "新",
   "viewAllUnread_other": "查看全部 {{count}} 封未读",
   "recent": "近况",
-  "tagWeek": "最近 7 天的标签",
+  "tagWeek": "本周的标签",
   "tagWeekCount_other": "{{count}} 封",
-  "chartLabel": "近 14 天每天收到的邮件",
+  "chartLabel": "本周每天收到的邮件",
   "chartDay_other": "{{date}} {{weekday}} · {{count}} 封",
-  "chartStart": "14 天前",
-  "chartToday": "今天",
   "receivedWeek": {
-    "only_other": "近 7 天收到 {{count}} 封",
-    "same_other": "近 7 天收到 {{count}} 封，和前 7 天差不多",
-    "more_other": "近 7 天收到 {{count}} 封，比前 7 天多 {{diff}} 封",
-    "fewer_other": "近 7 天收到 {{count}} 封，比前 7 天少 {{diff}} 封"
+    "only_other": "本周收到 {{count}} 封",
+    "same_other": "本周收到 {{count}} 封，和上周差不多",
+    "more_other": "本周收到 {{count}} 封，比上周多 {{diff}} 封",
+    "fewer_other": "本周收到 {{count}} 封，比上周少 {{diff}} 封"
   },
   "sentWeek": {
     "only_other": "发出 {{count}} 封",
-    "same_other": "发出 {{count}} 封，和前 7 天差不多",
-    "more_other": "发出 {{count}} 封，比前 7 天多 {{diff}} 封",
-    "fewer_other": "发出 {{count}} 封，比前 7 天少 {{diff}} 封"
+    "same_other": "发出 {{count}} 封，和上周差不多",
+    "more_other": "发出 {{count}} 封，比上周多 {{diff}} 封",
+    "fewer_other": "发出 {{count}} 封，比上周少 {{diff}} 封"
   },
   "topContacts": "往来最多：",
   "todayNone": "今天还没有收到邮件",
@@ -168,8 +166,8 @@
   "quietMoment": "此刻很安静，收件箱已清空",
   "markedRead": "已标为已读",
   "accountUnreadLabel_other": "{{account}} 收件箱，{{count}} 封未读",
-  "metricReceived7d": "近 7 天收件",
-  "metricSent7d": "近 7 天发出",
+  "metricReceived7d": "本周收件",
+  "metricSent7d": "本周发出",
   "metricToday": "今日收件",
   "todaySchedule": "今天",
   "scheduleAllDay": "全天",

@@ -112,7 +112,7 @@ CI 的变更检测把 PR 分成三类：只改文档（含用户指南）、发�
 
 ## 8. 更新器签名
 
-- 密钥是 Tauri 的 minisign 密钥对。公钥（ID `B0DE08C9ED9EA8E9`）写在 `desktop/tauri.conf.json` 的 `plugins.updater.pubkey`，随应用发布。
+- 密钥是 Tauri 的 minisign 密钥对。公钥（ID `31F62D5A57A05DEA`）放在 `desktop/lettai-updater.key.pub`，并写入 `desktop/tauri.conf.json` 的 `plugins.updater.pubkey`，随应用发布。
 - 私钥与密码只放在 GitHub **`release` 环境**的 secrets：`TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。私钥由维护者离线保管。
 - 手动触发（`Run workflow`）的构建同样会进入 `release` 环境并拿到私钥：打开 `createUpdaterArtifacts` 后，没有私钥的构建会失败，所以试跑也离不开这个环境。
 - 仓库的 `release` 环境已将部署分支 / 标签限制为 **`v*` 标签和 `main` 分支**。从 `main` 手动试跑可以照常进行，其他分支触发会被环境拒绝。这是 GitHub 环境设置，工作流文件里不配置。

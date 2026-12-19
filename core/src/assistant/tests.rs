@@ -576,7 +576,9 @@ async fn a_tool_call_runs_against_the_core_and_its_result_goes_back_wrapped() {
     let results = tool_messages(&second);
     assert_eq!(results.len(), 1);
     assert!(results[0].starts_with("<tool_result name=\"mail_search\" trust=\"untrusted\">"));
-    assert!(results[0].contains(&fx.emails[0]));
+    assert!(results[0].contains(&format!("id:{}", fx.emails[0])));
+    assert!(results[0].contains("messages."));
+    assert!(!results[0].contains("accountId"));
     // The assistant message before it carries the call with its arguments.
     let assistant = second["messages"]
         .as_array()
@@ -4062,7 +4064,7 @@ async fn selected_emails_show_their_start_and_headers_when_the_body_is_not_here(
     assert!(system.contains("hello world"));
     assert!(!system.contains("second mail"));
     assert!(
-        system.contains(&fx.emails[1]) && system.contains("\"bodyCached\":false"),
+        system.contains(&fx.emails[1]) && system.contains("body not on this device"),
         "{system}"
     );
     assert_eq!(

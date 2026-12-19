@@ -7,7 +7,7 @@ Once your mailboxes are added, LettAi syncs your recent mail and brings everythi
 
 ## Start with Now
 
-**Now**, at the top of the sidebar, gives you a quick overview of your day: anything that needs attention, local drafts, verification codes from the last 15 minutes, new mail and recent activity. When today has events, they sit beside the greeting; choose one to open Calendar. Mail tagged in the last 7 days is shown as a pie chart by tag, with a count; click a slice or a row to open that tag. Everything on this page is worked out on your computer and never sent anywhere.
+**Now**, at the top of the sidebar, gives you a quick overview of your day: anything that needs attention, local drafts, verification codes from the last 15 minutes, new mail and recent activity. When today has events, they sit beside the greeting; choose one to open Calendar. Mail tagged this week is shown as a pie chart by tag, with a count; click a slice or a row to open that tag. The week follows First day of the week in Appearance, Monday by default. Everything on this page is worked out on your computer and never sent anywhere.
 
 - Click any item to jump straight to that email or draft; hover over an unread row to star, mark read or archive in place, or use the per-account unread pills to jump directly into an account's inbox. When Focused Inbox is enabled, unread rows prioritize main-list mail alongside clickable **Notifications** and **Newsletters** unread pills.
 - Click **···** at the right of a section's title to **Hide for today** (it comes back automatically when there is something new) or **Don't show again**.
