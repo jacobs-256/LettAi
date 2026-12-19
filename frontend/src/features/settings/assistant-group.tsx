@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, Cancel01Icon } from '@hugeicons/core-free-icons'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
@@ -220,13 +221,52 @@ function SendRow({ assistant, off, update }: { assistant: AssistantSettings; off
   </SettingsRow>
 }
 
+/**
+ * Where custom instructions apply. The button stays outside the field label so its name is not
+ * part of the text box. The example follows the app language.
+ */
+function InstructionsHelp() {
+  useTranslation()
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground"
+            aria-label={t('settings:assistantInstructionsHelp')}
+          />
+        }
+      >
+        <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} className="size-3.5" aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 gap-3" aria-label={t('settings:assistantInstructionsHelp')}>
+        <section className="flex flex-col gap-1">
+          <h3 className="font-medium text-foreground">{t('settings:assistantInstructionsHelpTitle')}</h3>
+          <p className="text-muted-foreground">{t('settings:assistantInstructionsHelpApplies')}</p>
+        </section>
+        <section className="flex flex-col gap-1">
+          <h3 className="font-medium text-foreground">{t('settings:assistantInstructionsHelpNotTitle')}</h3>
+          <p className="text-muted-foreground">{t('settings:assistantInstructionsHelpNot')}</p>
+        </section>
+        <section className="flex flex-col gap-1.5">
+          <h3 className="font-medium text-foreground">{t('settings:assistantInstructionsHelpExampleTitle')}</h3>
+          <p className="rounded-md bg-muted px-2.5 py-2 text-foreground select-text">{t('settings:assistantInstructionsHelpExample')}</p>
+        </section>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 /** Saved when the field loses focus, not on every key. The counter appears only near the limit. */
 function InstructionsRow({ assistant, off, update }: { assistant: AssistantSettings; off: boolean; update: Update }) {
   useTranslation()
   const [value, setValue] = useState(assistant.instructions)
   const length = Array.from(value).length
   const commit = () => { if (value !== assistant.instructions) update.mutate({ instructions: value }) }
-  return <SettingsRow label={t('settings:assistantInstructions')} description={t('settings:assistantInstructionsDescription')} htmlFor="assistant.instructions">
+  return <SettingsRow label={t('settings:assistantInstructions')} labelExtra={<InstructionsHelp />} description={t('settings:assistantInstructionsDescription')} htmlFor="assistant.instructions">
     <div className="flex w-64 flex-col items-end gap-1">
       <Textarea id="assistant.instructions" className="min-h-24 resize-y" value={value} disabled={off} maxLength={INSTRUCTIONS_MAX} spellCheck={false}
         onChange={(event) => setValue(event.target.value)} onBlur={commit} />

@@ -165,6 +165,19 @@ describe('AI settings: assistant', () => {
     expect(screen.queryByRole('button', { name: '撤销' })).not.toBeInTheDocument()
   })
 
+  it('explains that custom instructions apply only to the Now chat, with an example in the app language', async () => {
+    await setup()
+    expect(await screen.findByText('称呼、语气、签名习惯。只用于「此刻」的助手对话。')).toBeInTheDocument()
+    expect(screen.queryByText('叫我小林。用简短的中文回答，先说结论。起草邮件时语气礼貌，署名「林晓」。')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '自定义指令的说明' }))
+    const note = await screen.findByRole('dialog', { name: '自定义指令的说明' })
+    expect(note).toHaveTextContent('只加到「此刻」里和助手的对话')
+    expect(note).toHaveTextContent('不会用于')
+    expect(note).toHaveTextContent('写信时的 AI 写作')
+    expect(note).toHaveTextContent('叫我小林。用简短的中文回答，先说结论。起草邮件时语气礼貌，署名「林晓」。')
+    expect(screen.getByRole('textbox', { name: '自定义指令' })).toBeInTheDocument()
+  })
+
   it('saves the instructions when the field loses focus, and counts only near the limit', async () => {
     const { client } = await setup()
     const field = await screen.findByRole('textbox', { name: '自定义指令' })

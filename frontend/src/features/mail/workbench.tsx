@@ -179,6 +179,9 @@ export function Workbench({ client }: { client: LettaiClient }) {
   /** A capsule suggestion for the island to send as it opens. */
   const [assistantAsk, setAssistantAsk] = useState<{ message: string; key: number } | null>(null)
   const [assistantFocus, setAssistantFocus] = useState(0)
+  /** A history item that belongs to an email: shown in the island once that email is open. */
+  const [resumeEmailChat, setResumeEmailChat] = useState<{ emailId: string; conversationId: string } | null>(null)
+  const clearResumeEmailChat = useCallback(() => setResumeEmailChat(null), [])
   // Set when the island gave its conversation to the Now page, so that page opens on it.
   const [nowHandoff, setNowHandoff] = useState(false)
   const [syncStates, setSyncStates] = useState<Record<string, AccountSyncState>>({})
@@ -1645,6 +1648,26 @@ export function Workbench({ client }: { client: LettaiClient }) {
     showMailbox({ kind: 'unified', role: 'inbox' })
     openEmail(email)
   }
+  // History of a conversation started under one email: open that email and continue beside it.
+  // The island applies the saved thread only after its scope is that email. A missing email
+  // returns false so history opens the conversation where it was clicked.
+  const showEmailConversation = useEffectEvent((email: { id: string; accountId: string }, conversationId: string) => {
+    setResumeEmailChat({ emailId: email.id, conversationId })
+    setAssistantOpen(true)
+    setAssistantFocus((token) => token + 1)
+    if (mailbox.kind === 'now' || mailbox.kind === 'calendar') openFromNow(email)
+    else openEmail(email)
+  })
+  const openEmailConversation = useCallback(async (link: { emailId: string; conversationId: string }) => {
+    try {
+      const detail = await client.getEmail(link.emailId)
+      const email = { id: detail.summary.id, accountId: detail.summary.accountId }
+      openOutsideProfile(email.accountId, () => showEmailConversation(email, link.conversationId))
+      return true
+    } catch {
+      return false
+    }
+  }, [client, openOutsideProfile])
   // The Now page's unread links: the unified inbox, Unread filter on, no search left over.
   const openUnreadFromNow = () => {
     showMailbox({ kind: 'unified', role: 'inbox' })
@@ -2315,6 +2338,9 @@ export function Workbench({ client }: { client: LettaiClient }) {
             }}
             focusToken={assistantFocus}
             ask={assistantAsk}
+            onOpenEmailConversation={openEmailConversation}
+            resumeEmailChat={resumeEmailChat}
+            onResumeEmailChat={clearResumeEmailChat}
           />
           </FailureBoundary>
         ) : undefined}
@@ -2414,6 +2440,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
             onOpenAccount={(accountId) => setAccountsTarget({ accountId })}
             onOpenEmail={(email) => openOutsideProfile(email.accountId, () => openFromNow(email))}
             onOpenDraft={openAssistantDraft}
+            onOpenEmailConversation={openEmailConversation}
             onConnectAi={() => setAiSetupOpen(true)}
             focusInputToken={askToken}
             openConversation={nowHandoff}

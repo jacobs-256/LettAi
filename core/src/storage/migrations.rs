@@ -520,6 +520,12 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         required_tables: &["mail_rules"],
         sql: include_str!("migrations/0078_mail_rule_stop_processing.sql"),
     },
+    Migration {
+        version: 79,
+        description: "assistant conversation email",
+        required_tables: &["assistant_conversations"],
+        sql: include_str!("migrations/0079_assistant_conversation_email.sql"),
+    },
 ];
 
 pub(crate) fn checksum(sql: &str) -> String {

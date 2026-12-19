@@ -66,10 +66,13 @@ struct Conversation {
     /// index in `messages`: a regenerated reply or an edited message is
     /// written over the old rows from there.
     user_rows: BTreeMap<usize, u32>,
+    /// The email this conversation was started under. Kept for the first
+    /// save; later saves do not change what is stored.
+    email_id: Option<String>,
 }
 
 impl Conversation {
-    fn fresh(message: String, clock: u64) -> Self {
+    fn fresh(message: String, clock: u64, email_id: Option<String>) -> Self {
         Self {
             messages: vec![ChatMessage::User(message)],
             stamps: vec![now_rfc3339()],
@@ -82,6 +85,7 @@ impl Conversation {
             records: BTreeMap::new(),
             accounts: BTreeSet::new(),
             user_rows: BTreeMap::from([(0, 0)]),
+            email_id,
         }
     }
 
@@ -132,6 +136,8 @@ pub(crate) struct Batch {
     pub from_row: u32,
     pub rows: Vec<assistant_chats::NewRow>,
     pub accounts: Vec<String>,
+    /// The email the conversation was started under, written only with `create`.
+    pub email_id: Option<String>,
     messages_after: usize,
     rows_after: u32,
 }
@@ -261,6 +267,18 @@ impl Conversations {
         id: Option<&str>,
         message: String,
     ) -> Result<(ActiveConversation, Vec<ChatMessage>), AppError> {
+        self.begin_with_scope(id, message, None)
+    }
+
+    /// [`begin`], and when `id` is `None`, remembers `scope_email_id` as the
+    /// email this new conversation belongs to. Continuing a conversation
+    /// leaves the email it was started under unchanged.
+    pub(crate) fn begin_with_scope(
+        self: &Arc<Self>,
+        id: Option<&str>,
+        message: String,
+        scope_email_id: Option<String>,
+    ) -> Result<(ActiveConversation, Vec<ChatMessage>), AppError> {
         let mut table = self.lock();
         table.clock += 1;
         let clock = table.clock;
@@ -287,9 +305,10 @@ impl Conversations {
             None => {
                 Self::make_room(&mut table)?;
                 let id = Uuid::new_v4().to_string();
-                table
-                    .map
-                    .insert(id.clone(), Conversation::fresh(message, clock));
+                table.map.insert(
+                    id.clone(),
+                    Conversation::fresh(message, clock, scope_email_id),
+                );
                 id
             }
         };
@@ -515,6 +534,8 @@ impl Conversations {
             records: BTreeMap::new(),
             accounts: BTreeSet::new(),
             user_rows: loaded.user_rows,
+            // Already stored; the next save does not rewrite the email.
+            email_id: None,
         };
         // A reply the app was closed in the middle of.
         conversation.seal();
@@ -592,6 +613,7 @@ impl Conversations {
             from_row: conversation.saved_rows,
             rows,
             accounts: conversation.accounts.iter().cloned().collect(),
+            email_id: conversation.email_id.clone(),
             messages_after: conversation.messages.len(),
             rows_after,
         })

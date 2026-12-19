@@ -15,7 +15,7 @@ import { AiConsentDialog } from './ai-consent-dialog'
 import { AiMark } from './ai-mark'
 import { capsuleSuggestions, type SuggestionFacts } from './capsule-suggestions'
 import { ChatEnvContext, type ChatEnv } from './chat-env'
-import { ChatHistory } from './chat-history'
+import { ChatHistory, type OpenEmailConversation } from './chat-history'
 import { ChatInput } from './chat-input'
 import { ChatMessages } from './chat-messages'
 import { useSharedAssistantChat } from './assistant-chat-context'
@@ -314,9 +314,15 @@ type IslandProps = {
   focusToken: number
   /** A request to send now (a capsule suggestion); `key` changes for each one. */
   ask?: { message: string; key: number } | null
+  /** Opens an email-scoped conversation from history on that email, when it still exists. */
+  onOpenEmailConversation?: OpenEmailConversation
+  /** A conversation to show once this island is scoped to its email. */
+  resumeEmailChat?: { emailId: string; conversationId: string } | null
+  /** The resume was applied, or it could not be opened. */
+  onResumeEmailChat?: () => void
 }
 
-function AssistantIslandView({ client, chat, service, view, width, overlay, onWidthCommit, onClose, onOpenEmail, onOpenDraft, allAccountScope, accounts, folders, onSelectMailbox, focusToken, ask }: IslandProps) {
+function AssistantIslandView({ client, chat, service, view, width, overlay, onWidthCommit, onClose, onOpenEmail, onOpenDraft, allAccountScope, accounts, folders, onSelectMailbox, focusToken, ask, onOpenEmailConversation, resumeEmailChat, onResumeEmailChat }: IslandProps) {
   useTranslation()
   const reduced = usePrefersReducedMotion()
   const [input, setInput] = useState<HTMLTextAreaElement | null>(null)
@@ -339,6 +345,19 @@ function AssistantIslandView({ client, chat, service, view, width, overlay, onWi
     adoptScope(emailScope)
     return () => { adoptScope(null) }
   }, [adoptScope, emailScope])
+  // History asked to reopen a conversation that belongs to this email. The scope above is applied
+  // before paint, so the saved thread lands in this email's slot rather than whichever was on screen.
+  const openSaved = chat.openConversation
+  useEffect(() => {
+    if (!resumeEmailChat || resumeEmailChat.emailId !== emailScope) return
+    let cancel = false
+    void openSaved(resumeEmailChat.conversationId).then((result) => {
+      if (cancel || result === 'stale' || result === 'busy') return
+      onResumeEmailChat?.()
+      if (result === 'failed') toast.error(t('ai:history.openFailed'))
+    })
+    return () => { cancel = true }
+  }, [emailScope, onResumeEmailChat, openSaved, resumeEmailChat])
   const messages = chat.messages
   const { attach, node: scroller, atBottom, scrollToBottom, onScroll, onWheel } = useStickToBottom(messages, { reduced })
 
@@ -452,7 +471,7 @@ function AssistantIslandView({ client, chat, service, view, width, overlay, onWi
           <IconButton label={t('ai:chat.newConversation')} size="icon-lg" onClick={newChat}>
             <HugeiconsIcon icon={ChatAdd01Icon} aria-hidden strokeWidth={2} />
           </IconButton>
-          <ChatHistory client={client} chat={chat} onStartOver={newChat} />
+          <ChatHistory client={client} chat={chat} onStartOver={newChat} onOpenEmailConversation={onOpenEmailConversation} />
           <IconButton label={t('ai:island.close')} size="icon-lg" onClick={onClose}>
             <HugeiconsIcon icon={Cancel01Icon} aria-hidden strokeWidth={2} />
           </IconButton>

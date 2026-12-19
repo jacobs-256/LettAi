@@ -24,7 +24,7 @@ const done = (from: number) => [event(from, { type: 'finished', reason: 'stop' }
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
-const item = (id: string, title: string, updatedAt: string): ConversationSummary => ({ id, title, updatedAt, messageCount: 1 })
+const item = (id: string, title: string, updatedAt: string, emailId?: string): ConversationSummary => ({ id, title, updatedAt, messageCount: 1, ...(emailId ? { emailId } : {}) })
 
 const PAST: ConversationDetail = {
   id: 'conv-old', title: '归档推广邮件', createdAt: daysAgo(3), updatedAt: daysAgo(3),
@@ -44,10 +44,15 @@ const PAST: ConversationDetail = {
   ],
 }
 
-type Setup = { items?: ConversationSummary[]; pages?: Array<{ items: ConversationSummary[]; nextCursor: string | null }>; saveHistory?: boolean }
+type Setup = {
+  items?: ConversationSummary[]
+  pages?: Array<{ items: ConversationSummary[]; nextCursor: string | null }>
+  saveHistory?: boolean
+  onOpenEmailConversation?: NowPageProps['onOpenEmailConversation']
+}
 
 /** The Now page with a conversation already on screen, over a client that serves saved conversations. */
-async function setup({ items = [], pages, saveHistory = true }: Setup = {}) {
+async function setup({ items = [], pages, saveHistory = true, onOpenEmailConversation }: Setup = {}) {
   const client = testClient([account])
   client.getMailOverview.mockResolvedValue(empty)
   client.listEmails.mockResolvedValue(noMail)
@@ -77,6 +82,7 @@ async function setup({ items = [], pages, saveHistory = true }: Setup = {}) {
     client, accounts: [account], folders: [], syncStates: {}, draftCount: 0, outbox: [],
     verification: { status: () => undefined, busy: () => false, copied: () => false, copy: vi.fn(), requestVisible: () => undefined },
     onSelectMailbox: vi.fn(), onOpenUnread: vi.fn(), onOpenAccount: vi.fn(), onOpenContact: vi.fn(), onOpenEmail: vi.fn(), onOpenDraft: vi.fn(),
+    onOpenEmailConversation,
   }
   render(<TooltipProvider><AssistantChatProvider client={client}><NowPage {...props} /></AssistantChatProvider></TooltipProvider>)
   const emit = (...events: AssistantEvent[]) => act(() => { for (const next of events) for (const listener of [...listeners]) listener(next) })
@@ -256,6 +262,26 @@ describe('history button and panel', () => {
     expect(button).toHaveFocus()
     // The conversation is still there: Esc closed the panel, not the page's conversation.
     expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
+  })
+
+  it('opens the email when the conversation belongs to one, and the dialog when that email is gone', async () => {
+    const onOpenEmailConversation = vi.fn(async () => true)
+    const { client } = await setup({
+      items: [item('conv-mail', '这是一个什么邮件', hoursAgo(1), 'email-1')],
+      onOpenEmailConversation,
+    })
+    const panel = await openPanel()
+    await userEvent.click(await within(panel).findByRole('button', { name: /这是一个什么邮件/ }))
+    await waitFor(() => expect(onOpenEmailConversation).toHaveBeenCalledWith({ emailId: 'email-1', conversationId: 'conv-mail' }))
+    expect(client.assistantGetConversation).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '历史对话' })).not.toBeInTheDocument())
+
+    onOpenEmailConversation.mockResolvedValue(false)
+    await userEvent.click(screen.getByRole('button', { name: '历史对话' }))
+    const again = await screen.findByRole('dialog', { name: '历史对话' })
+    await userEvent.click(await within(again).findByRole('button', { name: /这是一个什么邮件/ }))
+    await waitFor(() => expect(client.assistantGetConversation).toHaveBeenCalledWith('conv-mail'))
+    expect(await screen.findByRole('button', { name: '返回' })).toBeInTheDocument()
   })
 
   it('says chats are not saved when the setting is off, and the link opens Settings → AI', async () => {

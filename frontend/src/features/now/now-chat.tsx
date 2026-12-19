@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { AiMark } from '@/features/ai/ai-mark'
 import { AiConsentDialog } from '@/features/ai/ai-consent-dialog'
 import { ChatEnvContext, type ChatEnv } from '@/features/ai/chat-env'
-import { ChatHistory } from '@/features/ai/chat-history'
+import { ChatHistory, type OpenEmailConversation } from '@/features/ai/chat-history'
 import { ChatInput } from '@/features/ai/chat-input'
 import { ChatMessages } from '@/features/ai/chat-messages'
 import type { AssistantChat } from '@/features/ai/use-assistant-chat'
@@ -58,7 +58,7 @@ function Pill({ onClick, children, className }: { onClick: () => void; children:
  * views (`useViewSwap`); reduced motion swaps at once. The input is mounted once outside both, so its
  * text and focus ride through the change.
  */
-export function NowChatShell({ client, chat, usable, globalMailScope, service, summary, suggestions = [], onConversationChange, onOpenEmail, onOpenDraft, accounts, folders, onSelectMailbox, focusToken = 0, openConversation = false, children }: {
+export function NowChatShell({ client, chat, usable, globalMailScope, service, summary, suggestions = [], onConversationChange, onOpenEmail, onOpenDraft, onOpenEmailConversation, accounts, folders, onSelectMailbox, focusToken = 0, openConversation = false, children }: {
   client: LettaiClient
   /** Null where no conversation is kept (no provider): the page is then just the overview. */
   chat: AssistantChat | null
@@ -74,6 +74,8 @@ export function NowChatShell({ client, chat, usable, globalMailScope, service, s
   onConversationChange?: (active: boolean) => void
   onOpenEmail: (email: { id: string; accountId: string }) => void
   onOpenDraft: (draftId: string) => void
+  /** A conversation started under an email opens that email instead of the page's own dialog. */
+  onOpenEmailConversation?: OpenEmailConversation
   /** What the folder cards in replies are drawn from, and how a click on one opens its mailbox. */
   accounts: Account[]
   folders: Folder[]
@@ -272,6 +274,7 @@ export function NowChatShell({ client, chat, usable, globalMailScope, service, s
               chat={chat}
               onStartOver={newChat}
               onOpened={() => go('conversation')}
+              onOpenEmailConversation={onOpenEmailConversation}
               className="text-muted-foreground/60 transition-colors duration-150 hover:text-foreground focus-visible:text-foreground data-popup-open:text-foreground motion-reduce:transition-none"
             />
           </div>
@@ -295,7 +298,7 @@ export function NowChatShell({ client, chat, usable, globalMailScope, service, s
               <HugeiconsIcon icon={ChatAdd01Icon} aria-hidden strokeWidth={2} data-icon="inline-start" />
               {t('ai:chat.newConversation')}
             </Button>
-            <ChatHistory client={client} chat={chat} onStartOver={newChat} />
+            <ChatHistory client={client} chat={chat} onStartOver={newChat} onOpenEmailConversation={onOpenEmailConversation} />
           </div>
           <div ref={attach} onScroll={onScroll} onWheel={onWheel} data-slot="chat-scroller" className="relative min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]">
             <div className="w-full px-5 pt-4 sm:px-10" style={{ paddingBottom: 'calc(var(--chat-footer-h, 6rem) + 1.5rem)' }}>

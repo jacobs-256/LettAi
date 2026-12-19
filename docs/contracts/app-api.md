@@ -968,7 +968,8 @@ type RunKind =
   | { type: "chat"; conversationId?: string; message: string;          // 不带 conversationId 即新对话；message 1–20000 字符
       context?: ChatContext;                                           // 用户正在看的内容，只用于本次运行
       regenerate?: boolean; continuation?: boolean;                    // 见下方“重做、继续与编辑”：两者都要 conversationId，且 message 必须为空
-      edit?: number }                                                  // 用 message 改写第 edit 条用户消息（从 0 数）
+      edit?: number;                                                   // 用 message 改写第 edit 条用户消息（从 0 数）
+      scopeEmailId?: string }                                         // 只在新对话、且是在某一封打开的邮件下开始时发送；记在对话上，不读邮件、不进提示。格式不对为 validation（field 为 scopeEmailId）。继续已有对话时忽略
                                                                        // ChatContext = { type: "email"; emailId } | { type: "emails"; emailIds }（1–20 个）
                                                                        //             | { type: "draft"; draftId }；格式不对为 validation（field 为 context）。
                                                                        // 邮件或草稿在助手可用账号之外或不存在时按“没有上下文”处理，不报错。
@@ -1094,7 +1095,7 @@ type FlagRestore = { emailId: string; isRead: boolean | null; isStarred: boolean
 
 ```ts
 type ConversationList = { items: ConversationSummary[]; nextCursor: string | null };  // 不透明游标；最新在前，最多保留 100 个
-type ConversationSummary = { id: string; title: string; updatedAt: string; messageCount: number }; // title：第一条用户消息折成一行、最多 60 字符；messageCount：用户消息数
+type ConversationSummary = { id: string; title: string; updatedAt: string; messageCount: number; emailId?: string }; // title：第一条用户消息折成一行、最多 60 字符；messageCount：用户消息数；emailId：在某一封邮件下开始的对话才有，邮件删除后仍保留
 type ConversationDetail = { id: string; title: string; createdAt: string; updatedAt: string; turns: ChatTurn[] };
 type ChatTurn =
   | { role: "user"; text: string; at: string }

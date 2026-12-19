@@ -18,6 +18,9 @@ import { assistantKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
 import type { AssistantChat } from './use-assistant-chat'
 
+/** A saved conversation that belongs to one email. `true` means that email was opened. */
+export type OpenEmailConversation = (link: { emailId: string; conversationId: string }) => Promise<boolean>
+
 /** Conversations loaded at a time. */
 const HISTORY_PAGE = 30
 
@@ -110,13 +113,14 @@ function Row({ item, current, asking, language, onOpen, onAsk, onCancel, onDelet
   )
 }
 
-function HistoryList({ client, chat, saveHistory, close, onStartOver, onOpened }: {
+function HistoryList({ client, chat, saveHistory, close, onStartOver, onOpened, onOpenEmailConversation }: {
   client: LettaiClient
   chat: AssistantChat
   saveHistory: boolean
   close: () => void
   onStartOver: () => void
   onOpened?: () => void
+  onOpenEmailConversation?: OpenEmailConversation
 }) {
   const { i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -151,6 +155,21 @@ function HistoryList({ client, chat, saveHistory, close, onStartOver, onOpened }
   }, [items])
 
   const open = useCallback(async (id: string) => {
+    const emailId = items.find((item) => item.id === id)?.emailId
+    if (emailId && onOpenEmailConversation) {
+      let opened = false
+      try {
+        opened = await onOpenEmailConversation({ emailId, conversationId: id })
+      } catch {
+        opened = false
+      }
+      // The email is still there: the host opens it and shows this conversation beside it.
+      // Gone, or the host could not open it: fall through and open the conversation here.
+      if (opened) {
+        close()
+        return
+      }
+    }
     const result = await chat.openConversation(id)
     if (result === 'opened') {
       close()
@@ -160,7 +179,7 @@ function HistoryList({ client, chat, saveHistory, close, onStartOver, onOpened }
       toast.error(t('ai:history.openFailed'))
       void refetch()
     }
-  }, [chat, close, onOpened, refetch])
+  }, [chat, close, items, onOpenEmailConversation, onOpened, refetch])
 
   const remove = useCallback(async (id: string) => {
     const index = items.findIndex((item) => item.id === id)
@@ -262,13 +281,18 @@ function HistoryList({ client, chat, saveHistory, close, onStartOver, onOpened }
  * dialog; Esc closes it and the focus goes back to the button. Deleting asks in the row itself.
  * The list is only mounted (and only fetched) while the panel is open.
  */
-export function ChatHistory({ client, chat, onStartOver, onOpened, className }: {
+export function ChatHistory({ client, chat, onStartOver, onOpened, onOpenEmailConversation, className }: {
   client: LettaiClient
   chat: AssistantChat
   /** What 新对话 does; also what happens when the conversation on screen is deleted. */
   onStartOver: () => void
   /** Called after a conversation from the list is on screen, for a host that must then show it. */
   onOpened?: () => void
+  /**
+   * When the conversation was started under an email that still exists, open that email and show
+   * the conversation beside it. Return false (or throw) to open the conversation here instead.
+   */
+  onOpenEmailConversation?: OpenEmailConversation
   /** Extra classes for the button, for a host that wants it quieter. */
   className?: string
 }) {
@@ -285,7 +309,7 @@ export function ChatHistory({ client, chat, onStartOver, onOpened, className }: 
         </IconButton>
       } />
       <PopoverContent align="end" aria-label={t('ai:history.title')} className="max-h-105 w-80 gap-0 p-1.5">
-        <HistoryList client={client} chat={chat} saveHistory={saveHistory} close={close} onStartOver={onStartOver} onOpened={onOpened} />
+        <HistoryList client={client} chat={chat} saveHistory={saveHistory} close={close} onStartOver={onStartOver} onOpened={onOpened} onOpenEmailConversation={onOpenEmailConversation} />
       </PopoverContent>
     </Popover>
   )

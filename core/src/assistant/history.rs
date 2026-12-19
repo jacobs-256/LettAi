@@ -463,6 +463,7 @@ pub(crate) async fn persist(inner: &Arc<Inner>, id: &str, end: Option<End>) {
                 rows: &batch.rows,
                 accounts: &batch.accounts,
                 now: &now,
+                email_id: batch.email_id.as_deref(),
             })
         });
         (batch, outcome)

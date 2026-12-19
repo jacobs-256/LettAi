@@ -35,6 +35,7 @@ import { dayStarts } from './activity'
 import { SummaryLine } from './summary-line'
 import { useSharedAssistantChat } from '@/features/ai/assistant-chat-context'
 import { useAssistantUsable } from '@/features/ai/use-assistant-usable'
+import type { OpenEmailConversation } from '@/features/ai/chat-history'
 import { NowChatShell } from './now-chat'
 import { useNowSummary } from './use-now-summary'
 import { ANCHORED_ID, suppressed } from './modules/arrange'
@@ -117,6 +118,8 @@ export type NowPageProps = {
   onOpenEmail: (email: { id: string; accountId: string }) => void
   /** Opens a draft the assistant wrote, in the compose window. */
   onOpenDraft?: (draftId: string) => void
+  /** A conversation started under an email opens that email instead of this page's dialog. */
+  onOpenEmailConversation?: OpenEmailConversation
   /** Opens the quick AI connection dialog when the user clicks the gentle setup strip. */
   onConnectAi?: () => void
   /** Changes when something outside (the command palette) asks to start typing to the assistant. */
@@ -139,7 +142,7 @@ function readAiPromptDismissed(): boolean {
   try { return localStorage.getItem(NOW_AI_PROMPT_DISMISSED_KEY) === '1' } catch { return false }
 }
 
-export function NowPage({ client, accounts, accountIds, folders, syncStates, draftCount, outbox, onSelectMailbox, onOpenUnread, onOpenPriority, onOpenCategory, onOpenContact, onOpenAccount, onOpenEmail, onOpenDraft, onConnectAi, focusInputToken, openConversation = false, verification }: NowPageProps) {
+export function NowPage({ client, accounts, accountIds, folders, syncStates, draftCount, outbox, onSelectMailbox, onOpenUnread, onOpenPriority, onOpenCategory, onOpenContact, onOpenAccount, onOpenEmail, onOpenDraft, onOpenEmailConversation, onConnectAi, focusInputToken, openConversation = false, verification }: NowPageProps) {
   const ambientContext = useAmbientContext()
   const { now, language, segment } = ambientContext
   const minute = useMinuteClock()
@@ -412,6 +415,7 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
         onConversationChange={setInConversation}
         onOpenEmail={onOpenEmail}
         onOpenDraft={onOpenDraft ?? noop}
+        onOpenEmailConversation={onOpenEmailConversation}
         accounts={accounts}
         folders={folders}
         onSelectMailbox={onSelectMailbox}

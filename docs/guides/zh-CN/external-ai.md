@@ -22,6 +22,7 @@ description: 让这台电脑上的其他 AI 工具（如 Claude Code、Cursor、
 2. 在 **连接智能体** 中找到你使用的工具：
    - **Claude Code、Codex、OpenCode、Hermes、Kimi Code、ZCode**：按提示自动写入个人配置，原有其他配置会保留；ZCode 已打开的任务需发送 `/reload` 后生效。
    - **Cursor、Trae**：点击后会调起对方应用的导入流程，在对应工具里确认即可。
+   - **DeepSeek Harness**：点 **复制提示词**，粘贴到当前 Harness 对话里。它会把配置合并进当前 profile，不会覆盖已有内容。写完后完全退出并重新打开 Harness。也可以点 **复制**，自己把配置合并进该 profile 的 `cordis.patch.yml`。
    - **其他支持 MCP 的工具**：展开下方的手动配置，复制命令或配置片段粘贴到对应工具中。
 3. 按需要重载该工具，然后点 **检查连接** 确认配置无误。
 

@@ -375,6 +375,31 @@
   "groupMail": "邮件",
   "groupIntegrations": "集成",
   "mcp": "MCP",
+  "mcpUsageHelpLabel": "MCP 能做什么",
+  "mcpUsageHelpTitle": "接入之后能做什么",
+  "mcpUsageHelpIntro": "在已经连上的工具里直接说你要做的事。LettAi 要保持运行；关掉主窗口、留在后台也可以。",
+  "mcpUsageHelp": {
+    "search": {
+      "title": "查找和阅读",
+      "body": "说「列出今天的未读邮件」或「打开某一封的正文」。它读的是这台电脑已经同步下来的邮件。"
+    },
+    "organize": {
+      "title": "整理",
+      "body": "说「把这些标为已读」「加上星标」「在本机归档」，或「移到同一个账号的某个文件夹」。"
+    },
+    "write": {
+      "title": "写信和发送",
+      "body": "说「起草一封回信」或「把这封发给某人」。发送不会再逐封询问。已经进发件箱的信，要在 LettAi 里取消。"
+    },
+    "attachments": {
+      "title": "附件",
+      "body": "说「把这封信的附件存到本机」。存下来的文件留在 LettAi 的导出目录里，不需要时自己删除。"
+    },
+    "trash": {
+      "title": "废纸篓",
+      "body": "只有打开「允许外部 Agent 将邮件移入废纸篓」之后，才能说「把这封移入废纸篓」。不能清空废纸篓，也不能永久删除。"
+    }
+  },
   "mcpEnable": "开启 MCP 服务器",
   "mcpAllowTrash": "允许外部 Agent 将邮件移入废纸篓",
   "mcpAllowTrashHint": "默认关闭。开启后可把非废纸篓中的邮件移入各账号废纸篓（不含清空废纸篓或永久删除）。",
@@ -719,7 +744,14 @@
   "assistantSendDirect": "直接发送",
   "assistantSendDirectHint": "AI 可以不经确认发出邮件。",
   "assistantInstructions": "自定义指令",
-  "assistantInstructionsDescription": "称呼、语气、签名习惯等，会附在每次请求里。",
+  "assistantInstructionsDescription": "称呼、语气、签名习惯。只用于「此刻」的助手对话。",
+  "assistantInstructionsHelp": "自定义指令的说明",
+  "assistantInstructionsHelpTitle": "用在哪里",
+  "assistantInstructionsHelpApplies": "只加到「此刻」里和助手的对话，例如查邮件、整理收件箱、起草和发信。",
+  "assistantInstructionsHelpNotTitle": "不会用于",
+  "assistantInstructionsHelpNot": "此刻顶部的 AI 概述、阅读里的 AI 摘要、日程与待办、写信时的 AI 写作、翻译、自动打标签。",
+  "assistantInstructionsHelpExampleTitle": "可以这样写",
+  "assistantInstructionsHelpExample": "叫我小林。用简短的中文回答，先说结论。起草邮件时语气礼貌，署名「林晓」。",
   "assistantInstructionsCount": "{{length}} / {{max}}",
   "assistantReadHtml": "让 AI 读取邮件排版",
   "assistantReadHtmlDescription": "打开后，助手会收到标题、列表、表格、链接和图片替代文字的提纲，而不是整段 HTML；关闭时只读取正文文字。",
@@ -786,7 +818,12 @@
   "mcpConflictTitle": "替换 {{name}} 中的 LettAi 配置？",
   "mcpConflictDescription": "此条目指向其他 LettAi 安装位置或数据目录。替换后，客户端将连接当前 LettAi；其他客户端设置会保留。",
   "mcpConflictReplace": "替换 LettAi 条目",
-  "mcpAgentHarnessHint": "可在 Harness 设置中添加 stdio 服务器，或复制专属配置用于个人 Harness 配置。",
+  "mcpAgentHarnessHint": "点「复制提示词」，粘贴到 Harness 对话里，让它写入当前 profile。也可以复制专属配置后自己合并。",
+  "mcpAgentPrompt": "复制提示词",
+  "mcpAgentPromptLabel": "复制 {{name}} 提示词",
+  "mcpAgentPromptCopied": "已复制 {{name}} 提示词",
+  "mcpAgentHarnessPromptIntro": "请在当前这个 DeepSeek Harness profile 里接入 LettAi 的本地 MCP。不要启动、关闭或改写 LettAi 本身。",
+  "mcpAgentHarnessPromptRules": "1. 只改当前 profile 的 cordis.patch.yml，也就是环境变量 DSH_PROFILE_DIR 指向的目录里的那个文件。不要改其他 profile，也不要覆盖整个文件。\n2. 把下面的 YAML 合并进去。如果已经有 id 为 lettai-mcp 的 insert，只更新它的 command 和 args，不要再添加一条。\n3. 保留文件里已有的其他 patch。命令和参数必须与下面这段完全一致，不要换成别的路径。\n4. 写完文件后停下来，不要声称已经连上。请告诉我：需要完全退出并重新打开 DeepSeek Harness 后这段配置才会生效；LettAi 必须保持运行，并且已经打开 MCP 服务器。生效后，工具名称以 mcp__lettai__ 开头。",
   "assistantAutoSummary": "自动总结打开的邮件",
   "assistantAutoSummaryDescription": "打开邮件后自动生成摘要，正文很短的邮件除外。每封都会发送给模型；也可以在摘要面板里只为某个发件人打开。",
   "assistantSummarySenders": "总是总结的发件人",

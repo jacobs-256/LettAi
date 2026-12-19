@@ -378,6 +378,31 @@
   "groupMail": "Mail",
   "groupIntegrations": "Integrations",
   "mcp": "MCP",
+  "mcpUsageHelpLabel": "What MCP can do",
+  "mcpUsageHelpTitle": "What a connected tool can do",
+  "mcpUsageHelpIntro": "Ask for the task in the tool that is already connected. LettAi has to stay running; closing the main window and leaving it in the background is enough.",
+  "mcpUsageHelp": {
+    "search": {
+      "title": "Find and read",
+      "body": "Say “list today’s unread mail” or “open this message.” It reads mail already synced on this computer."
+    },
+    "organize": {
+      "title": "Organize",
+      "body": "Say “mark these read,” “star them,” “archive them on this computer,” or “move them to a folder in the same account.”"
+    },
+    "write": {
+      "title": "Write and send",
+      "body": "Say “draft a reply” or “send this to someone.” Sending does not ask again for each message. Cancel a queued message in LettAi’s Outbox."
+    },
+    "attachments": {
+      "title": "Attachments",
+      "body": "Say “save this message’s attachments on this computer.” The files stay in LettAi’s export folder until you delete them."
+    },
+    "trash": {
+      "title": "Trash",
+      "body": "Only after “Allow external agents to move mail to Trash” is on can you say “move this to Trash.” Emptying Trash and permanent deletion stay unavailable."
+    }
+  },
   "mcpEnable": "Turn on the MCP server",
   "mcpAllowTrash": "Allow external agents to move mail to Trash",
   "mcpAllowTrashHint": "Off by default. Lets connected tools move messages outside Trash into each account’s Trash folder (never empties Trash or deletes permanently).",
@@ -726,7 +751,14 @@
   "assistantSendDirect": "Send right away",
   "assistantSendDirectHint": "The AI can send mail without asking.",
   "assistantInstructions": "Custom instructions",
-  "assistantInstructionsDescription": "How to address you, tone, signature habits. Added to every request.",
+  "assistantInstructionsDescription": "How to address you, tone, signature habits. Only the assistant chat on Now.",
+  "assistantInstructionsHelp": "About custom instructions",
+  "assistantInstructionsHelpTitle": "Where this applies",
+  "assistantInstructionsHelpApplies": "Only chats with the assistant on Now, such as finding mail, organizing the inbox, and drafting or sending.",
+  "assistantInstructionsHelpNotTitle": "Not used for",
+  "assistantInstructionsHelpNot": "The line at the top of Now, summaries of an open email, events and tasks, AI writing in the composer, translation, or automatic tags.",
+  "assistantInstructionsHelpExampleTitle": "You can write",
+  "assistantInstructionsHelpExample": "Call me Sam. Answer in short English and lead with the conclusion. When you draft mail, keep a polite tone and sign it \"Sam Lee\".",
   "assistantInstructionsCount": "{{length}} / {{max}}",
   "assistantReadHtml": "Let the assistant read mail formatting",
   "assistantReadHtmlDescription": "On, the assistant gets a text outline of headings, lists, tables, links and image descriptions, not the HTML. Off, it reads the body text only.",
@@ -793,7 +825,12 @@
   "mcpConflictTitle": "Replace the LettAi configuration in {{name}}?",
   "mcpConflictDescription": "This entry points to another LettAi installation or data folder. Replacing it will connect this client to the current LettAi. Other client settings will be kept.",
   "mcpConflictReplace": "Replace LettAi entry",
-  "mcpAgentHarnessHint": "Add a stdio server in Harness settings, or copy this configuration for your personal Harness profile.",
+  "mcpAgentHarnessHint": "Choose Copy prompt and paste it into a Harness conversation so it writes the current profile. You can also copy the configuration and merge it yourself.",
+  "mcpAgentPrompt": "Copy prompt",
+  "mcpAgentPromptLabel": "Copy the {{name}} prompt",
+  "mcpAgentPromptCopied": "{{name}} prompt copied",
+  "mcpAgentHarnessPromptIntro": "Connect LettAi's local MCP server in this DeepSeek Harness profile. Do not start, stop, or change LettAi itself.",
+  "mcpAgentHarnessPromptRules": "1. Edit only this profile's cordis.patch.yml, the file in the directory named by the DSH_PROFILE_DIR environment variable. Do not edit another profile, and do not replace the whole file.\n2. Merge the YAML below. If an insert with id lettai-mcp already exists, update only its command and args. Do not add a second one.\n3. Keep every other patch already in the file. The command and arguments must match the block below exactly. Do not substitute another path.\n4. Stop after writing the file. Do not claim the connection is live. Tell me that DeepSeek Harness must be quit completely and opened again before this configuration is read, that LettAi must stay running with its MCP server turned on, and that the tools are then named mcp__lettai__….",
   "assistantAutoSummary": "Summarize emails as you open them",
   "assistantAutoSummaryDescription": "Makes a summary when you open an email, except very short ones. Each one is sent to the model. You can also turn this on for a single sender from the summary panel.",
   "assistantSummarySenders": "Always summarize these senders",

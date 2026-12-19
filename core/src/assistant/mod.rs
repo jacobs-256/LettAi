@@ -227,6 +227,7 @@ impl Assistant {
                 continuation,
                 edit,
                 conversation_id,
+                scope_email_id,
             } => {
                 let message = message.trim();
                 let redoing = [
@@ -258,6 +259,12 @@ impl Assistant {
                     .is_some_and(|context| !view::valid(context))
                 {
                     return Err(AppError::validation("context"));
+                }
+                if scope_email_id
+                    .as_deref()
+                    .is_some_and(|id| !view::valid_scope_email(id))
+                {
+                    return Err(AppError::validation("scopeEmailId"));
                 }
                 Some(message.to_owned())
             }
@@ -359,6 +366,7 @@ impl Assistant {
                 regenerate,
                 continuation,
                 edit,
+                scope_email_id,
                 ..
             } => {
                 let message = message.unwrap_or_default();
@@ -379,9 +387,20 @@ impl Assistant {
                         usize::try_from(index).map_err(|_| AppError::validation("edit"))?,
                         message,
                     )?,
-                    _ => inner
-                        .conversations
-                        .begin(conversation_id.as_deref(), message)?,
+                    _ => {
+                        // Only a new conversation takes the email it was
+                        // started under. Continuing one leaves that alone.
+                        let scope = if conversation_id.is_none() {
+                            scope_email_id
+                        } else {
+                            None
+                        };
+                        inner.conversations.begin_with_scope(
+                            conversation_id.as_deref(),
+                            message,
+                            scope,
+                        )?
+                    }
                 };
                 let run_id = match inner.runs.create(
                     RunKindTag::Chat,
@@ -491,6 +510,7 @@ impl Assistant {
                     title: stored.title,
                     updated_at: stored.updated_at,
                     message_count: stored.message_count,
+                    email_id: stored.email_id,
                 })
                 .collect(),
             next_cursor,
