@@ -36,9 +36,7 @@ impl AccountService {
         self.storage_mut().ensure_local_calendar(&stamp)?;
         let id = match request.id.as_deref().filter(|id| !id.is_empty()) {
             Some(id) => {
-                if !self.storage().calendar_event_manual(id)? {
-                    return Err(AppError::new(ErrorCode::Forbidden));
-                }
+                let origin = self.storage().calendar_event_origin(id)?;
                 let event = NewScheduleEvent {
                     id,
                     uid: id,
@@ -48,8 +46,21 @@ impl AccountService {
                     end_at: &end_at,
                     all_day: request.all_day,
                 };
-                self.storage_mut().update_calendar_event(&event)?;
-                id.to_owned()
+                // Subscribed and Mac events can be changed here, but the flag
+                // only keeps the copy on this computer. Refresh never writes it back.
+                self.storage_mut()
+                    .update_calendar_event(&event, !origin.manual)?;
+                return Ok(ScheduleEvent {
+                    id: id.to_owned(),
+                    source_id: origin.source_id,
+                    title,
+                    location,
+                    start_at,
+                    end_at,
+                    all_day: request.all_day,
+                    manual: origin.manual,
+                    color: origin.color,
+                });
             }
             None => {
                 let id = new_id();
@@ -85,8 +96,10 @@ impl AccountService {
     }
 
     pub fn delete_schedule_event(&mut self, id: &str) -> Result<(), AppError> {
-        if !self.storage().calendar_event_manual(id)? {
-            return Err(AppError::new(ErrorCode::Forbidden));
+        let origin = self.storage().calendar_event_origin(id)?;
+        if !origin.manual {
+            self.storage_mut()
+                .hide_calendar_event(&origin.source_id, &origin.uid)?;
         }
         self.storage_mut().delete_calendar_event(id)
     }

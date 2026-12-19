@@ -165,11 +165,19 @@ impl Storage {
             .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))
     }
 
-    pub(crate) fn calendar_event_manual(&self, id: &str) -> Result<bool, AppError> {
+    /// Which calendar an event belongs to. Missing events are `NotFound`.
+    pub(crate) fn calendar_event_origin(&self, id: &str) -> Result<CalendarEventOrigin, AppError> {
         self.db.query_row(
-            "SELECT s.id = 'local' FROM calendar_events e JOIN calendar_sources s ON s.id = e.source_id WHERE e.id = ?1",
+            "SELECT s.id, s.id = 'local', s.color, e.uid FROM calendar_events e JOIN calendar_sources s ON s.id = e.source_id WHERE e.id = ?1",
             [id],
-            |row| row.get(0),
+            |row| {
+                Ok(CalendarEventOrigin {
+                    source_id: row.get(0)?,
+                    manual: row.get::<_, i64>(1)? != 0,
+                    color: row.get(2)?,
+                    uid: row.get(3)?,
+                })
+            },
         ).optional().map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?.ok_or_else(|| AppError::new(ErrorCode::NotFound))
     }
 
@@ -185,13 +193,23 @@ impl Storage {
         Ok(())
     }
 
+    /// Remember a feed uid so the next refresh does not bring that event back.
+    pub(crate) fn hide_calendar_event(&self, source_id: &str, uid: &str) -> Result<(), AppError> {
+        self.db.execute(
+            "INSERT INTO calendar_event_hides(source_id, uid) VALUES(?1, ?2) ON CONFLICT(source_id, uid) DO NOTHING",
+            params![source_id, uid],
+        ).map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
+        Ok(())
+    }
+
     pub(crate) fn update_calendar_event(
         &self,
         event: &NewScheduleEvent<'_>,
+        locally_edited: bool,
     ) -> Result<(), AppError> {
         let changed = self.db.execute(
-            "UPDATE calendar_events SET title = ?2, location = ?3, start_at = ?4, end_at = ?5, all_day = ?6 WHERE id = ?1",
-            params![event.id, event.title, event.location, event.start_at, event.end_at, event.all_day as i64],
+            "UPDATE calendar_events SET title = ?2, location = ?3, start_at = ?4, end_at = ?5, all_day = ?6, locally_edited = CASE WHEN ?7 THEN 1 ELSE locally_edited END WHERE id = ?1",
+            params![event.id, event.title, event.location, event.start_at, event.end_at, event.all_day as i64, locally_edited as i64],
         ).map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
         if changed == 0 {
             return Err(AppError::new(ErrorCode::NotFound));
@@ -219,6 +237,25 @@ impl Storage {
             .db
             .transaction()
             .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
+        let kept = {
+            let mut statement = tx
+                .prepare("SELECT uid, title, location, start_at, end_at, all_day FROM calendar_events WHERE source_id = ?1 AND locally_edited != 0")
+                .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
+            let rows = statement
+                .query_map([source_id], |row| {
+                    Ok(LocalEdit {
+                        uid: row.get(0)?,
+                        title: row.get(1)?,
+                        location: row.get(2)?,
+                        start_at: row.get(3)?,
+                        end_at: row.get(4)?,
+                        all_day: row.get(5)?,
+                    })
+                })
+                .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?
+        };
         tx.execute(
             "DELETE FROM calendar_events WHERE source_id = ?1",
             [source_id],
@@ -230,10 +267,36 @@ impl Storage {
                 params![event.id, source_id, event.uid, event.title, event.location, event.start_at, event.end_at, event.all_day as i64],
             ).map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
         }
+        for edit in &kept {
+            tx.execute(
+                "UPDATE calendar_events SET title = ?3, location = ?4, start_at = ?5, end_at = ?6, all_day = ?7, locally_edited = 1 WHERE source_id = ?1 AND uid = ?2",
+                params![source_id, edit.uid, edit.title, edit.location, edit.start_at, edit.end_at, edit.all_day],
+            ).map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
+        }
+        tx.execute(
+            "DELETE FROM calendar_events WHERE source_id = ?1 AND uid IN (SELECT uid FROM calendar_event_hides WHERE source_id = ?1)",
+            [source_id],
+        ).map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
         tx.commit()
             .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
         Ok(())
     }
+}
+
+pub(crate) struct CalendarEventOrigin {
+    pub(crate) source_id: String,
+    pub(crate) manual: bool,
+    pub(crate) color: String,
+    pub(crate) uid: String,
+}
+
+struct LocalEdit {
+    uid: String,
+    title: String,
+    location: Option<String>,
+    start_at: String,
+    end_at: String,
+    all_day: i64,
 }
 
 fn source_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ScheduleSource> {
@@ -366,5 +429,162 @@ mod tests {
                 .iter()
                 .any(|event| event.title == "Mine" && event.manual)
         );
+    }
+
+    #[test]
+    fn a_local_edit_of_a_feed_event_survives_refresh_and_is_not_a_new_event() {
+        let directory = TempDir::new().unwrap();
+        let mut storage = Storage::open(directory.path()).unwrap();
+        storage
+            .insert_calendar_source(
+                "sub",
+                "Work",
+                "https://calendar.example/feed.ics",
+                "#2563eb",
+                "t",
+            )
+            .unwrap();
+        storage
+            .replace_calendar_feed(
+                "sub",
+                &[NewScheduleEvent {
+                    id: "remote",
+                    uid: "remote-uid",
+                    title: "Standup",
+                    location: Some("Room"),
+                    start_at: "2026-12-18T03:00:00Z",
+                    end_at: "2026-12-18T04:00:00Z",
+                    all_day: false,
+                }],
+            )
+            .unwrap();
+        storage
+            .update_calendar_event(
+                &NewScheduleEvent {
+                    id: "remote",
+                    uid: "remote-uid",
+                    title: "Moved standup",
+                    location: Some("Desk"),
+                    start_at: "2026-12-18T05:00:00Z",
+                    end_at: "2026-12-18T06:00:00Z",
+                    all_day: false,
+                },
+                true,
+            )
+            .unwrap();
+        storage
+            .replace_calendar_feed(
+                "sub",
+                &[
+                    NewScheduleEvent {
+                        id: "remote-2",
+                        uid: "remote-uid",
+                        title: "Standup",
+                        location: Some("Room"),
+                        start_at: "2026-12-18T03:00:00Z",
+                        end_at: "2026-12-18T04:00:00Z",
+                        all_day: false,
+                    },
+                    NewScheduleEvent {
+                        id: "other",
+                        uid: "other-uid",
+                        title: "Planning",
+                        location: None,
+                        start_at: "2026-12-18T07:00:00Z",
+                        end_at: "2026-12-18T08:00:00Z",
+                        all_day: false,
+                    },
+                ],
+            )
+            .unwrap();
+        let events = storage
+            .calendar_events_between("2026-12-01T00:00:00Z", "2026-12-31T00:00:00Z")
+            .unwrap();
+        let edited = events
+            .iter()
+            .find(|event| event.title == "Moved standup")
+            .expect("local edit");
+        assert_eq!(edited.location.as_deref(), Some("Desk"));
+        assert_eq!(edited.start_at, "2026-12-18T05:00:00Z");
+        assert!(!edited.manual);
+        assert!(events.iter().any(|event| event.title == "Planning"));
+        assert!(!events.iter().any(|event| event.title == "Standup"));
+        storage
+            .replace_calendar_feed(
+                "sub",
+                &[NewScheduleEvent {
+                    id: "other-2",
+                    uid: "other-uid",
+                    title: "Planning",
+                    location: None,
+                    start_at: "2026-12-18T07:00:00Z",
+                    end_at: "2026-12-18T08:00:00Z",
+                    all_day: false,
+                }],
+            )
+            .unwrap();
+        let left = storage
+            .calendar_events_between("2026-12-01T00:00:00Z", "2026-12-31T00:00:00Z")
+            .unwrap();
+        assert!(left.iter().all(|event| event.title != "Moved standup"));
+    }
+
+    #[test]
+    fn a_hidden_feed_event_stays_gone_until_the_source_is_added_again() {
+        let directory = TempDir::new().unwrap();
+        let mut storage = Storage::open(directory.path()).unwrap();
+        storage
+            .insert_calendar_source(
+                "sub",
+                "Work",
+                "https://calendar.example/feed.ics",
+                "#2563eb",
+                "t",
+            )
+            .unwrap();
+        storage
+            .replace_calendar_feed(
+                "sub",
+                &[
+                    NewScheduleEvent { id: "remote", uid: "remote-uid", title: "Standup", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false },
+                    NewScheduleEvent { id: "other", uid: "other-uid", title: "Planning", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false },
+                ],
+            )
+            .unwrap();
+        storage.hide_calendar_event("sub", "remote-uid").unwrap();
+        storage
+            .replace_calendar_feed(
+                "sub",
+                &[
+                    NewScheduleEvent { id: "remote-2", uid: "remote-uid", title: "Standup", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false },
+                    NewScheduleEvent { id: "other-2", uid: "other-uid", title: "Planning", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false },
+                ],
+            )
+            .unwrap();
+        let hidden = storage
+            .calendar_events_between("2026-12-01T00:00:00Z", "2026-12-31T00:00:00Z")
+            .unwrap();
+        assert!(hidden.iter().all(|event| event.title != "Standup"));
+        assert!(hidden.iter().any(|event| event.title == "Planning"));
+        storage.delete_calendar_source("sub").unwrap();
+        storage
+            .insert_calendar_source(
+                "sub-again",
+                "Work",
+                "https://calendar.example/feed.ics",
+                "#2563eb",
+                "t",
+            )
+            .unwrap();
+        storage
+            .replace_calendar_feed(
+                "sub-again",
+                &[NewScheduleEvent { id: "remote-3", uid: "remote-uid", title: "Standup", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false }],
+            )
+            .unwrap();
+        let again = storage
+            .calendar_events_between("2026-12-01T00:00:00Z", "2026-12-31T00:00:00Z")
+            .unwrap();
+        assert!(again.iter().any(|event| event.title == "Standup"));
     }
 }
