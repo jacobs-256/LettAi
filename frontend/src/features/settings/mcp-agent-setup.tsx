@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
+import { harnessSetupPrompt } from '@/features/mcp/harness-prompt'
 import type { McpAgent, McpAgentId, McpDiagnostic, McpSetupResult } from '@/features/mcp/types'
 import { McpAgentIcon } from '@/features/mcp/mcp-agent-icon'
 import { errorText } from '@/i18n/errors'
@@ -65,6 +66,18 @@ export function McpAgentSetup({ client }: { client: LettaiClient }) {
     }
   }
 
+  const copyPrompt = async (agent: McpAgent) => {
+    try {
+      await navigator.clipboard.writeText(harnessSetupPrompt(agent.snippet, {
+        intro: t('mcpAgentHarnessPromptIntro'),
+        rules: t('mcpAgentHarnessPromptRules'),
+      }))
+      toast.success(t('mcpAgentPromptCopied', { name: agent.name }))
+    } catch (cause) {
+      toast.error(t('mcpCopyFailed'), { description: errorText(cause) })
+    }
+  }
+
   const diagnose = async () => {
     if (busy.current) return
     busy.current = true
@@ -108,6 +121,7 @@ export function McpAgentSetup({ client }: { client: LettaiClient }) {
           {pending === agent.id ? t('mcpAgentWorking') : t(agent.configuration === 'configured' ? 'mcpAgentReconnect' : agent.configuration === 'conflict' ? 'mcpAgentRepair' : 'mcpAgentConnect')}
         </Button>}
         <Button variant="ghost" size="sm" aria-label={t('mcpAgentCopyLabel', { name: agent.name })} onClick={() => void copy(agent)}>{t('mcpCopyShort')}</Button>
+        {agent.id === 'deepseekHarness' && <Button variant="ghost" size="sm" aria-label={t('mcpAgentPromptLabel', { name: agent.name })} onClick={() => void copyPrompt(agent)}>{t('mcpAgentPrompt')}</Button>}
         {agent.configuration === 'configured' && <Button variant="ghost" size="sm" disabled={pending !== null}
           aria-label={t('mcpAgentRemoveLabel', { name: agent.name })} onClick={() => void run(agent, 'remove')}>{t('mcpAgentRemove')}</Button>}
         {agent.method === 'manual' && <Button variant="ghost" size="sm" aria-label={t('mcpAgentDocsLabel', { name: agent.name })}

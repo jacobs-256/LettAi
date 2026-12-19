@@ -304,6 +304,10 @@ frontend/src/features/startup/
 
 `0077_calendar_visibility.sql` 为 `calendar_sources` 增加 `visible`，默认显示。取消选择只是不在日历里画出该来源的日程，不删除已保存的内容。同时新建 `calendar_prefs`，用一行保存订阅同步周期，默认 30 分钟，只能是 1、5、30 或 60。这些数据不进入端到端同步。
 
+### 助手对话所属邮件
+
+`0079_assistant_conversation_email.sql` 为 `assistant_conversations` 增加可空的 `email_id`。只表示这段对话是在哪一封打开的邮件下开始的；共用对话和更早的记录为空。它不是外键：邮件删除后对话还在，历史里点开时改为只打开对话。不进入端到端同步。
+
 ## 4. 版本与执行规则
 
 ### 4.1 沿用 v1 记录格式

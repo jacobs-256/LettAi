@@ -113,18 +113,21 @@ export function SettingsDisclosure({ title, summary, open: controlled, onOpenCha
  * should name itself (e.g. a labelled radio group); without a control the row
  * is purely informational.
  */
-export function SettingsRow({ label, description, htmlFor, children }: {
+export function SettingsRow({ label, labelExtra, description, htmlFor, children }: {
   label: ReactNode
+  /** Sits after the label text, outside the label, so it is not part of the control's name. */
+  labelExtra?: ReactNode
   description?: ReactNode
   htmlFor?: string
   children?: ReactNode
 }) {
+  const title = htmlFor
+    ? <FieldLabel htmlFor={htmlFor} className="text-sm leading-snug font-medium">{label}</FieldLabel>
+    : <FieldTitle className="text-sm leading-snug font-medium">{label}</FieldTitle>
   return (
     <Field data-settings-row="" orientation="responsive" className="gap-x-6 gap-y-2.5 @md/field-group:has-[>[data-slot=field-content]]:items-center">
       <FieldContent className="gap-1">
-        {htmlFor
-          ? <FieldLabel htmlFor={htmlFor} className="text-sm leading-snug font-medium">{label}</FieldLabel>
-          : <FieldTitle className="text-sm leading-snug font-medium">{label}</FieldTitle>}
+        {labelExtra ? <div className="flex items-center gap-0.5">{title}{labelExtra}</div> : title}
         {description && <FieldDescription className="text-xs leading-relaxed">{description}</FieldDescription>}
       </FieldContent>
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}

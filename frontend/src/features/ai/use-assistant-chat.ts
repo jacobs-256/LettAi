@@ -194,6 +194,8 @@ export function useAssistantChat(client: LettaiClient): AssistantChat {
       ...(existing ? { conversationId: existing } : {}),
       message,
       ...(context ? { context } : {}),
+      // Only a new conversation is tied to the open email. Continuing one keeps the email it was started under.
+      ...(!existing && scope ? { scopeEmailId: scope } : {}),
     })
     if (snapshot?.state === 'awaitingConsent') return 'consent'
     if (!snapshot) return 'failed'

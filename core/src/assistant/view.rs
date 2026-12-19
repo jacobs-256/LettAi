@@ -32,6 +32,12 @@ pub(super) struct Described {
     pub addresses: Vec<String>,
 }
 
+/// An email id the interface says a new conversation belongs to. Shape only:
+/// the email is not read, and it may already be gone.
+pub(super) fn valid_scope_email(id: &str) -> bool {
+    !id.is_empty() && id.chars().count() <= MAX_ID_CHARS
+}
+
 /// Whether the request's context is well formed; what it names is checked
 /// when it is read.
 pub(super) fn valid(context: &ChatContext) -> bool {

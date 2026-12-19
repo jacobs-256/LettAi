@@ -26,6 +26,9 @@ pub(crate) struct Append<'a> {
     pub rows: &'a [NewRow],
     pub accounts: &'a [String],
     pub now: &'a str,
+    /// Set only when this write creates the conversation: the email whose
+    /// thread it is. Later writes leave the stored value alone.
+    pub email_id: Option<&'a str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +37,8 @@ pub(crate) struct StoredSummary {
     pub title: String,
     pub updated_at: String,
     pub message_count: u32,
+    /// The email this conversation was started under; none for the shared thread.
+    pub email_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,9 +62,9 @@ impl Storage {
         let tx = self.db.transaction()?;
         if let Some(title) = write.create {
             tx.execute(
-                "INSERT OR IGNORE INTO assistant_conversations(id, title, created_at, updated_at, message_count)
-                 VALUES (?1, ?2, ?3, ?3, 0)",
-                params![write.id, title, write.now],
+                "INSERT OR IGNORE INTO assistant_conversations(id, title, created_at, updated_at, message_count, email_id)
+                 VALUES (?1, ?2, ?3, ?3, 0, ?4)",
+                params![write.id, title, write.now, write.email_id],
             )?;
         }
         let exists: bool = tx.query_row(
@@ -125,7 +130,7 @@ impl Storage {
     ) -> Result<Vec<StoredSummary>, AppError> {
         let (after_at, after_id) = after.unzip();
         let mut statement = self.db.prepare(
-            "SELECT id, title, updated_at, message_count FROM assistant_conversations
+            "SELECT id, title, updated_at, message_count, email_id FROM assistant_conversations
              WHERE ?1 IS NULL OR updated_at < ?1 OR (updated_at = ?1 AND id < ?2)
              ORDER BY updated_at DESC, id DESC LIMIT ?3",
         )?;
@@ -138,6 +143,7 @@ impl Storage {
                         title: row.get(1)?,
                         updated_at: row.get(2)?,
                         message_count: row.get(3)?,
+                        email_id: row.get(4)?,
                     })
                 },
             )?

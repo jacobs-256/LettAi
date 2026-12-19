@@ -684,6 +684,7 @@ fn removal_deletes_saved_assistant_conversations_that_touched_the_account_only()
                 rows: &[row(title)],
                 accounts: &accounts,
                 now: "2030-01-01T00:00:00.000Z",
+                email_id: None,
             })
             .unwrap();
         conversation

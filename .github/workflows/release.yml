@@ -294,11 +294,14 @@ jobs:
           bun-version-file: package.json
       - name: Updater manifest (latest.json)
         run: |
+          # The dialog shows this Release's own notes, not a changelog extract.
+          gh release view "$TAG" --json body --jq .body > release-body.md
           bun scripts/updater-manifest.mjs \
             --version "$VERSION" \
             --dir dist \
             --base-url "https://github.com/$GH_REPO/releases/download/$TAG" \
             --pub-date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --release-notes release-body.md \
             --notes CHANGELOG.md \
             --out dist/latest.json
           cat dist/latest.json

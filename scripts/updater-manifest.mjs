@@ -27,6 +27,16 @@ export class MissingPlatforms extends Error {
 }
 
 /**
+ * Notes shown by the updater. The GitHub Release body wins, unchanged.
+ * A changelog extract is only the fallback when that body is empty.
+ */
+export function updaterNotes({ releaseBody, changelog, version }) {
+  const body = typeof releaseBody === "string" ? releaseBody.trim() : "";
+  if (body) return body;
+  return changelog ? notesForUpdater(changelog, version) : null;
+}
+
+/**
  * The CHANGELOG section as updater notes: no "预发布版本" banner and no install
  * footer, since the app shows them beside its own buttons.
  */
@@ -87,12 +97,15 @@ if (import.meta.main) {
     const baseUrl = argument("base-url");
     const pubDate = argument("pub-date") ?? new Date().toISOString();
     const notesFile = argument("notes");
+    const releaseNotesFile = argument("release-notes");
     if (!version || !baseUrl || !argument("dir")) {
-      throw new Error("用法：--version <版本> --dir <目录> --base-url <下载地址前缀> [--pub-date <ISO 时间>] [--notes <发布说明文件>] [--out <输出文件>]");
+      throw new Error("用法：--version <版本> --dir <目录> --base-url <下载地址前缀> [--pub-date <ISO 时间>] [--release-notes <GitHub Release 正文>] [--notes <更新日志>] [--out <输出文件>]");
     }
-    const noteText = notesFile
-      ? notesForUpdater(readFileSync(resolve(notesFile), "utf8"), version)
-      : null;
+    const noteText = updaterNotes({
+      releaseBody: releaseNotesFile ? readFileSync(resolve(releaseNotesFile), "utf8") : "",
+      changelog: notesFile ? readFileSync(resolve(notesFile), "utf8") : "",
+      version,
+    });
     const manifest = buildManifest({
       version,
       notes: noteText,

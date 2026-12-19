@@ -41,6 +41,11 @@ describe('settings dialog navigation', () => {
   it('opens the MCP page for the mcp target and switches to it from the nav', async () => {
     const { dialog } = renderMcp(testClient(), { section: 'mcp' })
     expect(await within(dialog).findByRole('switch', { name: '开启 MCP 服务器' })).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'MCP 能做什么' }))
+    const help = await screen.findByRole('dialog', { name: 'MCP 能做什么' })
+    expect(help).toHaveTextContent('列出今天的未读邮件')
+    expect(help).not.toHaveTextContent('复制提示词')
+    await userEvent.keyboard('{Escape}')
     await userEvent.click(within(dialog).getByRole('button', { name: '通用' }))
     expect(within(dialog).queryByRole('switch', { name: '开启 MCP 服务器' })).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'MCP' }))
@@ -56,7 +61,23 @@ describe('MCP settings page', () => {
     }
     expect(screen.queryByRole('button', { name: '接入 DeepSeek Harness' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '复制 DeepSeek Harness 配置' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '复制 DeepSeek Harness 提示词' })).toBeInTheDocument()
     expect(client.setMcpEnabled).not.toHaveBeenCalled()
+  })
+
+  it('copies a Harness prompt that keeps the current profile patch and the real command', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderMcp()
+    await userEvent.click(await screen.findByRole('button', { name: '复制 DeepSeek Harness 提示词' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    const prompt = writeText.mock.calls[0][0] as string
+    expect(prompt).toContain('DSH_PROFILE_DIR')
+    expect(prompt).toContain('不要覆盖整个文件')
+    expect(prompt).toContain('lettai-mcp')
+    expect(prompt).toContain('"/opt/LettAi/lettai-mcp"')
+    expect(prompt).toContain('"/data/mcp-discovery.json"')
+    expect(await screen.findByText('已复制 DeepSeek Harness 提示词')).toBeInTheDocument()
   })
 
   it('adds a client configuration without claiming a live connection or enabling MCP', async () => {

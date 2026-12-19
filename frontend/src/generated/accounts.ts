@@ -2691,7 +2691,15 @@ continuation?: boolean,
  * after it are replaced. Needs `conversationId`; nothing after it
  * may have changed mail (`Conflict` otherwise).
  */
-edit?: number, } | { "type": "emailSummary", emailId: string, style?: SummaryStyle, language?: SummaryLanguage,
+edit?: number,
+/**
+ * The email whose own thread a new conversation belongs to. Set
+ * only when the interface started it with that email open, not for
+ * the shared thread. It is stored so history can reopen the email;
+ * it is not read and is not shown to the model. Ignored when
+ * continuing a conversation.
+ */
+scopeEmailId?: string, } | { "type": "emailSummary", emailId: string, style?: SummaryStyle, language?: SummaryLanguage,
 /**
  * Skip the cached summary and ask the model again; the new one
  * replaces it.
@@ -2867,7 +2875,13 @@ updatedAt: string,
 /**
  * Messages the user sent.
  */
-messageCount: number, };
+messageCount: number,
+/**
+ * The email this conversation was started under. Absent for the shared
+ * thread and for conversations saved before this was recorded. The
+ * email may have been deleted since.
+ */
+emailId?: string, };
 
 export type ConversationList = {
 /**

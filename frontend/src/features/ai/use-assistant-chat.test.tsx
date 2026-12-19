@@ -246,7 +246,7 @@ describe('asking again', () => {
     act(() => result.current.adoptScope('e1'))
     expect(result.current.messages).toEqual([])
     await act(async () => { await result.current.send('这封说了什么', { type: 'email', emailId: 'e1' }) })
-    expect(client.assistantStart).toHaveBeenLastCalledWith({ kind: { type: 'chat', message: '这封说了什么', context: { type: 'email', emailId: 'e1' } } })
+    expect(client.assistantStart).toHaveBeenLastCalledWith({ kind: { type: 'chat', message: '这封说了什么', context: { type: 'email', emailId: 'e1' }, scopeEmailId: 'e1' } })
     await emit(event(2, { type: 'text', delta: '一封通知。' }), event(3, { type: 'state', state: 'completed' }))
     await waitFor(() => expect(result.current.busy).toBe(false))
 
@@ -254,7 +254,7 @@ describe('asking again', () => {
     act(() => result.current.adoptScope('e2'))
     expect(result.current.messages).toEqual([])
     await act(async () => { await result.current.send('这封说了什么', { type: 'email', emailId: 'e2' }) })
-    expect(client.assistantStart).toHaveBeenLastCalledWith({ kind: { type: 'chat', message: '这封说了什么', context: { type: 'email', emailId: 'e2' } } })
+    expect(client.assistantStart).toHaveBeenLastCalledWith({ kind: { type: 'chat', message: '这封说了什么', context: { type: 'email', emailId: 'e2' }, scopeEmailId: 'e2' } })
 
     act(() => result.current.adoptScope('e1'))
     expect(said(result.current.messages)).toEqual(['这封说了什么', '一封通知。'])

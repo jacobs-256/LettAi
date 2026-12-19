@@ -53,7 +53,7 @@ export function UpdateDialog({ client, snapshot, open, onOpenChange }: {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[min(560px,calc(100dvh-4rem))] flex-col gap-0 p-0 sm:max-w-lg">
+      <DialogContent className="flex max-h-[min(560px,calc(100dvh-4rem))] flex-col gap-0 p-0 sm:max-w-2xl">
         <DialogHeader className="border-b px-5 py-4">
           <DialogTitle>{t('updater:dialogTitle', { version })}</DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -65,7 +65,7 @@ export function UpdateDialog({ client, snapshot, open, onOpenChange }: {
             {date && <span>{t('updater:published', { date })}</span>}
           </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto px-5 py-4">
           {info?.notes
             ? <UpdateNotes notes={info.notes} onOpenLink={openLink} truncatedHint={t('updater:notesTruncated')} />
             : <p className="text-sm text-muted-foreground">{t('updater:noNotes')}</p>}
@@ -180,7 +180,7 @@ export function InstalledNotesDialog({ client, installed, open, onOpenChange }: 
   const openLink = (url: string) => void client.openExternalLink(url).catch(() => undefined)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(560px,calc(100dvh-4rem))] flex-col gap-0 p-0 sm:max-w-lg">
+      <DialogContent className="flex max-h-[min(560px,calc(100dvh-4rem))] flex-col gap-0 p-0 sm:max-w-2xl">
         <DialogHeader className="border-b px-5 py-4">
           <DialogTitle>{t('updater:installedDialogTitle', { version: installed.version })}</DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -190,7 +190,7 @@ export function InstalledNotesDialog({ client, installed, open, onOpenChange }: 
             {date && <span>{t('updater:published', { date })}</span>}
           </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto px-5 py-4">
           {installed.notes
             ? <UpdateNotes notes={installed.notes} onOpenLink={openLink} truncatedHint={t('updater:notesTruncated')} />
             : <p className="text-sm text-muted-foreground">{t('updater:noNotes')}</p>}

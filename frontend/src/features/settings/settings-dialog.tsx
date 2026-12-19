@@ -32,6 +32,7 @@ import { ReceivingPane } from './receiving-pane'
 import { TagsPane } from './tags-pane'
 import { RulesPane } from './rules-pane'
 import { McpPane } from './mcp-pane'
+import { McpUsageHelp } from './mcp-usage-help'
 import { SyncBackupPane } from './sync-backup-pane'
 import { AboutPane } from './about-pane'
 import { cn } from '@/lib/utils'
@@ -179,6 +180,7 @@ export function SettingsDialog({ client, target, onClose, onOpenAccounts, onRepl
           <main className="flex min-h-0 min-w-0 transform-gpu flex-col overflow-hidden bg-(--settings-canvas) md:col-start-2 md:row-span-2 md:row-start-1">
             <header className="flex shrink-0 items-center gap-2 px-6 pt-5 pb-3 md:pt-6 md:pb-4">
               <h2 className="text-lg font-semibold tracking-tight">{sectionName}</h2>
+              {section === 'mcp' && <McpUsageHelp />}
             </header>
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
               {section === 'general' && <GeneralPane client={client} />}

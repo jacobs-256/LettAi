@@ -340,6 +340,7 @@ fn chat_request(conversation_id: Option<&str>, message: &str) -> StartRun {
             regenerate: None,
             continuation: None,
             edit: None,
+            scope_email_id: None,
         },
     }
 }
@@ -3069,6 +3070,73 @@ async fn a_conversation_is_saved_and_reads_back_with_tools_and_the_answer_to_a_q
 }
 
 #[tokio::test]
+async fn a_conversation_started_under_an_email_keeps_that_email() {
+    let fx = Fx::new().await;
+    fx.model(vec![say("ok"), say("still"), say("hello back")]);
+    let email = fx.emails[0].clone();
+    let started = fx
+        .assistant
+        .start(StartRun {
+            kind: RunKind::Chat {
+                conversation_id: None,
+                message: "what is this".into(),
+                context: None,
+                regenerate: None,
+                continuation: None,
+                edit: None,
+                scope_email_id: Some(email.clone()),
+            },
+        })
+        .await
+        .unwrap();
+    fx.finished(&started.run_id).await;
+    let id = started.conversation_id.unwrap();
+    assert_eq!(fx.list().await[0].email_id.as_deref(), Some(email.as_str()));
+
+    // A later message, even without the scope, does not move or clear it.
+    let second = fx
+        .assistant
+        .start(chat_request(Some(&id), "again"))
+        .await
+        .unwrap();
+    fx.finished(&second.run_id).await;
+    assert_eq!(fx.list().await[0].email_id.as_deref(), Some(email.as_str()));
+
+    let plain = fx.chat_and_wait("hello").await.conversation_id.unwrap();
+    let shared = fx
+        .list()
+        .await
+        .into_iter()
+        .find(|item| item.id == plain)
+        .unwrap();
+    assert_eq!(shared.email_id, None);
+}
+
+#[tokio::test]
+async fn a_bad_email_scope_is_rejected() {
+    let fx = Fx::new().await;
+    for id in ["", &"x".repeat(129)] {
+        let error = fx
+            .assistant
+            .start(StartRun {
+                kind: RunKind::Chat {
+                    conversation_id: None,
+                    message: "hi".into(),
+                    context: None,
+                    regenerate: None,
+                    continuation: None,
+                    edit: None,
+                    scope_email_id: Some(id.into()),
+                },
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::Validation);
+        assert_eq!(error.field.as_deref(), Some("scopeEmailId"));
+    }
+}
+
+#[tokio::test]
 async fn a_denied_or_unanswered_question_is_saved_as_its_outcome() {
     let fx = Fx::new().await;
     fx.configure(|a| a.organize = AssistantMode::Ask);
@@ -3218,6 +3286,7 @@ async fn a_reply_cut_off_by_a_restart_reads_back_as_stopped_and_can_be_continued
                 rows: &rows,
                 accounts: &[],
                 now: "2030-01-01T00:00:02.000Z",
+                email_id: None,
             })
             .unwrap()
     });
@@ -3357,6 +3426,7 @@ async fn the_list_is_newest_first_pages_by_cursor_and_keeps_a_hundred() {
                     rows: &[],
                     accounts: &[],
                     now: &now,
+                    email_id: None,
                 })
                 .unwrap();
         }
@@ -3944,6 +4014,7 @@ fn chat_about(message: &str, context: crate::ChatContext) -> StartRun {
             regenerate: None,
             continuation: None,
             edit: None,
+            scope_email_id: None,
         },
     }
 }
@@ -4212,6 +4283,7 @@ async fn an_edit_is_saved_over_the_old_message_and_reads_back_without_it() {
                 regenerate: None,
                 continuation: None,
                 edit: Some(1),
+                scope_email_id: None,
             },
         })
         .await

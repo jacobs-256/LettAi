@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MissingPlatforms, PLATFORMS, buildManifest, notesForUpdater } from "./updater-manifest.mjs";
+import { MissingPlatforms, PLATFORMS, buildManifest, notesForUpdater, updaterNotes } from "./updater-manifest.mjs";
 
 const assets = [
   "LettAi_0.2.0_macos-arm64.app.tar.gz",
@@ -92,6 +92,16 @@ describe("latest.json", () => {
     const prerelease = changelog.replace("## [Unreleased]", "## [Unreleased]\n\n### Fixed\n\n- 一个修复。");
     expect(notesForUpdater(prerelease, "0.2.0-alpha.3")).toBe("### Fixed\n\n- 一个修复。");
     expect(notesForUpdater(changelog, "0.3.0")).toBeNull();
+  });
+
+  test("uses the GitHub release body as written, and the changelog only when that body is empty", () => {
+    const changelog = "## [0.2.0] - 2026-11-01\n\n- 日志里的说明。\n";
+    expect(updaterNotes({
+      releaseBody: "  # LettAi 0.2.0\n\n这是 Release 页面上的说明。  \n",
+      changelog,
+      version: "0.2.0",
+    })).toBe("# LettAi 0.2.0\n\n这是 Release 页面上的说明。");
+    expect(updaterNotes({ releaseBody: " \n ", changelog, version: "0.2.0" })).toBe("- 日志里的说明。");
   });
 });
 

@@ -22,6 +22,7 @@ They **cannot delete mail by default**; if you want an external tool to clear un
 2. Under **Connect an agent**, pick your tool:
    - **Claude Code, Codex, OpenCode, Hermes, Kimi Code, ZCode**: LettAi adds itself to your personal configuration while keeping your existing settings. For ZCode, send `/reload` in an open task.
    - **Cursor, Trae**: opens the tool's official import flow so you can confirm inside that app.
+   - **DeepSeek Harness**: choose **Copy prompt** and paste it into the current Harness conversation. It merges the configuration into the current profile without replacing what is already there. Quit and reopen Harness after the file is written. You can also choose **Copy** and merge the configuration into that profile's `cordis.patch.yml` yourself.
    - **Other MCP-compatible tools**: expand manual configuration and copy the command or snippet into your tool.
 3. Reload the tool if needed, then click **Check LettAi connection** to confirm setup.
 

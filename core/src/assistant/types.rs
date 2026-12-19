@@ -90,6 +90,14 @@ pub enum RunKind {
         #[serde(default)]
         #[ts(optional)]
         edit: Option<u32>,
+        /// The email whose own thread a new conversation belongs to. Set
+        /// only when the interface started it with that email open, not for
+        /// the shared thread. It is stored so history can reopen the email;
+        /// it is not read and is not shown to the model. Ignored when
+        /// continuing a conversation.
+        #[serde(default)]
+        #[ts(optional)]
+        scope_email_id: Option<String>,
     },
     /// A summary of one email for the reader (`docs/architecture/ai-chat-ui.md`
     /// section 5.2). The core reads the email itself, within the assistant's
@@ -686,6 +694,12 @@ pub struct ConversationSummary {
     pub updated_at: String,
     /// Messages the user sent.
     pub message_count: u32,
+    /// The email this conversation was started under. Absent for the shared
+    /// thread and for conversations saved before this was recorded. The
+    /// email may have been deleted since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub email_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]

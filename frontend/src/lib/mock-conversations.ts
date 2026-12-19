@@ -31,7 +31,7 @@ export type SeedChat = {
   turns: { user: string; text: string; tools?: ChatTurnTool[]; reasoning?: ChatTurnReasoning[]; confirmations?: ChatTurnConfirmation[] }[]
 }
 
-type Stored = { id: string; title: string; createdAt: string; updatedAt: string; turns: ChatTurn[] }
+type Stored = { id: string; title: string; createdAt: string; updatedAt: string; turns: ChatTurn[]; emailId: string | null }
 type Tracked = {
   message: string
   conversationId: string | null
@@ -40,6 +40,8 @@ type Tracked = {
   asked: Map<string, { callId: string; tool: string; action: ConfirmAction; offset: number }>
   answers: Map<string, ConfirmOutcome>
   length: number
+  /** The email a new conversation was started under; null for the shared thread. */
+  scopeEmailId: string | null
 }
 
 const PAGE = 50
@@ -83,7 +85,7 @@ export function createMockConversations(deps: MockConversationsDeps) {
           ]
         })
         const at = ago(chat.minutesAgo)
-        store.push({ id: crypto.randomUUID(), title: title(chat.turns[0].user), createdAt: turns[0].at, updatedAt: at, turns })
+        store.push({ id: crypto.randomUUID(), title: title(chat.turns[0].user), createdAt: turns[0].at, updatedAt: at, turns, emailId: null })
       }
       newestFirst()
       return
@@ -99,14 +101,14 @@ export function createMockConversations(deps: MockConversationsDeps) {
     const second = zh() ? '把推广邮件归档' : 'Archive the promotional emails'
     store.push(
       {
-        id: crypto.randomUUID(), title: title(second), createdAt: ago(60 * 26), updatedAt: ago(60 * 26),
+        id: crypto.randomUUID(), title: title(second), createdAt: ago(60 * 26), updatedAt: ago(60 * 26), emailId: null,
         turns: [
           { role: 'user', text: second, at: ago(60 * 26) },
           { role: 'assistant', text: zh() ? '已经归档了 2 封推广邮件。' : 'Archived 2 promotional emails.', tools: [archived], reasoning: [], confirmations: [asked], state: 'completed', finishedReason: 'stop', error: null, at: ago(60 * 26) },
         ],
       },
       {
-        id: crypto.randomUUID(), title: title(first), createdAt: ago(60 * 5), updatedAt: ago(60 * 5),
+        id: crypto.randomUUID(), title: title(first), createdAt: ago(60 * 5), updatedAt: ago(60 * 5), emailId: null,
         turns: [
           { role: 'user', text: first, at: ago(60 * 5) },
           {
@@ -125,8 +127,9 @@ export function createMockConversations(deps: MockConversationsDeps) {
     newestFirst()
   }
 
-  const summary = ({ id, title: name, updatedAt, turns }: Stored) => ({
+  const summary = ({ id, title: name, updatedAt, turns, emailId }: Stored) => ({
     id, title: name, updatedAt, messageCount: turns.filter((turn) => turn.role === 'user').length,
+    ...(emailId ? { emailId } : {}),
   })
 
   async function save(runId: string) {
@@ -156,7 +159,7 @@ export function createMockConversations(deps: MockConversationsDeps) {
     seed()
     let conversation = store.find((item) => item.id === snapshot.conversationId)
     if (!conversation) {
-      conversation = { id: snapshot.conversationId, title: title(run.message), createdAt: at, updatedAt: at, turns: [] }
+      conversation = { id: snapshot.conversationId, title: title(run.message), createdAt: at, updatedAt: at, turns: [], emailId: run.scopeEmailId }
       store.push(conversation)
     }
     conversation.turns.push(user, reply)
@@ -180,7 +183,10 @@ export function createMockConversations(deps: MockConversationsDeps) {
     /** A chat run that started; `request` is what the interface sent. */
     begin(request: StartRun, snapshot: RunSnapshot) {
       if (request.kind.type !== 'chat' || snapshot.state !== 'running') return
-      tracked.set(snapshot.runId, { message: request.kind.message.trim(), conversationId: snapshot.conversationId, offsets: new Map(), asked: new Map(), answers: new Map(), length: 0 })
+      tracked.set(snapshot.runId, {
+        message: request.kind.message.trim(), conversationId: snapshot.conversationId, offsets: new Map(), asked: new Map(), answers: new Map(), length: 0,
+        scopeEmailId: request.kind.scopeEmailId ?? null,
+      })
     },
     /** The user answered a question of a run. */
     answered(runId: string, requestId: string, approved: boolean) {
