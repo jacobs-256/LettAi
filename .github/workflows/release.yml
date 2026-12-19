@@ -45,7 +45,7 @@ jobs:
       - name: Every recorded version agrees (and the tag names it)
         run: |
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            bun scripts/check-version.mjs --release --tag "$GITHUB_REF_NAME"
+            bun scripts/check-version.mjs --tag "$GITHUB_REF_NAME"
           else
             bun scripts/check-version.mjs
           fi
@@ -80,25 +80,6 @@ jobs:
         run: |
           version=$(bun -e 'console.log(JSON.parse(require("fs").readFileSync("package.json","utf8")).version)')
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Release notes from CHANGELOG.md
-        if: github.ref_type == 'tag'
-        run: bun scripts/release-notes.mjs "${{ steps.meta.outputs.version }}" > release-notes.md
-      - uses: actions/upload-artifact@v4
-        if: github.ref_type == 'tag'
-        with:
-          name: release-notes
-          path: release-notes.md
-          if-no-files-found: error
-          retention-days: 7
-      # The updater manifest takes its notes from this same file (§4).
-      - uses: actions/upload-artifact@v4
-        if: github.ref_type == 'tag'
-        with:
-          name: changelog
-          path: CHANGELOG.md
-          if-no-files-found: error
-          retention-days: 7
-
   build:
     name: Build (${{ matrix.name }})
     needs: verify
@@ -283,12 +264,6 @@ jobs:
           pattern: bundle-*
           merge-multiple: true
           path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-notes
-      - uses: actions/download-artifact@v4
-        with:
-          name: changelog
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
@@ -302,7 +277,6 @@ jobs:
             --base-url "https://github.com/$GH_REPO/releases/download/$TAG" \
             --pub-date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --release-notes release-body.md \
-            --notes CHANGELOG.md \
             --out dist/latest.json
           cat dist/latest.json
       - name: Checksums

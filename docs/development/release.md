@@ -7,14 +7,14 @@
 每次发布前按候选提交和[验证指引](validation.md)确认以下项目。实际结果记录在当次 PR 描述和 CI 运行记录，发版时在 Release 说明中概括已覆盖的平台、服务商与场景。
 
 - **对外说明**：中英文 README、产品范围与路线图应与实现一致，区分已有能力、已知限制和后续计划。尤其核对搜索覆盖范围、本地与服务器动作的区别，以及 MCP 的授权范围。
-- **发布说明与升级**：检查 `[Unreleased]` 是否涵盖面向用户的改动，并核对每条日志是否已附上对应 PR 的完整链接（有对应 PR 但遗漏的应在发版前或发版 PR 中补齐）。内部数据库升级及迁移版本只记在[数据库迁移清单](../architecture/database-migrations.md)。用户需要执行的升级步骤或注意的兼容性限制写进[升级指南](../guides/zh-CN/README.md#升级与数据保留)。跨版本升级前备份数据目录，确认账号、缓存、草稿、附件与发送记录保留。版本脚本只归并日志，升级路径需单独验证。
+- **发布说明与升级**：发行说明写在 GitHub Release 页面上，不写入仓库。内部数据库升级及迁移版本只记在[数据库迁移清单](../architecture/database-migrations.md)。用户需要执行的升级步骤或注意的兼容性限制写进[升级指南](../guides/zh-CN/README.md#升级与数据保留)。跨版本升级前备份数据目录，确认账号、缓存、草稿、附件与发送记录保留。升级路径需单独验证。
 - **自动检查**：候选提交通过 `bun run check`、Rust 格式 / Clippy / 测试及 CI。检查结果应对应实际准备发布的提交。
 - **正文边界专项验证**：修改正文 CSP、sandbox、自定义协议、链接拦截或升级 Tauri / Wry 时，按受影响行为和平台安排[专项原生验证](validation.md#body-native-validation)，记录验证方法、实际结果与未覆盖范围。普通前端和 Rust 检查不等同于真实引擎的隔离验证。
 - **安装包冒烟**：对草稿中的各平台安装包验证安装启动、登录、同步、阅读、搜索、写信发信与附件、删除撤销、本机归档、退出 / 后台运行，以及 MCP、自启动和本次变更。按平台、客户端和服务商记录范围，未覆盖项明确保留为限制；既有手测或容器启动证据不能替代候选安装包的验证。
 - **更新路径**：用带更新器的旧版验证升级后数据可用，检查默认自动下载、关闭开关后手动下载、立即重启与退出时安装。补齐取消、断网重试、缓存恢复和安装失败反馈，按相邻版本和跨度升级分别记录。检查方法见[更新器验证计划](../architecture/updater.md#10-验证计划)。
 - **安装说明**：按实际签名状态核对首次启动提示、安装包平台 / 架构、`SHA256SUMS.txt`、各平台更新包与 `.sig`、`latest.json`。更新包验签与操作系统代码签名是两件事。
 
-从预发布版转为正式版时，用 `bun run version:bump release --dry-run` 预览，再执行 `bun run version:bump release`；它会去掉预发布后缀，并将 `[Unreleased]` 归并为当日的小节。随后运行 `bun run version:check --release` 和 `bun run release:notes`，按下文流程合并发版 PR、打标签、验证草稿，最后发布。
+从预发布版转为正式版时，用 `bun run version:bump release --dry-run` 预览，再执行 `bun run version:bump release`；它只去掉预发布后缀，不写发行说明。随后运行 `bun run version:check`，按下文流程合并发版 PR、打标签、验证草稿，最后发布。
 
 ## 1. 版本规则
 
@@ -39,18 +39,9 @@
 
 **首次预发布的初始化**：只有从尚未发布的正式工程版本（如 `0.1.0`）切换为更低的预发布版本（如 `0.1.0-alpha.1`）时，才需要 `bun run version:set 0.1.0-alpha.1 --force`。已经处于 alpha / beta / rc 阶段时，用 `bun run version:bump pre` 递增，不重复初始化；可先加 `--dry-run` 预览。实际当前版本以根 `package.json` 和 `version:check` 为准。
 
-## 3. 更新日志
+## 3. 发行说明
 
-`CHANGELOG.md` 采用 Keep a Changelog 格式，是发布说明的唯一来源。
-
-- **普通 PR 禁止修改 `CHANGELOG.md`**：由 CI（`scripts/check-changelog-pr.mjs`）自动拦截，避免并发 PR 频繁冲突；确需单独修复历史日志错字时，可为 PR 加上 `changelog-fix` 标签豁免。
-- **发版 PR 统一汇总**：发版时运行 `bun run release:collect`（或使用项目内置的 `.agents/skills/release/SKILL.md`）收集上一个 `v*` 标签以来的提交与 PR，整理面向用户的中英双语条目写入 `## [Unreleased]`，再由 `bun run version:bump` 归并成版本小节。同一功能的多个 PR 可合并为一条精炼条目并列出全部 PR 链接。
-- 按以下固定顺序分到对应分类（没有内容的分类不写）：`### 🚀 Feature`（新功能）、`### ✨ Optimization`（行为不变的改进）、`### 🩹 Fixed`（缺陷修复）、`### 🔐 Security`（HTML 隔离、凭证、权限、代理等加固）、`### 🔄 Changed`（不兼容的行为、数据格式、配置变化与移除的功能）。每条以 `- ` 开头，`bun run version:check --release` 会校验分类标题、顺序、中英 ` / ` 分隔符与末尾完整 PR 链接。
-- 条目写给用户看，一行一句；测试、CI、重构、文档等内部改动不写。在自托管 `server` 尚未正式发布前，`bun run release:collect` 会将只改动未发布宿主（`server/`、Docker / compose 文件）的提交标记为 `[unreleased-host-only]`（JSON 字段 `unreleasedHostOnly: true`），这类内部提交**不得写入面向桌面用户的 `CHANGELOG.md`**。结尾带 PR 的完整链接，例如 `([#25](https://github.com/jacobs-256/LettAi/pull/25))`：`#25` 这种简写在 Release 页面里会被 GitHub 自动链接，但在仓库的 `.md` 文件里不会，完整链接两处都可点击。
-- **预发布版**不新增小节，发布说明取自 `[Unreleased]`，并自动加上“预发布版本”提示。
-- **正式版**：`version:bump` / `version:set` 把 `[Unreleased]` 归并为 `## [x.y.z] - 日期`、留下新的空 `[Unreleased]` 并更新底部对比链接。`[Unreleased]` 为空会被拒绝；确需跳过用 `--no-changelog`。
-- 发布说明末尾追加 `.github/release-install-notes.md`（安装说明：macOS 已签名并公证，Windows 未签名与钥匙串过渡提示）。内容随签名状态调整，见第 9 节。
-- `bun run version:check --release` 检查日志是否可发布；`bun run release:notes [版本]` 可本地预览将要发布的说明。
+仓库不保存发行说明，流水线也不检查 `CHANGELOG.md` 能不能生成说明。发布时把说明写在 GitHub Release 页面上。应用内更新对话框用的就是这一页的正文；正文为空时，更新对话框显示没有说明。
 
 ## 4. 发布即推送：Pre-release 标记是开关
 
@@ -58,22 +49,22 @@
 
 - **不勾 Pre-release 直接发布 = 推送给所有已经装了带更新器版本的用户**，与版本号里有没有 `alpha` / `beta` / `rc` 无关。开启自动更新的客户端会后台下载，随后提醒重启或在正常退出时安装；发布前必须按此实际影响验证草稿。
 - **想发一个不推送的测试版**：勾上 Pre-release 再发布。之后要让它推送，编辑 Release 取消 Pre-release 即可（Latest 随之指向它）。
-- 发布说明开头的“预发布版本”提示仍按后缀显示，和推不推送是两件事。
+- 是否在 Release 正文里写预发布提示由维护者决定，和推不推送是两件事。
 - 更新器只在远端版本 SemVer **高于**当前版本时提示，所以不会降级（`0.2.0-rc.1 < 0.2.0`）；装了 rc 的用户会正常收到正式版。
 - **撤回一个坏版本**：在 Release 页面把它改回 Pre-release（或改回草稿）。Latest 回到上一个版本；客户端在后续成功检查时清理或替换被撤回的目标，跨进程复用缓存也要先核对新清单。已下载的运行中实例仍可能在下一次检查前退出并安装，因此不能把撤回当作即时阻止全部安装的保证；已经更新的用户不会被降级，需继续发布更高版本号的修复版。不要删除已发布的标签。
 - 已发布的 `v0.1.0-alpha.1`、`v0.1.0-alpha.2` 发布时还没有内置更新器公钥，**永远不会自动更新**；用过它们的用户要手动安装第一个带更新器的版本（`v0.1.0-alpha.2` 之后的那个）。
 
 ## 5. 每次发版的步骤
 
-1. **确认 main 的 CI 是绿的**（合并发版 PR 时 main 最新提交的 `CI result` 已通过，合并后才能只跑轻量检查），运行 `bun run release:collect` 收集上一个版本标签以来的提交与 PR（或直接使用 `release` skill）。
+1. **确认 main 的 CI 是绿的**（合并发版 PR 时 main 最新提交的 `CI result` 已通过，合并后才能只跑轻量检查）。
 2. **新建发版分支**：`git switch main && git pull --ff-only && git switch -c release/vX.Y.Z`。
-3. **汇总日志并改版本**：将整理好的中英双语条目写入 `CHANGELOG.md` 的 `## [Unreleased]` 下，先 `bun run version:bump … --dry-run` 看结果，再去掉 `--dry-run` 执行。
-4. **检查**：`git diff`（应只有版本文件和 `CHANGELOG.md`）；`bun run version:check --release`、`bun run version:test`。发版 PR 只要保持这种改动，CI 就只跑这两项轻量检查（见下文“发版 PR 的 CI”）。
+3. **改版本**：先 `bun run version:bump … --dry-run` 看结果，再去掉 `--dry-run` 执行。版本脚本不写发行说明。
+4. **检查**：`git diff`（应只有版本文件）；`bun run version:check`、`bun run version:test`。发版 PR 只要保持这种改动，CI 就只跑这两项轻量检查（见下文“发版 PR 的 CI”）。
 5. **提交并开 PR**：`git commit -am "chore(release): vX.Y.Z"`，推送、等 CI 通过、合并。
 6. **等 `main` 的 CI 通过后打标签**（必须是合并后的 main，不是 PR 分支）：合并前 `main` 的 CI 已通过时，合并提交在 `main` 上同样只跑轻量检查，约一分钟即可打标签；否则会跑全量 CI，需要等更久。都以 `CI result` 变绿为准。提前推送的标签会被发版工作流拒绝，CI 通过后在 Actions 页重跑该次运行即可。
    ```sh
    git switch main && git pull --ff-only
-   bun run version:check --release     # 仍然通过
+   bun run version:check
    git tag -a vX.Y.Z -m "LettAi X.Y.Z"
    git push origin vX.Y.Z
    ```
@@ -86,7 +77,7 @@
 
 ### 发版 PR 的 CI
 
-CI 的变更检测把 PR 分成三类：只改文档（含用户指南）、发版、其他改动。文档由 `scripts/check-change-scope.mjs` 判定，同样使用基准提交上的版本；只改文档时跳过前端和 Rust 检查。发版 PR 的判定由 `scripts/check-release-pr.mjs` 完成（使用基准分支上的版本，PR 不能改变自己的判定方式）：改动的文件只能是版本文件和 `CHANGELOG.md`，版本必须升高，且每个版本文件都必须与在基准提交上运行 `version:bump` / `version:set` 写出的内容一字不差；`Cargo.lock` 中只允许 LettAi 自身成员的版本变化。满足时只运行 `Release PR checks`（`version:check --release` 与 `version:test`），前端检查跳过；任何其他改动或判定出错都按普通改动跑前端与仓库门禁。PR 和推送到 `main` 都不编译 Rust，安装包只在推送 `v*` 标签时由发版工作流编译。详见[验证指引](validation.md#持续集成)。
+CI 的变更检测把 PR 分成三类：只改文档（含用户指南）、发版、其他改动。文档由 `scripts/check-change-scope.mjs` 判定，同样使用基准提交上的版本；只改文档时跳过前端和 Rust 检查。发版 PR 的判定由 `scripts/check-release-pr.mjs` 完成（使用基准分支上的版本，PR 不能改变自己的判定方式）：改动的文件只能是版本文件和 `CHANGELOG.md`，版本必须升高，且每个版本文件都必须与在基准提交上运行 `version:bump` / `version:set` 写出的内容一字不差；`Cargo.lock` 中只允许 LettAi 自身成员的版本变化。满足时只运行 `Release PR checks`（`version:check` 与 `version:test`），前端检查跳过；任何其他改动或判定出错都按普通改动跑前端与仓库门禁。PR 和推送到 `main` 都不编译 Rust，安装包只在推送 `v*` 标签时由发版工作流编译。详见[验证指引](validation.md#持续集成)。
 
 推送到 `main` 时，只有同时满足以下条件才按发版处理、只跑上述轻量检查：推送前的 `main` 提交在 `main` 上的 `CI result` 最近一次全部为成功；从该提交到本次推送的全部改动按同一脚本（取自推送前的提交）判定为发版。这时代码与一个已通过全量检查的提交完全相同，只有版本号和日志不同，重复跑全量检查没有意义；安装包的编译仍由发版工作流完成，当前只打 macOS Apple Silicon 与 Windows x64。推送前的提交 CI 未完成、失败、被取消、查询出错，或推送中含其他改动时，一律跑全量检查。`main` 上只改文档的推送仍跑全量检查。发版工作流在构建前核对标签提交的 `CI result` 已通过。
 
@@ -97,16 +88,16 @@ CI 的变更检测把 PR 分成三类：只改文档（含用户指南）、发�
 当前不构建 Intel Mac、Windows ARM 和 Linux 安装包，`latest.json` 也不列出这些平台，所以这些系统上的旧版本不会被这次更新推到一个不存在的安装包。
 
 - **触发**：推送 `v*` 标签；或在 Actions 页手动 `Run workflow`（只构建、产物留在该次运行里 7 天，不创建 Release，用来调试工作流）。
-- **verify**：标签必须等于仓库版本（`v` + `package.json` 的 `version`）；`CHANGELOG.md` 必须可发布；标签指向的提交必须是 `main` 的祖先，且该提交在 `main` 上的 `CI result` 必须已经通过（发版提交在 `main` 上的判定规则见上文“发版 PR 的 CI”）。版本后缀只决定发布说明中的预发布提示，不设置 GitHub 的 Pre-release 标记。
+- **verify**：标签必须等于仓库版本（`v` + `package.json` 的 `version`）。不检查发行说明。标签指向的提交必须是 `main` 的祖先，且该提交在 `main` 上的 `CI result` 必须已经通过（发版提交在 `main` 上的判定规则见上文“发版 PR 的 CI”）。版本后缀不设置 GitHub 的 Pre-release 标记。
 - **build**：macOS arm64（`macos-26`）与 Windows x64（`windows-2025`），都在 GitHub 的 `release` 环境里运行。`bun run tauri build` 生成 `.dmg` 和 `-setup.exe`，并在 `bundle.createUpdaterArtifacts` 打开时额外生成可自更新的包（macOS `.app.tar.gz`、Windows NSIS `-setup.exe`）与各自的 `.sig`。macOS 包必须用 SDK 26 或更新版本构建：macOS 26 起，用旧 SDK 构建的应用会进入兼容模式，红绿灯的大小和位置与标题栏布局不符。构建后由 `scripts/check-macos-sdk.sh` 用 `otool` 检查 `.app` 内每个可执行文件的 SDK 版本；未知或低于 26 均失败；本地开发构建使用本机的 Xcode 或命令行工具，版本可能与 CI 不同。Windows 构建后由 `scripts/check-windows-binaries.mjs` 读取主程序与 MCP sidecar 的 PE 头，确认 CPU 类型是 x64（`0x8664`；NSIS 安装程序外壳本身始终是 x86，不在检查范围）。收集时统一改为 `LettAi_<版本>_<平台><扩展名>`，例如 `LettAi_<版本>_macos-arm64.app.tar.gz` 与 `LettAi_<版本>_windows-x64-setup.exe`。任一平台失败即整体失败。
-- **upload**：仅标签触发，两份安装包都成功后，用 `scripts/updater-manifest.mjs` 生成 `latest.json`（缺 `darwin-aarch64` 或 `windows-x86_64` 就直接失败，不发出不完整的清单）。其中的更新说明直接复制该 Release 的正文；正文为空时才用 `CHANGELOG.md` 里该版本的小节。再生成 `SHA256SUMS.txt`，然后用 `gh release upload --clobber` 把这些文件上传到该标签已有的 Release。没有这个 Release 就失败。
+- **upload**：仅标签触发，两份安装包都成功后，用 `scripts/updater-manifest.mjs` 生成 `latest.json`（缺 `darwin-aarch64` 或 `windows-x86_64` 就直接失败，不发出不完整的清单）。其中的更新说明直接复制该 Release 的正文；正文为空时，`latest.json` 不带说明。再生成 `SHA256SUMS.txt`，然后用 `gh release upload --clobber` 把这些文件上传到该标签已有的 Release。没有这个 Release 就失败。
 
 在 main 上手动触发 Release 工作流，核对两份安装包及签名产物后再打标签。`release` 环境只允许 main 和 `v*` 标签。
 
 ## 7. 出问题时
 
 - **构建失败**：修复走新的 PR。签名失败时会报 `TAURI_SIGNING_PRIVATE_KEY` 之类的错误：检查 `release` 环境的 secrets 是否还在，以及 `…_PASSWORD` 是否与私钥的密码一致。私钥丢失后，已安装用户无法再自动更新，只能发一个内置新公钥的过渡版本。删除标签后在新的 main 提交上重打同名标签：`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`，再按第 6 步重新打标签。已经发布的 Release 要换安装包时，重跑该标签的工作流，它会替换同名附件。
-- **想改发布说明并重新生成**：改 `CHANGELOG.md` 走 PR 合并，然后同上删标签重打（版本号未发布前可以这样做）。
+- **想改发布说明**：改 GitHub Release 页面上的正文。要让应用内更新对话框换成新正文，重跑该标签的发版工作流，它会按当时的正文重写 `latest.json`。
 - **已发布的版本有严重问题**：发一个新的补丁版，**不要复用版本号**，也不要移动已发布的标签。必要时优先把有问题的 Release 改回 Pre-release，或改回草稿 / 删除，让 GitHub 的 `latest` 回退到上一个版本。
 
 ## 8. 更新器签名

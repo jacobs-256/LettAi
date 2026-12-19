@@ -1,17 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { CHANGELOG_FILE, stampRelease } from "./lib/changelog.mjs";
 import {
   PRERELEASE_IDS,
   bumpVersion,
   checkVersions,
   compareVersions,
-  isPrerelease,
   parseVersion,
   planVersionWrite,
   repoRoot,
-  repositoryUrl,
 } from "./lib/version.mjs";
 
 const USAGE = `用法：
@@ -27,7 +24,7 @@ const USAGE = `用法：
 
 选项：
   --dry-run       只显示将要做的修改
-  --no-changelog  不改 CHANGELOG.md（正式版默认把 [Unreleased] 归并为带日期的小节）
+  --no-changelog  不改 CHANGELOG.md（默认也不改；本仓库不保存发行说明）
   --force         set 时允许不高于当前版本`;
 
 function fail(message) {
@@ -81,22 +78,7 @@ if (tagged.status === 0 && tagged.stdout.trim()) {
 }
 
 const files = planVersionWrite(repoRoot, next);
-let changelog = "未改动";
-if (isPrerelease(next)) {
-  changelog = "未改动（预发布版沿用 [Unreleased]）";
-} else if (!options.has("--no-changelog")) {
-  const now = new Date();
-  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, "0"))
-    .join("-");
-  try {
-    const text = readFileSync(resolve(repoRoot, CHANGELOG_FILE), "utf8");
-    files.set(CHANGELOG_FILE, stampRelease(text, next, date, repositoryUrl(repoRoot)));
-    changelog = `[Unreleased] 归并为 [${next}] - ${date}`;
-  } catch (error) {
-    fail(error.message);
-  }
-}
+const changelog = "未改动（发行说明写在 GitHub Release 页面，不写入仓库）";
 
 console.log(`${current.version} -> ${next}${options.has("--dry-run") ? "（dry run，未写入）" : ""}`);
 console.log(`文件：${[...files.keys()].join(", ")}`);

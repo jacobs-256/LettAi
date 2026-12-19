@@ -253,10 +253,7 @@ describe("a project on disk", () => {
 });
 
 describe("this repository", () => {
-  test("every recorded version agrees and release notes can be built", () => {
+  test("every recorded version agrees", () => {
     expect(checkVersions(repoRoot).ok).toBe(true);
-    // Notes for the recorded version exist whether it is a prerelease (built
-    // from [Unreleased]) or a stable one just folded into its own section.
-    expect(() => releaseNotes(repoRoot, checkVersions(repoRoot).version)).not.toThrow();
   });
 });
