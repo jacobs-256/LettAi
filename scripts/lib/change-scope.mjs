@@ -25,7 +25,7 @@ export function changeScope(files) {
  * platform anyway, and the tests run there after merging.
  */
 const PLATFORM =
-  /^(Cargo\.lock|rust-toolchain\.toml|package\.json|\.config\/nextest\.toml|\.github\/workflows\/ci\.yml)$|^(\.cargo\/|scripts\/(mcp-sidecar|install-linux-build-deps))/;
+  /^(Cargo\.lock|rust-toolchain\.toml|package\.json|\.config\/nextest\.toml|\.github\/workflows\/ci\.yml)$|^(\.cargo\/|scripts\/mcp-sidecar)/;
 
 /** Conditional compilation on the operating system: `cfg(windows)`, `cfg!(target_os = "macos")`, ... */
 const PLATFORM_CFG = /\bcfg!?\s*\([^)]*\b(windows|unix|target_os|target_family|target_arch|target_env)\b/;
@@ -53,7 +53,7 @@ const MOBILE_TS =
 
 /** Backend/host-only code paths that cannot affect the `frontend/` UI check suite. */
 const NON_FRONTEND_CODE =
-  /^(core\/|host-rpc\/|desktop\/|mcp-server\/|mcp-bridge\/|server\/|mobile-ffi\/|mobile\/|Dockerfile$|\.dockerignore$|compose(\.[^/]+)?\.ya?ml$|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|\.cargo\/|\.config\/nextest\.toml$|scripts\/lib\/(linux-builder\.Dockerfile|check-linux-elf\.py)$|scripts\/(mcp-sidecar|build-linux-installers|install-linux-build-deps|prepare-linux-appimage|check-linux-installers|check-linux-appimage|smoke-linux-appimage|test-windows-touchpad))/;
+  /^(core\/|host-rpc\/|desktop\/|mcp-server\/|mcp-bridge\/|server\/|mobile-ffi\/|mobile\/|Dockerfile$|\.dockerignore$|compose(\.[^/]+)?\.ya?ml$|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|\.cargo\/|\.config\/nextest\.toml$|scripts\/(mcp-sidecar|test-windows-touchpad))/;
 
 function isNonCode(file) {
   return DOCS.test(file);

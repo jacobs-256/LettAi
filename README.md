@@ -103,19 +103,15 @@ Published builds are on the [Releases](https://github.com/jacobs-256/LettAi/rele
 | Platform | File |
 | --- | --- |
 | macOS (Apple silicon) | `LettAi_<version>_macos-arm64.dmg` |
-| macOS (Intel) | `LettAi_<version>_macos-x64.dmg` |
 | Windows (x64) | `LettAi_<version>_windows-x64-setup.exe` |
-| Windows (ARM64) | `LettAi_<version>_windows-arm64-setup.exe` |
-| Linux (x64) | `.AppImage`, `.deb` or `.rpm` (`linux-x64`) |
-| Linux (ARM64) | `.AppImage`, `.deb` or `.rpm` (`linux-arm64`) |
 
-Check each release for available Windows ARM64 and Linux packages. Linux x64 and ARM64 packages require Ubuntu 22.04, Debian 12, Deepin 23, openKylin 2.0, or later (`glibc 2.35+`).
+Current releases include only these two installers. Intel Macs, Windows on ARM, and Linux are not published.
 
-The macOS build is signed with a Developer ID and notarized, so it opens normally after download. The Windows and Linux builds are not code-signed yet, so your system may block the first launch; the install notes in each release explain how to open them. The macOS, Windows and AppImage builds can update themselves from within the app. These builds have not been verified on every platform yet.
+The macOS build is signed with a Developer ID and notarized, so it opens normally after download. The Windows build is not code-signed yet, so Windows may block the first launch; the install notes in each release explain how to open it. Both builds can update themselves from within the app.
 
 ### Homebrew (macOS)
 
-Install the notarized macOS app with [Homebrew](https://brew.sh/) on Apple silicon or Intel:
+Install the notarized macOS app with [Homebrew](https://brew.sh/) on Apple silicon:
 
 ```sh
 brew install --cask lettai
@@ -152,7 +148,7 @@ Build the server from this repository to use LettAi in a browser. LettAi Server 
 | --- | --- | --- |
 | Mail, drafts & attachments | Local database & files (unencrypted cache) | No LettAi account, cloud relay, or telemetry |
 | Passwords & API keys | System keychain (Keychain / Credential Manager / Secret Service) | Never displayed back in the app |
-| Mail connections & updates | Your mail servers (including Microsoft identity `login.microsoftonline.com` and Microsoft Graph `graph.microsoft.com` over HTTPS for Outlook / Microsoft 365 browser sign-in, plus sync, send, on-demand reading, and optional recent inbox prefetch on desktop); GitHub first, then the CNB mirror if GitHub is unreachable (launch & hourly update checks; plus a handshake-only check to GitHub when you run the manual connectivity test in Network or Sync & Backup settings) | Application default and per-account / per-feature SOCKS5/HTTP proxy (no direct fallback); prefetch and auto-download can be disabled |
+| Mail connections & updates | Your mail servers (including Microsoft identity `login.microsoftonline.com` and Microsoft Graph `graph.microsoft.com` over HTTPS for Outlook / Microsoft 365 browser sign-in, plus sync, send, on-demand reading, and optional recent inbox prefetch on desktop); GitHub for launch and hourly update checks, plus a handshake-only check to GitHub when you run the manual connectivity test in Network or Sync & Backup settings | Application default and per-account / per-feature SOCKS5/HTTP proxy (no direct fallback); prefetch and auto-download can be disabled |
 | Remote images & avatars | External image hosts | Remote images ask first; avatar lookups are off by default |
 | OpenPGP key lookup | The address's own mail domain and keys.openpgp.org (the address looked up) | Only when you search; uses the chosen account's proxy |
 | Calendar subscription | The https address you enter | Only when you subscribe or refresh; the address and events stay on this computer |

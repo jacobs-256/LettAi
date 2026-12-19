@@ -109,15 +109,9 @@ jobs:
           # macOS 26 and later give apps the current window frame and traffic
           # lights only when they are built with SDK 26 or later; the default
           # Xcode on these images provides it, and a later step checks it.
+          # Current releases ship only these two installers.
           - { name: macos-arm64, os: macos-26 }
-          # Intel runner label: confirm it still exists when the matrix changes.
-          - { name: macos-x64, os: macos-26-intel }
           - { name: windows-x64, os: windows-2025 }
-          # A Windows 11 client on ARM64; builds natively for aarch64-pc-windows-msvc.
-          - { name: windows-arm64, os: windows-11-arm }
-          # Both Linux runners build natively inside an Ubuntu 22.04 (glibc 2.35) container.
-          - { name: linux-x64, os: ubuntu-24.04 }
-          - { name: linux-arm64, os: ubuntu-24.04-arm }
     runs-on: ${{ matrix.os }}
     # The updater signing key lives in this environment's secrets; a fork or a
     # pull request never reaches it.
@@ -128,18 +122,14 @@ jobs:
     # room for a slow queue rather than cutting a build that is still waiting.
     timeout-minutes: 90
     env:
-      APPIMAGE_EXTRACT_AND_RUN: "1"
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
-      # rustup reads rust-toolchain.toml and installs the pinned toolchain.
-      # Keep this on Linux too so Swatinem/rust-cache keys on a deterministic rustc -vV.
+      # rustup reads rust-toolchain.toml and installs the pinned toolchain so
+      # Swatinem/rust-cache keys on a deterministic rustc -vV.
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-        with:
-          # Separate Ubuntu 22.04 container builds from host Ubuntu 24.04 caches.
-          key: ${{ runner.os == 'Linux' && format('{0}-ubuntu-22.04', matrix.os) || matrix.os }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
@@ -148,12 +138,6 @@ jobs:
           # restores Bun to the other and setup-bun cannot find bun.exe.
           no-cache: ${{ runner.os == 'Windows' }}
       - run: bun install --frozen-lockfile
-        if: runner.os != 'Linux'
-      # bundle.targets in desktop/tauri.conf.json lists every format; each runner
-      # builds the ones it supports (dmg, nsis, deb + rpm + appimage).
-      - name: Build Linux installers
-        if: runner.os == 'Linux'
-        run: bash scripts/build-linux-installers.sh --release
       # Developer ID signing and notarization credentials. They live in the
       # release environment and are handed to the macOS build alone; the
       # certificate, its password and the App Store Connect key never reach
@@ -258,8 +242,7 @@ jobs:
         run: |
           mkdir dist-release
           find target/release/bundle -type f \
-            \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
-               -o -name '*.app.tar.gz' -o -name '*.sig' \) \
+            \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.app.tar.gz' -o -name '*.sig' \) \
             -exec cp -v {} dist-release/ \;
           # Name every asset after the operating system it installs on, so a
           # download is chosen by OS and architecture is only the suffix:
@@ -270,15 +253,6 @@ jobs:
             --platform "${{ matrix.name }}"
           ls -l dist-release
           test -n "$(ls dist-release)"
-      - name: Verify Linux installer architectures and GLIBC baseline
-        if: runner.os == 'Linux'
-        env:
-          PLATFORM: ${{ matrix.name }}
-          VERSION: ${{ needs.verify.outputs.version }}
-        run: |
-          asset="dist-release/LettAi_${VERSION}_${PLATFORM}"
-          bash scripts/build-linux-installers.sh --check "$PLATFORM" "$asset.deb" "$asset.rpm" "$asset.AppImage"
-          test -s "$asset.AppImage.sig"
 
       - uses: actions/upload-artifact@v4
         with:

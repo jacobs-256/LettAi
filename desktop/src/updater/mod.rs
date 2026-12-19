@@ -140,7 +140,7 @@ impl Inner {
         &mut self,
         manual: bool,
         now: Instant,
-    ) -> Option<(Update, u64, UpdateSource)> {
+    ) -> Option<(Update, u64)> {
         if manual {
             self.pending_manual = true;
         }
@@ -187,7 +187,7 @@ impl Inner {
             downloaded: 0,
             total: None,
         });
-        Some((update, self.generation, self.source))
+        Some((update, self.generation))
     }
 
     fn retry_deadline(&self) -> Option<Instant> {
@@ -312,8 +312,7 @@ pub(crate) fn settings_changed(app: &AppHandle, settings: &SettingsSnapshot) {
     let Some(state) = app.try_state::<UpdaterState>() else {
         return;
     };
-    // The About page no longer offers a source. GitHub is always preferred;
-    // CNB remains the automatic fallback inside the check itself.
+    // The About page no longer offers a source. Checks and downloads use GitHub only.
     if !state.lock().apply_settings(
         settings.revision,
         settings.settings.general.auto_update,
@@ -383,8 +382,8 @@ fn same_update(a: &Update, b: &Update) -> bool {
         && a.signature == b.signature
 }
 
-async fn check_with_fallback(app: &AppHandle, source: UpdateSource) -> Result<Option<Update>, ()> {
-    for endpoint in check_endpoints(source) {
+async fn check_with_fallback(app: &AppHandle) -> Result<Option<Update>, ()> {
+    for endpoint in check_endpoints() {
         let Ok(url) = tauri::Url::parse(endpoint) else {
             continue;
         };
@@ -426,7 +425,7 @@ where
 async fn run_check(app: &AppHandle, state: &UpdaterState, manual: bool) {
     initialize(app, state).await;
     refresh_settings(app).await;
-    let (generation, previous, source, cancel_rx) = {
+    let (generation, previous, cancel_rx) = {
         let mut inner = state.lock();
         let may_start = inner.state().may_check()
             || (inner.recheck_requested && matches!(inner.state(), UpdateState::Checking));
@@ -459,11 +458,11 @@ async fn run_check(app: &AppHandle, state: &UpdaterState, manual: bool) {
         {
             inner.state = Some(UpdateState::Checking);
         }
-        (inner.generation, previous, inner.source, cancel_rx)
+        (inner.generation, previous, cancel_rx)
     };
     emit(app, state);
     let Some(checked) = (tokio::select! {
-        result = check_with_fallback(app, source) => Some(result),
+        result = check_with_fallback(app) => Some(result),
         _ = cancel_rx => None,
     }) else {
         return;
@@ -616,13 +615,7 @@ enum DownloadResult {
     PausedForQuit,
 }
 
-async fn run_download(
-    app: AppHandle,
-    state: UpdaterState,
-    update: Update,
-    generation: u64,
-    source: UpdateSource,
-) {
+async fn run_download(app: AppHandle, state: UpdaterState, update: Update, generation: u64) {
     let version = update.version.clone();
     let details = release_details(&update);
     let cached = {
@@ -648,7 +641,7 @@ async fn run_download(
     let result = match cached {
         Some(cached) => DownloadResult::Completed(Box::new(update.clone()), cached.bytes),
         None => {
-            let candidates = download_candidates(source, update.download_url.as_str());
+            let candidates = download_candidates(update.download_url.as_str());
             let mut outcome = DownloadResult::Failed { retryable: false };
             let mut any_retryable = false;
             for (attempt_index, candidate_url) in candidates.into_iter().enumerate() {
@@ -813,7 +806,7 @@ fn start_download(app: &AppHandle, state: &UpdaterState, manual: bool) -> bool {
         return false;
     }
     let mut inner = state.lock();
-    let Some((update, generation, source)) = inner.begin_download(manual, Instant::now()) else {
+    let Some((update, generation)) = inner.begin_download(manual, Instant::now()) else {
         return false;
     };
     inner.download = Some(tauri::async_runtime::spawn(run_download(
@@ -821,7 +814,6 @@ fn start_download(app: &AppHandle, state: &UpdaterState, manual: bool) -> bool {
         state.clone(),
         update,
         generation,
-        source,
     )));
     true
 }

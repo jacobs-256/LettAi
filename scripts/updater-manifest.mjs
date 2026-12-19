@@ -1,8 +1,8 @@
 // Builds the `latest.json` the in-app updater reads (docs/architecture/updater.md §4).
 //
-// One entry per desktop platform the release supports. Every one is required: a
-// manifest missing a platform would silently strand those users on an old
-// version, so a missing bundle fails the release instead.
+// One entry per installer this release ships. Every one is required: a
+// manifest missing a shipped platform would silently strand those users on an
+// old version, so a missing bundle fails the release instead.
 //
 // Usage (the release workflow calls it):
 //   bun scripts/updater-manifest.mjs --version 0.2.0 --dir dist \
@@ -16,11 +16,7 @@ import { releaseAssetName } from "./release-assets.mjs";
 /** The Tauri manifest key and the published bundle it selects. */
 export const PLATFORMS = [
   { key: "darwin-aarch64", platform: "macos-arm64", extension: ".app.tar.gz" },
-  { key: "darwin-x86_64", platform: "macos-x64", extension: ".app.tar.gz" },
   { key: "windows-x86_64", platform: "windows-x64", extension: "-setup.exe" },
-  { key: "windows-aarch64", platform: "windows-arm64", extension: "-setup.exe" },
-  { key: "linux-x86_64", platform: "linux-x64", extension: ".AppImage" },
-  { key: "linux-aarch64", platform: "linux-arm64", extension: ".AppImage" },
 ];
 
 export class MissingPlatforms extends Error {

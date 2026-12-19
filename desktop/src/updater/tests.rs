@@ -91,7 +91,7 @@ fn switching_off_cancels_automatic_work_but_preserves_manual_downloads() {
     let now = Instant::now();
     for manual in [false, true] {
         let mut inner = available();
-        let (_, generation, _) = inner.begin_download(manual, now).unwrap();
+        let (_, generation) = inner.begin_download(manual, now).unwrap();
         assert!(inner.apply_settings(2, false, UpdateSource::Github, now));
         if manual {
             assert_eq!(inner.generation, generation);
@@ -169,7 +169,7 @@ fn a_due_retry_waits_for_an_inflight_check_without_reusing_an_expired_timer() {
 fn a_cancelled_generation_cannot_be_reused_and_manual_retry_gets_a_new_generation() {
     let mut inner = available();
     let now = Instant::now();
-    let (_, cancelled_generation, _) = inner.begin_download(false, now).unwrap();
+    let (_, cancelled_generation) = inner.begin_download(false, now).unwrap();
     inner.cancel_download(true);
     assert_ne!(inner.generation, cancelled_generation);
     assert!(inner.automatic.is_paused("2.0.0"));
@@ -184,7 +184,7 @@ fn a_cancelled_generation_cannot_be_reused_and_manual_retry_gets_a_new_generatio
             .is_none()
     );
 
-    let (_, retry_generation, _) = inner.begin_download(true, now).unwrap();
+    let (_, retry_generation) = inner.begin_download(true, now).unwrap();
     assert!(retry_generation > cancelled_generation);
     assert!(!inner.automatic.is_paused("2.0.0"));
     assert!(inner.download_manual);
@@ -292,7 +292,7 @@ fn explicit_download_waits_for_the_check_and_cannot_be_consumed_as_automatic_wor
 fn an_explicit_download_promotes_an_existing_automatic_transfer_without_restarting_it() {
     let mut inner = available();
     let now = Instant::now();
-    let (_, generation, _) = inner.begin_download(false, now).unwrap();
+    let (_, generation) = inner.begin_download(false, now).unwrap();
     assert!(!inner.download_manual);
     assert!(
         inner.begin_download(true, now).is_none(),
@@ -368,8 +368,8 @@ fn switching_update_source_cancels_active_download_resets_retry_and_rechecks() {
     let mut inner = available();
     inner.schedule = Some(CheckSchedule::new(start));
     inner.automatic.failed(start, true);
-    let (_, generation, source) = inner.begin_download(true, start).unwrap();
-    assert_eq!(source, UpdateSource::Github);
+    let (_, generation) = inner.begin_download(true, start).unwrap();
+    assert_eq!(inner.source, UpdateSource::Github);
     assert!(matches!(inner.state(), UpdateState::Downloading { .. }));
 
     let switch_at = start + Duration::from_secs(1);
@@ -426,7 +426,7 @@ fn switching_update_source_during_install_failure_retry_preserves_install_failur
     let start = Instant::now();
     let mut inner = available();
     inner.install_failure = Some("2.0.0".into());
-    let (_, generation, _) = inner.begin_download(true, start).unwrap();
+    let (_, generation) = inner.begin_download(true, start).unwrap();
     assert!(matches!(inner.state(), UpdateState::Downloading { .. }));
 
     assert!(inner.apply_settings(2, true, UpdateSource::Cnb, start + Duration::from_secs(1)));
@@ -441,10 +441,10 @@ fn switching_update_source_during_install_failure_retry_preserves_install_failur
             details: Some(_),
         } if v == "2.0.0"
     ));
-    let (_, _, retry_source) = inner
+    inner
         .begin_download(true, start + Duration::from_secs(2))
         .unwrap();
-    assert_eq!(retry_source, UpdateSource::Cnb);
+    assert_eq!(inner.source, UpdateSource::Cnb);
 }
 
 #[tokio::test]

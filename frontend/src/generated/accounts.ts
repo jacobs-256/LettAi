@@ -742,7 +742,11 @@ export type DayActivity = {
 /**
  * RFC 3339 UTC; the requested day start, normalized.
  */
- start: string, received: number, sent: number, };
+start: string, received: number,
+/**
+ * Messages in the unified Sent view during the same interval.
+ */
+sent: number, };
 
 export type OverviewContact = {
 /**
@@ -1204,8 +1208,8 @@ export type GeneralSettings = { language: LanguagePreference,
  */
 autoUpdate: boolean,
 /**
- * Kept for older settings files. The desktop updater always prefers GitHub
- * and falls back to CNB; the About page no longer changes this field.
+ * Kept for older settings files. The desktop updater uses GitHub only;
+ * the About page no longer changes this field.
  */
 updateSource: UpdateSource,
 /**

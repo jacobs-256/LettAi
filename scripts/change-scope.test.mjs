@@ -37,7 +37,6 @@ describe("platformScope", () => {
     ["nextest settings", [".config/nextest.toml"], "", true],
     ["CI workflow", [".github/workflows/ci.yml"], "", true],
     ["scripts", ["package.json"], "", true],
-    ["the Linux build dependencies", ["scripts/install-linux-build-deps.sh"], "", true],
     ["a nested package manifest", ["frontend/package.json"], "", false],
     ["an added platform branch", ["core/src/net/a.rs"], "+#[cfg(windows)]\n+fn pipe() {}", true],
     ["a change next to a platform attribute", ["desktop/src/tray.rs"], ' #[cfg(target_os = "macos")]\n-fn a() {}\n+fn b() {}', true],
@@ -83,11 +82,6 @@ describe("hostScopes", () => {
     [
       "desktop-only",
       ["desktop/src/main.rs"],
-      { frontend: false, rust: true, desktopMatrix: true, mobileIos: false, mobileTs: false, serverDocker: false },
-    ],
-    [
-      "Linux installer builder script and Dockerfile",
-      ["scripts/build-linux-installers.sh", "scripts/lib/linux-builder.Dockerfile"],
       { frontend: false, rust: true, desktopMatrix: true, mobileIos: false, mobileTs: false, serverDocker: false },
     ],
     [
