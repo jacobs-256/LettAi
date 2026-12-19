@@ -37,7 +37,7 @@ import { useSharedAssistantChat } from '@/features/ai/assistant-chat-context'
 import { useAssistantUsable } from '@/features/ai/use-assistant-usable'
 import { NowChatShell } from './now-chat'
 import { useNowSummary } from './use-now-summary'
-import { suppressed } from './modules/arrange'
+import { ANCHORED_ID, suppressed } from './modules/arrange'
 import { visibleTodayEvents } from './today-events'
 import { TodaySchedule } from './today-schedule'
 import { OVERVIEW_CODES } from './modules/codes'
@@ -62,7 +62,6 @@ const PREFERRED_SPAN: Record<NowModuleId, number> = {
   inbox: 6,
   cleanup: 6,
   activity: 12,
-  tags: 6,
 }
 
 const SPAN_CLASS: Record<number, string> = {
@@ -161,8 +160,9 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
   }
   const showAiPrompt = Boolean(onConnectAi && assistantEnabled && !assistant.usable && !aiPromptDismissed)
   const chatOn = chat !== null && assistant.usable
-  // Recomputed when the day clock passes midnight; the key changes with it.
-  const weekStartsOn = settings.data?.settings.appearance.weekStartsOn ?? 'monday'
+  // Sunday through Saturday, the same week the calendar shows. Not the message
+  // list's first day of the week. Recomputed when the day clock passes midnight.
+  const weekStartsOn = 'sunday' as const
   const starts = dayStarts(now, weekStartsOn)
   const profileScoped = accountIds != null
   const scopeKey = JSON.stringify(accountIds ?? null)
@@ -356,8 +356,8 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
     if (module.hasContent(moduleData)) visibleModules.push(module)
   }
   // Activity sits under the greeting at full width, outside the paired rows.
-  const activity = visibleModules.find((module) => module.id === 'activity')
-  const layoutModules = visibleModules.filter((module) => module.id !== 'activity')
+  const activity = visibleModules.find((module) => module.id === ANCHORED_ID)
+  const layoutModules = visibleModules.filter((module) => module.id !== ANCHORED_ID)
   const spans = moduleSpans(layoutModules)
   const blocks: ReactNode[] = []
   let errorRendered = false

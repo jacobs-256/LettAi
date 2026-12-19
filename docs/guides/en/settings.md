@@ -12,7 +12,7 @@ Under **Settings → Appearance**:
 - **Theme and accent color**: follow your system theme or pick light/dark mode, and choose a custom accent color.
 - **Message list**: switch between **Split view** and **Single pane**, toggle **Group by date**, pick the **First day of the week**, adjust **List density** (Compact / Default / Comfortable), toggle **Show dividers**, set **Message preview lines**, and choose whether multi-account views identify each mailbox by name, a leading color bar, or a small account icon.
 - **Fonts and sizes**: interface text (interface font size `14`–`20 px` and interface font) and message text (message font size `12`–`20 px` and message font) are configured separately, use sensible defaults out of the box, and can each be reset in one click. Open **Interface font** or **Message font** to search and pick any installed family, or go back to **Default font**. If the font list cannot be read, you can still type family names, separated by commas.
-- **Now**: bring back hidden sections, or switch to a fixed order and drag sections where you want them.
+- **Now**: bring back hidden sections, or switch to a fixed order and drag sections where you want them. Recent activity stays under the greeting and is only shown or hidden, not dragged.
 - **Local tags**: under **Settings → Mail → Tags**, create tags, edit their names and colors, delete tags (without deleting mail), and reorder them for the sidebar by dragging or using the arrow buttons.
 
 ## Notifications and unread badge
@@ -105,7 +105,7 @@ To send encrypted or signed mail, see [Writing mail](writing.md#encrypting-and-s
 
 ## Keyboard shortcuts
 
-When you are not typing in a text box in the main window, press `?` anytime to see every shortcut:
+When you are not typing in a text box in the main window, press `?` or choose **Help → Keyboard Shortcuts** to open the full list:
 
 | Shortcut | Action |
 | --- | --- |
@@ -130,5 +130,5 @@ When you are not typing in a text box in the main window, press `?` anytime to s
 | `?` | Show all shortcuts |
 
 :::tip
-If you use voice input or assistive tools and want to avoid accidental presses, turn off single-key shortcuts under **Settings → Keyboard shortcuts**. Shortcuts with `Cmd/Ctrl` and `Esc` keep working.
+If you use voice input or assistive tools and want to avoid accidental presses, turn off single-key shortcuts under **Settings → General**. Shortcuts with `Cmd/Ctrl` and `Esc` keep working. With single-key shortcuts off, `?` no longer opens the list; **Help → Keyboard Shortcuts** still does, and marks the single keys as off.
 :::

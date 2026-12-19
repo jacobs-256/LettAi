@@ -41,8 +41,8 @@ export function TagWeekView({ tags, onOpenTag }: {
 }) {
   const slices = pieSlices(tags)
   return (
-    <div className="flex items-start gap-4 px-3">
-      <svg viewBox="0 0 100 100" className="size-28 shrink-0" aria-hidden>
+    <div className="flex min-w-0 items-start gap-3">
+      <svg viewBox="0 0 100 100" className="size-16 shrink-0" aria-hidden>
         {slices.map(({ tag, start, end, color }) => {
           const path = wedge(start, end)
           return path
@@ -69,7 +69,7 @@ export function TagWeekView({ tags, onOpenTag }: {
             )
         })}
       </svg>
-      <ul className="flex min-w-0 flex-1 flex-col">
+      <ul className="flex min-w-0 flex-col">
         {slices.map(({ tag, color }) => (
           <li key={tag.id}>
             <button
@@ -78,7 +78,7 @@ export function TagWeekView({ tags, onOpenTag }: {
               className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-sm outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-              <span className="min-w-0 flex-1 truncate font-medium">{tag.name}</span>
+              <span className="min-w-0 truncate font-medium">{tag.name}</span>
               <span className="shrink-0 tabular-nums text-muted-foreground">{t('now:tagWeekCount', { count: tag.count })}</span>
             </button>
           </li>

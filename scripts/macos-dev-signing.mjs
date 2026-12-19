@@ -207,6 +207,7 @@ export function developmentAppPlist(usagePlist) {
     ["CFBundleInfoDictionaryVersion", "6.0"],
     ["CFBundleVersion", "1"],
     ["CFBundleShortVersionString", "1"],
+    ["CFBundleIconFile", "icon.icns"],
   ].map(([key, value]) => `  <key>${key}</key>\n  <string>${value}</string>`).join("\n");
   const plist = usagePlist.replace("<dict>", `<dict>\n${keys}`);
   if (plist === usagePlist) throw new Error("Development app Info.plist could not be assembled.");
@@ -232,6 +233,7 @@ export function installDevelopmentApp(binary, directory = signingDirectory()) {
   const executable = path.join(macos, "lettai-desktop");
   refuseUnsafe(executable);
   writeFileSync(path.join(app, "Contents", "Info.plist"), developmentAppPlist(readFileSync(usagePlistPath, "utf8")), { mode: 0o644 });
+  installDevelopmentIcon(app);
   copyFileSync(binary, executable);
   chmodSync(executable, 0o755);
   const bridge = path.join(parent, "lettai-mcp");
@@ -244,4 +246,16 @@ export function installDevelopmentApp(binary, directory = signingDirectory()) {
   signDevelopmentBinary(executable, directory);
   signDevelopmentBinary(app, directory);
   return executable;
+}
+
+const developmentIconPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "../desktop/icons/icon.icns");
+
+/** The Dock and notification banners take the icon from the bundle, not the binary. */
+export function installDevelopmentIcon(app, iconSource = developmentIconPath) {
+  const resources = path.join(app, "Contents", "Resources");
+  mkdirSync(resources, { recursive: true, mode: 0o755 });
+  const icon = path.join(resources, "icon.icns");
+  refuseUnsafe(icon);
+  copyFileSync(iconSource, icon);
+  chmodSync(icon, 0o644);
 }

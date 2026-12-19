@@ -5,10 +5,12 @@ import { dateGroupBoundaries } from '@/features/mail/date-groups'
 /**
  * The overview's `dayStarts`: local midnights from the start of last week
  * through today. The first seven are the previous calendar week; the rest are
- * this week so far. Built from the local calendar date, so a day with a
- * daylight-saving change is 23 or 25 hours long.
+ * this week so far. The Now page's week starts on Sunday, the same as the
+ * calendar, and does not follow the message list's first day of the week.
+ * Built from the local calendar date, so a day with a daylight-saving change
+ * is 23 or 25 hours long.
  */
-export function dayStarts(now: Date, weekStartsOn: WeekStartsOn = 'monday'): string[] {
+export function dayStarts(now: Date, weekStartsOn: WeekStartsOn = 'sunday'): string[] {
   const { lastWeek, today } = dateGroupBoundaries(now, weekStartsOn)
   const starts: string[] = []
   const cursor = new Date(lastWeek)
@@ -20,7 +22,7 @@ export function dayStarts(now: Date, weekStartsOn: WeekStartsOn = 'monday'): str
 }
 
 /** The seven local days of the current week, future days included with no mail. */
-export function thisWeekChart(days: DayActivity[], now: Date, weekStartsOn: WeekStartsOn = 'monday'): DayActivity[] {
+export function thisWeekChart(days: DayActivity[], now: Date, weekStartsOn: WeekStartsOn = 'sunday'): DayActivity[] {
   const { thisWeek } = dateGroupBoundaries(now, weekStartsOn)
   const key = (time: number) => {
     const date = new Date(time)

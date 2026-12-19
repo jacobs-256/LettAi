@@ -13,7 +13,7 @@
 
 - 应用以 GitHub **Latest Release** 为唯一发布权威。检查与下载只请求 **GitHub**（`https://github.com/jacobs-256/LettAi/releases/latest/download/latest.json`），没有第二台镜像。所有发布页与项目链接均固定指向 GitHub。GitHub 的 Latest 是最近一个非草稿、非 pre-release 的 Release，按 Release 所基于提交的时间排序。
 - 因此规则只有一条：**发布时不勾 Pre-release = 推送给所有用户**，与版本后缀（`alpha`、`beta`、`rc`）无关。想发一个不推送的测试版，就勾上 Pre-release。
-- 发版工作流**不再按后缀自动勾 Pre-release**，草稿默认是普通 Release，由维护者在发布时决定。发布说明开头的“预发布版本”提示仍按后缀显示。
+- 发版工作流只把安装包、签名和 `latest.json` 上传到维护者已经建好的 Release，不创建 Release，也**不按后缀自动勾 Pre-release**。维护者自己发布，并在发布时决定是否勾选。发布说明开头的“预发布版本”提示仍按后缀显示。
 - 更新器只在远端版本按 SemVer **高于**当前版本时提示，所以不会降级；`0.2.0-rc.1 < 0.2.0`，装了 rc 的用户会正常收到正式版。
 - **撤回**：发出的版本有严重问题时，把它改回 Pre-release、退回草稿或删除，GitHub Latest 回到上一个版本；后续成功检查时更新目标或移除已撤回的待安装包。已经完成下载的运行中实例可能在下一次检查前退出并安装，因此撤回不保证即时阻止所有安装；已更新的用户不会被降级，仍需发更高版本号的修复版。
 - 只维护一条版本线，总在最新 `main` 上打标签，Latest 总会指向最新版本。以后若给旧版本线补发修复，发布时用 `make_latest=false`。

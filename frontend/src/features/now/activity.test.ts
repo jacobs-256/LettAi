@@ -6,12 +6,12 @@ import { useMinuteClock } from './visit'
 
 describe('day starts', () => {
   it('runs from the start of last week through today', () => {
-    // Saturday 14 Nov 2026. A Monday week starts this week on the 9th and last week on the 2nd.
+    // Saturday 14 Nov 2026. A Sunday week starts this week on the 8th and last week on the 1st.
     const now = new Date(2026, 10, 14, 15, 30)
     const starts = dayStarts(now).map((start) => new Date(start))
-    expect(starts).toHaveLength(13)
-    expect(starts[0]).toEqual(new Date(2026, 10, 2))
-    expect(starts[7]).toEqual(new Date(2026, 10, 9))
+    expect(starts).toHaveLength(14)
+    expect(starts[0]).toEqual(new Date(2026, 10, 1))
+    expect(starts[7]).toEqual(new Date(2026, 10, 8))
     expect(starts.at(-1)).toEqual(new Date(2026, 10, 14))
     for (const [index, start] of starts.entries()) {
       expect([start.getHours(), start.getMinutes()]).toEqual([0, 0])
@@ -19,18 +19,18 @@ describe('day starts', () => {
     }
   })
 
-  it('follows the configured first day of the week', () => {
+  it('can still start on another weekday when asked', () => {
     const now = new Date(2026, 10, 14, 15, 30)
-    const starts = dayStarts(now, 'sunday').map((start) => new Date(start))
-    expect(starts[0]).toEqual(new Date(2026, 10, 1))
-    expect(starts[7]).toEqual(new Date(2026, 10, 8))
+    const starts = dayStarts(now, 'monday').map((start) => new Date(start))
+    expect(starts[0]).toEqual(new Date(2026, 10, 2))
+    expect(starts[7]).toEqual(new Date(2026, 10, 9))
     expect(starts.at(-1)).toEqual(new Date(2026, 10, 14))
   })
 
   it('crosses the turn of a month and a year', () => {
-    // Sunday 3 Jan 2027. Last Monday is 21 Dec 2026.
+    // Sunday 3 Jan 2027 is itself the start of a Sunday week. Last week starts 27 Dec 2026.
     const starts = dayStarts(new Date(2027, 0, 3, 8)).map((start) => new Date(start))
-    expect(starts[0]).toEqual(new Date(2026, 11, 21))
+    expect(starts[0]).toEqual(new Date(2026, 11, 27))
     expect(starts.at(-1)).toEqual(new Date(2027, 0, 3))
   })
 

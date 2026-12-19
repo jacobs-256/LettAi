@@ -1,13 +1,13 @@
 name: Release
 
-# Pushing a `vX.Y.Z[-alpha|beta|rc.N]` tag builds the installers and leaves a DRAFT
-# GitHub Release; a person publishes it after trying the installers. Publishing it
-# as a normal Release is what ships it to the in-app updater: the app reads the
-# Latest release's `latest.json`, and the version suffix only changes the notes.
+# Pushing a `vX.Y.Z[-alpha|beta|rc.N]` tag builds the installers and uploads them
+# onto the GitHub Release for that tag. A person creates and publishes that
+# Release first. The workflow never creates, deletes, or edits it, and it does
+# replace files that are already attached. A normal published Release is what
+# ships to the in-app updater: the app reads the Latest release's `latest.json`.
 # Tick "Pre-release" to publish without pushing the update.
 # "Run workflow" (workflow_dispatch) builds the same installers from any branch and
-# keeps them as run artifacts only. It never creates a release, so the workflow can
-# be debugged without burning a version.
+# keeps them as run artifacts only. It does not upload to a Release.
 # Steps for maintainers: docs/development/release.md
 on:
   push:
@@ -261,10 +261,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Only on a tag, and only after every platform built: a failed platform leaves no
-  # half-filled draft behind.
+  # Only on a tag, and only after every platform built. The Release itself is
+  # created by a person; this job only attaches the built files.
   release:
-    name: Draft release
+    name: Upload release
     needs: [verify, build]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
@@ -307,22 +307,13 @@ jobs:
           cd dist
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - name: Create the draft release
+      - name: Upload to the existing release
         run: |
           set -euo pipefail
-          # Never `--prerelease` on its own: whether this Release reaches existing
-          # installations is the maintainer's choice at publish time. The
-          # "预发布版本" notice in the notes still follows the version suffix.
-          # A re-run replaces its own earlier draft (the tag stays), but a published
-          # release is never overwritten.
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
-              echo "::error::Release $TAG is already published; refusing to overwrite it."
-              exit 1
-            fi
-            gh release delete "$TAG" --yes
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG does not exist. Create it on the Releases page first. This workflow only uploads the built files."
+            exit 1
           fi
-          gh release create "$TAG" dist/* \
-            --draft --verify-tag \
-            --title "LettAi $VERSION" \
-            --notes-file release-notes.md
+          # Replace files from an earlier run. Do not change the title, notes,
+          # draft state, or Pre-release mark the maintainer already chose.
+          gh release upload "$TAG" dist/* --clobber

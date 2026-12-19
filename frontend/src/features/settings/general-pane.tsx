@@ -39,9 +39,14 @@ export function GeneralPane({ client }: { client: LettaiClient }) {
           onChange={(startupView) => update.mutate({ startupView })}
         />
       </SettingsRow>
+      <SettingsRow label={t('singleKeyShortcuts')} description={t('singleKeyShortcutsHint')} htmlFor="general.singleKeyShortcuts">
+        <Switch id="general.singleKeyShortcuts" checked={settings.data?.settings.general.singleKeyShortcuts ?? true}
+          disabled={!settings.data}
+          onCheckedChange={(singleKeyShortcuts) => update.mutate({ singleKeyShortcuts })} />
+      </SettingsRow>
       {settings.isError && <ErrorNotice message={t('readFailed')} detail={errorText(settings.error)} actionLabel={t('retry')}
         onAction={() => void settings.refetch()} actionDisabled={settings.isFetching} />}
-      <SettingsSaveError update={update} fields={['language', 'startupView']} />
+      <SettingsSaveError update={update} fields={['language', 'startupView', 'singleKeyShortcuts']} />
     </SettingsGroup>
     {supports('autostart') && <AutostartSettings client={client} />}
     {supports('defaultMailClient') && <DefaultMailSettings client={client} />}

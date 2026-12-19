@@ -106,7 +106,7 @@ export function NowAmbient({
       className={cn(
         'pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-300 ease-out [contain:strict] motion-reduce:transition-none',
         !reduced && 'now-ambient-enter',
-        dimmed && 'opacity-25',
+        dimmed ? 'opacity-25' : 'opacity-70',
       )}
     >
       {/* Outgoing scene during a smooth cross-fade; unmounted once the swap ends. */}

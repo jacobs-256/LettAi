@@ -121,6 +121,21 @@ describe('general window behavior settings', () => {
     await waitFor(() => expect(releaseSwitch).toBeChecked())
   })
 
+  it('turns single-key shortcuts off and back on from General', async () => {
+    const { client } = show()
+    const toggle = await screen.findByRole('switch', { name: '单键快捷键' })
+    await waitFor(() => expect(toggle).not.toBeDisabled())
+    expect(toggle).toBeChecked()
+    expect(screen.getByText(/E 归档、S 加星标/)).toBeInTheDocument()
+    await userEvent.click(toggle)
+    await waitFor(() => expect(client.updateSettings).toHaveBeenLastCalledWith({ general: { language: 'zh-CN', autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: false, startupView: 'inbox', downloadDirectory: null, askDownloadLocation: true } }))
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    await waitFor(() => expect(toggle).not.toBeDisabled())
+    await userEvent.click(toggle)
+    await waitFor(() => expect(client.updateSettings).toHaveBeenLastCalledWith({ general: expect.objectContaining({ singleKeyShortcuts: true, startupView: 'inbox' }) }))
+    await waitFor(() => expect(toggle).toBeChecked())
+  })
+
   it('hides the autostart group on a browser host', async () => {
     show({}, false)
     await screen.findByRole('combobox', { name: '语言' })

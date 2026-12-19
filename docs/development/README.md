@@ -106,7 +106,7 @@ git diff --check
 
 `bun run tauri dev`、`bun run desktop:dev` 和 `bun run desktop:dev:isolated` 在 macOS 上自动使用固定的本机开发签名身份。首次启动时，`scripts/macos-dev-signing.mjs` 生成自签名代码签名证书和独立的签名钥匙串，保存在 `~/Library/Application Support/LettAi/development-signing`；以后在不同工作树和清理构建目录后继续复用。无需 Developer ID，签名私钥不进入仓库。
 
-`scripts/tauri.mjs` 通过 Cargo runner 在每次 debug 构建完成后签名、验证，再启动桌面程序，包括 Tauri watch 自动重编译后的启动。runner 的 shell 脚本签名后把程序放进 `target/debug/LettAi Dev.app`，再用 `exec` 换成包内的可执行文件，使 Tauri 在重编译和退出时能直接管理应用进程。macOS 只把带 Info.plist 的应用包记入日历等隐私权限；直接运行裸二进制时，系统设置里的日历列表会一直是空的。代码身份要求同时绑定 `app.lettai.desktop.dev` 和固定证书指纹，因此二进制内容变化后仍具有相同的钥匙串访问身份。首次使用已有 vault 时可能需要授权一次；钥匙串已解锁且授权已保存、签名证书不变时，后续重新构建可以继续使用这份授权。该身份仅用于开发代码签名，不会改变 Tauri 的应用 identifier、数据目录或凭证 service；日常开发和智能体调试仍建议通过 `bun run desktop:dev:isolated` 启动。
+`scripts/tauri.mjs` 通过 Cargo runner 在每次 debug 构建完成后签名、验证，再启动桌面程序，包括 Tauri watch 自动重编译后的启动。runner 的 shell 脚本签名后把程序放进 `target/debug/LettAi Dev.app`，再用 `exec` 换成包内的可执行文件，使 Tauri 在重编译和退出时能直接管理应用进程。macOS 只把带 Info.plist 的应用包记入日历等隐私权限；直接运行裸二进制时，系统设置里的日历列表会一直是空的。应用包带上 `icon.icns`，程序坞和通知横幅才显示 LettAi 图标，而不是系统占位图。代码身份要求同时绑定 `app.lettai.desktop.dev` 和固定证书指纹，因此二进制内容变化后仍具有相同的钥匙串访问身份。首次使用已有 vault 时可能需要授权一次；钥匙串已解锁且授权已保存、签名证书不变时，后续重新构建可以继续使用这份授权。该身份仅用于开发代码签名，不会改变 Tauri 的应用 identifier、数据目录或凭证 service；日常开发和智能体调试仍建议通过 `bun run desktop:dev:isolated` 启动。
 
 macOS 的启动入口转发 `SIGINT` / `SIGTERM` 到独立的子进程组；直接启动和隔离入口均支持智能体在没有终端时停止整个开发会话，包含桌面应用、Cargo 和 Vite。
 

@@ -172,11 +172,11 @@ describe('Now page', () => {
     )
     const view = render(makePage([account.id]))
     await loaded()
-    expect(await screen.findByRole('region', { name: '本周的标签' })).toBeInTheDocument()
+    expect(await screen.findByRole('group', { name: '本周的标签' })).toBeInTheDocument()
     view.rerender(makePage([]))
-    expect(screen.queryByRole('region', { name: '本周的标签' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '本周的标签' })).not.toBeInTheDocument()
     await act(async () => resolveNext(empty))
-    expect(screen.queryByRole('region', { name: '本周的标签' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '本周的标签' })).not.toBeInTheDocument()
   })
 
   it('greets without a name when the sending account has none', async () => {
@@ -316,11 +316,12 @@ describe('Now page', () => {
         ],
       },
     })
-    const section = await screen.findByRole('region', { name: '本周的标签' })
+    const section = await screen.findByRole('region', { name: '近况' })
     expect(section).toHaveClass('xl:col-span-12')
-    expect(within(section).getByRole('button', { name: /待回复/ })).toHaveTextContent('4 封')
-    expect(within(section).getByRole('button', { name: /收据/ })).toHaveTextContent('1 封')
-    await userEvent.click(within(section).getByRole('button', { name: /待回复/ }))
+    const tags = within(section).getByRole('group', { name: '本周的标签' })
+    expect(within(tags).getByRole('button', { name: /待回复/ })).toHaveTextContent('4 封')
+    expect(within(tags).getByRole('button', { name: /收据/ })).toHaveTextContent('1 封')
+    await userEvent.click(within(tags).getByRole('button', { name: /待回复/ }))
     expect(onSelectMailbox).toHaveBeenCalledWith({ kind: 'tag', tagId: 't1' })
   })
 
@@ -331,7 +332,7 @@ describe('Now page', () => {
       const section = await screen.findByRole('region', { name: '近况' })
       const chart = within(section).getByRole('group', { name: '本周每天收到的邮件' })
       const columns = within(chart).getAllByRole('img')
-      const week = thisWeekChart(activity.days, new Date(), 'monday')
+      const week = thisWeekChart(activity.days, new Date(), 'sunday')
       expect(columns).toHaveLength(7)
       const todayIndex = week.findIndex((day) => new Date(day.start).toDateString() === new Date().toDateString())
       const today = columns[todayIndex]

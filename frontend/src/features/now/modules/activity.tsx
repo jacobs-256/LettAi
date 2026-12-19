@@ -8,6 +8,10 @@ function hasActivity(activity: OverviewActivity | undefined): activity is Overvi
     && (activity.days.some((day) => day.received > 0) || activity.sentLastWeek + activity.sentPreviousWeek > 0)
 }
 
+function tagSignature(tags: { id: string; count: number }[]): string {
+  return tags.map((tag) => `${tag.id}:${tag.count}`).join(',')
+}
+
 /** In the evening, on a Monday's first visit, or with nothing new in the inbox, a look back is in place. */
 export const EVENING_HOUR = 18
 
@@ -24,11 +28,22 @@ export const activityModule: NowModule = {
   fromOverview: true,
   title: () => t('now:recent'),
   score: (context) => (lookBackFits(context) ? 230 : 100),
-  signature: ({ activity }) => activity
-    ? [...activity.days.map((day) => day.received), activity.sentLastWeek, activity.sentPreviousWeek, activity.today.received, activity.today.unread].join('|')
-    : '',
-  hasContent: ({ activity }) => hasActivity(activity),
-  render: ({ data, now, weekStartsOn, language, mode, contactAccountId, actions }) => data.activity && (
-    <ActivityView activity={data.activity} now={now} weekStartsOn={weekStartsOn} language={language} mode={mode} contactAccountId={contactAccountId} onOpenContact={actions.onOpenContact} />
+  signature: ({ activity, tagWeek }) => [
+    activity ? [...activity.days.map((day) => day.received), activity.sentLastWeek, activity.sentPreviousWeek, activity.today.received, activity.today.unread].join('|') : '',
+    tagSignature(tagWeek),
+  ].filter(Boolean).join(';'),
+  hasContent: ({ activity, tagWeek }) => hasActivity(activity) || tagWeek.length > 0,
+  render: ({ data, now, weekStartsOn, language, mode, contactAccountId, actions }) => (hasActivity(data.activity) || data.tagWeek.length > 0) && (
+    <ActivityView
+      activity={hasActivity(data.activity) ? data.activity : undefined}
+      tags={data.tagWeek}
+      now={now}
+      weekStartsOn={weekStartsOn}
+      language={language}
+      mode={mode}
+      contactAccountId={contactAccountId}
+      onOpenContact={actions.onOpenContact}
+      onOpenTag={(tagId) => actions.onSelectMailbox({ kind: 'tag', tagId })}
+    />
   ),
 }

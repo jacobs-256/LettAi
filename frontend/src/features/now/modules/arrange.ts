@@ -2,8 +2,14 @@ import type { NowSettings } from '@/generated/accounts'
 import type { Snoozed } from './snooze'
 import type { NowContext, NowData, NowModule, NowModuleId } from './types'
 
-/** The module that stays first and ignores the fixed order. */
+/** The module that stays first among the arranged rows and ignores the fixed order. */
 export const PINNED_ID: NowModuleId = 'attention'
+
+/**
+ * Drawn under the greeting at full width, outside the arranged rows
+ * (now-page.md 4.3). Settings can hide it, but it is not part of the order.
+ */
+export const ANCHORED_ID: NowModuleId = 'activity'
 
 /**
  * The fixed order of the ids a registry knows: the user's order first (ids
