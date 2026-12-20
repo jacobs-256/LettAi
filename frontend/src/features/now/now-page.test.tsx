@@ -139,13 +139,13 @@ describe('Now page', () => {
     const mail = { emailId: 'm1', accountId: account.id, subject: '内部周知', sender: 'jacobs', note: '暂不对外' }
     const { onSelectMailbox, onOpenEmail } = setup({
       prepare: (client) => {
-        const previous = client.getSettings.getMockImplementation()!
-        client.getSettings.mockImplementation(async () => {
+        const previous = vi.mocked(client.getSettings).getMockImplementation()!
+        vi.mocked(client.getSettings).mockImplementation(async () => {
           const snapshot = await previous()
           snapshot.settings.assistant.periodDigest.enabled = true
           return snapshot
         })
-        client.periodDigestsList.mockResolvedValue({
+        vi.mocked(client.periodDigestsList).mockResolvedValue({
           items: [{
             id: 'd1',
             cadence: 'weekly',

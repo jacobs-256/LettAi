@@ -12,11 +12,11 @@ import { cn } from '@/lib/utils'
 
 const DIGESTS_KEY = ['period-digests'] as const
 
-const CADENCE_LABEL: Record<PeriodDigestCadence, string> = {
+const CADENCE_LABEL = {
   daily: 'mail:digestDaily',
   weekly: 'mail:digestWeekly',
   monthly: 'mail:digestMonthly',
-}
+} as const satisfies Record<PeriodDigestCadence, string>
 
 function parseStamp(value: string) {
   const date = new Date(value)
