@@ -538,6 +538,24 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         required_tables: &["calendar_event_hides"],
         sql: include_str!("migrations/0081_calendar_event_hides.sql"),
     },
+    Migration {
+        version: 82,
+        description: "local retention skips for mail this device chose not to keep",
+        required_tables: &["local_retention_skips"],
+        sql: include_str!("migrations/0082_local_retention_skips.sql"),
+    },
+    Migration {
+        version: 83,
+        description: "saved period mail summaries",
+        required_tables: &["period_digests", "period_digest_mails"],
+        sql: include_str!("migrations/0083_period_digests.sql"),
+    },
+    Migration {
+        version: 84,
+        description: "period summary sections for separate subjects",
+        required_tables: &["period_digests", "period_digest_mails"],
+        sql: include_str!("migrations/0084_period_digest_sections.sql"),
+    },
 ];
 
 pub(crate) fn checksum(sql: &str) -> String {

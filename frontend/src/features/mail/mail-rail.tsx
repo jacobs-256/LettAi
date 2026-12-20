@@ -13,6 +13,7 @@ import {
   Mail01Icon,
   MailUpload01Icon,
   MoreHorizontalIcon,
+  Note01Icon,
   PencilEdit02Icon,
   SentIcon,
   Settings01Icon,
@@ -119,7 +120,7 @@ function flatten(nodes: FolderNode[], depth = 0): { node: FolderNode; depth: num
  * 更多 and each account open a menu rather than a tree, so the rail stays one
  * column wide.
  */
-export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailbox, onSelect, onOpenAccounts, onOpenSettings, settingsOpen = false, accountsOpen = false, onCompose, draftCount, outboxCount, showBlocked = false, onRefresh, onChangeAccountColor, client, onFoldersChanged, onMarkScopeRead, tags = [] }: Omit<MailSidebarProps, 'loading'>) {
+export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailbox, onSelect, onOpenAccounts, onOpenSettings, settingsOpen = false, accountsOpen = false, onCompose, draftCount, outboxCount, showBlocked = false, showDigest = false, onRefresh, onChangeAccountColor, client, onFoldersChanged, onMarkScopeRead, tags = [] }: Omit<MailSidebarProps, 'loading'>) {
   useTranslation()
   const [prevScopeKey, setPrevScopeKey] = useState(profileScopeKey)
   const [swapPhase, setSwapPhase] = useState<'a' | 'b' | null>(null)
@@ -150,6 +151,7 @@ export function MailRail({ profileScopeKey, accounts, folders, syncStates, mailb
       <div className="mt-3 flex flex-col items-center gap-1">
         <RailItem icon={SunriseIcon} label={t('mail:nowView')} active={highlighted?.kind === 'now'} onClick={choose({ kind: 'now' })} />
         <RailItem icon={Calendar03Icon} label={t('mail:calendarView')} active={highlighted?.kind === 'calendar'} onClick={choose({ kind: 'calendar' })} />
+        {showDigest && <RailItem icon={Note01Icon} label={t('mail:digestView')} active={highlighted?.kind === 'digest'} onClick={choose({ kind: 'digest' })} />}
         {onMarkScopeRead ? (
           <FolderContextMenu
             label={t('mail:inbox')}

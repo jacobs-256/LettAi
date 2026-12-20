@@ -136,11 +136,7 @@ impl Inner {
         true
     }
 
-    fn begin_download(
-        &mut self,
-        manual: bool,
-        now: Instant,
-    ) -> Option<(Update, u64)> {
+    fn begin_download(&mut self, manual: bool, now: Instant) -> Option<(Update, u64)> {
         if manual {
             self.pending_manual = true;
         }

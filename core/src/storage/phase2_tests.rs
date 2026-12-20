@@ -320,7 +320,7 @@ fn local_origin_folders_never_enter_sync_or_backfill_and_survive_replace_folders
         .unwrap();
     service.finish_backfill(&inbox_target, false).unwrap();
     assert_eq!(
-        service.load_older_folder(&local_archive, 30).unwrap(),
+        service.load_older_folder(&local_archive, 30, None).unwrap(),
         (account.id.clone(), false)
     );
     assert!(

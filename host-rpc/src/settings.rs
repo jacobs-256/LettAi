@@ -75,6 +75,7 @@ pub async fn apply_settings_patch<C: HostRpcContext>(
     let mut prefetch_started = false;
     if changes_mail {
         let window = snapshot.settings.mail.sync_window;
+        let retention = snapshot.settings.mail.local_retention;
         let mark_read_on_archive_or_delete = snapshot.settings.mail.mark_read_on_archive_or_delete;
         let unread_counts_main_list_only = snapshot.settings.mail.unread_counts_main_list_only;
         let auto_bodies = snapshot.settings.mail.auto_download_bodies;
@@ -87,6 +88,7 @@ pub async fn apply_settings_patch<C: HostRpcContext>(
                 let auto_started =
                     core.set_auto_download(auto_bodies, auto_attachments, revision)?;
                 let _ = core.set_sync_window(window);
+                let _ = core.set_local_retention(retention);
                 Ok(auto_started)
             })
             .await

@@ -27,6 +27,7 @@ mod conversations;
 mod email_summary;
 mod history;
 mod mail_text;
+mod period_digest;
 mod policy;
 mod prompt;
 mod runs;
@@ -54,6 +55,7 @@ use crate::{
     tools::Tools,
 };
 use conversations::Conversations;
+pub use period_digest::{PeriodDigest, PeriodDigestList, PeriodDigestMail, PeriodDigestSection};
 use runs::Runs;
 use summary::SummaryCache;
 pub use types::{
@@ -190,6 +192,11 @@ impl Assistant {
             .core
             .runtime_handle()
             .spawn(async move { auto_tag::run(worker, auto_tag_rx).await });
+        let digest = Arc::downgrade(&inner);
+        inner
+            .core
+            .runtime_handle()
+            .spawn(async move { period_digest::run(digest).await });
         Self { inner }
     }
 
@@ -813,6 +820,11 @@ impl Assistant {
                 created_at: found.created_at,
             })
         }))
+    }
+
+    /// Saved day, week, and month summaries, newest period first.
+    pub async fn list_period_digests(&self) -> Result<period_digest::PeriodDigestList, AppError> {
+        period_digest::list(&self.inner).await
     }
 
     /// Deletes every kept email summary and returns how many there were.

@@ -25,6 +25,7 @@ import type {
   BodyDownloadProgress,
   CachedEmailActionItems,
   CachedEmailSummary,
+  PeriodDigestList,
   ComposeAssistState,
   ComposeTask,
   ConnectionInput,
@@ -76,6 +77,7 @@ import type {
   MailCategory,
   MailOverview,
   MailOverviewQuery,
+  MailStorageUsage,
   MailStateChanged,
   MailTag,
   MailRule,
@@ -354,6 +356,7 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
     // --- Emails & Flags ---
     listEmails: (query: EmailListQuery) => call<EmailPage>('emails_list', { query }),
     getMailOverview: (query: MailOverviewQuery) => call<MailOverview>('emails_overview', { query }),
+    mailStorageUsage: () => call<MailStorageUsage>('mail_storage_usage', {}),
     schedulesWindow: (range: { start: string, end: string }) => call<ScheduleWindow>('schedules_window', { request: range }),
     schedulesSaveEvent: (request: SaveScheduleEvent) => call<ScheduleWindow['events'][number]>('schedules_save_event', { request }),
     schedulesDeleteEvent: (id: string) => call<void>('schedules_delete_event', { id }),
@@ -666,6 +669,7 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
         timeZone ? { emailId, timeZone } : { emailId },
       ),
     assistantClearEmailSummaries: () => call<number>('assistant_clear_email_summaries'),
+    periodDigestsList: () => call<PeriodDigestList>('assistant_list_period_digests'),
     composeAssistState: () => call<ComposeAssistState>('compose_assist_state'),
     composeAssistGrantConsent: () => call<AiConsent>('compose_assist_grant_consent'),
     composeAssistStart: (draftId: string, task: ComposeTask) =>

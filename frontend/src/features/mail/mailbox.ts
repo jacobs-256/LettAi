@@ -11,6 +11,7 @@ import type { Folder, FolderRole, MailTag } from '@/generated/accounts'
 export type Mailbox =
   | { kind: 'now' }
   | { kind: 'calendar' }
+  | { kind: 'digest' }
   | { kind: 'unified'; role: FolderRole }
   | { kind: 'folder'; folder: Folder }
   | { kind: 'unread'; accountId?: string | null }
@@ -73,6 +74,7 @@ export function mailboxTitle(mailbox: Mailbox, tags?: readonly MailTag[]) {
   switch (mailbox.kind) {
     case 'now': return t('mail:nowView')
     case 'calendar': return t('mail:calendarView')
+    case 'digest': return t('mail:digestView')
     case 'unified': return ROLE_LABELS[mailbox.role] ?? UNIFIED_TITLES[mailbox.role]
     case 'folder': return folderLabel(mailbox.folder)
     case 'unread': return t('mail:allUnread')

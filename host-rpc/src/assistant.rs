@@ -172,6 +172,13 @@ pub(crate) async fn dispatch<C: HostRpcContext>(
             }
             .await,
         ),
+        "assistant_list_period_digests" => Some(
+            async {
+                let _: EmptyArgs = parse_args(payload)?;
+                to_json(ctx.assistant()?.list_period_digests().await?)
+            }
+            .await,
+        ),
         _ => None,
     }
 }

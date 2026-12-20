@@ -119,7 +119,17 @@ fn store_with(
         capped,
         without_recipients,
     };
-    store_snapshot(&mut f.service, &f.target, &cursor, &snapshot, None, f.now).unwrap()
+    store_snapshot(
+        &mut f.service,
+        &f.target,
+        &cursor,
+        &snapshot,
+        None,
+        f.now,
+        None,
+        &cursor.window_start,
+    )
+    .unwrap()
 }
 
 pub(crate) fn emails(f: &Fixture) -> Vec<crate::mail::EmailSummary> {

@@ -75,6 +75,7 @@ desktop_rpc_commands!(
     emails_list,
     emails_save_to_local,
     emails_overview,
+    mail_storage_usage,
     emails_get,
     emails_get_conversation,
     emails_fetch_body,

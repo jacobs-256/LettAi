@@ -281,6 +281,10 @@ pub enum DiagnosticEvent {
     AutoTagFailed {
         code: crate::ErrorCode,
     },
+    /// A scheduled period summary failed. No mail text or ids.
+    PeriodDigestFailed {
+        code: crate::ErrorCode,
+    },
 }
 
 /// Interface areas that report their own render failures. Names only, so a

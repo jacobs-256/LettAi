@@ -88,6 +88,17 @@ describe('local folders settings', () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
+  it('shows downloaded mail usage and how long it stays on this device', async () => {
+    const client = testClient([localAccount])
+    client.listFolders.mockResolvedValue([trash])
+    client.mailStorageUsage.mockResolvedValue({ totalBytes: 2048, accounts: [{ accountId: 'local', bytes: 2048 }] })
+    render(<LocalFoldersPane client={client} />)
+    expect(await screen.findByText('占用空间')).toBeInTheDocument()
+    expect(await screen.findByText('Local Folders')).toBeInTheDocument()
+    expect(screen.getAllByText('2 KB')).toHaveLength(2)
+    expect(screen.getByRole('combobox', { name: '保留时间' })).toHaveTextContent('所有')
+  })
+
   it('leaves the structural Trash alone', async () => {
     setup([trash, archive])
     const row = (await screen.findByText('已删除')).closest('li') as HTMLElement

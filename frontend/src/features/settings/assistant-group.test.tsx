@@ -73,6 +73,7 @@ describe('AI settings: assistant', () => {
     expect(screen.getByRole('checkbox', { name: '工作邮箱' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('textbox', { name: '自定义指令' })).toBeDisabled()
     expect(screen.getByRole('switch', { name: '自动为新邮件打标签' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('switch', { name: '自动总结邮件' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('switch', { name: '启用助手' })).toBeEnabled()
   })
 
@@ -84,6 +85,15 @@ describe('AI settings: assistant', () => {
     expect(tagging).toBeEnabled()
     await userEvent.click(tagging)
     await waitFor(() => expect(lastAssistantPatch(client)).toMatchObject({ autoTag: true }))
+  })
+
+  it('shows the period and the time only after automatic summaries are on', async () => {
+    const { client } = await setup()
+    expect(screen.queryByRole('combobox', { name: '总结周期' })).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('switch', { name: '自动总结邮件' }))
+    await waitFor(() => expect(lastAssistantPatch(client)).toMatchObject({ periodDigest: expect.objectContaining({ enabled: true, cadence: 'daily', time: '08:00' }) }))
+    expect(await screen.findByRole('combobox', { name: '总结周期' })).toBeInTheDocument()
+    expect(screen.getByLabelText('总结时间')).toHaveValue('08:00')
   })
 
   it('follows the default model, or saves a preset for a connection', async () => {

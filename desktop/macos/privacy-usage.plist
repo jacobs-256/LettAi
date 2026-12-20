@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Embedded into the dev binary. Keep these strings identical to desktop/Info.plist. -->
+  <!-- Copied into the dev app bundle Info.plist. Keep these strings identical to desktop/Info.plist. -->
   <key>NSCalendarsWriteOnlyAccessUsageDescription</key>
   <string>LettAi uses write-only calendar access to save events you explicitly confirm from your emails into Apple Calendar, without reading your existing events.</string>
   <key>NSCalendarsUsageDescription</key>

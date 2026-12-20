@@ -36,6 +36,8 @@ export const mailKeys = {
   conversation: (anchorId: string) => [...mailKeys.conversations(), anchorId] as const,
   /** The Now page's summary; refetched with the folder tree after a sync round or a state change. */
   overviews: () => [...mailKeys.all, 'overview'] as const,
+  /** Downloaded mail and attachment bytes on this device. */
+  storageUsage: () => [...mailKeys.all, 'storage-usage'] as const,
   overview: (since: string | null, dayStarts: string[] = []) => [...mailKeys.overviews(), since, dayStarts] as const,
 }
 

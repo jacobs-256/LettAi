@@ -19,12 +19,92 @@ import { LocalFolderDialog } from '@/features/mail/local-folder-dialog'
 import { ROLE_ICONS } from '@/features/mail/sidebar-shared'
 import { loadMailTree } from '@/features/mail/mail-tree'
 import { exportLocalFolder, importIntoLocalFolder } from '@/features/mail/local-folder-actions'
-import type { Folder } from '@/generated/accounts'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { formatSize } from '@/features/mail/format'
+import type { Account, Folder, LocalRetention } from '@/generated/accounts'
 import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
-import { SettingsGroup, SettingsLoadError, SettingsPage } from './settings-layout'
+import { SettingsGroup, SettingsLoadError, SettingsPage, SettingsRow, SettingsSaveError } from './settings-layout'
+import { useSettings, useUpdateMailSettings } from './settings-queries'
+
+const LOCAL_RETENTIONS = ['week1', 'month1', 'month3', 'month6', 'year1', 'year3', 'all'] as const satisfies readonly LocalRetention[]
 
 type Listed = { folder: Folder; depth: number }
+
+function StorageSection({ client, accounts }: { client: LettaiClient; accounts: Account[] }) {
+  const queryClient = useQueryClient()
+  const settings = useSettings(client)
+  const updateMail = useUpdateMailSettings(client)
+  const usage = useQuery({ queryKey: mailKeys.storageUsage(), queryFn: () => client.mailStorageUsage() })
+  const retention = settings.data?.settings.mail.localRetention ?? 'all'
+  const bytesByAccount = new Map(usage.data?.accounts.map((row) => [row.accountId, row.bytes]) ?? [])
+  const rows = accounts
+    .map((account) => ({ account, bytes: bytesByAccount.get(account.id) ?? 0 }))
+    .sort((left, right) => right.bytes - left.bytes || left.account.displayName.localeCompare(right.account.displayName))
+
+  return (
+    <>
+      <SettingsGroup title={t('settings:storageUsage')} description={t('settings:storageUsageDescription')}>
+        {usage.isError ? (
+          <ErrorNotice
+            message={t('settings:storageUsageFailed')}
+            detail={errorText(usage.error)}
+            actionLabel={t('settings:retry')}
+            onAction={() => void usage.refetch()}
+            actionDisabled={usage.isFetching}
+          />
+        ) : (
+          <div className="flex flex-col gap-1 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-sm">{t('settings:storageUsageTotal')}</span>
+              <span className="text-lg font-medium tabular-nums">{usage.data ? formatSize(usage.data.totalBytes) : '—'}</span>
+            </div>
+            {usage.data == null ? null : usage.data.totalBytes === 0 ? (
+              <p className="text-sm text-muted-foreground">{t('settings:storageUsageEmpty')}</p>
+            ) : (
+              <ul className="flex flex-col">
+                {rows.map(({ account, bytes }) => (
+                  <li key={account.id} className="flex items-center gap-3 py-1.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm">{account.displayName}</span>
+                      {account.emailAddress ? <span className="block truncate text-xs text-muted-foreground">{account.emailAddress}</span> : null}
+                    </span>
+                    <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{formatSize(bytes)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </SettingsGroup>
+      <SettingsGroup title={t('settings:storageRetention')}>
+        <SettingsRow label={t('settings:storageRetentionLabel')} description={t('settings:storageRetentionDescription')} htmlFor="mail.localRetention">
+          <Select
+            value={retention}
+            items={Object.fromEntries(LOCAL_RETENTIONS.map((option) => [option, t(`settings:storageRetentionOption.${option}`)]))}
+            disabled={!settings.data || updateMail.isPending}
+            onValueChange={(value) => {
+              if (!value) return
+              updateMail.mutate({ localRetention: value as LocalRetention }, {
+                onSuccess: () => void queryClient.invalidateQueries({ queryKey: mailKeys.storageUsage() }),
+              })
+            }}
+          >
+            <SelectTrigger id="mail.localRetention" aria-label={t('settings:storageRetentionLabel')} className="w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {LOCAL_RETENTIONS.map((option) => (
+                <SelectItem key={option} value={option}>{t(`settings:storageRetentionOption.${option}`)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
+        <SettingsSaveError update={updateMail} fields={['localRetention']} />
+      </SettingsGroup>
+    </>
+  )
+}
 
 function listFolders(nodes: FolderNode[], depth = 0): Listed[] {
   return nodes.flatMap((node) => [{ folder: node.folder, depth }, ...listFolders(node.children, depth + 1)])
@@ -114,6 +194,7 @@ export function LocalFoldersPane({ client }: { client: LettaiClient }) {
 
   return (
     <SettingsPage>
+      <StorageSection client={client} accounts={tree.data.accounts} />
       <SettingsGroup title={t('settings:localFoldersList')} description={t('settings:localFoldersDescription')}>
         {!hasUserFolders ? (
           <div className="flex flex-col items-start gap-3">

@@ -216,6 +216,26 @@ impl BlobStore {
         result
     }
 
+    /// Removes one content-addressed file. Symlinks and unexpected names are left
+    /// in place. Missing files are success: a crash may already have unlinked them.
+    pub(crate) fn unlink_hash(&self, sha256: &str) -> Result<bool, AppError> {
+        if !valid_hash(sha256) {
+            return Ok(false);
+        }
+        let _files = self.files.lock().map_err(|_| storage_error())?;
+        let path = self.root.join(&sha256[..2]).join(sha256);
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(_) => return Err(storage_error()),
+        };
+        if !metadata.is_file() || metadata.file_type().is_symlink() {
+            return Ok(false);
+        }
+        fs::remove_file(&path).map_err(|_| storage_error())?;
+        Ok(true)
+    }
+
     pub(crate) fn read(&self, reference: &StoredBlob) -> Result<Vec<u8>, AppError> {
         self.read_limited(reference, MAX_MESSAGE_BYTES)
     }

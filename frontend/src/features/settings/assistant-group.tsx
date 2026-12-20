@@ -8,13 +8,14 @@ import { errorText } from '@/i18n/errors'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { AccountAvatar } from '@/features/accounts/account-avatar'
 import { sortAccountsForDisplay } from '@/features/accounts/account-order'
 import { loadMailTree } from '@/features/mail/mail-tree'
-import type { AiState, AssistantMode, AssistantSendMode, AssistantSettings } from '@/generated/accounts'
+import type { AiState, AssistantMode, AssistantSendMode, AssistantSettings, PeriodDigestCadence } from '@/generated/accounts'
 import type { LettaiClient } from '@/lib/lettai-client'
 import { assistantKeys, mailKeys, settingsKeys } from '@/lib/query-client'
 import { SettingsGroup, SettingsRow, SettingsSaveError } from './settings-layout'
@@ -57,6 +58,8 @@ export function AssistantGroup({ client, ai, chat = false }: { client: LettaiCli
         <Switch id="assistant.autoTag" checked={assistant.autoTag} disabled={off} onCheckedChange={(autoTag) => update.mutate({ autoTag })} />
       </SettingsRow>
       <SettingsSaveError update={update} fields={['autoTag']} />
+      <PeriodDigestRows assistant={assistant} off={off} update={update} />
+      <SettingsSaveError update={update} fields={['periodDigest']} />
     </SettingsGroup>
     <SettingsGroup title={t('settings:assistantSummaryGroup')}>
       <SummaryRows client={client} assistant={assistant} off={off} update={update} />
@@ -139,6 +142,40 @@ function AccountsRow({ client, assistant, off, update }: { client: LettaiClient;
       ))}
     </div>
   </SettingsRow>
+}
+
+const DIGEST_TIME = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/
+
+function PeriodDigestRows({ assistant, off, update }: { assistant: AssistantSettings; off: boolean; update: Update }) {
+  useTranslation()
+  const digest = assistant.periodDigest
+  const cadences: Record<PeriodDigestCadence, string> = {
+    daily: t('settings:assistantPeriodDigestDaily'),
+    weekly: t('settings:assistantPeriodDigestWeekly'),
+    monthly: t('settings:assistantPeriodDigestMonthly'),
+  }
+  return <>
+    <SettingsRow label={t('settings:assistantPeriodDigest')} description={t('settings:assistantPeriodDigestDescription')} htmlFor="assistant.periodDigest.enabled">
+      <Switch id="assistant.periodDigest.enabled" checked={digest.enabled} disabled={off}
+        onCheckedChange={(enabled) => update.mutate({ periodDigest: { ...digest, enabled } })} />
+    </SettingsRow>
+    {digest.enabled && <>
+      <SettingsRow label={t('settings:assistantPeriodDigestCadence')} htmlFor="assistant.periodDigest.cadence">
+        <Select value={digest.cadence} items={cadences} disabled={off}
+          onValueChange={(cadence: PeriodDigestCadence | null) => cadence && update.mutate({ periodDigest: { ...digest, cadence } })}>
+          <SelectTrigger id="assistant.periodDigest.cadence" className="w-36"><SelectValue /></SelectTrigger>
+          <SelectContent>{Object.entries(cadences).map(([cadence, text]) => <SelectItem key={cadence} value={cadence}>{text}</SelectItem>)}</SelectContent>
+        </Select>
+      </SettingsRow>
+      <SettingsRow label={t('settings:assistantPeriodDigestTime')} htmlFor="assistant.periodDigest.time">
+        <Input id="assistant.periodDigest.time" type="time" step={60} value={digest.time} disabled={off} className="w-32"
+          onChange={(event) => {
+            const time = event.target.value
+            if (DIGEST_TIME.test(time)) update.mutate({ periodDigest: { ...digest, time: time.slice(0, 5) } })
+          }} />
+      </SettingsRow>
+    </>}
+  </>
 }
 
 /**

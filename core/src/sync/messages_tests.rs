@@ -75,6 +75,7 @@ fn fixture_with(account_config: serde_json::Value, role: FolderRole) -> Fixture 
         service: Arc::downgrade(&service),
         states: Mutex::new(HashMap::new()),
         global_sync_window: Mutex::new(crate::settings::SyncWindow::Days30),
+        local_retention: Mutex::new(crate::settings::LocalRetention::All),
         events: Arc::new(move |event: &CoreEvent| match event {
             CoreEvent::Sync(state) => observed.lock().unwrap().push(state.clone()),
             CoreEvent::NewMail(mail) => arrived.lock().unwrap().push(mail.clone()),
@@ -3206,7 +3207,7 @@ async fn backfill_pause_resume_cancel_and_load_older_preserve_cached_mail() {
         .clone();
 
     let mut service = fixture.service.lock().unwrap();
-    let (account_id, queued) = service.load_older_folder(&folder_id, 90).unwrap();
+    let (account_id, queued) = service.load_older_folder(&folder_id, 90, None).unwrap();
     assert_eq!(account_id, fixture.account_id);
     assert!(queued);
     assert_eq!(
@@ -3311,6 +3312,7 @@ async fn ews_backfill_paginates_cursor_before_and_completes() {
         service: Arc::downgrade(&service),
         states: Mutex::new(HashMap::new()),
         global_sync_window: Mutex::new(crate::settings::SyncWindow::Days90),
+        local_retention: Mutex::new(crate::settings::LocalRetention::All),
         events,
         write_wakes: Mutex::new(HashMap::new()),
     });

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { act, cleanup, render, screen, waitFor, within } from '@/test/render'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account, CodeCandidate, EmailPage, EmailSummary, Folder, MailOverview, OutboxItem, OverviewActivity, OverviewCode, VerificationCodeStatus } from '@/generated/accounts'
@@ -73,7 +73,7 @@ function Harness({ client, accounts, handlers, props, requested }: HarnessProps)
   )
 }
 
-function setup({ overview = empty, unread = [], listEmails, accounts = [account], props = {}, statuses = {}, now, schedules }: {
+function setup({ overview = empty, unread = [], listEmails, accounts = [account], props = {}, statuses = {}, now, schedules, prepare }: {
   /** Saved module preferences. */
   now?: Partial<NowSettings>
   overview?: MailOverview
@@ -84,6 +84,8 @@ function setup({ overview = empty, unread = [], listEmails, accounts = [account]
   props?: Partial<NowPageProps>
   statuses?: Record<string, Omit<VerificationCodeStatus, 'emailId'>>
   schedules?: ScheduleWindow
+  /** Adjust the client before the page mounts. */
+  prepare?: (client: LettaiClient) => void
 } = {}) {
   const client = testClient(accounts)
   client.getMailOverview.mockResolvedValue(overview)
@@ -91,6 +93,7 @@ function setup({ overview = empty, unread = [], listEmails, accounts = [account]
   if (listEmails) client.listEmails.mockImplementation(listEmails)
   else client.listEmails.mockResolvedValue(page(unread))
   if (now) void client.updateSettings({ now: { arrangement: 'auto', order: [], hidden: [], ...now } })
+  prepare?.(client)
   client.getVerificationCode.mockImplementation(async (emailId) => ({ emailId, ...(statuses[emailId] ?? { state: 'notFound', code: null, recognitionId: null }) }))
   const handlers = { onSelectMailbox: vi.fn(), onOpenAccount: vi.fn(), onOpenEmail: vi.fn(), onOpenUnread: vi.fn(), onOpenPriority: vi.fn(), onOpenContact: vi.fn() }
   const requested = vi.fn<(targets: VerificationTarget[]) => void>()
@@ -115,6 +118,7 @@ const loaded = async () => {
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -128,6 +132,55 @@ describe('Now page', () => {
     const start = new Date()
     start.setHours(0, 0, 0, 0)
     expect(client.getMailOverview).toHaveBeenCalledWith({ since: start.toISOString(), dayStarts: dayStarts(new Date()) })
+  })
+
+  it('pages the latest summary and pauses while the pointer is over it', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const mail = { emailId: 'm1', accountId: account.id, subject: '内部周知', sender: 'jacobs', note: '暂不对外' }
+    const { onSelectMailbox, onOpenEmail } = setup({
+      prepare: (client) => {
+        const previous = client.getSettings.getMockImplementation()!
+        client.getSettings.mockImplementation(async () => {
+          const snapshot = await previous()
+          snapshot.settings.assistant.periodDigest.enabled = true
+          return snapshot
+        })
+        client.periodDigestsList.mockResolvedValue({
+          items: [{
+            id: 'd1',
+            cadence: 'weekly',
+            rangeStart: '2026-12-07T10:00:00.000Z',
+            rangeEnd: '2026-12-14T10:00:00.000Z',
+            createdAt: '2026-12-14T10:05:00.000Z',
+            title: '安全整改与产品安排',
+            body: '证书已泄露。',
+            sections: [
+              { heading: '3220锁证书泄漏', body: '证书已泄露。', mails: [mail] },
+              { heading: '产品安排', body: '演示照常。', mails: [] },
+            ],
+            mails: [mail],
+          }],
+        })
+      },
+    })
+    await loaded()
+    expect(await screen.findByRole('heading', { level: 2, name: '总结' })).toBeInTheDocument()
+    const shown = (text: string) => screen.getByText(text).closest('[aria-hidden="true"]')
+    expect(shown('3220锁证书泄漏')).toBeNull()
+    expect(shown('产品安排')).not.toBeNull()
+    const card = screen.getByRole('region', { name: '总结' })
+    fireEvent.pointerEnter(card)
+    act(() => { vi.advanceTimersByTime(3_000) })
+    expect(shown('3220锁证书泄漏')).toBeNull()
+    expect(shown('产品安排')).not.toBeNull()
+    fireEvent.pointerLeave(card)
+    act(() => { vi.advanceTimersByTime(3_000) })
+    expect(shown('产品安排')).toBeNull()
+    expect(shown('3220锁证书泄漏')).not.toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: '全部总结' }))
+    expect(onSelectMailbox).toHaveBeenCalledWith({ kind: 'digest' })
+    expect(onOpenEmail).not.toHaveBeenCalled()
+    vi.useRealTimers()
   })
 
   it('shows today\'s events beside the greeting and opens the calendar', async () => {

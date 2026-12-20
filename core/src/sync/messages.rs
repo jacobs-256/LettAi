@@ -345,6 +345,7 @@ pub(super) async fn sync_folder(
     let now = Utc::now();
     let window_start = (now.date_naive() - Duration::days(WINDOW_DAYS)).to_string();
     let global_window = shared.global_sync_window();
+    let retention = shared.local_retention();
     let guard = target.clone();
     let account_id_for_window = account_id.to_owned();
     let today = now.date_naive();
@@ -364,8 +365,12 @@ pub(super) async fn sync_folder(
                 .sync_window
                 .unwrap_or(global_window);
             if effective != crate::settings::SyncWindow::Days30 {
-                scheduled =
-                    service.schedule_account_backfill(&account_id_for_window, effective, today)?;
+                scheduled = service.schedule_account_backfill_with(
+                    &account_id_for_window,
+                    effective,
+                    today,
+                    retention,
+                )?;
             }
         }
         Ok((Some(cursor), role, scheduled))
@@ -379,7 +384,11 @@ pub(super) async fn sync_folder(
     }
     // A new generation hides the old messages and resets coverage.
     *changed |= cursor.created;
-    let since = NaiveDate::parse_from_str(&cursor.window_start, "%Y-%m-%d")
+    let retain_since = shared
+        .local_retention()
+        .search_since(&cursor.window_start, today);
+    let retain_cutoff = shared.local_retention().cutoff(today);
+    let since = NaiveDate::parse_from_str(&retain_since, "%Y-%m-%d")
         .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
     let remote = session.search_since(since, mailbox).await?;
     let flagged = if mailbox.exists == Some(0) && remote.is_empty() {
@@ -479,8 +488,12 @@ pub(super) async fn sync_folder(
     )?;
     let guard = target.clone();
     let cached = with_store(shared, token, move |service| service.cached_uids(&guard)).await?;
-    let plan = plan_messages(
-        &cursor,
+    // Disappearance uses the same floor as SEARCH. A shorter retention window
+    // must not treat mail that was not listed as deleted on the server.
+    let mut planning = cursor.clone();
+    planning.window_start = retain_since;
+    let mut plan = plan_messages(
+        &planning,
         &cached,
         &remote,
         &flagged,
@@ -488,6 +501,12 @@ pub(super) async fn sync_folder(
         pulls_unseen,
         unseen_is_reliable,
     );
+    let guard = target.clone();
+    let skip_uids = with_store(shared, token, move |service| {
+        service.retention_skip_uids(&guard)
+    })
+    .await?;
+    plan.fetch.retain(|uid| !skip_uids.contains(uid));
     // Commit known disappearances before any new identity can release a local
     // snapshot against an already-removed server copy from this round.
     let guard = target.clone();
@@ -560,7 +579,8 @@ pub(super) async fn sync_folder(
         let guard = target.clone();
         let since = arrival_since.clone();
         let (stored_rows, batch_arrivals, rules_wake) = with_store(shared, token, move |service| {
-            let rows = service.store_message_batch(&guard, &records, safe_highest)?;
+            let rows =
+                service.store_retained_batch(&guard, &records, safe_highest, retain_cutoff)?;
             let arrivals = if rows.is_some() && !committed_new_uids.is_empty() {
                 service.new_arrivals(&guard, &committed_new_uids, &since)?
             } else {
@@ -1221,5 +1241,27 @@ mod tests {
 
         let mut expunged_max = ContiguousUidWatermark::new(u32::MAX - 1, &[], &[], &[u32::MAX]);
         assert_eq!(expunged_max.record_expunged([u32::MAX]), u32::MAX);
+    }
+
+    #[test]
+    fn a_raised_search_floor_does_not_treat_older_cached_mail_as_deleted() {
+        let mut stored = cursor();
+        stored.window_start = "2026-01-01".into();
+        let cached = vec![cached(3, "2026-06-01T00:00:00.000Z", true, true)];
+        let inside = plan_messages(&stored, &cached, &[], &[], None, false, true);
+        assert!(inside.deleted.contains(&3));
+
+        let mut planning = stored;
+        planning.window_start = "2026-09-01".into();
+        let raised = plan_messages(&planning, &cached, &[], &[3], None, false, true);
+        assert!(
+            !raised.deleted.contains(&3),
+            "mail older than the retention floor was not in the shorter search"
+        );
+        assert!(
+            !raised.fetch.contains(&3),
+            "mail already on this device is not downloaded again"
+        );
+        assert!(raised.refresh_flags.contains(&3));
     }
 }

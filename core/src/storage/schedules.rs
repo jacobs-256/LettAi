@@ -546,8 +546,24 @@ mod tests {
             .replace_calendar_feed(
                 "sub",
                 &[
-                    NewScheduleEvent { id: "remote", uid: "remote-uid", title: "Standup", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false },
-                    NewScheduleEvent { id: "other", uid: "other-uid", title: "Planning", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false },
+                    NewScheduleEvent {
+                        id: "remote",
+                        uid: "remote-uid",
+                        title: "Standup",
+                        location: None,
+                        start_at: "2026-12-18T03:00:00Z",
+                        end_at: "2026-12-18T04:00:00Z",
+                        all_day: false,
+                    },
+                    NewScheduleEvent {
+                        id: "other",
+                        uid: "other-uid",
+                        title: "Planning",
+                        location: None,
+                        start_at: "2026-12-18T03:00:00Z",
+                        end_at: "2026-12-18T04:00:00Z",
+                        all_day: false,
+                    },
                 ],
             )
             .unwrap();
@@ -556,8 +572,24 @@ mod tests {
             .replace_calendar_feed(
                 "sub",
                 &[
-                    NewScheduleEvent { id: "remote-2", uid: "remote-uid", title: "Standup", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false },
-                    NewScheduleEvent { id: "other-2", uid: "other-uid", title: "Planning", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false },
+                    NewScheduleEvent {
+                        id: "remote-2",
+                        uid: "remote-uid",
+                        title: "Standup",
+                        location: None,
+                        start_at: "2026-12-18T03:00:00Z",
+                        end_at: "2026-12-18T04:00:00Z",
+                        all_day: false,
+                    },
+                    NewScheduleEvent {
+                        id: "other-2",
+                        uid: "other-uid",
+                        title: "Planning",
+                        location: None,
+                        start_at: "2026-12-18T03:00:00Z",
+                        end_at: "2026-12-18T04:00:00Z",
+                        all_day: false,
+                    },
                 ],
             )
             .unwrap();
@@ -579,7 +611,15 @@ mod tests {
         storage
             .replace_calendar_feed(
                 "sub-again",
-                &[NewScheduleEvent { id: "remote-3", uid: "remote-uid", title: "Standup", location: None, start_at: "2026-12-18T03:00:00Z", end_at: "2026-12-18T04:00:00Z", all_day: false }],
+                &[NewScheduleEvent {
+                    id: "remote-3",
+                    uid: "remote-uid",
+                    title: "Standup",
+                    location: None,
+                    start_at: "2026-12-18T03:00:00Z",
+                    end_at: "2026-12-18T04:00:00Z",
+                    all_day: false,
+                }],
             )
             .unwrap();
         let again = storage

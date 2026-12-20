@@ -403,6 +403,70 @@ impl AccountService {
             .store_message_batch(target, records, highest_uid)
     }
 
+    /// Stores the records that are still inside local retention and remembers the
+    /// UIDs that were fetched but not kept, so the next round does not download
+    /// them again. The caller still advances its UID watermark for every fetched UID.
+    pub(crate) fn store_retained_batch(
+        &mut self,
+        target: &SyncTarget,
+        records: &[MessageRecord],
+        highest_uid: u32,
+        cutoff: Option<chrono::NaiveDate>,
+    ) -> Result<Option<usize>, AppError> {
+        let Some(cutoff) = cutoff else {
+            return self.store_message_batch(target, records, highest_uid);
+        };
+        let floor = cutoff.to_string();
+        let mut keep = Vec::new();
+        let mut skipped = Vec::new();
+        for record in records {
+            if record.received_at.is_empty() || record.received_at.as_str() >= floor.as_str() {
+                keep.push(record.clone());
+            } else {
+                skipped.push((record.uid, record.received_at.clone()));
+            }
+        }
+        let stored = self.store_message_batch(target, &keep, highest_uid)?;
+        if stored.is_some() {
+            self.storage.record_retention_skips(target, &skipped)?;
+        }
+        Ok(stored)
+    }
+
+    pub(crate) fn retention_skip_uids(
+        &self,
+        target: &SyncTarget,
+    ) -> Result<std::collections::HashSet<u32>, AppError> {
+        self.storage.retention_skip_uids(target)
+    }
+
+    pub(crate) fn purge_expired_local_mail(
+        &mut self,
+        account_id: Option<&str>,
+        cutoff: &str,
+    ) -> Result<crate::storage::retention::LocalRetentionPurge, AppError> {
+        self.storage.purge_expired_local_mail(account_id, cutoff)
+    }
+
+    pub(crate) fn clear_retention_skips(
+        &mut self,
+        cutoff: Option<chrono::NaiveDate>,
+    ) -> Result<(), AppError> {
+        self.storage.clear_retention_skips(cutoff)
+    }
+
+    pub(crate) fn collect_retired_blobs(&mut self) -> Result<(), AppError> {
+        self.storage.collect_retired_blobs()
+    }
+
+    pub(crate) fn reset_graph_deltas(&mut self) -> Result<(), AppError> {
+        self.storage.reset_graph_deltas()
+    }
+
+    pub(crate) fn mail_storage_usage(&self) -> Result<crate::mail::MailStorageUsage, AppError> {
+        self.storage.mail_storage_usage()
+    }
+
     pub(crate) fn new_arrivals(
         &self,
         target: &SyncTarget,
@@ -444,24 +508,43 @@ impl AccountService {
         self.storage.apply_flags(target, flags)
     }
 
+    /// Test helper. Production passes the device's retention through
+    /// [`Self::schedule_account_backfill_with`].
+    #[cfg(test)]
     pub(crate) fn schedule_account_backfill(
         &mut self,
         account_id: &str,
         window: crate::settings::SyncWindow,
         today: chrono::NaiveDate,
     ) -> Result<bool, AppError> {
+        self.schedule_account_backfill_with(
+            account_id,
+            window,
+            today,
+            crate::settings::LocalRetention::All,
+        )
+    }
+
+    pub(crate) fn schedule_account_backfill_with(
+        &mut self,
+        account_id: &str,
+        window: crate::settings::SyncWindow,
+        today: chrono::NaiveDate,
+        retention: crate::settings::LocalRetention,
+    ) -> Result<bool, AppError> {
         validate_uuid(account_id, "accountId")?;
         self.storage
-            .schedule_account_backfill(account_id, window, today)
+            .schedule_account_backfill_with(account_id, window, today, retention)
     }
 
     pub(crate) fn load_older_folder(
         &mut self,
         folder_id: &str,
         days: i64,
+        not_before: Option<chrono::NaiveDate>,
     ) -> Result<(String, bool), AppError> {
         validate_uuid(folder_id, "folderId")?;
-        self.storage.load_older_folder(folder_id, days)
+        self.storage.load_older_folder(folder_id, days, not_before)
     }
 
     pub(crate) fn control_account_backfill(

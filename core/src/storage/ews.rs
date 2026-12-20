@@ -126,11 +126,22 @@ impl Storage {
             return Ok(HashSet::new());
         }
         let mut statement = self.db.prepare(
-            "SELECT EXISTS(SELECT 1 FROM ews_items e JOIN messages m
-               ON m.folder_id=e.folder_id AND m.uid=e.uid
-             WHERE e.folder_id=?1 AND e.item_id=?2 AND e.account_id=?3 AND e.mailbox_source_id=?4
-               AND m.account_id=?3 AND m.mailbox_source_id=?4 AND m.uid_validity=?5
-               AND m.remote_state='present')",
+            "SELECT EXISTS(
+               SELECT 1 FROM ews_items e
+               WHERE e.folder_id=?1 AND e.item_id=?2 AND e.account_id=?3 AND e.mailbox_source_id=?4
+                 AND (
+                   EXISTS (
+                     SELECT 1 FROM messages m
+                     WHERE m.folder_id=e.folder_id AND m.uid=e.uid
+                       AND m.account_id=?3 AND m.mailbox_source_id=?4 AND m.uid_validity=?5
+                       AND m.remote_state='present'
+                   )
+                   OR EXISTS (
+                     SELECT 1 FROM local_retention_skips s
+                     WHERE s.folder_id=e.folder_id AND s.uid=e.uid AND s.uid_validity=?5
+                   )
+                 )
+             )",
         )?;
         let mut cached = HashSet::new();
         for item_id in item_ids {

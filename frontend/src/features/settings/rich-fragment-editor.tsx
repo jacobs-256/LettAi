@@ -35,6 +35,8 @@ type RichFragmentEditorProps = {
   ariaLabel: string
   /** Height classes for the editing area. */
   heightClassName?: string
+  /** Extra classes on the frame, for a caller that needs its own height. */
+  className?: string
   /** Images staged before this mount (for example after a mode switch that unmounted the editor). */
   initialStagedImages?: StagedSignatureImage[]
   onProblem: (message: string | null) => void
@@ -51,7 +53,7 @@ const toSummary = (img: FragmentImage): DraftAttachmentSummary => ({ ...img, ori
  * Reusable rich-text editor for templates and visual signatures, sharing the
  * composer's schema and unified format toolbar.
  */
-export function RichFragmentEditor({ client, initialHtml, savedImages, loadImage, ariaLabel, heightClassName, initialStagedImages, onProblem, handleRef, variables = false, extraTools }: RichFragmentEditorProps) {
+export function RichFragmentEditor({ client, initialHtml, savedImages, loadImage, ariaLabel, heightClassName, className, initialStagedImages, onProblem, handleRef, variables = false, extraTools }: RichFragmentEditorProps) {
   useTranslation('composer')
   const [stagedImages, setStagedImages] = useState<StagedSignatureImage[]>(initialStagedImages ?? [])
   const [pickingImage, setPickingImage] = useState(false)
@@ -181,7 +183,7 @@ export function RichFragmentEditor({ client, initialHtml, savedImages, loadImage
   }
 
   return (
-    <div className="mail-fragment-editor rounded-lg border border-input bg-background focus-within:ring-2 focus-within:ring-ring/30">
+    <div className={cn('mail-fragment-editor rounded-lg border border-input bg-background focus-within:ring-2 focus-within:ring-ring/30', className)}>
       <MailFormatToolbar
         editor={editor}
         preset={variables ? 'template' : 'signature'}

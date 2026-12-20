@@ -558,6 +558,14 @@ impl Runs {
         self.cancel_where(|snapshot| snapshot.conversation_id.as_deref() == Some(conversation_id));
     }
 
+    /// A chat, summary, or compose run is in progress. Background work should wait.
+    pub(crate) fn busy(&self) -> bool {
+        self.lock()
+            .runs
+            .values()
+            .any(|entry| entry.snapshot.state.active())
+    }
+
     /// Stops every active chat run (Now summaries keep going).
     pub(crate) fn cancel_chats(&self) {
         self.cancel_where(|snapshot| snapshot.kind == RunKindTag::Chat);

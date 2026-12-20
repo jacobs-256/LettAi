@@ -169,6 +169,7 @@ UID 只在文件夹及其 `UIDVALIDITY` 世代内有效，不能拿序号或邮�
 - IMAP 使用 `EXAMINE` 与 1 天边界重叠的 `UID SEARCH [SINCE <target>] BEFORE <upper+1d>`；Exchange（EWS）使用 `FindItem` 日期范围筛选、`TotalItemsInView` 总数估计与持久化的 `history_cursor_before` 降序游标推进（同时间戳继续翻页，直到该范围拉取完成并写入 `history_covered_since`）。
 - 若某一轮头部同步确认的 `history_covered_since` 尚未到达 `'all'`，单账号文件夹列表底部展示最早覆盖日期并支持触发单文件夹再往前加载 90 天（`sync_load_older_folder`，支持 `junk` / `trash` 按需触发）或跳转到账号同步设置；多账号聚合视图底部支持跳转到全局同步范围设置。
 - 标题栏右侧仅在存在活跃、已暂停或失败的历史同步任务时显示“同步任务”图标按钮；纯运行中任务延迟 1.5 秒出现、完成后隐藏，使用静止图标配合细进度环，可在弹出面板内按账号暂停、继续、重试或取消（取消同样保留已下载的本地邮件）。
+- 全局设置 `mail.localRetention`（`week1`、`month1`、`month3`、`month6`、`year1`、`year3`、`all`，默认 `all`）决定已下载的邮箱邮件在这台设备上保留多久，与 `syncWindow` 分开。缩短它会删掉更早的缓存邮件和附件，不向服务器发删除；本地文件夹、导入件、POP3 等只存在于本机的副本，以及仍有待写回的邮件留下。热同步的搜索起点取同步窗口与保留截止日中较晚的一天，缺席的更早邮件不当作服务器删除。被跳过的 UID 记在 `local_retention_skips`，避免下一轮把星标或未读旧邮件再拉下来。放宽保留时间会清掉重新落入窗口的跳过记录；Microsoft 365 还会丢掉文件夹增量链接，以便重新列出这段邮件。历史回填停在同步范围和保留时间里较晚的那一天。
 
 <a id="4-本地变更与恢复写操作为后续设计"></a>
 

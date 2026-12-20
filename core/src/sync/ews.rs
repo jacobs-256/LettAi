@@ -191,6 +191,7 @@ async fn sync_folder(
     let now = Utc::now();
     let initial_since = (now.date_naive() - Duration::days(WINDOW_DAYS)).to_string();
     let global_window = shared.global_sync_window();
+    let retention = shared.local_retention();
     let guard = target.clone();
     let account_id_for_window = token.account_id.clone();
     let today = now.date_naive();
@@ -205,8 +206,12 @@ async fn sync_folder(
                 .sync_window
                 .unwrap_or(global_window);
             if effective != crate::settings::SyncWindow::Days30 {
-                scheduled =
-                    service.schedule_account_backfill(&account_id_for_window, effective, today)?;
+                scheduled = service.schedule_account_backfill_with(
+                    &account_id_for_window,
+                    effective,
+                    today,
+                    retention,
+                )?;
             }
         }
         Ok((Some(cursor), scheduled))
@@ -216,7 +221,11 @@ async fn sync_folder(
     if scheduled {
         shared.emit_backfill_tasks();
     }
-    let since = NaiveDate::parse_from_str(&cursor.window_start, "%Y-%m-%d")
+    let retain_since = shared
+        .local_retention()
+        .search_since(&cursor.window_start, today);
+    let retain_cutoff = shared.local_retention().cutoff(today);
+    let since = NaiveDate::parse_from_str(&retain_since, "%Y-%m-%d")
         .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?
         .and_hms_opt(0, 0, 0)
         .ok_or_else(|| AppError::new(ErrorCode::StorageIncompatible))?
@@ -248,13 +257,23 @@ async fn sync_folder(
         }
     }
     let guard = target.clone();
+    let floor = retain_since.clone();
     let stored = with_store(shared, token, move |service| {
         let snapshot = Snapshot {
             items,
             capped,
             without_recipients: cached,
         };
-        store_snapshot(service, &guard, &cursor, &snapshot, counts, now)
+        store_snapshot(
+            service,
+            &guard,
+            &cursor,
+            &snapshot,
+            counts,
+            now,
+            retain_cutoff,
+            &floor,
+        )
     })
     .await?;
     round.changed = stored.changed;
@@ -320,6 +339,8 @@ fn store_snapshot(
     snapshot: &Snapshot,
     counts: Option<(u32, u32)>,
     now: DateTime<Utc>,
+    retain_cutoff: Option<NaiveDate>,
+    retain_since: &str,
 ) -> Result<FolderRound, AppError> {
     let Snapshot {
         items,
@@ -358,7 +379,7 @@ fn store_snapshot(
         let remote: HashSet<_> = items.iter().map(|item| item.id.as_str()).collect();
         let mut deleted = Vec::new();
         for cached_item in &cached {
-            if cached_item.received_at.as_str() >= cursor.window_start.as_str()
+            if cached_item.received_at.as_str() >= retain_since
                 && let Some(item) = service.ews_item(target, cached_item.uid)?
                 && !remote.contains(item.item_id.as_str())
             {
@@ -391,7 +412,8 @@ fn store_snapshot(
     // Existing messages are refreshed through apply_flags, which preserves a
     // local pending change; store_message_batch is for new/revived records.
     if !new.is_empty() {
-        round.changed |= checked(service.store_message_batch(target, &new, highest)?)? > 0;
+        round.changed |=
+            checked(service.store_retained_batch(target, &new, highest, retain_cutoff)?)? > 0;
         if previous_highest > 0 {
             let arrived: Vec<u32> = new
                 .iter()

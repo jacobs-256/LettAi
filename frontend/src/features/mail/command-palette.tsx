@@ -17,6 +17,7 @@ import {
   Layers01Icon,
   Mail01Icon,
   News01Icon,
+  Note01Icon,
   Notification03Icon,
   PaintBoardIcon,
   PencilEdit02Icon,
@@ -101,6 +102,8 @@ export type CommandPaletteProps = {
   translation?: EmailTranslation | null
   /** Whether locally blocked senders exist so the Blocked view appears in jump commands. */
   showBlocked?: boolean
+  /** Summaries. Hidden unless automatic period summaries are turned on. */
+  showDigest?: boolean
   /** Local mail tags shown as jump targets. */
   tags?: MailTag[]
   profileCommands?: { id: string; title: string; run: () => void; preferExactMatch?: boolean }[]
@@ -129,7 +132,7 @@ export function CommandPalette(props: CommandPaletteProps) {
 
 function PaletteBody({
   client, open, onOpenChange, scope, search, now, scopeQuery, sourceIdentity, accounts, folders,
-  onApplySearch, onOpenEmail, onSelectMailbox, onOpenCategory, onOpenAccounts, onAddAccount, onOpenSettings, onCompose, onAskAi, onSnoozeCurrent, onUnsnoozeCurrent, onConnectAi, translation, showBlocked = false, tags = [], profileCommands = [], syncAccounts = accounts,
+  onApplySearch, onOpenEmail, onSelectMailbox, onOpenCategory, onOpenAccounts, onAddAccount, onOpenSettings, onCompose, onAskAi, onSnoozeCurrent, onUnsnoozeCurrent, onConnectAi, translation, showBlocked = false, showDigest = false, tags = [], profileCommands = [], syncAccounts = accounts,
 }: CommandPaletteProps) {
   const { i18n } = useTranslation()
   const [text, setText] = useState('')
@@ -207,6 +210,7 @@ function PaletteBody({
   const views: [string, string, Entry['icon'], Mailbox][] = [
     ['now', t('mail:nowView'), SunriseIcon, { kind: 'now' }],
     ['calendar', t('mail:calendarView'), Calendar03Icon, { kind: 'calendar' }],
+    ...(showDigest ? [['digest', t('mail:digestView'), Note01Icon, { kind: 'digest' }] as [string, string, Entry['icon'], Mailbox]] : []),
     ['inbox', t('mail:allInboxes'), InboxIcon, { kind: 'unified', role: 'inbox' }],
     ['unread', t('mail:allUnread'), Mail01Icon, { kind: 'unread' }],
     ['starred', t('mail:starredView'), StarIcon, { kind: 'starred' }],
@@ -222,7 +226,7 @@ function PaletteBody({
     ...views.map(([id, title, icon, mailbox]): Entry => ({
       id: `jump:view:${id}`,
       title,
-      keywords: id === 'now' ? undefined : `全部${title} 所有${title} all${id === 'trash' ? ' deleted' : ''}`,
+      keywords: id === 'now' ? undefined : id === 'digest' ? '总结 summary digest 周期' : `全部${title} 所有${title} all${id === 'trash' ? ' deleted' : ''}`,
       icon,
       run: () => onSelectMailbox(mailbox),
     })),

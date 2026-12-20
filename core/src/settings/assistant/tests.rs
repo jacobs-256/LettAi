@@ -414,3 +414,38 @@ fn a_hand_edited_summary_section_is_repaired_per_field() {
     assert_eq!(summary.language, SummaryLanguage::Interface);
     assert_eq!(summary.senders, vec!["boss@work.example"]);
 }
+
+#[test]
+fn period_digest_keeps_a_clock_time_and_repairs_a_broken_one() {
+    use crate::settings::PeriodDigestCadence;
+    let mut settings = assistant(|settings| {
+        settings.period_digest.enabled = true;
+        settings.period_digest.cadence = PeriodDigestCadence::Weekly;
+        settings.period_digest.time = "08:05:00".into();
+    });
+    settings = settings.normalized().unwrap();
+    assert!(settings.period_digest.enabled);
+    assert_eq!(settings.period_digest.cadence, PeriodDigestCadence::Weekly);
+    assert_eq!(settings.period_digest.time, "08:05");
+
+    settings.period_digest.time = "24:00".into();
+    assert!(settings.clone().normalized().is_err());
+    assert_eq!(settings.sanitized().period_digest.time, "08:00");
+
+    let directory = TempDir::new().unwrap();
+    fs::write(
+        directory.path().join(SETTINGS_FILE_NAME),
+        r#"{"version":1,"settings":{"general":{"language":"en"},"assistant":{"periodDigest":{"enabled":true,"cadence":"yearly","time":"25:99"}}}}"#,
+    )
+    .unwrap();
+    let loaded = SettingsStore::open(directory.path())
+        .unwrap()
+        .get()
+        .unwrap()
+        .settings
+        .assistant
+        .period_digest;
+    assert!(loaded.enabled);
+    assert_eq!(loaded.cadence, PeriodDigestCadence::Daily);
+    assert_eq!(loaded.time, "08:00");
+}

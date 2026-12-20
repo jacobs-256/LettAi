@@ -19,6 +19,7 @@ import {
   Mail01Icon,
   MailUpload01Icon,
   MoreHorizontalIcon,
+  Note01Icon,
   PaintBoardIcon,
   PencilEdit02Icon,
   RefreshIcon,
@@ -88,7 +89,7 @@ import { TagDialog } from './tag-dialog'
 /** What the right-click menu can do with a local folder. */
 type LocalFolderAction = 'import' | 'export' | 'rename' | 'delete'
 
-export function MailSidebar({ profileScopeKey, accounts, folders, loading, syncStates, mailbox, onSelect, onOpenAccounts, onOpenSettings, settingsOpen = false, accountsOpen = false, onCompose, draftCount, draftCountsByAccount, outboxCount, outboxCountsByAccount, showBlocked = false, onRefresh, onChangeAccountColor, client, onFoldersChanged, onMarkScopeRead, onEmptyFolder, tags = [], onCreateTag, onUpdateTag, onDeleteTag }: MailSidebarProps) {
+export function MailSidebar({ profileScopeKey, accounts, folders, loading, syncStates, mailbox, onSelect, onOpenAccounts, onOpenSettings, settingsOpen = false, accountsOpen = false, onCompose, draftCount, draftCountsByAccount, outboxCount, outboxCountsByAccount, showBlocked = false, showDigest = false, onRefresh, onChangeAccountColor, client, onFoldersChanged, onMarkScopeRead, onEmptyFolder, tags = [], onCreateTag, onUpdateTag, onDeleteTag }: MailSidebarProps) {
   useTranslation()
   const [prevScopeKey, setPrevScopeKey] = useState(profileScopeKey)
   const [swapPhase, setSwapPhase] = useState<'a' | 'b' | null>(null)
@@ -415,6 +416,14 @@ export function MailSidebar({ profileScopeKey, accounts, folders, loading, syncS
               <span>{t('mail:calendarView')}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          {showDigest && (
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={highlighted?.kind === 'digest'} onClick={() => onSelect({ kind: 'digest' })}>
+                <HugeiconsIcon icon={Note01Icon} />
+                <span>{t('mail:digestView')}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent ref={scroller} onScroll={updateFade} style={fadeMask(fade)}>

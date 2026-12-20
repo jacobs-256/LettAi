@@ -118,6 +118,9 @@ pub enum MailStateChangeKind {
     SnoozeAwakened,
     SenderRule,
     Tags,
+    /// Cached mail was removed from this device because it was older than the
+    /// local retention cutoff. The server copy is unchanged and there is no undo.
+    LocalRetention,
 }
 
 /// Local change hints. Email IDs are bounded to 500; invalidate the account's

@@ -1,17 +1,10 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        // Debug builds also embed the usage strings. The dev runner launches an
-        // app bundle, which is what Calendar privacy actually records; this
-        // section covers a bare debug binary. Release bundles use Info.plist.
-        if std::env::var("PROFILE").as_deref() == Ok("debug") {
-            let usage = std::path::Path::new("macos/privacy-usage.plist");
-            println!("cargo:rerun-if-changed={}", usage.display());
-            let usage = std::fs::canonicalize(usage).expect("macos privacy usage plist");
-            println!(
-                "cargo:rustc-link-arg=-Wl,-sectcreate,__TEXT,__info_plist,{}",
-                usage.display()
-            );
-        }
+        // Tauri already embeds desktop/Info.plist as __TEXT,__info_plist,
+        // including the calendar usage strings. Do not sectcreate another
+        // plist into that section: the two documents together are not a valid
+        // property list, so macOS skips the calendar prompt and never lists
+        // the app under Privacy & Security → Calendars.
         // Adds the foreground-presentation callback to the notification
         // delegate mac-notification-sys installs; see the file's header.
         let source = "src/notifications/foreground.m";
@@ -88,6 +81,7 @@ fn main() {
             "emails_list",
             "emails_save_to_local",
             "emails_overview",
+            "mail_storage_usage",
             "emails_get",
             "emails_get_conversation",
             "emails_fetch_body",
@@ -193,6 +187,7 @@ fn main() {
             "assistant_clear_conversations",
             "assistant_email_summary",
             "assistant_clear_email_summaries",
+            "assistant_list_period_digests",
             "assistant_email_action_items",
             "mail_get_calendar_items",
             "mail_list_document_actions",

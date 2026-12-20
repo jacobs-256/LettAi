@@ -108,6 +108,95 @@ pub struct EmailSummarySettings {
     pub collapsed: bool,
 }
 
+/// How often the automatic period summary runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum PeriodDigestCadence {
+    /// The 24 hours ending at the chosen time. Due every day.
+    #[default]
+    Daily,
+    /// The 7 days ending at the chosen time. Due on Monday.
+    Weekly,
+    /// The previous calendar month, ending on the 1st at the chosen time.
+    Monthly,
+}
+
+impl PeriodDigestCadence {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Daily => "daily",
+            Self::Weekly => "weekly",
+            Self::Monthly => "monthly",
+        }
+    }
+
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "daily" => Some(Self::Daily),
+            "weekly" => Some(Self::Weekly),
+            "monthly" => Some(Self::Monthly),
+            _ => None,
+        }
+    }
+}
+
+/// Automatic summary of the mail from one day, week, or month.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PeriodDigestSettings {
+    /// Off by default: turning it on sends the period's mail to the model.
+    pub enabled: bool,
+    pub cadence: PeriodDigestCadence,
+    /// Local time `HH:MM`, from 00:00 through 23:59.
+    pub time: String,
+}
+
+impl Default for PeriodDigestSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            cadence: PeriodDigestCadence::Daily,
+            time: "08:00".to_owned(),
+        }
+    }
+}
+
+/// `HH:MM`, or `HH:MM:SS` from a time input, as hours and minutes.
+pub(crate) fn parse_digest_time(value: &str) -> Option<(u32, u32)> {
+    let value = value.trim();
+    let value = if value.len() == 8 && value.as_bytes().get(5) == Some(&b':') {
+        &value[..5]
+    } else {
+        value
+    };
+    let (hour, minute) = value.split_once(':')?;
+    if hour.len() != 2 || minute.len() != 2 {
+        return None;
+    }
+    let hour = hour.parse::<u32>().ok()?;
+    let minute = minute.parse::<u32>().ok()?;
+    (hour <= 23 && minute <= 59).then_some((hour, minute))
+}
+
+fn canonical_digest_time(value: &str) -> Option<String> {
+    parse_digest_time(value).map(|(hour, minute)| format!("{hour:02}:{minute:02}"))
+}
+
+impl PeriodDigestSettings {
+    fn normalized(self) -> Result<Self, AppError> {
+        let time = canonical_digest_time(&self.time)
+            .ok_or_else(|| AppError::validation("assistant.periodDigest.time"))?;
+        Ok(Self { time, ..self })
+    }
+
+    fn sanitized(self) -> Self {
+        Self {
+            time: canonical_digest_time(&self.time).unwrap_or_else(|| "08:00".to_owned()),
+            ..self
+        }
+    }
+}
+
 /// AI action-item (calendar event / task) extraction in the reader.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
@@ -221,6 +310,8 @@ pub struct AssistantSettings {
     pub read_html: bool,
     /// Email summaries in the reader.
     pub summary: EmailSummarySettings,
+    /// A saved summary of one day, week, or month.
+    pub period_digest: PeriodDigestSettings,
     /// Calendar event and task extraction in the reader.
     pub action_items: ActionItemSettings,
     /// After a new message's content is downloaded, add matching tags the user
@@ -251,6 +342,7 @@ impl Default for AssistantSettings {
             save_history: true,
             read_html: false,
             summary: EmailSummarySettings::default(),
+            period_digest: PeriodDigestSettings::default(),
             action_items: ActionItemSettings::default(),
             auto_tag: false,
             auto_tag_since: None,
@@ -325,6 +417,7 @@ impl AssistantSettings {
             return Err(AppError::validation("assistant.instructions"));
         }
         let summary = self.summary.normalized()?;
+        let period_digest = self.period_digest.normalized()?;
         let auto_tag_since = resolved_auto_tag_since(self.auto_tag, self.auto_tag_since);
         Ok(Self {
             model,
@@ -334,6 +427,7 @@ impl AssistantSettings {
             excluded_accounts,
             instructions,
             summary,
+            period_digest,
             auto_tag_since,
             ..self
         })
@@ -365,6 +459,7 @@ impl AssistantSettings {
                 .trim()
                 .to_owned(),
             summary: self.summary.sanitized(),
+            period_digest: self.period_digest.sanitized(),
             auto_tag_since: resolved_auto_tag_since(self.auto_tag, self.auto_tag_since.clone()),
             ..self
         }
@@ -400,9 +495,25 @@ pub(super) fn repair_assistant(value: &mut serde_json::Value) {
         "send" => serde_json::from_value::<AssistantSendMode>(v.clone()).is_ok(),
         "instructions" => v.is_string(),
         "summary" => repair_summary(v),
+        "periodDigest" => repair_period_digest(v),
         "actionItems" => repair_action_items(v),
         _ => true,
     });
+}
+
+fn repair_period_digest(value: &mut serde_json::Value) -> bool {
+    let Some(section) = value.as_object_mut() else {
+        return false;
+    };
+    section.retain(|key, v| match key.as_str() {
+        "enabled" => v.is_boolean(),
+        "cadence" => serde_json::from_value::<PeriodDigestCadence>(v.clone()).is_ok(),
+        "time" => v
+            .as_str()
+            .is_some_and(|time| parse_digest_time(time).is_some()),
+        _ => true,
+    });
+    true
 }
 
 fn repair_action_items(value: &mut serde_json::Value) -> bool {

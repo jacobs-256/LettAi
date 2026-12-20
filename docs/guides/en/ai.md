@@ -52,6 +52,10 @@ Under **Settings → Integrations → AI → Assistant**, turn on **Label new ma
 
 It only labels mail that arrives after you turn the switch on. Junk, Trash, and mail that was already in the mailbox are left alone. If the assistant is off, you have not agreed to send mail to the model, or that mailbox is outside the ones the assistant can use, nothing is sent and no tag is added.
 
+## Summarize a day, a week, or a month
+
+Under **Settings → Integrations → AI → Assistant**, turn on **Summarize mail automatically** (off by default). Choose every day, every week, or every month, and a time from 00:00 to 23:59. Weekly runs on Monday. Monthly runs on the 1st. At that time LettAi summarizes the mail from the period and keeps the messages that matter. Open **Summaries**, just below Calendar in the sidebar, to read them later. A short version of the latest one appears at the bottom of **Now**, after the other blocks. When it has several subjects, it moves to the next one every 3 seconds, and pauses while the pointer is over it. Turning automatic summaries off hides that item and the summary on Now. If the app was closed, missed summaries from the last two months are filled in while LettAi is idle, newest first and one at a time, so this does not interrupt what you are doing. A period with no mail is saved without sending anything to the model.
+
 ## Write and polish with AI
 
 In the compose window, click **AI writing** (the sparkle icon) in the toolbar or press `Cmd/Ctrl + J` in the body:

@@ -22,7 +22,7 @@ use crate::drafts::types::{
     UpdateDraftRequest,
 };
 use crate::error::{AppError, ErrorCode};
-use crate::events::{CoreEvent, Events};
+use crate::events::{CoreEvent, Events, MailChangeSource, MailStateChangeKind, MailStateChanged};
 use crate::mail::{
     ContactAggregation, ContactSenderPreview, ContactSuggestion, ConversationPage, EmailDeletion,
     EmailDetail, EmailListQuery, EmailMove, EmailPage, EmailSelection, Folder,
@@ -34,7 +34,7 @@ use crate::send::types::{
     ResolveUnknownRequest, UnknownResolution,
 };
 use crate::send::{OutboxManager, SendConfig};
-use crate::settings::{NetworkSettings, SettingsStore, SyncWindow};
+use crate::settings::{LocalRetention, NetworkSettings, SettingsStore, SyncWindow};
 use crate::storage::outbox::Changed;
 use crate::sync::backfill::{AccountBackfillTask, BackfillControlAction};
 use crate::sync::bodies::BodyManager;
@@ -337,6 +337,27 @@ impl LettaiCore {
         ));
         let initial_mail = initial_settings.mail;
         sync.set_global_sync_window(initial_mail.sync_window);
+        sync.set_local_retention(initial_mail.local_retention);
+        if initial_mail.local_retention != LocalRetention::All {
+            let today = chrono::Utc::now().date_naive();
+            let mut service = crate::accounts::lock_service(&service);
+            service.clear_retention_skips(initial_mail.local_retention.cutoff(today))?;
+            if let Some(cutoff) = initial_mail.local_retention.cutoff(today) {
+                let report = service.purge_expired_local_mail(None, &cutoff.to_string())?;
+                if report.bodies > 0 {
+                    service.collect_retired_blobs()?;
+                }
+            }
+            for account in &accounts {
+                let window = account.sync_window.unwrap_or(initial_mail.sync_window);
+                service.schedule_account_backfill_with(
+                    &account.id,
+                    window,
+                    today,
+                    initial_mail.local_retention,
+                )?;
+            }
+        }
         let mark_read_on_archive_or_delete = Arc::new(std::sync::atomic::AtomicBool::new(
             initial_mail.mark_read_on_archive_or_delete,
         ));
@@ -1276,10 +1297,11 @@ impl LettaiCore {
             let effective = account
                 .sync_window
                 .unwrap_or_else(|| self.sync.global_sync_window());
-            let queued = service.schedule_account_backfill(
+            let queued = service.schedule_account_backfill_with(
                 &account.id,
                 effective,
                 chrono::Utc::now().date_naive(),
+                self.sync.local_retention(),
             )?;
             (account, queued)
         };
@@ -2812,13 +2834,19 @@ impl LettaiCore {
     ) -> Result<Vec<AccountBackfillTask>, AppError> {
         self.sync.set_global_sync_window(window);
         let today = chrono::Utc::now().date_naive();
+        let retention = self.sync.local_retention();
         let (to_wake, tasks) = {
             let mut service = self.accounts()?;
             let accounts = service.list()?;
             let mut to_wake = Vec::new();
             for account in accounts {
                 if account.sync_window.is_none()
-                    && service.schedule_account_backfill(&account.id, window, today)?
+                    && service.schedule_account_backfill_with(
+                        &account.id,
+                        window,
+                        today,
+                        retention,
+                    )?
                 {
                     to_wake.push(account.id);
                 }
@@ -2833,6 +2861,76 @@ impl LettaiCore {
         Ok(tasks)
     }
 
+    /// Applies how long mailbox mail stays on this device, removes what is now
+    /// too old, and lets a longer choice download that mail again.
+    pub fn set_local_retention(
+        &self,
+        retention: LocalRetention,
+    ) -> Result<Vec<AccountBackfillTask>, AppError> {
+        let previous = self.sync.local_retention();
+        let today = chrono::Utc::now().date_naive();
+        let widened = previous.widened(retention, today);
+        self.sync.set_local_retention(retention);
+        let (sync_ids, backfill_ids, tasks, removed) = {
+            let mut service = self.accounts()?;
+            service.clear_retention_skips(retention.cutoff(today))?;
+            if widened {
+                service.reset_graph_deltas()?;
+            }
+            let mut removed = None;
+            if let Some(cutoff) = retention.cutoff(today) {
+                let report = service.purge_expired_local_mail(None, &cutoff.to_string())?;
+                if report.bodies > 0 {
+                    service.collect_retired_blobs()?;
+                }
+                if report.removed > 0 {
+                    removed = Some(report);
+                }
+            }
+            let accounts = service.list()?;
+            let mut sync_ids = Vec::new();
+            let mut backfill_ids = Vec::new();
+            for account in accounts {
+                if account.connection.backend() == crate::accounts::backend::MailBackend::Local {
+                    continue;
+                }
+                let window = account
+                    .sync_window
+                    .unwrap_or_else(|| self.sync.global_sync_window());
+                if service.schedule_account_backfill_with(&account.id, window, today, retention)? {
+                    backfill_ids.push(account.id.clone());
+                }
+                sync_ids.push(account.id);
+            }
+            let tasks = service.backfill_tasks()?;
+            (sync_ids, backfill_ids, tasks, removed)
+        };
+        for account_id in &backfill_ids {
+            self.sync.wake_backfill(account_id);
+        }
+        for account_id in &sync_ids {
+            self.sync.wake(account_id);
+        }
+        if let Some(report) = removed {
+            self.events
+                .emit(&CoreEvent::MailStateChanged(MailStateChanged {
+                    account_ids: report.account_ids,
+                    email_ids: report.email_ids,
+                    source: MailChangeSource::User,
+                    kind: MailStateChangeKind::LocalRetention,
+                    changed_count: report.removed,
+                    undo_token: None,
+                }));
+        }
+        self.events.emit(&CoreEvent::Backfill(tasks.clone()));
+        Ok(tasks)
+    }
+
+    /// Downloaded message bodies and rendered text on this device.
+    pub fn mail_storage_usage(&self) -> Result<crate::mail::MailStorageUsage, AppError> {
+        self.read_accounts()?.mail_storage_usage()
+    }
+
     /// Current historical backfill tasks across all accounts.
     pub fn backfill_tasks(&self) -> Result<Vec<AccountBackfillTask>, AppError> {
         self.read_accounts()?.backfill_tasks()
@@ -2843,7 +2941,12 @@ impl LettaiCore {
         const LOAD_OLDER_DAYS: i64 = 90;
         let (account_id, queued, tasks) = {
             let mut service = self.accounts()?;
-            let (account_id, queued) = service.load_older_folder(folder_id, LOAD_OLDER_DAYS)?;
+            let floor = self
+                .sync
+                .local_retention()
+                .cutoff(chrono::Utc::now().date_naive());
+            let (account_id, queued) =
+                service.load_older_folder(folder_id, LOAD_OLDER_DAYS, floor)?;
             let tasks = service.backfill_tasks()?;
             (account_id, queued, tasks)
         };

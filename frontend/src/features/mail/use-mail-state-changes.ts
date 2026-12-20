@@ -33,6 +33,9 @@ export function useMailStateChanges(client: LettaiClient) {
     if (change.kind === 'senderRule') {
       void queryClient.invalidateQueries({ queryKey: contactKeys.senderRules() })
     }
+    if (change.kind === 'localRetention') {
+      void queryClient.invalidateQueries({ queryKey: mailKeys.storageUsage() })
+    }
 
     // UI actions already show their own notice. Only actual agent archive
     // changes need another explanation for messages leaving the current list.

@@ -26,10 +26,12 @@ use super::{
 use crate::accounts::AccountService;
 use crate::accounts::sync_plan::PlanError;
 use crate::error::{AppError, ErrorCode};
-use crate::events::{CoreEvent, Events, NewMailMessage};
+use crate::events::{
+    CoreEvent, Events, MailChangeSource, MailStateChangeKind, MailStateChanged, NewMailMessage,
+};
 use crate::imap::{self, ImapError, Session};
 use crate::net::NetError;
-use crate::settings::SyncWindow;
+use crate::settings::{LocalRetention, SyncWindow};
 
 const FOLDER_REFRESH_INTERVAL: Duration = Duration::from_secs(10 * 60);
 /// Bounded retry attempts when IMAP refuses an OAuth login while the grant
@@ -205,6 +207,7 @@ pub(super) struct Shared {
     service: Weak<Mutex<AccountService>>,
     states: Mutex<HashMap<String, AccountSyncState>>,
     global_sync_window: Mutex<SyncWindow>,
+    local_retention: Mutex<LocalRetention>,
     pub(super) events: Events,
     /// The same signal `SyncManager::changes_waiting` rings, so a sync round
     /// that queued rule work can wake the writer without holding the manager.
@@ -243,6 +246,18 @@ impl Shared {
     pub(super) fn set_global_sync_window(&self, window: SyncWindow) {
         if let Ok(mut guard) = self.global_sync_window.lock() {
             *guard = window;
+        }
+    }
+
+    pub(super) fn local_retention(&self) -> LocalRetention {
+        self.local_retention
+            .lock()
+            .map_or(LocalRetention::All, |guard| *guard)
+    }
+
+    pub(super) fn set_local_retention(&self, retention: LocalRetention) {
+        if let Ok(mut guard) = self.local_retention.lock() {
+            *guard = retention;
         }
     }
 
@@ -563,6 +578,7 @@ impl SyncManager {
                 service: Arc::downgrade(&service),
                 states: Mutex::new(HashMap::new()),
                 global_sync_window: Mutex::new(SyncWindow::Days30),
+                local_retention: Mutex::new(LocalRetention::All),
                 events,
                 write_wakes: Mutex::new(HashMap::new()),
             }),
@@ -865,6 +881,14 @@ impl SyncManager {
 
     pub(crate) fn global_sync_window(&self) -> SyncWindow {
         self.shared.global_sync_window()
+    }
+
+    pub(crate) fn set_local_retention(&self, retention: LocalRetention) {
+        self.shared.set_local_retention(retention);
+    }
+
+    pub(crate) fn local_retention(&self) -> LocalRetention {
+        self.shared.local_retention()
     }
 
     pub(crate) fn wake_backfill(&self, account_id: &str) {
@@ -1468,6 +1492,48 @@ fn folders_due(last_refresh: Option<Instant>) -> bool {
     last_refresh.is_none_or(|last| last.elapsed() >= FOLDER_REFRESH_INTERVAL)
 }
 
+async fn enforce_local_retention(
+    shared: &Arc<Shared>,
+    token: &WorkerToken,
+) -> Result<(), SyncError> {
+    let today = chrono::Utc::now().date_naive();
+    let Some(cutoff) = shared.local_retention().cutoff(today) else {
+        return Ok(());
+    };
+    let account_id = token.account_id.clone();
+    let cutoff = cutoff.to_string();
+    let report = match with_store(shared, token, move |service| {
+        service.purge_expired_local_mail(Some(&account_id), &cutoff)
+    })
+    .await
+    {
+        Ok(report) => report,
+        // A cleanup failure must not stop this round from syncing.
+        Err(SyncError::Storage(_)) => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if report.bodies > 0
+        && let Err(error) =
+            with_store(shared, token, |service| service.collect_retired_blobs()).await
+        && !matches!(error, SyncError::Storage(_))
+    {
+        return Err(error);
+    }
+    if report.removed > 0 {
+        shared
+            .events
+            .emit(&CoreEvent::MailStateChanged(MailStateChanged {
+                account_ids: report.account_ids,
+                email_ids: report.email_ids,
+                source: MailChangeSource::User,
+                kind: MailStateChangeKind::LocalRetention,
+                changed_count: report.removed,
+                undo_token: None,
+            }));
+    }
+    Ok(())
+}
+
 async fn sync_once(
     shared: &Arc<Shared>,
     token: &WorkerToken,
@@ -1476,6 +1542,9 @@ async fn sync_once(
     reconcile: Reconcile,
     diagnostics: Option<&RoundDiagnostics>,
 ) -> Outcome {
+    if let Err(error) = enforce_local_retention(shared, token).await {
+        return from_sync_error(error);
+    }
     if token.is_ews() {
         return super::ews::sync_once(shared, token).await;
     }

@@ -41,6 +41,7 @@ import { useNowSummary } from './use-now-summary'
 import { ANCHORED_ID, suppressed } from './modules/arrange'
 import { visibleTodayEvents } from './today-events'
 import { TodaySchedule } from './today-schedule'
+import { LatestDigest } from './digest-page'
 import { OVERVIEW_CODES } from './modules/codes'
 import { DEFAULT_NOW } from './modules/defaults'
 import { UNREAD_ROWS } from './modules/inbox'
@@ -461,6 +462,13 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
                   </div>
                 </div>
               )}
+
+              <LatestDigest
+                client={client}
+                enabled={settings.data?.settings.assistant.periodDigest.enabled === true}
+                onOpen={() => onSelectMailbox({ kind: 'digest' })}
+                className="xl:col-span-12"
+              />
             </div>
           )}
           {/* Room for the input when it is there, so the last block can scroll clear of it. */}

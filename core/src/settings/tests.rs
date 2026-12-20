@@ -862,7 +862,7 @@ fn snapshot_serializes_as_camel_case_for_the_frontend() {
                 "ai": { "connections": [], "defaultModel": null, "translationModel": null, "route": { "kind": "inherit" } },
                 "general": { "language": "system", "autoUpdate": true, "updateSource": "github", "closeBehavior": "ask", "releaseUiInBackground": false, "showMenuBarIcon": true, "hideDockInBackground": false, "silentStart": false, "singleKeyShortcuts": true, "startupView": "now", "downloadDirectory": null, "askDownloadLocation": true },
                 "network": { "route": { "kind": "system" } },
-                "mail": { "autoDownloadBodies": false, "autoDownloadAttachments": false, "autoCopyVerificationCodes": false, "trashVerificationMailAfterCopy": false, "syncWindow": "days30", "detectActionItems": true, "swipeLeft": "archive", "swipeRight": "read", "autoMarkAsRead": true, "markReadOnArchiveOrDelete": false, "focusedInbox": true, "unreadCountsMainListOnly": false },
+                "mail": { "autoDownloadBodies": false, "autoDownloadAttachments": false, "autoCopyVerificationCodes": false, "trashVerificationMailAfterCopy": false, "syncWindow": "days30", "localRetention": "all", "detectActionItems": true, "swipeLeft": "archive", "swipeRight": "read", "autoMarkAsRead": true, "markReadOnArchiveOrDelete": false, "focusedInbox": true, "unreadCountsMainListOnly": false },
                 "appearance": {
                     "theme": "system",
                     "accentColor": "",
@@ -921,6 +921,7 @@ fn snapshot_serializes_as_camel_case_for_the_frontend() {
                         "autoExtract": false,
                         "promptDismissed": false
                     },
+                    "periodDigest": { "enabled": false, "cadence": "daily", "time": "08:00" },
                     "autoTag": false
                 },
                 "translation": {
@@ -4202,4 +4203,58 @@ fn network_settings_validate_repair_and_migrate_legacy_service_routes() {
         .unwrap();
     assert!(!repaired.recovered);
     assert_eq!(repaired.settings.network.route, DefaultNetworkRoute::System);
+}
+
+#[test]
+fn local_retention_defaults_to_all_and_rejects_unknown_values() {
+    assert_eq!(MailSettings::default().local_retention, LocalRetention::All);
+    let missing: MailSettings = serde_json::from_str("{}").unwrap();
+    assert_eq!(missing.local_retention, LocalRetention::All);
+    let invalid: MailSettings = serde_json::from_str(r#"{"localRetention":"forever"}"#).unwrap();
+    assert_eq!(invalid.local_retention, LocalRetention::Invalid);
+    let mut settings = AppSettings::default();
+    settings.mail.local_retention = LocalRetention::Invalid;
+    assert!(settings.normalized().is_err());
+
+    let directory = TempDir::new().unwrap();
+    fs::write(
+        directory.path().join(SETTINGS_FILE_NAME),
+        serde_json::json!({
+            "version": 1,
+            "settings": { "mail": { "localRetention": "forever" } }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let loaded = SettingsStore::open(directory.path())
+        .unwrap()
+        .get()
+        .unwrap();
+    assert!(!loaded.recovered);
+    assert_eq!(loaded.settings.mail.local_retention, LocalRetention::All);
+
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+    assert_eq!(
+        LocalRetention::Week1.cutoff(today),
+        Some(chrono::NaiveDate::from_ymd_opt(2026, 6, 8).unwrap())
+    );
+    assert_eq!(
+        LocalRetention::Month1.search_since("2026-01-01", today),
+        "2026-05-16"
+    );
+    assert_eq!(
+        LocalRetention::Year1.search_since("2026-06-01", today),
+        "2026-06-01"
+    );
+    assert_eq!(
+        LocalRetention::Month1.history_target(SyncWindow::All, today),
+        "2026-05-16"
+    );
+    assert_eq!(
+        LocalRetention::All.history_target(SyncWindow::All, today),
+        "all"
+    );
+    assert!(LocalRetention::Month1.widened(LocalRetention::Year1, today));
+    assert!(!LocalRetention::Year1.widened(LocalRetention::Month1, today));
+    assert!(LocalRetention::Year1.widened(LocalRetention::All, today));
 }

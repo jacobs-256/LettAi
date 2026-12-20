@@ -11,7 +11,7 @@ LettAi has no mail server of its own. The desktop app stores mail and passwords 
 
 - **Mail**: message lists, downloaded messages, drafts and attachments are stored locally. LettAi does not encrypt these files itself, so protect your computer with a password. A POP3 mailbox downloads every message whole; whether the server keeps its copy is up to the setting you choose, and deleting the server copy leaves this device's copy in place.
 - **Passwords and keys**: kept in the system's own password store (macOS Keychain, Windows Credential Manager or the Secret Service on Linux) and never shown again.
-- **AI chats, email summaries and translations**: stored locally.
+- **AI chats, email summaries, period summaries and translations**: stored locally.
 
 Verification codes are recognized locally. Automatically copying incoming codes is off by default; enabling it replaces the system clipboard. Clipboard history and other apps with clipboard access may retain the text. Cross-device clipboard tools handle transmission and storage under their own settings and privacy policies. LettAi does not connect directly to keyboard services or revoke copies on other devices.
 
@@ -39,6 +39,8 @@ LettAi asks before the first use. After that, to do what you ask, it sends what 
 If you turn on summarizing emails as you open them, or always summarize certain senders, that mail is sent when you open it. Both are off by default.
 
 If you turn on automatic labeling of new mail, messages that arrive and are downloaded after that send their subject, sender and text to the model, so it can choose from tags you already created. This is off by default, and turning it on also turns on automatic downloading of message contents. Turning that download off asks first, and confirming also turns automatic labeling off. Attachment contents and pictures are not sent.
+
+If you turn on automatic period summaries, mail from that day, week, or month (subject, sender, date, and a short excerpt) is sent at the time you chose. Missed periods from the last two months are sent the same way, one at a time, while the app is idle. This is off by default. The saved summary stays on this computer. Attachment contents and pictures are not sent.
 
 With a model that runs on your computer, such as Ollama, mail goes only to that model. Magpie also runs locally, but it may forward requests to the upstream services you configured, so those requests may leave your computer. You can take back your agreement at any time in Settings.
 

@@ -424,12 +424,13 @@ pub(super) async fn backfill_imap_folder(
         highest_uid = highest_uid.max(records.iter().map(|record| record.uid).max().unwrap_or(0));
         let fetched_count = u32::try_from(records.len()).unwrap_or(u32::MAX);
         let guard = target.clone();
+        let retain_cutoff = shared.local_retention().cutoff(Utc::now().date_naive());
         let changed = with_store(shared, token, move |service| {
             let stored = if records.is_empty() {
                 0
             } else {
                 service
-                    .store_message_batch(&guard, &records, highest_uid)?
+                    .store_retained_batch(&guard, &records, highest_uid, retain_cutoff)?
                     .unwrap_or(0)
             };
             service.update_backfill_progress(
@@ -676,6 +677,7 @@ pub(super) async fn backfill_ews_folder(
             strict_older.map(|dt| dt.to_rfc3339_opts(SecondsFormat::Millis, true));
         let guard = target.clone();
         let target_date = job.history_target_date.clone();
+        let retain_cutoff = shared.local_retention().cutoff(Utc::now().date_naive());
         let (stored_any, next_highest) = with_store(shared, token, move |service| {
             let existing_uids: HashSet<u32> = service
                 .cached_uids(&guard)?
@@ -702,7 +704,7 @@ pub(super) async fn backfill_ews_folder(
                 0
             } else {
                 service
-                    .store_message_batch(&guard, &records, max_uid)?
+                    .store_retained_batch(&guard, &records, max_uid, retain_cutoff)?
                     .unwrap_or(0)
             };
             let delta = u32::try_from(records.len()).unwrap_or(u32::MAX);
@@ -888,6 +890,7 @@ async fn backfill_graph_folder(
         let guard = target.clone();
         let target_date = job.history_target_date.clone();
         let items = page.messages;
+        let retain_cutoff = shared.local_retention().cutoff(Utc::now().date_naive());
         let (stored_any, next_highest) = with_store(shared, token, move |service| {
             let existing_uids: HashSet<u32> = service
                 .cached_uids(&guard)?
@@ -912,7 +915,7 @@ async fn backfill_graph_folder(
                 0
             } else {
                 service
-                    .store_message_batch(&guard, &records, max_uid)?
+                    .store_retained_batch(&guard, &records, max_uid, retain_cutoff)?
                     .unwrap_or(0)
             };
             let mut previews = HashMap::new();

@@ -543,6 +543,13 @@ pub(crate) async fn dispatch<C: HostRpcContext>(
             }
             .await,
         ),
+        "mail_storage_usage" => Some(
+            async {
+                let _: EmptyArgs = parse_args(payload)?;
+                to_json(ctx.run_core(|core| core.mail_storage_usage()).await?)
+            }
+            .await,
+        ),
         "image_cache_clear" => Some(
             async {
                 let _: EmptyArgs = parse_args(payload)?;

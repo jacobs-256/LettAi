@@ -308,6 +308,16 @@ frontend/src/features/startup/
 
 `0081_calendar_event_hides.sql` 新建 `calendar_event_hides`，记下用户从订阅或 Mac 日历里删除的 uid。刷新时跳过这些 uid，不写回原来的日历。删除该来源时这些记录一并删除，所以重新添加这个订阅或重新同步本地日历后，日程会再出现。不进入端到端同步。
 
+### 本机保留跳过的邮件
+
+`0082_local_retention_skips.sql` 新建 `local_retention_skips`，记下这台设备按「存储与清理」的保留时间主动不留下的服务器邮件 UID。它不表示服务器删除了这封邮件。放宽保留时间时删掉重新落入窗口的记录，同步可以再下载。同时给可清理的已关联缓存邮件加 `messages(received_at)` 部分索引。这些记录不进入端到端同步。
+
+### 周期邮件总结
+
+`0083_period_digests.sql` 新建 `period_digests` 与 `period_digest_mails`。一行是某一天、某一周或某一个月的自动总结；关联行只保存总结点名的邮件及其一句说明。同一周期只保留一条。这些表不进入端到端同步。
+
+`0084_period_digest_sections.sql` 为 `period_digests` 增加 `sections`，保存按项目、任务或时间拆开的小段；为 `period_digest_mails` 增加 `section_index`，记下相关邮件属于哪一段。不进入端到端同步。
+
 ### 助手对话所属邮件
 
 `0079_assistant_conversation_email.sql` 为 `assistant_conversations` 增加可空的 `email_id`。只表示这段对话是在哪一封打开的邮件下开始的；共用对话和更早的记录为空。它不是外键：邮件删除后对话还在，历史里点开时改为只打开对话。不进入端到端同步。

@@ -990,6 +990,8 @@ export type AccountBackfillTask = { accountId: string, phase: BackfillPhase, tar
 
 export type SyncWindow = "days30" | "days90" | "year1" | "all";
 
+export type LocalRetention = "week1" | "month1" | "month3" | "month6" | "year1" | "year3" | "all";
+
 export type ThemeMode = "system" | "light" | "dark";
 
 export type MailTheme = "follow" | "light";
@@ -1312,6 +1314,11 @@ trashVerificationMailAfterCopy: boolean,
  */
 syncWindow: SyncWindow,
 /**
+ * How long mailbox mail downloaded from a server stays on this device.
+ * Local folders, imports and the only remaining copy of a message are kept.
+ */
+localRetention: LocalRetention,
+/**
  * Highlight detected dates and high-signal action phrases in the reader body.
  */
 detectActionItems: boolean,
@@ -1339,6 +1346,10 @@ focusedInbox?: boolean,
  * Exclude folded non-main-list categories from Inbox folder unread counts and badge.
  */
 unreadCountsMainListOnly?: boolean, };
+
+export type MailStorageAccountUsage = { accountId: string, bytes: number, };
+
+export type MailStorageUsage = { totalBytes: number, accounts: Array<MailStorageAccountUsage>, };
 
 export type MailProfile = { id: string, name: string, color: string, accountIds: string[], defaultSenderAccountId: string | null, };
 
@@ -1393,7 +1404,7 @@ localOnlyStars: number, };
 
 export type MailChangeSource = "user" | "mcp" | "ai";
 
-export type MailStateChangeKind = "flags" | "archive" | "unarchive" | "undoArchive" | "snooze" | "unsnooze" | "undoSnooze" | "snoozeAwakened" | "senderRule" | "tags";
+export type MailStateChangeKind = "flags" | "archive" | "unarchive" | "undoArchive" | "snooze" | "unsnooze" | "undoSnooze" | "snoozeAwakened" | "senderRule" | "tags" | "localRetention";
 
 export type MailStateChanged = { accountIds: Array<string>, emailIds: Array<string>, source: MailChangeSource, kind: MailStateChangeKind, changedCount: number,
 /**
@@ -2524,6 +2535,18 @@ language: SummaryLanguage,
  */
 collapsed: boolean, };
 
+export type PeriodDigestCadence = "daily" | "weekly" | "monthly";
+
+export type PeriodDigestSettings = {
+/**
+ * Off by default: turning it on sends the period's mail to the model.
+ */
+enabled: boolean, cadence: PeriodDigestCadence,
+/**
+ * Local time `HH:MM`, from 00:00 through 23:59.
+ */
+time: string, };
+
 export type ActionItemSettings = {
 /**
  * Automatically extract events and tasks when L1 local rules hit. Off by default.
@@ -2592,6 +2615,10 @@ readHtml: boolean,
  * Email summaries in the reader.
  */
 summary: EmailSummarySettings,
+/**
+ * A saved summary of one day, week, or month.
+ */
+periodDigest: PeriodDigestSettings,
 /**
  * Calendar event and task extraction in the reader.
  */
@@ -2743,6 +2770,18 @@ text: string,
  * RFC 3339 UTC with milliseconds.
  */
 createdAt: string, };
+
+export type PeriodDigestMail = { emailId: string, accountId: string, subject: string, sender: string, note: string, };
+
+export type PeriodDigestSection = { heading: string, body: string, mails: Array<PeriodDigestMail>, };
+
+export type PeriodDigest = { id: string, cadence: PeriodDigestCadence, rangeStart: string, rangeEnd: string, createdAt: string, title: string, body: string,
+/**
+ * Separate subjects. One entry when the period is about a single subject.
+ */
+sections: Array<PeriodDigestSection>, mails: Array<PeriodDigestMail>, };
+
+export type PeriodDigestList = { items: Array<PeriodDigest>, };
 
 export type RunState = "awaitingConsent" | "running" | "awaitingConfirmation" | "completed" | "failed" | "canceled";
 

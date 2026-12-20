@@ -948,6 +948,26 @@ pub struct EmailDetail {
     pub unsubscribe: Option<EmailUnsubscribe>,
 }
 
+/// Bytes of downloaded mail on this device. Raw files shared by several
+/// accounts are counted once in `total_bytes` and once in each account.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MailStorageAccountUsage {
+    pub account_id: String,
+    #[ts(type = "number")]
+    pub bytes: u64,
+}
+
+/// Downloaded message bodies and rendered text. Messages that only have headers
+/// contribute nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct MailStorageUsage {
+    #[ts(type = "number")]
+    pub total_bytes: u64,
+    pub accounts: Vec<MailStorageAccountUsage>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

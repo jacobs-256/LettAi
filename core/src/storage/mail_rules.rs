@@ -513,7 +513,17 @@ impl Storage {
         actions: &[RuleAction],
     ) -> (bool, bool) {
         let mut wake = false;
+        let mut left = false;
         for action in actions {
+            // A queued move ends filing, not the flags in this rule.
+            if left
+                && matches!(
+                    action,
+                    RuleAction::Move { .. } | RuleAction::Copy { .. } | RuleAction::Delete
+                )
+            {
+                continue;
+            }
             match action {
                 RuleAction::MarkRead => wake |= self.rule_flag(message_id, Some(true), None),
                 RuleAction::MarkUnread => wake |= self.rule_flag(message_id, Some(false), None),
@@ -539,7 +549,8 @@ impl Storage {
                         Ok(scheduled)
                             if !scheduled.skipped_ids.iter().any(|id| id == message_id) =>
                         {
-                            return (true, true);
+                            wake = true;
+                            left = true;
                         }
                         _ => {}
                     }
@@ -564,7 +575,7 @@ impl Storage {
                 }
             }
         }
-        (wake, false)
+        (wake, left)
     }
 
     fn rule_flag(
@@ -1055,6 +1066,68 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(moves(&fixture.db), 1);
+    }
+
+    #[test]
+    fn moving_mail_keeps_later_read_and_star_actions_in_the_same_rule() {
+        for flags_first in [false, true] {
+            let mut fixture = setup();
+            let movement = RuleAction::Move {
+                folder_id: fixture.work.clone(),
+                mailbox: None,
+            };
+            let actions = if flags_first {
+                vec![RuleAction::MarkRead, RuleAction::Star, movement]
+            } else {
+                vec![movement, RuleAction::MarkRead, RuleAction::Star]
+            };
+            let rule = fixture
+                .service
+                .storage_mut()
+                .save_mail_rule(&SaveMailRuleRequest {
+                    id: None,
+                    name: "Move and mark".into(),
+                    enabled: true,
+                    match_mode: RuleMatch::Any,
+                    account_ids: vec![],
+                    conditions: vec![RuleCondition {
+                        field: RuleField::From,
+                        operator: RuleOperator::Contains,
+                        value: "shopify.com".into(),
+                    }],
+                    actions,
+                    stop_processing: true,
+                })
+                .unwrap();
+            fixture
+                .service
+                .store_message_batch(&fixture.inbox, &[record(1, "mailer@shopify.com")], 1)
+                .unwrap();
+            fixture
+                .service
+                .apply_arrived_rules(&fixture.inbox, &[1])
+                .unwrap();
+            assert_eq!(moves(&fixture.db), 1);
+            assert_eq!(hits(&fixture.db, &rule.id), 1);
+            let flags: (bool, bool) = fixture
+                .db
+                .query_row(
+                    "SELECT is_read, is_flagged FROM messages WHERE folder_id = ?1 AND uid = 1",
+                    [&fixture.inbox.folder_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(flags, (true, true), "flags_first={flags_first}");
+            let pending: i64 = fixture
+                .db
+                .query_row(
+                    "SELECT COUNT(*) FROM flag_changes WHERE wanted = 1 AND state = 'pending'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(pending, 2);
+        }
     }
 
     #[test]

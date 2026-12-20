@@ -38,6 +38,7 @@ pub(crate) mod image_cache;
 pub(crate) mod import_export;
 mod local;
 pub(crate) mod pop3;
+pub(crate) mod retention;
 pub(crate) use flag_changes::{
     BatchFlagOutcome, Flag, LocalChange, MAX_ATTEMPTS as MAX_FLAG_ATTEMPTS, PendingChange,
 };
@@ -49,6 +50,7 @@ pub(crate) mod auto_tags;
 pub(crate) mod moves;
 pub(crate) mod openpgp;
 pub(crate) mod outbox;
+pub(crate) mod period_digests;
 pub(crate) mod previews;
 mod removal;
 pub(crate) mod schedules;

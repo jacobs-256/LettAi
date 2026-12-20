@@ -51,6 +51,8 @@ export type MailSidebarProps = {
   outboxCountsByAccount?: Record<string, number>
   /** Whether there are locally blocked senders (shows "Blocked" under More). */
   showBlocked?: boolean
+  /** The Summaries item. Hidden unless automatic period summaries are turned on. */
+  showDigest?: boolean
   /** Starts the account's next sync round now. */
   onRefresh: (accountId: string) => Promise<void>
   /** Updates the account's identification color directly from the sidebar menu. */

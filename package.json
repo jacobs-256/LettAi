@@ -1,6 +1,6 @@
 {
   "name": "lettai",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "description": "LettAi workspace entrypoint",
   "license": "Apache-2.0",

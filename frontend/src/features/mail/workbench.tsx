@@ -101,6 +101,7 @@ import { useDesktopActions } from '@/features/lifecycle/use-desktop-actions'
 import { invokeAppMenuCommand, menuModalSelector, useAppMenuCommands } from '@/features/app-menu/commands'
 import { NowPage } from '@/features/now/now-page'
 import { CalendarPage } from '@/features/now/calendar-page'
+import { DigestPage } from '@/features/now/digest-page'
 import { CalendarSync } from '@/features/now/calendar-sync'
 import { OnboardingStage, type OnboardingAct, type OnboardingMode } from '@/features/onboarding/onboarding-stage'
 import { hasOnboardingPreviewParam, isOnboardingCompleted, markOnboardingCompleted } from '@/features/onboarding/onboarding-storage'
@@ -256,6 +257,8 @@ export function Workbench({ client }: { client: LettaiClient }) {
     setStartupApplied(true)
     if (settingsQuery.data.settings.general.startupView === 'now' && mailbox === INITIAL_MAILBOX && !openedState) setMailbox({ kind: 'now' })
   }
+  const showDigest = settingsQuery.data?.settings.assistant.periodDigest.enabled === true
+  if (settingsQuery.data && !showDigest && mailbox.kind === 'digest') setMailbox(INITIAL_MAILBOX)
   const senderAvatars = settingsQuery.data?.settings.security.senderAvatars ?? false
   const navWidth = settingsQuery.data?.settings.layout.navWidth ?? NAV_DEFAULT
   const navCollapsed = settingsQuery.data?.settings.layout.navCollapsed ?? false
@@ -292,7 +295,8 @@ export function Workbench({ client }: { client: LettaiClient }) {
   // The Now page replaces the panels; coming back mounts them anew, and they follow the state again.
   const nowPage = mailbox.kind === 'now'
   const calendarPage = mailbox.kind === 'calendar'
-  const replacesMail = nowPage || calendarPage
+  const digestPage = mailbox.kind === 'digest'
+  const replacesMail = nowPage || calendarPage || digestPage
   useLayoutEffect(() => {
     const reader = readerPanel.current
     if (!layoutReady || !reader || replacesMail || singlePane) return
@@ -394,7 +398,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
   const inline = useInlineComposer(client, {
     onShow: () => {
       if (readerCollapsed && (!singleReading || (!replacesMail && !singlePane))) setReaderChoice(false)
-      setMailbox((current) => current.kind === 'now' || current.kind === 'calendar' ? INITIAL_MAILBOX : current)
+      setMailbox((current) => current.kind === 'now' || current.kind === 'calendar' || current.kind === 'digest' ? INITIAL_MAILBOX : current)
     },
     onContinue: (draftId) => void composeActions.current?.openDraft(draftId),
   })
@@ -404,7 +408,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
   // and stays put if that fails. The Now page has no reader, so it waits for the save.
   const showMailbox = useCallback((next: Mailbox) => {
     if (inline.draftId() === null) return switchMailbox(next)
-    if (next.kind === 'now' || next.kind === 'calendar') {
+    if (next.kind === 'now' || next.kind === 'calendar' || next.kind === 'digest') {
       void leaveInline().then((ok) => { if (ok) switchMailbox(next) })
       return
     }
@@ -1659,7 +1663,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
         setResumeEmailChat({ emailId: email.id, conversationId: link.conversationId })
         setAssistantOpen(true)
         setAssistantFocus((token) => token + 1)
-        if (mailbox.kind === 'now' || mailbox.kind === 'calendar') openFromNow(email)
+        if (mailbox.kind === 'now' || mailbox.kind === 'calendar' || mailbox.kind === 'digest') openFromNow(email)
         else openEmail(email)
       })
       return true
@@ -2280,6 +2284,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
     outboxCount,
     outboxCountsByAccount,
     showBlocked: senderRules.blockedCount > 0 || blockedView,
+    showDigest,
     onRefresh: (accountId: string) => client.refreshSync(accountId),
     onChangeAccountColor: changeAccountColor,
      client,
@@ -2374,6 +2379,7 @@ export function Workbench({ client }: { client: LettaiClient }) {
             unread: listQuery.unread,
           } : { folderRole: 'inbox', accountIds: profileAccountIds, unread: filter === 'unread' ? true : null }}
           showBlocked={senderRules.blockedCount > 0 || blockedView}
+          showDigest={showDigest}
           tags={mailTags.tags}
           sourceIdentity={sourceIdentity}
           accounts={navAccounts}
@@ -2418,6 +2424,8 @@ export function Workbench({ client }: { client: LettaiClient }) {
         )}</ReaderAddons>
         {activeMailbox.kind === 'calendar' && layoutReady ? (
           <CalendarPage client={client} accountIds={profileAccountIds} weekStartsOn="sunday" />
+        ) : activeMailbox.kind === 'digest' && layoutReady ? (
+          <DigestPage client={client} onOpenEmail={(email) => openOutsideProfile(email.accountId, () => openFromNow(email))} />
         ) : activeMailbox.kind === 'now' && layoutReady ? (
           <ReaderAddons slots={addons}>{({ verification }) => (
           <NowPage

@@ -4,7 +4,7 @@ use rusqlite::{OptionalExtension, params};
 use super::{Storage, current_folder, current_target, now};
 use crate::{
     AppError, ErrorCode,
-    settings::SyncWindow,
+    settings::{LocalRetention, SyncWindow},
     sync::{
         backfill::{AccountBackfillTask, BackfillControlAction, BackfillPhase},
         manager::{SyncFailureCode, failure},
@@ -113,11 +113,13 @@ impl Storage {
     /// Schedules or shrinks historical backfill for an account's eligible folders
     /// (`inbox`, `sent`, `archive`, `other`; skipping `junk` and `trash`).
     /// Shrinking preserves all cached mail and simply stops deeper backfilling.
-    pub(crate) fn schedule_account_backfill(
+    /// History stops at the later of the sync window and the local retention cutoff.
+    pub(crate) fn schedule_account_backfill_with(
         &mut self,
         account_id: &str,
         window: SyncWindow,
         today: NaiveDate,
+        retention: LocalRetention,
     ) -> Result<bool, AppError> {
         let capabilities = self.account_capabilities(account_id)?;
         if !capabilities.supports_sync || !capabilities.supports_backfill {
@@ -136,10 +138,7 @@ impl Storage {
         };
         settle_completed_if_account_idle(&tx, account_id, &source)?;
 
-        let desired = window
-            .target_date(today)
-            .map(|date| date.to_string())
-            .unwrap_or_else(|| "all".into());
+        let desired = retention.history_target(window, today);
 
         struct ScheduledRow {
             folder_id: String,
@@ -228,6 +227,7 @@ impl Storage {
         &mut self,
         folder_id: &str,
         days: i64,
+        not_before: Option<NaiveDate>,
     ) -> Result<(String, bool), AppError> {
         let tx = self.db.transaction()?;
         struct LoadOlderRow {
@@ -293,7 +293,16 @@ impl Storage {
         let base_str = covered_since.as_deref().unwrap_or(&window_start);
         let base_date = NaiveDate::parse_from_str(base_str, "%Y-%m-%d")
             .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
-        let next_target = (base_date - Duration::days(days)).to_string();
+        let mut next_target = (base_date - Duration::days(days)).to_string();
+        if let Some(floor) = not_before {
+            let floor = floor.to_string();
+            if base_str <= floor.as_str() {
+                return Ok((account_id, false));
+            }
+            if next_target.as_str() < floor.as_str() {
+                next_target = floor;
+            }
+        }
         let target = if state == "running"
             && existing_target
                 .as_deref()

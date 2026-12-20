@@ -239,10 +239,11 @@ pub const SHARED_RPC_COMMANDS: &[&str] = &[
     "folders_delete",
     "folders_delete_local",
     "local_import_undo",
-    // emails (28)
+    // emails (29)
     "emails_list",
     "emails_save_to_local",
     "emails_overview",
+    "mail_storage_usage",
     "emails_get",
     "emails_get_conversation",
     "emails_fetch_body",
@@ -324,7 +325,7 @@ pub const SHARED_RPC_COMMANDS: &[&str] = &[
     "ai_list_models",
     "ai_test",
     "ai_provider_icon",
-    // assistant (12)
+    // assistant (13)
     "assistant_start",
     "assistant_cancel",
     "assistant_snapshot",
@@ -337,6 +338,7 @@ pub const SHARED_RPC_COMMANDS: &[&str] = &[
     "assistant_clear_conversations",
     "assistant_email_summary",
     "assistant_clear_email_summaries",
+    "assistant_list_period_digests",
     // action items (3)
     "assistant_email_action_items",
     "mail_get_calendar_items",
@@ -489,6 +491,7 @@ fn domain_for_command(command: &str) -> Option<RpcDomain> {
         "emails_list"
         | "emails_save_to_local"
         | "emails_overview"
+        | "mail_storage_usage"
         | "emails_get"
         | "emails_get_conversation"
         | "emails_fetch_body"
@@ -581,7 +584,8 @@ fn domain_for_command(command: &str) -> Option<RpcDomain> {
         | "assistant_delete_conversation"
         | "assistant_clear_conversations"
         | "assistant_email_summary"
-        | "assistant_clear_email_summaries" => Some(RpcDomain::Assistant),
+        | "assistant_clear_email_summaries"
+        | "assistant_list_period_digests" => Some(RpcDomain::Assistant),
 
         "assistant_email_action_items"
         | "mail_get_calendar_items"

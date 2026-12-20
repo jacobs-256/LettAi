@@ -154,6 +154,7 @@ import type {
   SenderRulesSnapshot,
   MailOverview,
   MailOverviewQuery,
+  MailStorageUsage,
   TranslationCacheStats,
   TranslationKeyState,
   TranslationProviderId,
@@ -568,6 +569,8 @@ export interface LettaiClient {
    * never downloads a body.
    */
   getMailOverview(query: MailOverviewQuery): Promise<MailOverview>
+  /** Downloaded message bodies and attachments on this device, not the whole mailbox. */
+  mailStorageUsage(): Promise<MailStorageUsage>
   /** Local schedules and subscribed calendars overlapping `[start, end)`. */
   schedulesWindow(range: { start: string, end: string }): Promise<ScheduleWindow>
   schedulesSaveEvent(request: SaveScheduleEvent): Promise<ScheduleEvent>
@@ -875,6 +878,8 @@ export interface LettaiClient {
   assistantEmailActionItems(emailId: string, timeZone?: string): Promise<CachedEmailActionItems | null>
   /** Deletes every kept email summary; resolves with how many there were. */
   assistantClearEmailSummaries(): Promise<number>
+  /** Saved day, week, and month summaries, newest period first. */
+  periodDigestsList(): Promise<import('@/generated/accounts').PeriodDigestList>
   // --- Writing help in the composer (ai-chat-ui.md 5.3). Composer windows and the inline composer, each for its own draft.
   /** Whether writing help can be offered: the assistant is on with a usable model, and whether consent was given. */
   composeAssistState(): Promise<ComposeAssistState>

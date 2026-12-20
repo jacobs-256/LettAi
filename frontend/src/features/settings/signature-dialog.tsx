@@ -155,6 +155,7 @@ export function SignatureDialog({ client, editing, onClose }: SignatureDialogPro
               )}
               {mode === 'visual' ? (
                 <RichFragmentEditor
+                  className="signature-editor"
                   client={client}
                   initialHtml={sourceHtml}
                   savedImages={editing?.images ?? []}

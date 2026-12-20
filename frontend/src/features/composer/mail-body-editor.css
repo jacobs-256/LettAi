@@ -74,6 +74,16 @@
   line-height: 1.5;
   font-variant-ligatures: none;
 }
+/* The composer fills its surface, so min-height: 100% is right there. A dialog has no
+   such surface: 100% collapses the area to one line and also beats the height utility. */
+.mail-fragment-editor .mail-body-content {
+  min-height: 220px;
+  max-height: 320px;
+}
+.mail-fragment-editor.signature-editor .mail-body-content {
+  min-height: 320px;
+  max-height: 480px;
+}
 .mail-body-content p, .mail-body-content h1, .mail-body-content h2, .mail-body-content h3 { margin: 0; line-height: 1.5; }
 .mail-body-content h1, .mail-body-content h2, .mail-body-content h3 { font-weight: bold; }
 .mail-body-content h1 { font-size: 20px; }

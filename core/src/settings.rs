@@ -21,9 +21,11 @@ use uuid::Uuid;
 mod assistant;
 mod now;
 mod profiles;
+pub(crate) use assistant::parse_digest_time;
 pub use assistant::{
     ActionItemSettings, AssistantMode, AssistantSendMode, AssistantSettings, EmailSummarySettings,
-    MAX_INSTRUCTIONS_CHARS, MAX_SUMMARY_SENDERS, SummaryLanguage, SummaryStyle,
+    MAX_INSTRUCTIONS_CHARS, MAX_SUMMARY_SENDERS, PeriodDigestCadence, PeriodDigestSettings,
+    SummaryLanguage, SummaryStyle,
 };
 use assistant::{canonical_address, repair_assistant};
 
@@ -1544,6 +1546,96 @@ impl<'de> Deserialize<'de> for SyncWindow {
     }
 }
 
+/// How long downloaded mailbox mail stays on this device. `All` keeps every
+/// cached message. A shorter value removes older mail only from this device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum LocalRetention {
+    Week1,
+    Month1,
+    Month3,
+    Month6,
+    Year1,
+    Year3,
+    #[default]
+    All,
+    /// Retained until validation or sanitization runs.
+    #[doc(hidden)]
+    #[ts(skip)]
+    #[serde(skip_serializing)]
+    Invalid,
+}
+
+impl LocalRetention {
+    fn days(self) -> Option<i64> {
+        match self {
+            Self::Week1 => Some(7),
+            Self::Month1 => Some(30),
+            Self::Month3 => Some(90),
+            Self::Month6 => Some(182),
+            Self::Year1 => Some(365),
+            Self::Year3 => Some(1095),
+            Self::All | Self::Invalid => None,
+        }
+    }
+
+    /// The oldest calendar day that is still kept. Mail received before this
+    /// date is eligible for local removal.
+    pub fn cutoff(self, today: chrono::NaiveDate) -> Option<chrono::NaiveDate> {
+        self.days().map(|days| today - chrono::Duration::days(days))
+    }
+
+    /// The later of the stored hot-sync start and this retention cutoff.
+    /// Search and disappearance checks must use the same floor.
+    pub fn search_since(self, window_start: &str, today: chrono::NaiveDate) -> String {
+        match self.cutoff(today) {
+            Some(cutoff) => {
+                let cutoff = cutoff.to_string();
+                if cutoff.as_str() > window_start {
+                    cutoff
+                } else {
+                    window_start.to_owned()
+                }
+            }
+            None => window_start.to_owned(),
+        }
+    }
+
+    /// The later of the sync-window target and this retention cutoff.
+    /// `"all"` only when both are unlimited.
+    pub fn history_target(self, window: SyncWindow, today: chrono::NaiveDate) -> String {
+        match (window.target_date(today), self.cutoff(today)) {
+            (None, None) => "all".into(),
+            (Some(date), None) | (None, Some(date)) => date.to_string(),
+            (Some(sync_from), Some(keep_from)) => sync_from.max(keep_from).to_string(),
+        }
+    }
+
+    /// `true` when `next` keeps mail that `self` would already have removed.
+    pub fn widened(self, next: Self, today: chrono::NaiveDate) -> bool {
+        match (self.cutoff(today), next.cutoff(today)) {
+            (Some(_), None) => true,
+            (Some(previous), Some(later)) => later < previous,
+            _ => false,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for LocalRetention {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match serde_json::Value::deserialize(deserializer)? {
+            serde_json::Value::String(value) if value == "week1" => Self::Week1,
+            serde_json::Value::String(value) if value == "month1" => Self::Month1,
+            serde_json::Value::String(value) if value == "month3" => Self::Month3,
+            serde_json::Value::String(value) if value == "month6" => Self::Month6,
+            serde_json::Value::String(value) if value == "year1" => Self::Year1,
+            serde_json::Value::String(value) if value == "year3" => Self::Year3,
+            serde_json::Value::String(value) if value == "all" => Self::All,
+            _ => Self::Invalid,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum SwipeAction {
@@ -1574,6 +1666,9 @@ pub struct MailSettings {
     pub trash_verification_mail_after_copy: bool,
     /// Global default synchronization history depth; individual accounts may override.
     pub sync_window: SyncWindow,
+    /// How long mailbox mail downloaded from a server stays on this device.
+    /// Local folders, imports and the only remaining copy of a message are kept.
+    pub local_retention: LocalRetention,
     /// Highlight detected dates and high-signal action phrases in the reader body.
     pub detect_action_items: bool,
     /// Action for a left swipe on a message in the mail list. Defaults to archive.
@@ -1611,6 +1706,7 @@ impl Default for MailSettings {
             auto_copy_verification_codes: false,
             trash_verification_mail_after_copy: false,
             sync_window: SyncWindow::default(),
+            local_retention: LocalRetention::default(),
             detect_action_items: true,
             swipe_left: SwipeAction::Archive,
             swipe_right: SwipeAction::Read,
@@ -1765,6 +1861,9 @@ impl AppSettings {
         if self.mail.sync_window == SyncWindow::Invalid {
             return Err(AppError::validation("mail.syncWindow"));
         }
+        if self.mail.local_retention == LocalRetention::Invalid {
+            return Err(AppError::validation("mail.localRetention"));
+        }
         let appearance = self.appearance;
         if !(INTERFACE_FONT_SIZE_MIN..=INTERFACE_FONT_SIZE_MAX)
             .contains(&appearance.interface_font_size)
@@ -1891,6 +1990,10 @@ impl AppSettings {
                 sync_window: match self.mail.sync_window {
                     SyncWindow::Invalid => SyncWindow::Days30,
                     window => window,
+                },
+                local_retention: match self.mail.local_retention {
+                    LocalRetention::Invalid => LocalRetention::All,
+                    retention => retention,
                 },
                 ..self.mail
             }
@@ -2703,6 +2806,14 @@ fn read_file(path: &Path, metadata: &fs::Metadata) -> Option<AppSettings> {
                     )
                 }) {
                     mail.remove("syncWindow");
+                }
+                if mail.get("localRetention").is_some_and(|value| {
+                    matches!(
+                        serde_json::from_value::<LocalRetention>(value.clone()),
+                        Ok(LocalRetention::Invalid) | Err(_)
+                    )
+                }) {
+                    mail.remove("localRetention");
                 }
             } else {
                 settings.remove("mail");
