@@ -102,6 +102,7 @@ fn focus_main_on_ui_thread(app: &AppHandle) {
         return;
     }
     crate::lifecycle::cancel_releasing(app);
+    crate::lifecycle::cancel_fullscreen_background_hide(app);
     if focus_existing_main_window(app) {
         main_window_shown(app);
         return;

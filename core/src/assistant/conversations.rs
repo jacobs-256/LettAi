@@ -259,20 +259,12 @@ impl Conversations {
     }
 
     /// Opens (`None`) or continues a conversation with a user message and
-    /// returns its history including that message. An unknown id is
-    /// `NotFound`, a conversation with a run is `AssistantBusy`, one that
-    /// holds [`MAX_MESSAGES`] already is `AssistantContextFull`.
-    pub(crate) fn begin(
-        self: &Arc<Self>,
-        id: Option<&str>,
-        message: String,
-    ) -> Result<(ActiveConversation, Vec<ChatMessage>), AppError> {
-        self.begin_with_scope(id, message, None)
-    }
-
-    /// [`begin`], and when `id` is `None`, remembers `scope_email_id` as the
-    /// email this new conversation belongs to. Continuing a conversation
-    /// leaves the email it was started under unchanged.
+    /// returns its history including that message. When `id` is `None`,
+    /// `scope_email_id` is the email this new conversation belongs to.
+    /// Continuing a conversation leaves the email it was started under
+    /// unchanged. An unknown id is `NotFound`, a conversation with a run is
+    /// `AssistantBusy`, one that holds [`MAX_MESSAGES`] already is
+    /// `AssistantContextFull`.
     pub(crate) fn begin_with_scope(
         self: &Arc<Self>,
         id: Option<&str>,

@@ -2758,14 +2758,18 @@ fn conversations_keep_twenty_and_drop_the_least_recently_used() {
     let store = Arc::new(Conversations::default());
     let mut ids = Vec::new();
     for i in 0..MAX_CONVERSATIONS {
-        let (guard, history) = store.begin(None, format!("m{i}")).unwrap();
+        let (guard, history) = store.begin_with_scope(None, format!("m{i}"), None).unwrap();
         assert_eq!(history.len(), 1);
         ids.push(guard.id.clone());
         drop(guard);
     }
     // Touch the first so the second is now the oldest.
-    drop(store.begin(Some(&ids[0]), "again".into()).unwrap());
-    let (_new, _) = store.begin(None, "new".into()).unwrap();
+    drop(
+        store
+            .begin_with_scope(Some(&ids[0]), "again".into(), None)
+            .unwrap(),
+    );
+    let (_new, _) = store.begin_with_scope(None, "new".into(), None).unwrap();
     assert_eq!(store.len(), MAX_CONVERSATIONS);
     assert!(store.history(&ids[0]).is_some());
     assert!(store.history(&ids[1]).is_none());
@@ -2774,13 +2778,15 @@ fn conversations_keep_twenty_and_drop_the_least_recently_used() {
 #[test]
 fn a_dropped_guard_leaves_history_ending_with_the_assistant() {
     let store = Arc::new(Conversations::default());
-    let (guard, _) = store.begin(None, "q".into()).unwrap();
+    let (guard, _) = store.begin_with_scope(None, "q".into(), None).unwrap();
     let id = guard.id.clone();
     drop(guard);
     let history = store.history(&id).unwrap();
     assert_eq!(history.len(), 2);
     assert!(matches!(&history[1], ChatMessage::Assistant { text, .. } if text == STOPPED_MARKER));
-    let (guard, _) = store.begin(Some(&id), "q2".into()).unwrap();
+    let (guard, _) = store
+        .begin_with_scope(Some(&id), "q2".into(), None)
+        .unwrap();
     guard.rollback();
     assert_eq!(store.history(&id).unwrap().len(), 2);
 }
@@ -2788,7 +2794,7 @@ fn a_dropped_guard_leaves_history_ending_with_the_assistant() {
 #[test]
 fn a_reply_that_changed_nothing_can_be_gone_over_and_its_history_taken_back() {
     let store = Arc::new(Conversations::default());
-    let (guard, _) = store.begin(None, "q".into()).unwrap();
+    let (guard, _) = store.begin_with_scope(None, "q".into(), None).unwrap();
     let id = guard.id.clone();
     let mut messages = store.history(&id).unwrap();
     messages.push(ChatMessage::Assistant {
@@ -2815,7 +2821,9 @@ fn a_reply_that_changed_nothing_can_be_gone_over_and_its_history_taken_back() {
 #[test]
 fn a_reply_that_changed_mail_is_never_gone_over() {
     let store = Arc::new(Conversations::default());
-    let (guard, _) = store.begin(None, "archive it".into()).unwrap();
+    let (guard, _) = store
+        .begin_with_scope(None, "archive it".into(), None)
+        .unwrap();
     let id = guard.id.clone();
     let mut messages = store.history(&id).unwrap();
     messages.push(ChatMessage::Assistant {
@@ -2845,7 +2853,7 @@ fn a_reply_that_changed_mail_is_never_gone_over() {
     ));
     // A read-only call does not stand in the way.
     let store = Arc::new(Conversations::default());
-    let (guard, _) = store.begin(None, "search".into()).unwrap();
+    let (guard, _) = store.begin_with_scope(None, "search".into(), None).unwrap();
     let id = guard.id.clone();
     let mut messages = store.history(&id).unwrap();
     messages.push(ChatMessage::Assistant {
@@ -2875,7 +2883,7 @@ fn a_reply_that_changed_mail_is_never_gone_over() {
 #[test]
 fn going_on_keeps_the_history_and_needs_a_reply_to_go_on_with() {
     let store = Arc::new(Conversations::default());
-    let (guard, _) = store.begin(None, "q".into()).unwrap();
+    let (guard, _) = store.begin_with_scope(None, "q".into(), None).unwrap();
     let id = guard.id.clone();
     let mut messages = store.history(&id).unwrap();
     messages.push(ChatMessage::Assistant {
@@ -3630,7 +3638,7 @@ async fn removing_an_account_deletes_the_conversations_that_touched_it_and_only_
 #[test]
 fn a_conversation_with_four_hundred_messages_is_full() {
     let store = Arc::new(Conversations::default());
-    let (guard, _) = store.begin(None, "m".into()).unwrap();
+    let (guard, _) = store.begin_with_scope(None, "m".into(), None).unwrap();
     let id = guard.id.clone();
     let messages: Vec<ChatMessage> = (0..conversations::MAX_MESSAGES)
         .map(|n| {
@@ -3649,7 +3657,7 @@ fn a_conversation_with_four_hundred_messages_is_full() {
     drop(guard);
     assert_eq!(
         store
-            .begin(Some(&id), "one more".into())
+            .begin_with_scope(Some(&id), "one more".into(), None)
             .err()
             .map(|e| e.code),
         Some(ErrorCode::AssistantContextFull)
@@ -4183,7 +4191,7 @@ async fn a_draft_view_says_it_may_be_open_and_bad_contexts_are_rejected() {
 }
 
 fn answered(store: &Arc<Conversations>, id: Option<&str>, question: &str, answer: &str) -> String {
-    let (guard, _) = store.begin(id, question.into()).unwrap();
+    let (guard, _) = store.begin_with_scope(id, question.into(), None).unwrap();
     let id = guard.id.clone();
     let mut messages = store.history(&id).unwrap();
     messages.push(ChatMessage::Assistant {
@@ -4232,7 +4240,9 @@ fn an_edited_message_takes_the_place_of_it_and_all_after_it() {
 fn nothing_that_changed_mail_is_edited_away() {
     let store = Arc::new(Conversations::default());
     let id = answered(&store, None, "first", "a1");
-    let (guard, _) = store.begin(Some(&id), "archive it".into()).unwrap();
+    let (guard, _) = store
+        .begin_with_scope(Some(&id), "archive it".into(), None)
+        .unwrap();
     let mut messages = store.history(&id).unwrap();
     messages.push(ChatMessage::Assistant {
         text: String::new(),
