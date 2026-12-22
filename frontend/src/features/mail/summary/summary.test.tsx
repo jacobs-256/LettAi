@@ -115,8 +115,16 @@ describe('email summary', () => {
     expect(off.client.assistantStart).not.toHaveBeenCalled()
   })
 
+  it('does not summarize on open when summaries are made as mail arrives', async () => {
+    const { client, show } = await setup({ summary: { auto: 'receive' } })
+    await waitFor(() => expect(client.assistantEmailSummary).toHaveBeenCalledWith('mail-1'))
+    show(mail('mail-2', { text: LONG }))
+    await waitFor(() => expect(client.assistantEmailSummary).toHaveBeenCalledWith('mail-2'))
+    expect(client.assistantStart).not.toHaveBeenCalled()
+  })
+
   it('auto summary skips short bodies and makes long ones', async () => {
-    const { client, show } = await setup({ summary: { auto: true, style: 'detailed' } })
+    const { client, show } = await setup({ summary: { auto: 'open', style: 'detailed' } })
     await waitFor(() => expect(client.assistantEmailSummary).toHaveBeenCalledWith('mail-1'))
     expect(client.assistantStart).not.toHaveBeenCalled()
     show(mail('mail-2', { text: LONG }))

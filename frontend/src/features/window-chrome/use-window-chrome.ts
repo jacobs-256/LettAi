@@ -21,12 +21,15 @@ export function useWindowChrome(host: WindowHost | null) {
   return chrome
 }
 
-/** Lets the stylesheet draw the canvas translucent once the host has put a material behind it. */
+/** Lets the stylesheet draw the canvas translucent once the host has put a material behind it.
+ * Only the flag is a dependency: focus and resize replace the chrome object, and touching the
+ * attribute then would repaint the translucent sidebar. */
 export function useTranslucentCanvas(chrome: WindowChrome | null) {
+  const translucent = chrome?.translucent
   useEffect(() => {
-    if (!chrome) return
-    document.documentElement.toggleAttribute('data-translucent', chrome.translucent)
-  }, [chrome])
+    if (translucent === undefined) return
+    document.documentElement.toggleAttribute('data-translucent', translucent)
+  }, [translucent])
 
   useEffect(() => () => document.documentElement.removeAttribute('data-translucent'), [])
 }

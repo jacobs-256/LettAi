@@ -95,6 +95,14 @@ describe('browser shortcuts', () => {
     expect(seen).toHaveBeenCalledTimes(1)
   })
 
+  it('can leave the keyboard alone while still removing the page menu', () => {
+    remove = installBrowserDefaultGuards(window, { shortcuts: false })
+    const event = key({ code: 'F5' })
+    document.body.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(contextMenuOn(document.body)).toBe(true)
+  })
+
   it('removes its listeners again', () => {
     installBrowserDefaultGuards()()
     const event = key({ code: 'F5' })

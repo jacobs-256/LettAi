@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { designatedRequirement, developmentAppPlist, ensureSigningIdentity, installDevelopmentIcon, loadSigningIdentity, removeSigningKeychain, signDevelopmentBinary } from "./macos-dev-signing.mjs";
+import { designatedRequirement, developmentAppPlist, ensureSigningIdentity, installDevelopmentIcon, loadSigningIdentity, removeSigningKeychain, replaceDevelopmentBundle, signDevelopmentBinary } from "./macos-dev-signing.mjs";
 
 function temporary(run) {
   const directory = realpathSync.native(mkdtempSync(join(tmpdir(), "lettai-dev-signing-test-")));
@@ -32,6 +32,23 @@ test("the development app plist keeps the dev identifier and the calendar usage 
   expect(plist).toContain("<string>icon.icns</string>");
   expect(plist).not.toContain("LSUIElement");
   expect(() => developmentAppPlist("<plist><dict></dict></plist>")).toThrow();
+});
+
+test("a launched development bundle is replaced instead of edited in place", () => {
+  temporary((directory) => {
+    const app = join(directory, "LettAi Dev.app");
+    const plist = join(app, "Contents", "Info.plist");
+    mkdirSync(join(app, "Contents"), { recursive: true });
+    writeFileSync(plist, "old");
+    replaceDevelopmentBundle(app);
+    expect(existsSync(app)).toBe(false);
+    const target = join(directory, "elsewhere");
+    mkdirSync(target);
+    writeFileSync(join(target, "kept"), "kept");
+    symlinkSync(target, app);
+    expect(() => replaceDevelopmentBundle(app)).toThrow("unsafe app bundle");
+    expect(readFileSync(join(target, "kept"), "utf8")).toBe("kept");
+  });
 });
 
 test("the development app bundle receives the LettAi icon", () => {

@@ -125,6 +125,7 @@ import type {
   SignaturesState,
   SnoozeDue,
   SnoozeOutcome,
+  ScheduleDue,
   StartRun,
   TemplatesState,
   TranslationCacheStats,
@@ -213,6 +214,7 @@ export const HOST_EVENTS = {
   verificationCodeCopied: 'lettai://verification-code-copied',
   verificationCodeChanged: 'lettai://verification-code-changed',
   snoozeDue: 'lettai://snooze-due',
+  scheduleDue: 'lettai://schedule-due',
   mailStateChanged: 'lettai://mail-state-changed',
   deletions: 'lettai://deletions',
   moves: 'lettai://moves',
@@ -425,6 +427,8 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
     clearImageCache: () => call<void>('image_cache_clear'),
     onSnoozeDue: (listener: (due: SnoozeDue) => void) =>
       subscribe<SnoozeDue>(HOST_EVENTS.snoozeDue, listener),
+    onScheduleDue: (listener: (due: ScheduleDue) => void) =>
+      subscribe<ScheduleDue>(HOST_EVENTS.scheduleDue, listener),
     onMailStateChanged: (listener: (change: MailStateChanged) => void) =>
       subscribe<MailStateChanged>(HOST_EVENTS.mailStateChanged, listener),
     onBodyDownloadProgress: (listener: (progress: BodyDownloadProgress) => void) =>

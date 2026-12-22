@@ -281,6 +281,10 @@ pub enum DiagnosticEvent {
     AutoTagFailed {
         code: crate::ErrorCode,
     },
+    /// Summarizing a downloaded message failed. No message text or ids.
+    AutoSummaryFailed {
+        code: crate::ErrorCode,
+    },
     /// A scheduled period summary failed. No mail text or ids.
     PeriodDigestFailed {
         code: crate::ErrorCode,

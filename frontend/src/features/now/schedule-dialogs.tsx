@@ -4,48 +4,61 @@ import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Button } from '@/components/ui/button'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { ACCOUNT_COLORS } from '@/features/accounts/account-color'
 import { errorText } from '@/i18n/errors'
 import { LettaiClientError, type LettaiClient } from '@/lib/lettai-client'
-import type { ScheduleEvent } from '@/lib/schedule-types'
+import type { ScheduleEvent, ScheduleKind } from '@/lib/schedule-types'
 import { cn } from '@/lib/utils'
 
 function randomCalendarColor() {
   return ACCOUNT_COLORS[Math.floor(Math.random() * ACCOUNT_COLORS.length)].value
 }
 
+function pad(value: number) {
+  return String(value).padStart(2, '0')
+}
+
 function dateValue(day: Date) {
-  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 }
 
-function clock(hour: number, minute = 0) {
-  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+function dateTimeValue(day: Date) {
+  return `${dateValue(day)}T${pad(day.getHours())}:${pad(day.getMinutes())}`
 }
 
-function clockOf(iso: string) {
-  const date = new Date(iso)
-  return clock(date.getHours(), date.getMinutes())
-}
-
-/** One hour after `hour`, or 23:59 when the next hour would cross midnight. */
-function endAfter(hour: number) {
-  return hour >= 23 ? '23:59' : clock(hour + 1)
-}
-
-/** End clock for an existing timed event, when it still falls on the start's day. */
-function endClock(event: ScheduleEvent) {
-  const start = new Date(event.startAt)
-  const end = new Date(event.endAt)
-  const sameDay = start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth() && start.getDate() === end.getDate()
-  return sameDay && end > start ? clockOf(event.endAt) : '10:00'
-}
-
-function atTime(value: string, time: string) {
-  const [year, month, day] = value.split('-').map(Number)
+function parseLocal(value: string) {
+  const [date, time] = value.split('T')
+  const [year, month, day] = date.split('-').map(Number)
+  if (!time) return new Date(year, month - 1, day)
   const [hour, minute] = time.split(':').map(Number)
-  return new Date(year, month - 1, day, hour, minute)
+  return new Date(year, month - 1, day, hour ?? 0, minute ?? 0)
+}
+
+function shiftDay(day: Date, amount: number) {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + amount)
+}
+
+/** Inclusive last day of an all-day entry. Stored ends are exclusive. */
+function inclusiveEnd(event: ScheduleEvent) {
+  const end = new Date(event.endAt)
+  return event.allDay ? dateValue(shiftDay(end, -1)) : dateTimeValue(end)
+}
+
+/** `null` when blank, the trimmed link when it is http(s), otherwise invalid. */
+function linkValue(value: string) {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  try {
+    const url = new URL(trimmed)
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname) return undefined
+    return trimmed
+  } catch {
+    return undefined
+  }
 }
 
 function failureText(error: unknown, fallback: (field: string | null) => string | null) {
@@ -68,14 +81,24 @@ export function EventDialog({ client, day, hour, event, open, onClose, onSaved }
   onSaved: () => void
 }) {
   const { t } = useTranslation('mail')
-  const timed = event != null && !event.allDay
+  const [kind, setKind] = useState<ScheduleKind>(() => event?.kind ?? 'event')
   const [title, setTitle] = useState(() => event?.title ?? '')
-  const [date, setDate] = useState(() => dateValue(event ? new Date(event.startAt) : day))
   const [allDay, setAllDay] = useState(() => event?.allDay ?? false)
-  const [start, setStart] = useState(() => timed && event ? clockOf(event.startAt) : hour == null ? '09:00' : clock(hour))
-  const [end, setEnd] = useState(() => timed && event ? endClock(event) : hour == null ? '10:00' : endAfter(hour))
+  const [startValue, setStartValue] = useState(() => {
+    if (event) return event.allDay ? dateValue(new Date(event.startAt)) : dateTimeValue(new Date(event.startAt))
+    if (hour == null) return `${dateValue(day)}T09:00`
+    return `${dateValue(day)}T${pad(hour)}:00`
+  })
+  const [endValue, setEndValue] = useState(() => {
+    if (event) return inclusiveEnd(event)
+    if (hour == null) return `${dateValue(day)}T10:00`
+    return `${dateValue(day)}T${pad(Math.min(hour + 1, 23))}:${hour >= 23 ? '59' : '00'}`
+  })
   const [location, setLocation] = useState(() => event?.location ?? '')
+  const [url, setUrl] = useState(() => event?.url ?? '')
+  const [notes, setNotes] = useState(() => event?.notes ?? '')
   const [error, setError] = useState<string | null>(null)
+  const [openedAt] = useState(() => Date.now())
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -96,22 +119,49 @@ export function EventDialog({ client, day, hour, event, open, onClose, onSaved }
     }
   }
 
+  const startAt = parseLocal(allDay ? startValue.slice(0, 10) : startValue)
+  const isPast = !Number.isNaN(startAt.getTime()) && (allDay ? shiftDay(startAt, 1).getTime() : startAt.getTime()) < openedAt
+
   async function submit(form: FormEvent) {
     form.preventDefault()
-    const startAt = allDay ? atTime(date, '00:00') : atTime(date, start)
-    const endAt = allDay ? new Date(atTime(date, '00:00').getFullYear(), atTime(date, '00:00').getMonth(), atTime(date, '00:00').getDate() + 1) : atTime(date, end)
-    if (!title.trim() || Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) {
+    const start = startValue.trim()
+      ? parseLocal(allDay ? startValue.slice(0, 10) : startValue)
+      : parseLocal(allDay ? dateValue(day) : `${dateValue(day)}T09:00`)
+    if (!title.trim() || (kind === 'event' && !startValue.trim()) || Number.isNaN(start.getTime())) {
       setError(t('calendarEventInvalid'))
+      return
+    }
+    let end = kind === 'task' || !endValue.trim()
+      ? (allDay ? shiftDay(start, 1) : new Date(start.getTime() + 3_600_000))
+      : parseLocal(allDay ? endValue.slice(0, 10) : endValue)
+    if (allDay && kind === 'event' && endValue.trim()) end = shiftDay(end, 1)
+    if (Number.isNaN(end.getTime()) || end <= start) {
+      setError(t('calendarEventInvalid'))
+      return
+    }
+    const link = linkValue(url)
+    if (link === undefined) {
+      setError(t('calendarUrlInvalid'))
       return
     }
     setSaving(true)
     setError(null)
     try {
-      await client.schedulesSaveEvent({ id: event?.id, title, location, allDay, startAt: startAt.toISOString(), endAt: endAt.toISOString() })
+      await client.schedulesSaveEvent({
+        id: event?.id,
+        title,
+        location: kind === 'event' ? location : null,
+        allDay,
+        kind,
+        url: link,
+        notes,
+        startAt: start.toISOString(),
+        endAt: end.toISOString(),
+      })
       onSaved()
       onClose()
     } catch (caught) {
-      setError(failureText(caught, (field) => field === 'calendar.title' || field === 'calendar.time' ? t('calendarEventInvalid') : null))
+      setError(failureText(caught, (field) => field === 'calendar.title' || field === 'calendar.time' ? t('calendarEventInvalid') : field === 'calendar.url' ? t('calendarUrlInvalid') : null))
     } finally {
       setSaving(false)
     }
@@ -119,22 +169,65 @@ export function EventDialog({ client, day, hour, event, open, onClose, onSaved }
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{t(event ? 'calendarEditEvent' : 'calendarNewEvent')}</DialogTitle></DialogHeader>
-        <form onSubmit={submit} className="grid gap-3">
-          <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('calendarEventTitle')} aria-label={t('calendarEventTitle')} />
-          <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label={t('calendarEventDate')} />
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <input type="checkbox" checked={allDay} onChange={(event) => setAllDay(event.target.checked)} />
-            {t('calendarAllDay')}
-          </label>
-          {!allDay && (
-            <div className="grid grid-cols-2 gap-2">
-              <Input type="time" value={start} onChange={(event) => setStart(event.target.value)} aria-label={t('calendarStart')} />
-              <Input type="time" value={end} onChange={(event) => setEnd(event.target.value)} aria-label={t('calendarEnd')} />
-            </div>
+        <form onSubmit={submit} className="grid gap-3 text-sm">
+          <div role="tablist" className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1">
+            {(['event', 'task'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={kind === tab}
+                onClick={() => setKind(tab)}
+                className={cn('rounded-sm px-2.5 py-1 text-xs font-medium transition-colors', kind === tab ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
+              >
+                {tab === 'event' ? t('actionItemKindEvent') : t('actionItemKindTask')}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="calendar-item-title" className="text-xs text-muted-foreground">{t('actionItemFieldTitle')}</label>
+            <Input id="calendar-item-title" value={title} onChange={(change) => setTitle(change.target.value)} disabled={saving} />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="calendar-item-start" className="text-xs text-muted-foreground">{kind === 'event' ? t('actionItemFieldStart') : t('actionItemFieldDue')}</label>
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+              <Checkbox
+                checked={allDay}
+                disabled={saving}
+                onCheckedChange={(checked) => {
+                  const next = checked === true
+                  setAllDay(next)
+                  setStartValue((current) => next ? current.slice(0, 10) : current.length === 10 ? `${current}T09:00` : current)
+                  setEndValue((current) => next ? current.slice(0, 10) : current.length === 10 ? `${current}T10:00` : current)
+                }}
+              />
+              {t('actionItemAllDay')}
+            </label>
+          </div>
+          <Input id="calendar-item-start" type={allDay ? 'date' : 'datetime-local'} value={startValue} onChange={(change) => setStartValue(change.target.value)} disabled={saving} />
+          {isPast && <p className="text-xs text-amber-600 dark:text-amber-400">{t('actionItemPastHint')}</p>}
+          {kind === 'event' && (
+            <>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="calendar-item-end" className="text-xs text-muted-foreground">{t('actionItemFieldEnd')}</label>
+                <Input id="calendar-item-end" type={allDay ? 'date' : 'datetime-local'} value={endValue} onChange={(change) => setEndValue(change.target.value)} disabled={saving} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="calendar-item-location" className="text-xs text-muted-foreground">{t('actionItemFieldLocation')}</label>
+                <Input id="calendar-item-location" value={location} onChange={(change) => setLocation(change.target.value)} disabled={saving} />
+              </div>
+            </>
           )}
-          <Input value={location} onChange={(event) => setLocation(event.target.value)} placeholder={t('calendarLocation')} aria-label={t('calendarLocation')} />
+          <div className="flex flex-col gap-1">
+            <label htmlFor="calendar-item-url" className="text-xs text-muted-foreground">{t('actionItemFieldUrl')}</label>
+            <Input id="calendar-item-url" type="url" value={url} onChange={(change) => setUrl(change.target.value)} disabled={saving} placeholder="https://" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="calendar-item-notes" className="text-xs text-muted-foreground">{t('actionItemFieldNotes')}</label>
+            <Textarea id="calendar-item-notes" rows={3} value={notes} onChange={(change) => setNotes(change.target.value)} disabled={saving} />
+          </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter className={event ? 'sm:justify-between' : undefined}>
             {event && <Button type="button" variant="destructive" disabled={saving || deleting} onClick={() => setConfirming(true)}>{t('calendarDelete')}</Button>}

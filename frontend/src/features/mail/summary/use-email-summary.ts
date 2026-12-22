@@ -58,9 +58,10 @@ const failureCode = (error: unknown): ErrorCode => {
 
 /**
  * The AI summary of the opened email (ai-chat-ui.md 5.2). On opening, a summary already kept on this
- * device shows at once; otherwise one is made when the user turned automatic summaries on (for bodies of
- * at least `AUTO_SUMMARY_MIN_CHARS`) or always summarizes this sender. Everything else waits for the
- * panel. Switching to another email stops a summary still being written.
+ * device shows at once; otherwise one is made when summaries are set to run as an email is opened (for
+ * bodies of at least `AUTO_SUMMARY_MIN_CHARS`) or this sender is always summarized. Summaries made as
+ * mail arrives are already kept by then. Everything else waits for the panel. Switching to another
+ * email stops a summary still being written.
  */
 export function useEmailSummary(client: LettaiClient, email: EmailDetail | null): EmailSummaryState {
   const settings = useSettings(client)
@@ -109,7 +110,7 @@ export function useEmailSummary(client: LettaiClient, email: EmailDetail | null)
 
   // On opening: the kept summary, else the automatic one. Once per email, when it becomes available.
   const opened = useRef<string | null>(null)
-  const auto = preferences.auto
+  const auto = preferences.auto === 'open'
   const always = senderAddress !== '' && preferences.senders.includes(senderAddress)
   const style = preferences.style
   const language = preferences.language

@@ -1171,9 +1171,13 @@ export function Workbench({ client }: { client: LettaiClient }) {
     tagMany: (items, tagId, attach) => toggleTagForIds(items.map((item) => item.id), tagId, attach, items.length > 1),
     createAndTagMany: (items, name, color) => createAndApplyTagForIds(items.map((item) => item.id), name, color, items.length > 1),
   })
-  const pendingNotificationRef = useRef<{ accountId: string; emailId?: string | null; outboxId?: string | null } | null>(null)
+  const pendingNotificationRef = useRef<{ accountId: string; emailId?: string | null; outboxId?: string | null; calendar?: boolean } | null>(null)
   const [notificationListenerReady, setNotificationListenerReady] = useState(false)
-  const openNotification = useCallback(({ accountId, emailId, outboxId }: { accountId: string; emailId?: string | null; outboxId?: string | null }) => {
+  const openNotification = useCallback(({ accountId, emailId, outboxId, calendar }: { accountId: string; emailId?: string | null; outboxId?: string | null; calendar?: boolean }) => {
+    if (calendar) {
+      showMailbox({ kind: 'calendar' })
+      return true
+    }
     if (settingsQuery.isPending && !emailId) return false
     if (outboxId) {
       selectOutboxItem(outboxId, accountId)
@@ -1238,6 +1242,20 @@ export function Workbench({ client }: { client: LettaiClient }) {
       toast.info(t('mail:snoozeDueToastCount', { count: due.count }))
     }
   }), [client, openNotification, queryClient])
+
+  useEffect(() => client.onScheduleDue((due) => {
+    const open = () => { openNotification({ accountId: '', calendar: true }) }
+    if (due.count === 1 && due.items[0]) {
+      const title = due.items[0].title.trim() || t('mail:scheduleDueUntitled')
+      toast.info(t('mail:scheduleDueToastSingle', { title }), {
+        action: { label: t('mail:openCalendar'), onClick: open },
+      })
+    } else if (due.count > 1) {
+      toast.info(t('mail:scheduleDueToastCount', { count: due.count }), {
+        action: { label: t('mail:openCalendar'), onClick: open },
+      })
+    }
+  }), [client, openNotification])
 
   // Dismiss the awakened pending-reminder cue once the user actively views the
   // email in the visible reader pane, while keeping its Today sort position.

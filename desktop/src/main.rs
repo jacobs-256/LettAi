@@ -282,6 +282,14 @@ fn main() {
                             notification_accounts.clone(),
                         );
                     }
+                    lettai_core::CoreEvent::ScheduleDue(due) => {
+                        let _ = handle.emit_to(
+                            EventTarget::webview_window(window_chrome::MAIN_WINDOW),
+                            event.wire_name(),
+                            &due,
+                        );
+                        notifications::schedule_due(&handle, due.clone());
+                    }
                     // Run state, text, tools and confirmation requests; the
                     // main window is the only one that can answer them. A
                     // compose run's events go only to the window that has its

@@ -44,7 +44,7 @@ Open an email and click **AI summary** (the sparkle icon) in the reading toolbar
 2. Click **Summarize**. The summary appears above the message, where you can copy it, regenerate it, collapse it to one line, or click **Ask more** to continue in the assistant panel.
 3. Summaries are saved locally, so reopening the email shows the summary right away without sending it again.
 
-If you want emails from specific senders — or all longer emails — to summarize automatically when opened, turn that on in the summary panel or under **Settings → Integrations → AI → Email summaries** (off by default).
+If you want mail from a sender to summarize itself whenever you open it, turn that on in the summary panel. Under **Settings → Integrations → AI → Email summaries**, **Summarize emails** is off by default. You can summarize when you open an email (at least 200 characters of text) or when mail arrives. Choosing arrival also turns on **Download message contents automatically**. Turning that download off later switches this back to summarizing when you open an email. Very short messages, Junk, Trash, and mail already in the mailbox are left alone.
 
 ## Label new mail automatically
 

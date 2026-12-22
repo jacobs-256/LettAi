@@ -59,6 +59,7 @@ mod openpgp;
 mod organize;
 mod overview;
 mod rules;
+mod schedule_reminders;
 mod snooze;
 mod translation;
 pub use oauth::{
@@ -189,6 +190,7 @@ pub struct LettaiCore {
     archive_undo: Arc<Mutex<organize::ArchiveUndoRegistry>>,
     snooze_undo: Arc<Mutex<snooze::SnoozeUndoRegistry>>,
     snooze: Arc<snooze::SnoozeManager>,
+    schedule_reminders: Arc<schedule_reminders::ScheduleReminderManager>,
     oauth_sessions: Arc<crate::accounts::oauth_sessions::SessionCoordinator>,
     translation: Arc<translation::Translations>,
     settings: Arc<std::sync::RwLock<Arc<SettingsStore>>>,
@@ -215,6 +217,7 @@ struct Closing {
     bodies: Arc<BodyManager>,
     previews: Arc<PreviewManager>,
     snooze: Arc<snooze::SnoozeManager>,
+    schedule_reminders: Arc<schedule_reminders::ScheduleReminderManager>,
     e2ee_sync: Arc<crate::e2ee_sync::CloudSyncManager>,
     /// Where the background tasks run.
     runtime: Handle,
@@ -245,6 +248,7 @@ impl Drop for Closing {
         stopped.extend(self.bodies.shutdown());
         stopped.extend(self.previews.shutdown());
         stopped.extend(self.snooze.shutdown());
+        stopped.extend(self.schedule_reminders.shutdown());
         stopped.extend(self.e2ee_sync.shutdown());
         if !self.can_wait() {
             return;
@@ -321,6 +325,11 @@ impl LettaiCore {
             events.clone(),
         ));
         let snooze = Arc::new(snooze::SnoozeManager::new(
+            &service,
+            runtime.clone(),
+            events.clone(),
+        ));
+        let schedule_reminders = Arc::new(schedule_reminders::ScheduleReminderManager::new(
             &service,
             runtime.clone(),
             events.clone(),
@@ -441,6 +450,7 @@ impl LettaiCore {
                 bodies: bodies.clone(),
                 previews: previews.clone(),
                 snooze: snooze.clone(),
+                schedule_reminders: schedule_reminders.clone(),
                 e2ee_sync: e2ee_sync.clone(),
                 runtime: runtime.clone(),
             }),
@@ -460,6 +470,7 @@ impl LettaiCore {
             archive_undo: Arc::default(),
             snooze_undo: Arc::default(),
             snooze,
+            schedule_reminders,
             oauth_sessions: Arc::default(),
             translation,
             settings: shared_settings,
@@ -2238,13 +2249,19 @@ impl LettaiCore {
         &self,
         request: crate::schedules::SaveScheduleEvent,
     ) -> Result<crate::schedules::ScheduleEvent, AppError> {
-        let mut accounts = self.accounts()?;
-        accounts.save_schedule_event(request)
+        let saved = {
+            let mut accounts = self.accounts()?;
+            accounts.save_schedule_event(request)?
+        };
+        self.schedule_reminders.wake();
+        Ok(saved)
     }
 
     pub fn delete_schedule_event(&self, id: &str) -> Result<(), AppError> {
         let mut accounts = self.accounts()?;
-        accounts.delete_schedule_event(id)
+        accounts.delete_schedule_event(id)?;
+        self.schedule_reminders.wake();
+        Ok(())
     }
 
     pub fn calendar_subscription_url(&self, id: &str) -> Result<String, AppError> {
@@ -2258,8 +2275,17 @@ impl LettaiCore {
         color: &str,
         ics: &str,
     ) -> Result<crate::schedules::ScheduleSource, AppError> {
-        let mut accounts = self.accounts()?;
-        accounts.subscribe_calendar(url, name, color, ics)
+        let source = {
+            let mut accounts = self.accounts()?;
+            accounts.subscribe_calendar(url, name, color, ics)?
+        };
+        self.notify_e2ee_dirty(
+            crate::e2ee_sync::model::record_kinds::CALENDAR_SUBSCRIPTION,
+            &source.id,
+            false,
+        );
+        self.schedule_reminders.wake();
+        Ok(source)
     }
 
     pub fn refresh_calendar(
@@ -2267,16 +2293,24 @@ impl LettaiCore {
         id: &str,
         ics: &str,
     ) -> Result<crate::schedules::ScheduleSource, AppError> {
-        let mut accounts = self.accounts()?;
-        accounts.refresh_calendar(id, ics)
+        let source = {
+            let mut accounts = self.accounts()?;
+            accounts.refresh_calendar(id, ics)?
+        };
+        self.schedule_reminders.wake();
+        Ok(source)
     }
 
     pub fn import_macos_calendar(
         &self,
         events: Vec<crate::schedules::ImportedCalendarEvent>,
     ) -> Result<crate::schedules::ScheduleSource, AppError> {
-        let mut accounts = self.accounts()?;
-        accounts.import_macos_calendar(events)
+        let source = {
+            let mut accounts = self.accounts()?;
+            accounts.import_macos_calendar(events)?
+        };
+        self.schedule_reminders.wake();
+        Ok(source)
     }
 
     pub fn note_macos_calendar_error(&self) -> Result<(), AppError> {
@@ -2285,13 +2319,39 @@ impl LettaiCore {
     }
 
     pub fn delete_calendar_source(&self, id: &str) -> Result<(), AppError> {
-        let mut accounts = self.accounts()?;
-        accounts.delete_calendar_source(id)
+        let is_subscription = {
+            let mut accounts = self.accounts()?;
+            let is_subscription = accounts.calendar_subscription_url(id).is_ok();
+            accounts.delete_calendar_source(id)?;
+            is_subscription
+        };
+        if is_subscription {
+            self.notify_e2ee_dirty(
+                crate::e2ee_sync::model::record_kinds::CALENDAR_SUBSCRIPTION,
+                id,
+                true,
+            );
+        }
+        self.schedule_reminders.wake();
+        Ok(())
     }
 
     pub fn set_calendar_visible(&self, id: &str, visible: bool) -> Result<(), AppError> {
-        let mut accounts = self.accounts()?;
-        accounts.set_calendar_visible(id, visible)
+        let is_subscription = {
+            let mut accounts = self.accounts()?;
+            let is_subscription = accounts.calendar_subscription_url(id).is_ok();
+            accounts.set_calendar_visible(id, visible)?;
+            is_subscription
+        };
+        if is_subscription {
+            self.notify_e2ee_dirty(
+                crate::e2ee_sync::model::record_kinds::CALENDAR_SUBSCRIPTION,
+                id,
+                false,
+            );
+        }
+        self.schedule_reminders.wake();
+        Ok(())
     }
 
     pub fn set_calendar_sync_minutes(&self, minutes: u32) -> Result<(), AppError> {

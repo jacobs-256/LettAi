@@ -143,7 +143,7 @@ function EventLine({ event, label, selected, onSelect, onEdit, className }: { ev
       className={cn('flex min-w-0 items-center gap-1 rounded px-1 text-left', className, selected && 'text-foreground')}
       style={selected ? { backgroundColor: `color-mix(in srgb, ${event.color} 28%, transparent)` } : undefined}
     >
-      <span aria-hidden className="h-3 w-0.5 shrink-0 rounded-full" style={{ backgroundColor: event.color }} />
+      <span aria-hidden className={cn('shrink-0', event.kind === 'task' ? 'size-1.5 rounded-[2px]' : 'h-3 w-0.5 rounded-full')} style={{ backgroundColor: event.color }} />
       <span className="min-w-0 truncate">{label}</span>
     </button>
   )

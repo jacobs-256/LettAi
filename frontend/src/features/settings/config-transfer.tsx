@@ -70,6 +70,7 @@ export function MergePreviewDetails({ preview }: { preview: E2eeMergePreview }) 
         <li>{t('syncBackup.previewTags', { count: preview.remoteTagCount })}</li>
         <li>{t('syncBackup.previewRules', { count: preview.remoteRuleCount })}</li>
         <li>{t('syncBackup.previewMailRules', { count: preview.remoteMailRuleCount })}</li>
+        <li>{t('syncBackup.previewCalendarSubscriptions', { count: preview.remoteCalendarSubscriptionCount })}</li>
         {preview.hasRemoteSecrets && (
           <li className="text-amber-700 dark:text-amber-300">{t('syncBackup.previewHasSecrets')}</li>
         )}

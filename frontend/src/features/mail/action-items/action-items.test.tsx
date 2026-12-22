@@ -128,11 +128,51 @@ describe('ActionItems UI', () => {
         onAdded={onAdded}
       />,
     )
-    expect(screen.getByRole('button', { name: '添加到系统日历' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '添加到 LettAi 日历' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加到系统日历' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存 .ics' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: '待办' }))
     await userEvent.click(screen.getByRole('button', { name: '复制待办文本' }))
     expect(client.copyActionItemText).toHaveBeenCalledOnce()
+    expect(onAdded).toHaveBeenCalledWith('ai:event:2026-12-03:abc')
+  })
+
+  it('adds an event to the LettAi calendar before offering the system calendar', async () => {
+    const client = testClient()
+    client.schedulesSaveEvent.mockResolvedValue({
+      id: 'saved',
+      sourceId: 'local',
+      title: 'Q4 Product Review',
+      location: 'Room 302',
+      startAt: '2026-12-03T06:30:00.000Z',
+      endAt: '2026-12-03T07:30:00.000Z',
+      allDay: false,
+      kind: 'event',
+      url: 'https://meet.example.com/q4',
+      notes: 'Bring Q4 slides',
+      manual: true,
+      color: '#475569',
+    })
+    const onAdded = vi.fn()
+    render(
+      <ActionItemDialog
+        client={client}
+        emailSummary={SAMPLE_SUMMARY}
+        item={makeItem()}
+        onClose={vi.fn()}
+        onAdded={onAdded}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: '添加到 LettAi 日历' }))
+    expect(client.schedulesSaveEvent).toHaveBeenCalledOnce()
+    expect(client.schedulesSaveEvent.mock.calls[0][0]).toMatchObject({
+      title: 'Q4 Product Review',
+      kind: 'event',
+      allDay: false,
+      location: 'Room 302',
+      url: 'https://meet.example.com/q4',
+    })
+    expect(client.addActionItemNative).not.toHaveBeenCalled()
     expect(onAdded).toHaveBeenCalledWith('ai:event:2026-12-03:abc')
   })
 
@@ -161,7 +201,10 @@ describe('ActionItems UI', () => {
         onAdded={onAdded}
       />,
     )
-    await userEvent.click(screen.getByRole('button', { name: '添加到系统日历' }))
+    await userEvent.click(screen.getByRole('button', { name: '选择添加到哪里' }))
+    expect(await screen.findByRole('menuitem', { name: '改用 .ics 打开' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '保存 .ics' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', { name: '添加到系统日历' }))
     expect(client.addActionItemNative).toHaveBeenCalledOnce()
     expect(await screen.findByText('未获得系统日历写入权限，无法直接添加。')).toBeInTheDocument()
 

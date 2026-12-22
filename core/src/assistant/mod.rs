@@ -19,6 +19,7 @@
 //! request, so a revocation also stops runs that are already going.
 mod action_items;
 mod agent;
+mod auto_summary;
 mod auto_tag;
 mod compact;
 mod compose;
@@ -94,6 +95,9 @@ pub(crate) struct Inner {
     /// Downloaded message ids waiting to be labeled. The worker holds only a
     /// weak reference, so this sender does not keep the assistant alive.
     auto_tag_tx: tokio::sync::mpsc::UnboundedSender<String>,
+    /// Downloaded message ids waiting for a summary, when summaries are made
+    /// as mail arrives. Same lifetime rule as [`Self::auto_tag_tx`].
+    auto_summary_tx: tokio::sync::mpsc::UnboundedSender<String>,
 }
 
 /// What a run needs, resolved from the settings at one moment.
@@ -171,6 +175,7 @@ impl Assistant {
         events: Events,
     ) -> Self {
         let (auto_tag_tx, auto_tag_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (auto_summary_tx, auto_summary_rx) = tokio::sync::mpsc::unbounded_channel();
         let inner = Arc::new(Inner {
             core,
             ai,
@@ -186,12 +191,18 @@ impl Assistant {
             events,
             save_gate: tokio::sync::Mutex::new(()),
             auto_tag_tx,
+            auto_summary_tx,
         });
         let worker = Arc::downgrade(&inner);
         inner
             .core
             .runtime_handle()
             .spawn(async move { auto_tag::run(worker, auto_tag_rx).await });
+        let summary_worker = Arc::downgrade(&inner);
+        let summary_tx = inner.auto_summary_tx.clone();
+        inner.core.runtime_handle().spawn(async move {
+            auto_summary::run(summary_worker, summary_tx, auto_summary_rx).await
+        });
         let digest = Arc::downgrade(&inner);
         inner
             .core
@@ -200,12 +211,15 @@ impl Assistant {
         Self { inner }
     }
 
-    /// Notifies the labeling worker that a message body finished downloading.
-    /// The returned function does not keep the assistant alive.
+    /// Notifies the labeling and summary workers that a message body finished
+    /// downloading. The returned function does not keep the assistant alive.
     pub fn body_downloaded_notifier(&self) -> Arc<dyn Fn(&str) + Send + Sync> {
-        let tx = self.inner.auto_tag_tx.clone();
+        let tags = self.inner.auto_tag_tx.clone();
+        let summaries = self.inner.auto_summary_tx.clone();
         Arc::new(move |email_id| {
-            let _ = tx.send(email_id.to_owned());
+            let id = email_id.to_owned();
+            let _ = tags.send(id.clone());
+            let _ = summaries.send(id);
         })
     }
 

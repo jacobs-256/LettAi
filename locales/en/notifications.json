@@ -25,5 +25,10 @@
   "snoozeDueCount_one": "{{count}} snoozed email is due",
   "snoozeDueCount_other": "{{count}} snoozed emails are due",
   "snoozeDueSingle": "{{sender}}: {{subject}}",
+  "scheduleDueTitle": "Calendar",
+  "scheduleDueTaskTitle": "To-do",
+  "scheduleDueCount_one": "1 event or to-do is due",
+  "scheduleDueCount_other": "{{count}} events or to-dos are due",
+  "scheduleDueSingle": "{{title}}",
   "test": "This is a test notification. New mail will be announced like this."
 }

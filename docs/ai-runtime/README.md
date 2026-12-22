@@ -121,7 +121,7 @@ awaitingConsent → running ⇄ awaitingConfirmation
 | AI 可以做什么 | 整理邮件、AI 自己的草稿：直接执行（默认）/ 每次询问；发信：每次确认（默认）/ 直接发送 |
 | 自定义指令 | 一段文字，附加到系统提示，例如称呼、语气、签名习惯 |
 | 保存对话记录 | 默认开；保存在本机，可逐个删除或“清除全部”。关闭只停止保存新的轮次，已有记录保留（`assistant.saveHistory`，旧文件按开启读取） |
-| 自动总结打开的邮件 | 默认关。开启后，打开正文不少于 200 字符的邮件时自动生成摘要，会把邮件发给模型（`assistant.summary.auto`） |
+| 自动总结邮件 | 默认 `off`。`open` 在打开正文不少于 200 字符的邮件时生成摘要；`receive` 在新邮件正文下载完成后生成，并同时打开自动下载正文，关掉自动下载后改回 `open`。垃圾邮件、已删除邮件和开启前已在邮箱里的邮件不生成。都会把邮件发给模型（`assistant.summary.auto`：`off` / `open` / `receive`；旧文件里的 `true` 读作 `open`，`false` 读作 `off`） |
 | 总是总结的发件人 | 小写地址列表，最多 500 个；来自他们的邮件打开时自动总结，不限长度（`assistant.summary.senders`） |
 | 摘要的篇幅与语言 | 最近一次在面板里的选择：`brief`（默认）/ `detailed` / `points`；语言为跟随界面（默认）/ 邮件原语言 / 指定语言（`assistant.summary.style`、`assistant.summary.language`） |
 | 摘要卡收起 | 全局记住摘要卡是否收起（`assistant.summary.collapsed`，默认 `false`） |

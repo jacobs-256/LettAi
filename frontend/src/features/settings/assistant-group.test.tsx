@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { render, screen, waitFor } from '@/test/render'
+import { render, screen, waitFor, within } from '@/test/render'
 import { exampleAccount, testClient } from '@/features/accounts/test-fixtures'
 import type { AiConsent, AiModel, AiState, AssistantSettings } from '@/generated/accounts'
 import { AiPane } from './ai-pane'
@@ -235,12 +235,14 @@ describe('AI settings: assistant', () => {
     expect(screen.queryByRole('switch', { name: '保存对话记录' })).not.toBeInTheDocument()
   })
 
-  it('saves the automatic summary switch, removes always-summarized senders and clears kept summaries', async () => {
+  it('saves the automatic summary choice, removes always-summarized senders and clears kept summaries', async () => {
     const { client } = await setup({ chat: false, assistant: { summary: { ...DEFAULT_ASSISTANT.summary, senders: ['news@apple.com', 'boss@work.example'] } } })
-    const auto = await screen.findByRole('switch', { name: '自动总结打开的邮件' })
-    expect(auto).not.toBeChecked()
-    await userEvent.click(auto)
-    await waitFor(() => expect(lastAssistantPatch(client)).toMatchObject({ summary: { auto: true } }))
+    const group = await screen.findByRole('radiogroup', { name: '自动总结邮件' })
+    expect(within(group).getByRole('radio', { name: '禁用' })).toBeChecked()
+    await userEvent.click(within(group).getByRole('radio', { name: '打开邮件时总结' }))
+    await waitFor(() => expect(lastAssistantPatch(client)).toMatchObject({ summary: { auto: 'open' } }))
+    await userEvent.click(within(group).getByRole('radio', { name: '收到邮件时总结' }))
+    await waitFor(() => expect(lastAssistantPatch(client)).toMatchObject({ summary: { auto: 'receive' } }))
     expect(screen.getByRole('list', { name: '总是总结的发件人' })).toHaveTextContent('news@apple.com')
     await userEvent.click(screen.getByRole('button', { name: '移除 news@apple.com' }))
     await waitFor(() => expect(lastAssistantPatch(client)).toMatchObject({ summary: { senders: ['boss@work.example'] } }))

@@ -90,13 +90,68 @@ impl SummaryLanguage {
     }
 }
 
+/// When a summary is made without the user asking. Off by default: each
+/// summary sends the message to the model.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum EmailSummaryWhen {
+    /// Only when the user asks, or the sender is marked always.
+    #[default]
+    Off,
+    /// When the user opens an email whose text is long enough.
+    Open,
+    /// After a new message's contents are downloaded.
+    Receive,
+}
+
+impl EmailSummaryWhen {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" => Some(Self::Off),
+            "open" => Some(Self::Open),
+            "receive" => Some(Self::Receive),
+            _ => None,
+        }
+    }
+}
+
+/// Accepts the current names and the boolean this field used to be
+/// (`true` summarized on open, `false` was off).
+fn deserialize_summary_when<'de, D>(deserializer: D) -> Result<EmailSummaryWhen, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(match value {
+        serde_json::Value::Bool(true) => EmailSummaryWhen::Open,
+        serde_json::Value::Bool(false) => EmailSummaryWhen::Off,
+        serde_json::Value::String(text) => {
+            EmailSummaryWhen::parse(&text).unwrap_or(EmailSummaryWhen::Off)
+        }
+        _ => EmailSummaryWhen::Off,
+    })
+}
+
+fn resolved_summary_since(when: EmailSummaryWhen, since: Option<String>) -> Option<String> {
+    if when != EmailSummaryWhen::Receive {
+        return None;
+    }
+    if let Some(since) = since.filter(|value| {
+        let value = value.trim();
+        !value.is_empty() && chrono::DateTime::parse_from_rfc3339(value).is_ok()
+    }) {
+        return Some(since.trim().to_owned());
+    }
+    Some(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+}
+
 /// Email summaries in the reader.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EmailSummarySettings {
-    /// Summarize every email the user opens. Off by default: it sends each
-    /// opened message to the model.
-    pub auto: bool,
+    /// When a summary is made without the user asking.
+    #[serde(default, deserialize_with = "deserialize_summary_when")]
+    pub auto: EmailSummaryWhen,
     /// Lowercased sender addresses whose mail is always summarized, whatever
     /// `auto` says.
     pub senders: Vec<String>,
@@ -106,6 +161,11 @@ pub struct EmailSummarySettings {
     pub language: SummaryLanguage,
     /// The summary card shows only its first line.
     pub collapsed: bool,
+    /// Messages received before this instant are left alone when `auto` is
+    /// `receive`, so turning that on does not summarize mail already here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub since: Option<String>,
 }
 
 /// How often the automatic period summary runs.
@@ -235,7 +295,12 @@ impl EmailSummarySettings {
         if !self.language.valid() {
             return Err(AppError::validation("assistant.summary.language"));
         }
-        Ok(Self { senders, ..self })
+        let since = resolved_summary_since(self.auto, self.since);
+        Ok(Self {
+            senders,
+            since,
+            ..self
+        })
     }
 
     fn sanitized(self) -> Self {
@@ -255,6 +320,7 @@ impl EmailSummarySettings {
         Self {
             senders,
             language,
+            since: resolved_summary_since(self.auto, self.since),
             ..self
         }
     }
@@ -534,7 +600,13 @@ fn repair_summary(value: &mut serde_json::Value) -> bool {
         return false;
     };
     section.retain(|key, v| match key.as_str() {
-        "auto" | "collapsed" => v.is_boolean(),
+        "auto" => {
+            v.is_boolean()
+                || v.as_str()
+                    .is_some_and(|text| EmailSummaryWhen::parse(text).is_some())
+        }
+        "collapsed" => v.is_boolean(),
+        "since" => v.is_null() || v.is_string(),
         "senders" => v
             .as_array()
             .is_some_and(|a| a.iter().all(serde_json::Value::is_string)),

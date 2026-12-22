@@ -1236,6 +1236,19 @@ export function SyncBackupPane({ client }: { client: LettaiClient }) {
         </SettingsRow>
 
         <SettingsRow
+          label={t('syncBackup.catCalendars')}
+          description={t('syncBackup.catCalendarsDesc')}
+          htmlFor="e2ee-cat-calendars"
+        >
+          <Switch
+            id="e2ee-cat-calendars"
+            checked={status.categories.calendars}
+            disabled={busy}
+            onCheckedChange={(checked) => toggleCategory('calendars', checked)}
+          />
+        </SettingsRow>
+
+        <SettingsRow
           label={t('syncBackup.catNetworkRoutes')}
           description={t('syncBackup.catNetworkRoutesDesc')}
           htmlFor="e2ee-cat-network-routes"

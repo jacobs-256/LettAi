@@ -639,6 +639,17 @@ pub(super) fn collect_local_records(
         }
     }
 
+    // The subscription itself syncs on its own switch. Downloaded events stay
+    // on this computer and are fetched again from the address.
+    if categories.calendars {
+        for subscription in storage.export_calendar_subscriptions()? {
+            let id = subscription.id.clone();
+            let bytes = serde_json::to_vec(&subscription)
+                .map_err(|_| AppError::new(ErrorCode::Internal))?;
+            plain_entries.push((record_kinds::CALENDAR_SUBSCRIPTION.to_owned(), id, bytes));
+        }
+    }
+
     // 4. Preferences, opt-in Network Routes & AI/Translation/Proxy secrets
     if categories.preferences || categories.secrets || categories.network_routes {
         let snap = settings.get()?;
@@ -1016,6 +1027,7 @@ pub fn preview_remote_document(
     let mut remote_tag_count = 0u32;
     let mut remote_rule_count = 0u32;
     let mut remote_mail_rule_count = 0u32;
+    let mut remote_calendar_subscription_count = 0u32;
     let mut has_remote_preferences = false;
     let mut has_remote_secrets = false;
     let mut passthrough_record_count = 0u32;
@@ -1059,6 +1071,7 @@ pub fn preview_remote_document(
             record_kinds::MAIL_TAG => remote_tag_count += 1,
             record_kinds::SENDER_RULE => remote_rule_count += 1,
             record_kinds::MAIL_RULE => remote_mail_rule_count += 1,
+            record_kinds::CALENDAR_SUBSCRIPTION => remote_calendar_subscription_count += 1,
             k if k.starts_with("pref_") => has_remote_preferences = true,
             k if record_kinds::is_secret(k) => has_remote_secrets = true,
             _ => {}
@@ -1079,6 +1092,7 @@ pub fn preview_remote_document(
         remote_tag_count,
         remote_rule_count,
         remote_mail_rule_count,
+        remote_calendar_subscription_count,
         has_remote_preferences,
         has_remote_secrets,
         passthrough_record_count,
@@ -1227,7 +1241,10 @@ fn apply_remote_winners_inner(
             record_kinds::SIGNATURE_BINDING
             | record_kinds::TEMPLATE_BINDING
             | record_kinds::IDENTITY_DISMISSAL => 3,
-            record_kinds::MAIL_TAG | record_kinds::MAIL_RULE | record_kinds::SENDER_RULE => 4,
+            record_kinds::MAIL_TAG
+            | record_kinds::MAIL_RULE
+            | record_kinds::SENDER_RULE
+            | record_kinds::CALENDAR_SUBSCRIPTION => 4,
             k if k.starts_with("pref_") => 5,
             k if record_kinds::is_secret(k) => 6,
             _ => 7,
@@ -1558,6 +1575,21 @@ fn apply_remote_winners_inner(
                     service.storage_mut().apply_synced_mail_rule(&rule, &now)?;
                     report.applied_records += 1;
                 }
+            }
+            record_kinds::CALENDAR_SUBSCRIPTION => {
+                if env.deleted {
+                    service
+                        .storage()
+                        .delete_portable_calendar_subscription(&env.id)?;
+                } else {
+                    let subscription: crate::storage::schedules::PortableCalendarSubscription =
+                        serde_json::from_slice(plain)
+                            .map_err(|_| AppError::new(ErrorCode::SyncCorruptData))?;
+                    service
+                        .storage()
+                        .apply_portable_calendar_subscription(&subscription, &now)?;
+                }
+                report.applied_records += 1;
             }
             record_kinds::SENDER_RULE => {
                 if env.deleted {

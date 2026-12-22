@@ -3542,6 +3542,7 @@ mod integration_tests {
             compose_assets: false,
             organize: false,
             preferences: true,
+            calendars: false,
             network_routes: false,
         };
         let collected = collect_local_records(

@@ -93,6 +93,7 @@ fn export_backup_bytes_with_vault(
         compose_assets: true,
         organize: true,
         preferences: true,
+        calendars: true,
         network_routes: false,
     };
     let now_ms = now_utc_ms();
@@ -306,6 +307,7 @@ pub fn import_backup_bytes(
         compose_assets: true,
         organize: true,
         preferences: true,
+        calendars: true,
         network_routes: false,
     };
 
@@ -372,6 +374,15 @@ pub fn import_backup_bytes(
                 .export_synced_signature_bindings()?
                 .into_iter()
                 .map(|b| format!("{}:{}", b.scope, b.target_id))
+                .collect();
+            let local_calendars = service.storage().export_calendar_subscriptions()?;
+            let local_calendar_ids: std::collections::HashSet<String> = local_calendars
+                .iter()
+                .map(|subscription| subscription.id.clone())
+                .collect();
+            let local_calendar_urls: std::collections::HashSet<String> = local_calendars
+                .into_iter()
+                .map(|subscription| subscription.url)
                 .collect();
             let local_tmpl_bindings: std::collections::HashSet<String> = service
                 .storage()
@@ -489,6 +500,18 @@ pub fn import_backup_bytes(
                     super::model::record_kinds::TEMPLATE_BINDING => {
                         local_tmpl_bindings.contains(&env.id)
                     }
+                    super::model::record_kinds::CALENDAR_SUBSCRIPTION => plain
+                        .as_deref()
+                        .and_then(|bytes| {
+                            serde_json::from_slice::<
+                                crate::storage::schedules::PortableCalendarSubscription,
+                            >(bytes)
+                            .ok()
+                        })
+                        .is_some_and(|subscription| {
+                            local_calendar_ids.contains(&subscription.id)
+                                || local_calendar_urls.contains(&subscription.url)
+                        }),
                     kind if kind.starts_with("pref_") => has_local_settings,
                     _ => false,
                 };
@@ -629,6 +652,8 @@ fn write_safety_snapshot_file(data_dir: &Path, bytes: &[u8]) -> Result<(), AppEr
     Ok(())
 }
 
+#[cfg(test)]
+mod calendar_tests;
 #[cfg(test)]
 mod profiles_tests;
 #[cfg(test)]

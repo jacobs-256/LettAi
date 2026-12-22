@@ -173,6 +173,31 @@ impl SupportedLocale {
         self.text(false, key, &[("count", &count.to_string())])
     }
 
+    pub fn schedule_due_title(self, tasks_only: bool) -> String {
+        self.text(
+            false,
+            if tasks_only {
+                "scheduleDueTaskTitle"
+            } else {
+                "scheduleDueTitle"
+            },
+            &[],
+        )
+    }
+
+    pub fn schedule_due_count(self, count: u32) -> String {
+        let key = if self == Self::En && count == 1 {
+            "scheduleDueCount_one"
+        } else {
+            "scheduleDueCount_other"
+        };
+        self.text(false, key, &[("count", &count.to_string())])
+    }
+
+    pub fn schedule_due_single(self, title: &str) -> String {
+        self.text(false, "scheduleDueSingle", &[("title", title)])
+    }
+
     pub fn snooze_due_single(self, sender: &str, subject: &str) -> String {
         self.text(
             false,

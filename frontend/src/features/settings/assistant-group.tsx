@@ -15,10 +15,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { AccountAvatar } from '@/features/accounts/account-avatar'
 import { sortAccountsForDisplay } from '@/features/accounts/account-order'
 import { loadMailTree } from '@/features/mail/mail-tree'
-import type { AiState, AssistantMode, AssistantSendMode, AssistantSettings, PeriodDigestCadence } from '@/generated/accounts'
+import type { AiState, AssistantMode, AssistantSendMode, AssistantSettings, EmailSummaryWhen, PeriodDigestCadence } from '@/generated/accounts'
 import type { LettaiClient } from '@/lib/lettai-client'
 import { assistantKeys, mailKeys, settingsKeys } from '@/lib/query-client'
-import { SettingsGroup, SettingsRow, SettingsSaveError } from './settings-layout'
+import { SettingsGroup, SettingsRow, SettingsSaveError, SettingsSegmentedControl } from './settings-layout'
 import { useSettings, useUpdateAssistant } from './settings-queries'
 
 /** What the core accepts for `assistant.instructions`. */
@@ -203,8 +203,18 @@ function SummaryRows({ client, assistant, off, update }: { client: LettaiClient;
   }
   const remove = (address: string) => update.mutate({ summary: { ...summary, senders: summary.senders.filter((item) => item !== address) } })
   return <>
-    <SettingsRow label={t('settings:assistantAutoSummary')} description={t('settings:assistantAutoSummaryDescription')} htmlFor="assistant.summary.auto">
-      <Switch id="assistant.summary.auto" checked={summary.auto} disabled={off} onCheckedChange={(auto) => update.mutate({ summary: { ...summary, auto } })} />
+    <SettingsRow label={t('settings:assistantAutoSummary')} description={t('settings:assistantAutoSummaryDescription')}>
+      <SettingsSegmentedControl
+        ariaLabel={t('settings:assistantAutoSummary')}
+        value={summary.auto}
+        disabled={off}
+        options={[
+          { value: 'off', label: t('settings:assistantAutoSummaryOff') },
+          { value: 'open', label: t('settings:assistantAutoSummaryOpen') },
+          { value: 'receive', label: t('settings:assistantAutoSummaryReceive') },
+        ] satisfies { value: EmailSummaryWhen; label: string }[]}
+        onChange={(auto) => update.mutate({ summary: { ...summary, auto } })}
+      />
     </SettingsRow>
     {summary.senders.length > 0 && (
       <SettingsRow label={t('settings:assistantSummarySenders')} description={t('settings:assistantSummarySendersDescription')}>

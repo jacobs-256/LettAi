@@ -298,7 +298,7 @@ frontend/src/features/startup/
 
 ### 日历订阅颜色
 
-`0075_calendar_schedules.sql` 新建 `calendar_sources` 与 `calendar_events`。一份来源可以是本机手写日程，也可以是一个 https 订阅；刷新订阅只替换该来源的日程。这些表不进入端到端同步。
+`0075_calendar_schedules.sql` 新建 `calendar_sources` 与 `calendar_events`。一份来源可以是本机手写日程，也可以是一个 https 订阅；刷新订阅只替换该来源的日程。已下载的日程、本机手写日程和 Mac 日历不进入端到端同步。https 订阅本身（地址、名称、颜色、是否显示）由「日历订阅」开关控制，默认开启，也会写入 `.lettaibak` 备份；另一台设备按地址重新下载日程。
 
 `0076_calendar_source_color.sql` 为 `calendar_sources` 增加 `color`，默认值为 `#d97706`。已有订阅和本机日程都使用这个默认色；之后新建的订阅保存用户选择的预设颜色。颜色只存在这台电脑上，不进入端到端同步。
 
@@ -307,6 +307,10 @@ frontend/src/features/startup/
 `0080_calendar_event_local_edits.sql` 为 `calendar_events` 增加 `locally_edited`，默认 0。订阅或 Mac 日历里被改过的日程在刷新时先记下来，用来源里的同一 uid 放回去，不把修改写回订阅地址或“日历”应用。来源里已经没有这条 uid 时，本地修改一并消失。不进入端到端同步。
 
 `0081_calendar_event_hides.sql` 新建 `calendar_event_hides`，记下用户从订阅或 Mac 日历里删除的 uid。刷新时跳过这些 uid，不写回原来的日历。删除该来源时这些记录一并删除，所以重新添加这个订阅或重新同步本地日历后，日程会再出现。不进入端到端同步。
+
+`0085_calendar_event_details.sql` 为 `calendar_events` 增加 `kind`（`event` 或 `task`，旧数据为 `event`）、`url` 和 `notes`。本机新建、订阅导入和 Mac 日历导入都使用这三项。订阅里的 `VTODO` 记为待办，`VEVENT` 的链接和备注一并保存。刷新时，本机改过的这三项和原来的标题、时间一样留在这台电脑上。不进入端到端同步。
+
+`0086_calendar_reminders.sql` 为 `calendar_events` 增加 `reminded_at`。有具体时间的日程或待办到了开始或截止时间会通知一次；全天的在当天本地时间上午 9 点通知。改了开始时间或全天标记后清空，好让新时间再通知。刷新订阅时，开始时间和全天标记没变的条目保留这个标记。超过 12 小时未查看的只补上标记、不再通知。不进入端到端同步。
 
 ### 本机保留跳过的邮件
 

@@ -24,8 +24,8 @@ mod profiles;
 pub(crate) use assistant::parse_digest_time;
 pub use assistant::{
     ActionItemSettings, AssistantMode, AssistantSendMode, AssistantSettings, EmailSummarySettings,
-    MAX_INSTRUCTIONS_CHARS, MAX_SUMMARY_SENDERS, PeriodDigestCadence, PeriodDigestSettings,
-    SummaryLanguage, SummaryStyle,
+    EmailSummaryWhen, MAX_INSTRUCTIONS_CHARS, MAX_SUMMARY_SENDERS, PeriodDigestCadence,
+    PeriodDigestSettings, SummaryLanguage, SummaryStyle,
 };
 use assistant::{canonical_address, repair_assistant};
 
@@ -1984,7 +1984,7 @@ impl AppSettings {
                 mode => mode,
             },
         };
-        Self {
+        let mut settings = Self {
             network: self.network.sanitized(),
             mail: MailSettings {
                 sync_window: match self.mail.sync_window {
@@ -2058,7 +2058,11 @@ impl AppSettings {
                 },
                 ..appearance
             },
+        };
+        if settings.assistant.summary.auto == EmailSummaryWhen::Receive {
+            settings.mail.auto_download_bodies = true;
         }
+        settings
     }
 }
 
@@ -2304,6 +2308,21 @@ impl SettingsStore {
         }
     }
 
+    /// Summarizing mail as it arrives needs the body on this device, so that
+    /// choice turns automatic download on. Turning the download off cannot
+    /// leave the choice there: it falls back to summarizing when an email is
+    /// opened. Choosing "as mail arrives" again wins over a download that this
+    /// same edit turned off.
+    fn couple_summary_download(previous: EmailSummaryWhen, settings: &mut AppSettings) {
+        let when = settings.assistant.summary.auto;
+        if when == EmailSummaryWhen::Receive && previous != EmailSummaryWhen::Receive {
+            settings.mail.auto_download_bodies = true;
+            settings.assistant.summary.since = None;
+        } else if !settings.mail.auto_download_bodies && when == EmailSummaryWhen::Receive {
+            settings.assistant.summary.auto = EmailSummaryWhen::Open;
+        }
+    }
+
     /// Atomically applies `patch` under the store lock and returns both the prior
     /// [`SecuritySettings`] and the newly persisted [`SettingsSnapshot`].
     pub fn patch_with_previous_security(
@@ -2313,6 +2332,7 @@ impl SettingsStore {
         let mut state = self.state.lock().map_err(|_| storage_error())?;
         let previous_security = state.settings.security.clone();
         let previous_auto_tag = state.settings.assistant.auto_tag;
+        let previous_summary_when = state.settings.assistant.summary.auto;
         let mut settings = AppSettings {
             general: match patch.general {
                 // Only the host's native folder picker may change the download
@@ -2366,6 +2386,7 @@ impl SettingsStore {
             ai: state.settings.ai.clone(),
         };
         Self::arm_auto_tag(previous_auto_tag, &mut settings);
+        Self::couple_summary_download(previous_summary_when, &mut settings);
         let settings = settings.normalized()?;
         write_file(&self.directory, &settings)?;
         *state = State {
@@ -2573,7 +2594,9 @@ impl SettingsStore {
         let local_translation_route = state.settings.translation.route.clone();
         let local_ai_route = state.settings.ai.route.clone();
 
+        let previous_summary_when = state.settings.assistant.summary.auto;
         mutate(&mut next);
+        Self::couple_summary_download(previous_summary_when, &mut next);
 
         next.general.download_directory = local_download_dir;
         next.general.close_behavior = local_close_behavior;
@@ -2611,6 +2634,7 @@ impl SettingsStore {
     ) -> Result<R, AppError> {
         let mut state = self.state.lock().map_err(|_| storage_error())?;
         let previous_auto_tag = state.settings.assistant.auto_tag;
+        let previous_summary_when = state.settings.assistant.summary.auto;
         let mut assistant = state.settings.assistant.clone();
         let result = change(&mut assistant)?;
         let mut settings = AppSettings {
@@ -2618,6 +2642,7 @@ impl SettingsStore {
             ..state.settings.clone()
         };
         Self::arm_auto_tag(previous_auto_tag, &mut settings);
+        Self::couple_summary_download(previous_summary_when, &mut settings);
         let settings = settings.normalized()?;
         write_file(&self.directory, &settings)?;
         *state = State {
@@ -2635,6 +2660,7 @@ impl SettingsStore {
     pub fn update(&self, settings: AppSettings) -> Result<SettingsSnapshot, AppError> {
         let mut state = self.state.lock().map_err(|_| storage_error())?;
         let previous_auto_tag = state.settings.assistant.auto_tag;
+        let previous_summary_when = state.settings.assistant.summary.auto;
         let mut settings = AppSettings {
             general: GeneralSettings {
                 download_directory: state.settings.general.download_directory.clone(),
@@ -2650,6 +2676,7 @@ impl SettingsStore {
             ..settings
         };
         Self::arm_auto_tag(previous_auto_tag, &mut settings);
+        Self::couple_summary_download(previous_summary_when, &mut settings);
         let settings = settings.normalized()?;
         write_file(&self.directory, &settings)?;
         *state = State {

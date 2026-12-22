@@ -27,16 +27,16 @@ Verification codes are recognized locally. Automatically copying incoming codes 
 | models.dev | Opening AI settings | Downloads the public list of AI providers and models and their icons; no mail content or keys |
 | Pictures in mail | Asks first by default (can always allow specific senders, domains, or all) | A request to the website that hosts the picture |
 | Sender avatars | Off by default | A hash of the sender's address to Gravatar; the sender's domain to DuckDuckGo or Google |
-| End-to-end encrypted settings sync (optional) | Only after you configure it under Settings → Sync & Backup | Sends end-to-end encrypted configuration, signatures, templates, tags, and rules only to the storage you choose (WebDAV, S3, GitHub Gist, Gitee, Gitea, GitLab, or CNB); on desktop, GitHub Gist can optionally reuse your local GitHub CLI (`gh`) sign-in without saving a token. Mail content, drafts, and OAuth tokens are never uploaded; non-OAuth passwords and API keys stay off by default |
+| End-to-end encrypted settings sync (optional) | Only after you configure it under Settings → Sync & Backup | Sends end-to-end encrypted configuration, signatures, templates, tags, rules, and calendar subscriptions (address, name, color, and whether shown) only to the storage you choose (WebDAV, S3, GitHub Gist, Gitee, Gitea, GitLab, or CNB); on desktop, GitHub Gist can optionally reuse your local GitHub CLI (`gh`) sign-in without saving a token. Mail content, drafts, downloaded events, events typed in LettAi, the Mac calendar, and OAuth tokens are never uploaded; non-OAuth passwords and API keys stay off by default |
 | OpenPGP key lookup | Only when you search in Settings › Mail Encryption | The address you look up, to its own mail domain and to keys.openpgp.org |
-| Calendar subscription | Only when you enter a subscription address or refresh it in Calendar | Requests that calendar from the https address; the address and events stay on this computer |
+| Calendar subscription | Only when you enter a subscription address or refresh it in Calendar | Requests that calendar from the https address; the address and events stay on this computer. The subscription itself (address, name, color, and whether it is shown) is included when you turn on sync or export a backup. Downloaded events are not |
 | Calendars on this Mac | Only on macOS, after you choose Sync local calendar, and again on the sync interval | Reads events from calendars on this Mac; they stay on this computer and are not uploaded |
 
 ## What AI sends
 
 LettAi asks before the first use. After that, to do what you ask, it sends what you type and, from the mail or drafts involved, the text, subject, sender, recipients, date and attachment names. The assistant searches and reads mail to answer you, so several messages may be involved; in Settings you choose which mailboxes it may read. The contents of attachments and pictures are not sent.
 
-If you turn on summarizing emails as you open them, or always summarize certain senders, that mail is sent when you open it. Both are off by default.
+If you set **Summarize emails** to when you open them, or always summarize certain senders, that mail is sent when you open it. Set to when mail arrives, a new message is sent after its contents are downloaded, and automatic downloading of message contents is turned on. Turning that download off switches this back to when you open an email. These are off by default. Junk, Trash, and mail already in the mailbox are not sent.
 
 If you turn on automatic labeling of new mail, messages that arrive and are downloaded after that send their subject, sender and text to the model, so it can choose from tags you already created. This is off by default, and turning it on also turns on automatic downloading of message contents. Turning that download off asks first, and confirming also turns automatic labeling off. Attachment contents and pictures are not sent.
 

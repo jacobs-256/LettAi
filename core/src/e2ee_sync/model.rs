@@ -56,10 +56,18 @@ pub struct E2eeSyncCategories {
     pub compose_assets: bool,
     pub organize: bool,
     pub preferences: bool,
+    /// Https calendar subscriptions. On unless the user turns this switch off.
+    /// Missing on older saved configs, so those devices keep uploading subscriptions.
+    #[serde(default = "default_calendars_enabled")]
+    pub calendars: bool,
     /// Explicitly opt-in: syncs global default network route and per-feature/account
     /// proxy routes. Never syncs Sync & Backup's own transport route.
     #[serde(default)]
     pub network_routes: bool,
+}
+
+fn default_calendars_enabled() -> bool {
+    true
 }
 
 impl Default for E2eeSyncCategories {
@@ -70,6 +78,7 @@ impl Default for E2eeSyncCategories {
             compose_assets: true,
             organize: true,
             preferences: true,
+            calendars: true,
             network_routes: false,
         }
     }
@@ -729,6 +738,9 @@ pub struct E2eeMergePreview {
     pub remote_rule_count: u32,
     #[ts(type = "number")]
     pub remote_mail_rule_count: u32,
+    /// Https calendar subscriptions in a backup. Cloud documents leave this at 0.
+    #[ts(type = "number")]
+    pub remote_calendar_subscription_count: u32,
     pub has_remote_preferences: bool,
     pub has_remote_secrets: bool,
     #[ts(type = "number")]
@@ -959,6 +971,10 @@ pub mod record_kinds {
     pub const SECRET_AI: &str = "secret_ai";
     pub const SECRET_TRANSLATION: &str = "secret_translation";
     pub const SECRET_NETWORK: &str = "secret_network";
+    /// Https calendar subscriptions (address, name, color, visibility).
+    /// Downloaded events, events typed in LettAi, and the Mac calendar are not
+    /// included. Synced when the calendar switch is on, and also written into a backup.
+    pub const CALENDAR_SUBSCRIPTION: &str = "calendar_subscription";
 
     pub fn is_known(kind: &str) -> bool {
         matches!(
@@ -989,6 +1005,7 @@ pub mod record_kinds {
                 | SECRET_AI
                 | SECRET_TRANSLATION
                 | SECRET_NETWORK
+                | CALENDAR_SUBSCRIPTION
         )
     }
 
@@ -1015,6 +1032,7 @@ pub mod record_kinds {
                 categories.preferences
             }
             PREF_NETWORK => categories.network_routes,
+            CALENDAR_SUBSCRIPTION => categories.calendars,
             _ => false,
         }
     }

@@ -684,6 +684,7 @@ fn copy_unavailable(app: &AppHandle, locale: SupportedLocale, entry: Option<&Cod
             account_id: entry.account_id.clone(),
             email_id: Some(entry.email_id.clone()),
             outbox_id: None,
+            calendar: false,
         }),
     );
 }

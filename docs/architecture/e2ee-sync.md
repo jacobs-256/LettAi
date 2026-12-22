@@ -49,9 +49,9 @@
    - 本机文件路径（导出目录、附件保存目录等）。
 4. **邮件账号的危险连接生效态**：按[网络与安全](network-security.md#用户自定义服务器的危险选项)，IMAP / SMTP / POP3 / 自建 Exchange 的 `none`（不加密）与 `trustedCertificate`（信任单张证书）**不能通过同步或导入静默生效**。详见第 2.3 节。
 
-### 2.2 可同步范围（5 组显式分类开关）
+### 2.2 可同步范围（显式分类开关）
 
-Layer 1 所有核心表均已使用稳定 `TEXT` UUID 或自然键（`address`）为主键，天然适配跨设备记录级同步。用户在「设置 → 同步与备份」中可独立开关以下 5 个分类：
+Layer 1 所有核心表均已使用稳定 `TEXT` UUID 或自然键（`address`）为主键，天然适配跨设备记录级同步。用户在「设置 → 同步与备份」中可独立开关以下分类：
 
 | 分类开关 | 默认值 | 涵盖的 RecordKind 与底层实体 | 说明 |
 | --- | --- | --- | --- |
@@ -59,7 +59,8 @@ Layer 1 所有核心表均已使用稳定 `TEXT` UUID 或自然键（`address`�
 | **凭据与 API 密钥**（`secrets`） | **关闭**（需用户显式开启） | `secret_account`（密码/授权码、账号自定义代理密码）、`secret_identity_smtp`（别名独立 SMTP 密码）、`secret_ai`（AI 服务商 API Key）、`secret_translation`（翻译服务 API Key 与翻译代理密码） | **独立于业务记录存储**；不含 OAuth `refresh_token`；关闭该开关的设备既不读取也不写入/删除远端 `secret_*` 记录 |
 | **签名与模板**（`composeAssets`） | 开启 | `signature`（`signatures` + `signature_images` 元数据）、`signature_binding`（`account_signatures`、`identity_signatures`）、`template`（`templates` + `template_files` 元数据）、`template_binding`（`template_defaults`、`account_templates`、`identity_templates`） | 内嵌图片与模板附件按内容哈希引用（WebDAV/S3 走独立加密 Blob；Gist/Gitee 受体积上限约束） |
 | **标签与发件人规则**（`organize`） | 开启 | `mail_tag`（`mail_tags` 定义）、`mail_rule`（`mail_rules`）、`sender_rule`（`sender_rules` 优先/屏蔽规则） | 同步标签定义、设置中的邮件规则和发件人规则。移动/复制动作带邮箱与服务器文件夹路径，另一台电脑在对应文件夹出现后才能执行。不同步 `message_tags` 绑定和 `mail_rule_hits` |
-| **应用偏好**（`preferences`） | 开启 | 拆分为独立偏好组记录：`pref_general`、`pref_appearance`、`pref_mail`、`pref_security`、`pref_compose`、`pref_profiles`、`pref_translation`、`pref_assistant`、`pref_now`、`pref_ai` | 仅同步跨设备有意义的字段，剔除本机布局、MCP、自启、代理本机特化与“首次发送数据同意”以外的机器绑定项 |
+| **应用偏好**（`preferences`） | 开启 | 拆分为独立偏好组记录：`pref_general`、`pref_appearance`、`pref_mail`、`pref_security`、`pref_compose`、`pref_profiles`、`pref_translation`、`pref_assistant`、`pref_now`、`pref_ai` | 仅同步跨设备有意义的字段，剔除本机布局、MCP、自启、代理本机特化与“首次发送数据同意”以外的机器绑定项。`pref_profiles` 含分组定义；云同步保留本机当前选中的分组 |
+| **日历订阅**（`calendars`） | 开启 | `calendar_subscription`（https 订阅的地址、名称、颜色、是否显示） | 不含已下载的日程、本机手写日程或 Mac 日历。另一台设备按地址重新下载。旧配置没有这一项时按开启处理 |
 
 `pref_profiles` 保存分组定义和固定快捷键 `shortcutSlots`。分组 ID 跨设备不变；邮箱成员和默认发件账号通过账号别名映射到本机账号。已删除或本机尚不存在的邮箱不会出现在本机分组中；默认发件账号不可用时回退到自动选择。云同步保留本机的 `activeProfileId`，仅在所选分组已删除时回到“全部账号”。离线 `.lettaibak` 则会保存选中的分组，恢复时选中仍然存在的分组，否则回到“全部账号”。
 
@@ -458,7 +459,7 @@ frontend/src/features/settings/
    - 折叠的**网络路由**区：直接复用 `frontend/src/features/settings/proxy-rows.tsx`。
    - **同步加密口令**区：初始化/解锁入口、修改同步口令、锁定本机、重置/断开同步。
 3. **同步范围与时机**
-   - 5 个分类开关：**账号配置**、**凭据与 API 密钥**（默认关闭，下方标注“不含 OAuth 登录态，新设备需重新登录”并提供“清除远端已同步凭据”次要操作）、**签名与模板**、**标签与发件人规则**、**应用偏好**。
+   - 分类开关：**账号配置**、**凭据与 API 密钥**（默认关闭，下方标注“不含 OAuth 登录态，新设备需重新登录”并提供“清除远端已同步凭据”次要操作）、**签名与模板**、**标签与发件人规则**、**应用偏好**、**日历订阅**（默认开启；不含日程内容）、**网络与代理设置**（默认关闭）。
    - **自动静默同步**开关（说明修改后延迟合批静默同步，不打扰阅读）。
 4. **本地加密备份（`.lettaibak`）**
    - **导出加密备份**：弹窗输入备份密码 + 勾选是否含敏感凭据 → 原生保存对话框。

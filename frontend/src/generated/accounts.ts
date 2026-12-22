@@ -1522,6 +1522,14 @@ export type SnoozeDueItem = { emailId: string, accountId: string, accountName: s
 
 export type SnoozeDue = { count: number, items: Array<SnoozeDueItem>, };
 
+export type ScheduleDueItem = { id: string, title: string,
+/**
+ * `event` or `task`.
+ */
+kind: string, };
+
+export type ScheduleDue = { count: number, items: Array<ScheduleDueItem>, };
+
 export type FlagBatchItemOutcome = "unchanged" | "queued" | "localOnly" | "failed";
 
 export type FlagBatchItem = { emailId: string, outcome: FlagBatchItemOutcome,
@@ -2511,12 +2519,13 @@ export type SummaryStyle = "brief" | "detailed" | "points";
 
 export type SummaryLanguage = { "mode": "interface" } | { "mode": "original" } | { "mode": "fixed", code: string, };
 
+export type EmailSummaryWhen = "off" | "open" | "receive";
+
 export type EmailSummarySettings = {
 /**
- * Summarize every email the user opens. Off by default: it sends each
- * opened message to the model.
+ * When a summary is made without the user asking.
  */
-auto: boolean,
+auto: EmailSummaryWhen,
 /**
  * Lowercased sender addresses whose mail is always summarized, whatever
  * `auto` says.
@@ -2533,7 +2542,12 @@ language: SummaryLanguage,
 /**
  * The summary card shows only its first line.
  */
-collapsed: boolean, };
+collapsed: boolean,
+/**
+ * Messages received before this instant are left alone when `auto` is
+ * `receive`, so turning that on does not summarize mail already here.
+ */
+since?: string, };
 
 export type PeriodDigestCadence = "daily" | "weekly" | "monthly";
 
@@ -2980,6 +2994,11 @@ export type E2eeSyncCategories = { accounts: boolean,
  */
 secrets: boolean, composeAssets: boolean, organize: boolean, preferences: boolean,
 /**
+ * Https calendar subscriptions. On unless the user turns this switch off.
+ * Missing on older saved configs, so those devices keep uploading subscriptions.
+ */
+calendars: boolean,
+/**
  * Explicitly opt-in: syncs global default network route and per-feature/account
  * proxy routes. Never syncs Sync & Backup's own transport route.
  */
@@ -3003,7 +3022,11 @@ export type E2eeMergeStrategy = "merge" | "preferRemote" | "preferLocal";
 
 export type E2eeSetupOrUnlockRequest = { passphrase: string, confirmMerge: E2eeMergeStrategy | null, };
 
-export type E2eeMergePreview = { vaultId: string, formatVersion: number, appVersion: string | null, sourceKind: E2eeDocumentSource | null, createdAtMs?: number, updatedAtMs: number, updatedByDevice: string, remoteAccountCount: number, remoteSignatureCount: number, remoteTemplateCount: number, remoteTagCount: number, remoteRuleCount: number, remoteMailRuleCount: number, hasRemotePreferences: boolean, hasRemoteSecrets: boolean, passthroughRecordCount: number, duplicateAccountEmails: Array<string>, staleDeviceWarning: boolean, };
+export type E2eeMergePreview = { vaultId: string, formatVersion: number, appVersion: string | null, sourceKind: E2eeDocumentSource | null, createdAtMs?: number, updatedAtMs: number, updatedByDevice: string, remoteAccountCount: number, remoteSignatureCount: number, remoteTemplateCount: number, remoteTagCount: number, remoteRuleCount: number, remoteMailRuleCount: number,
+/**
+ * Https calendar subscriptions in a backup. Cloud documents leave this at 0.
+ */
+remoteCalendarSubscriptionCount: number, hasRemotePreferences: boolean, hasRemoteSecrets: boolean, passthroughRecordCount: number, duplicateAccountEmails: Array<string>, staleDeviceWarning: boolean, };
 
 export type E2eeSetupOrUnlockOutcome = { "state": "ready", status: E2eeSyncStatus, createdNewVault: boolean, recoveryKey?: E2eeRecoveryKey, } | { "state": "needsMergeConfirmation", preview: E2eeMergePreview, };
 

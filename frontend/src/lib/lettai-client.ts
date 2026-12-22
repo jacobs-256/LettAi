@@ -88,6 +88,7 @@ import type {
   MailCategory,
   SnoozeOutcome,
   SnoozeDue,
+  ScheduleDue,
   CreateAccountRequest,
   CreateDraftFromRequest,
   CreateDraftRequest,
@@ -485,6 +486,8 @@ export interface LettaiClient {
   acknowledgeSnooze(emailIds: string[]): Promise<void>
   /** Fires when one or more snoozed emails reach their reminder time. */
   onSnoozeDue(listener: (due: SnoozeDue) => void): () => void
+  /** Fires when a calendar event starts or a to-do is due. */
+  onScheduleDue(listener: (due: ScheduleDue) => void): () => void
   /** Committed local flag/archive changes, including those made by agents. */
   onMailStateChanged(listener: (change: MailStateChanged) => void): () => void
   /** Hears when deletions reached the server or came back (`givenBack`). */
@@ -979,7 +982,7 @@ export type FileDragEvent = {
 export type AddDroppedRequest = { draftId: string; expectedRevision: number; dropId: string; placement: 'attachment' | 'inline' }
 export type DroppedFilesAdded = { draft: Draft; inserted: InlineImage[]; attachedInstead: number }
 
-export type NotificationOpen = { accountId: string; emailId: string | null; outboxId?: string | null }
+export type NotificationOpen = { accountId: string; emailId: string | null; outboxId?: string | null; calendar?: boolean }
 
 export type BodyLinkIdentity = { emailId: string; index: number; documentToken: string }
 export type BodyLinkKind = 'web' | 'mailto'

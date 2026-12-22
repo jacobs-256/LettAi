@@ -33,7 +33,7 @@ export function TodaySchedule({ events, now, language, onOpen }: {
                   when === 'now' && 'bg-foreground/5 font-medium',
                 )}
               >
-                <span aria-hidden className="h-3.5 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: event.color }} />
+                <span aria-hidden className={cn('shrink-0', event.kind === 'task' ? 'size-2 rounded-[2px]' : 'h-3.5 w-[3px] rounded-full')} style={{ backgroundColor: event.color }} />
                 <span className="w-12 shrink-0 text-xs tabular-nums text-muted-foreground">{clock}</span>
                 <span className="min-w-0 flex-1 truncate">{label}</span>
               </button>

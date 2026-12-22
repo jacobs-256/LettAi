@@ -556,6 +556,18 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         required_tables: &["period_digests", "period_digest_mails"],
         sql: include_str!("migrations/0084_period_digest_sections.sql"),
     },
+    Migration {
+        version: 85,
+        description: "calendar event kind, link and notes",
+        required_tables: &["calendar_events"],
+        sql: include_str!("migrations/0085_calendar_event_details.sql"),
+    },
+    Migration {
+        version: 86,
+        description: "calendar reminder stamp",
+        required_tables: &["calendar_events"],
+        sql: include_str!("migrations/0086_calendar_reminders.sql"),
+    },
 ];
 
 pub(crate) fn checksum(sql: &str) -> String {
@@ -1229,7 +1241,7 @@ mod tests {
     fn drafts_migration_applies_to_a_fresh_database() {
         let (_directory, mut db) = open_db();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         let columns: Vec<String> = db
             .prepare("SELECT name FROM pragma_table_info('drafts')")
             .unwrap()
@@ -2372,7 +2384,7 @@ mod tests {
         // the same file: the second run must see both tables and do nothing.
         apply(&mut db, &manifest_up_to(58)).unwrap();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         for table in ["pop3_connections", "pop3_uidl_state"] {
             assert!(
                 db.query_row(
@@ -2572,7 +2584,7 @@ mod tests {
         let (_directory, mut db) = open_db();
         apply(&mut db, &manifest_up_to(66)).unwrap();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         db.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
         db.execute(
             "INSERT INTO openpgp_keys(fingerprint, public_key, imported_at, updated_at)
@@ -2617,7 +2629,7 @@ mod tests {
         let (_directory, mut db) = open_db();
         apply(&mut db, &manifest_up_to(60)).unwrap();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         db.execute(
             "INSERT INTO sender_rules(address, is_priority, is_blocked, updated_at)
              VALUES ('vip@example.test', 1, 0, '2026-12-07T00:00:00.000Z')",
@@ -2686,7 +2698,7 @@ mod tests {
         insert("m4", 4, "auth@service.example", "Your login code is 123456");
 
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
 
         let fetch = |id: &str| -> (String, i64) {
             db.query_row(
@@ -2729,7 +2741,7 @@ mod tests {
         let (_directory, mut db) = open_db();
         apply(&mut db, &manifest_up_to(62)).unwrap();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         db.execute(
             "INSERT INTO mail_tags(id, name, color, sort_order, created_at, updated_at)
              VALUES ('11111111-1111-4111-8111-111111111111', 'To reply', '#d97706', 0, '2026-12-08T00:00:00.000Z', '2026-12-08T00:00:00.000Z')",
@@ -2753,7 +2765,7 @@ mod tests {
         let (_directory, mut db) = open_db();
         apply(&mut db, &manifest_up_to(63)).unwrap();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         let has_column: bool = db
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name = 'list_unsubscribe')",
@@ -2770,7 +2782,7 @@ mod tests {
         let (_directory, mut db) = open_db();
         apply(&mut db, &manifest_up_to(64)).unwrap();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         for table in [
             "e2ee_sync_state",
             "e2ee_sync_records",
@@ -2800,7 +2812,7 @@ mod tests {
         )
         .unwrap();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         let preserved: (String, String, Option<String>, Option<String>, String) = db
             .query_row(
                 "SELECT address, sender_name_key, sender_name, custom_name, created_at
@@ -2887,7 +2899,7 @@ mod tests {
         .unwrap();
 
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
 
         let direct_route: (u32, String) = db
             .query_row(
@@ -2990,7 +3002,7 @@ mod tests {
         let (_directory, mut db) = open_db();
         apply(&mut db, &manifest_up_to(69)).unwrap();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         let (not_null, default): (bool, String) = db
             .query_row(
                 "SELECT [notnull], dflt_value FROM pragma_table_info('message_bodies')
@@ -3179,7 +3191,7 @@ mod tests {
     fn migration_73_records_that_a_message_was_considered_and_nothing_else() {
         let (_directory, mut db) = open_db();
         apply(&mut db, MIGRATIONS).unwrap();
-        assert_eq!(MIGRATIONS.last().unwrap().version, 78);
+        assert_eq!(MIGRATIONS.last().unwrap().version, 86);
         let columns: Vec<String> = db
             .prepare("SELECT name FROM pragma_table_info('message_auto_tags')")
             .unwrap()

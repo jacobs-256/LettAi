@@ -1,6 +1,8 @@
 /**
- * Keeps the desktop window from behaving like a browser: no page context menu,
- * no reload, print, find, view-source, developer-tools or history shortcuts.
+ * Keeps the desktop window from behaving like a browser: no page context menu.
+ * Packaged builds also drop reload, print, find, view-source, developer-tools
+ * and history shortcuts. Development builds pass `shortcuts: false` and keep
+ * those keys.
  * Only preventDefault is used, never stopPropagation, so the app can still bind
  * the same keys to its own actions. Editing keys (copy, paste, select all,
  * undo) and Tab navigation are untouched.
@@ -39,8 +41,14 @@ export function isBrowserShortcut(event: KeyDescription) {
   return metaKey && !altKey && (code === 'BracketLeft' || code === 'BracketRight')
 }
 
-/** Returns a function that removes the guards again. */
-export function installBrowserDefaultGuards(target: Window = window) {
+/**
+ * Returns a function that removes the guards again.
+ * `shortcuts: false` still removes the page context menu. Development builds
+ * use that so reload and the inspector stay on the keyboard, without offering
+ * them as a browser menu.
+ */
+export function installBrowserDefaultGuards(target: Window = window, options?: { shortcuts?: boolean }) {
+  const blockShortcuts = options?.shortcuts !== false
   const onContextMenu = (event: MouseEvent) => {
     if (!isEditable(event.target)) event.preventDefault()
   }
@@ -48,9 +56,9 @@ export function installBrowserDefaultGuards(target: Window = window) {
     if (isBrowserShortcut(event)) event.preventDefault()
   }
   target.addEventListener('contextmenu', onContextMenu, true)
-  target.addEventListener('keydown', onKeyDown, true)
+  if (blockShortcuts) target.addEventListener('keydown', onKeyDown, true)
   return () => {
     target.removeEventListener('contextmenu', onContextMenu, true)
-    target.removeEventListener('keydown', onKeyDown, true)
+    if (blockShortcuts) target.removeEventListener('keydown', onKeyDown, true)
   }
 }

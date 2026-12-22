@@ -30,7 +30,44 @@ pub(crate) struct StoredSummary {
     pub created_at: String,
 }
 
+pub(crate) struct AutoSummarySource {
+    pub account_id: String,
+    pub received_at: String,
+    pub role: String,
+    pub plain_text: String,
+}
+
 impl Storage {
+    /// The message when its body is on this device. Used to decide whether a
+    /// summary should be made as mail arrives; it does not write anything.
+    pub(crate) fn auto_summary_source(
+        &self,
+        id: &str,
+    ) -> Result<Option<AutoSummarySource>, AppError> {
+        if id.is_empty() {
+            return Ok(None);
+        }
+        self.db
+            .query_row(
+                "SELECT m.account_id, m.received_at, f.role, COALESCE(b.plain_text, '')
+                 FROM messages m
+                 JOIN folders f ON f.id = m.folder_id
+                 LEFT JOIN message_bodies b ON b.message_id = m.id
+                 WHERE m.id = ?1 AND m.body_state = 'ready' AND m.remote_state = 'present'",
+                [id],
+                |row| {
+                    Ok(AutoSummarySource {
+                        account_id: row.get(0)?,
+                        received_at: row.get(1)?,
+                        role: row.get(2)?,
+                        plain_text: row.get(3)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(AppError::from)
+    }
+
     pub(crate) fn summary_put(&mut self, row: &NewSummary<'_>) -> Result<String, AppError> {
         let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         self.db.execute(

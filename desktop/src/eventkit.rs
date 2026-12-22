@@ -425,6 +425,16 @@ mod macos {
                     .location()
                     .map(|value| value.to_string())
                     .filter(|value| !value.trim().is_empty());
+                let notes = event
+                    .notes()
+                    .map(|value| value.to_string())
+                    .filter(|value| !value.trim().is_empty());
+                let url = event.URL().and_then(|value| {
+                    value
+                        .absoluteString()
+                        .map(|text| text.to_string())
+                        .filter(|text| !text.trim().is_empty())
+                });
                 let uid = format!("{}:{}", identifier.to_string(), start_at_secs as i64);
                 events.push(ImportedCalendarEvent {
                     uid,
@@ -433,6 +443,9 @@ mod macos {
                     start_at,
                     end_at,
                     all_day,
+                    kind: lettai_core::schedules::ScheduleKind::Event,
+                    url,
+                    notes,
                 });
             }
             Ok(events)

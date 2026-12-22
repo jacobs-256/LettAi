@@ -53,8 +53,8 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use lettai_core::{
-    NewMail, NotificationSettings, NotificationSound, OutboxChanged, OutboxState, SnoozeDue,
-    SupportedLocale,
+    NewMail, NotificationSettings, NotificationSound, OutboxChanged, OutboxState, ScheduleDue,
+    SnoozeDue, SupportedLocale,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime};
@@ -68,6 +68,7 @@ pub(crate) const OPEN_EVENT: &str = "lettai://notification-open";
 const ACCOUNT_KEY: &str = "lettaiAccountId";
 const EMAIL_KEY: &str = "lettaiEmailId";
 const OUTBOX_KEY: &str = "lettaiOutboxId";
+const CALENDAR_KEY: &str = "lettaiCalendar";
 
 /// The sound name each notification center plays as its default.
 #[cfg(target_os = "macos")]
@@ -137,6 +138,8 @@ pub(crate) struct Shown {
     pub email_id: Option<String>,
     /// Set when the notification reports a send result.
     pub outbox_id: Option<String>,
+    /// Set when a click should open the calendar.
+    pub calendar: bool,
 }
 
 /// (system sound, own sound) for the chosen sound setting.
@@ -173,6 +176,7 @@ pub(crate) fn plan_localized(
         },
         account_id: mail.account_id,
         outbox_id: None,
+        calendar: false,
     })
 }
 
@@ -222,6 +226,7 @@ pub(crate) fn plan_send_result_localized(
         account_id: change.account_id.clone(),
         email_id: None,
         outbox_id: Some(change.outbox_id.clone()),
+        calendar: false,
     })
 }
 
@@ -253,7 +258,64 @@ pub(crate) fn plan_snooze_due_localized(
         account_id,
         email_id,
         outbox_id: None,
+        calendar: false,
     })
+}
+
+/// Whether and how to announce calendar events and to-dos that just became due.
+pub(crate) fn plan_schedule_due_localized(
+    due: &ScheduleDue,
+    settings: &NotificationSettings,
+    window_in_front: bool,
+    locale: SupportedLocale,
+) -> Option<Shown> {
+    if !settings.enabled || due.count == 0 || due.items.is_empty() {
+        return None;
+    }
+    if window_in_front && !settings.when_focused {
+        return None;
+    }
+    let tasks_only = due.items.iter().all(|item| item.kind == "task");
+    let title = locale.schedule_due_title(tasks_only);
+    let body = if due.count == 1 && settings.show_preview {
+        let name = due.items[0].title.trim();
+        if name.is_empty() {
+            locale.schedule_due_count(1)
+        } else {
+            locale.schedule_due_single(name)
+        }
+    } else {
+        locale.schedule_due_count(due.count)
+    };
+    let (system_sound, own_sound) = sounds_for(settings.sound);
+    Some(Shown {
+        title,
+        body,
+        system_sound,
+        own_sound,
+        account_id: String::new(),
+        email_id: None,
+        outbox_id: None,
+        calendar: true,
+    })
+}
+
+pub(crate) fn schedule_due(app: &AppHandle, due: ScheduleDue) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(state) = app.try_state::<crate::state::DesktopState>() else {
+            return;
+        };
+        let Some((settings, locale)) = state.notification_settings() else {
+            return;
+        };
+        let Some(shown) =
+            plan_schedule_due_localized(&due, &settings, window_in_front(&app), locale)
+        else {
+            return;
+        };
+        show(&app, shown);
+    });
 }
 
 pub(crate) fn snooze_due(app: &AppHandle, due: SnoozeDue, accounts: Arc<AccountNotifications>) {
@@ -285,6 +347,7 @@ pub(crate) fn show(app: &AppHandle, shown: Shown) {
         account_id: shown.account_id,
         email_id: shown.email_id,
         outbox_id: shown.outbox_id,
+        calendar: shown.calendar,
     };
     if present(
         app,
@@ -345,6 +408,9 @@ fn present(
         }
         if let Some(outbox_id) = target.outbox_id {
             builder = builder.extra(OUTBOX_KEY, outbox_id);
+        }
+        if target.calendar {
+            builder = builder.extra(CALENDAR_KEY, "1");
         }
     }
     if let Some(sound) = system_sound {
@@ -485,6 +551,10 @@ pub(crate) fn preview(sound: NotificationSound) {
     sounds::play(sound);
 }
 
+fn skip_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OpenRequest {
@@ -492,6 +562,9 @@ pub(crate) struct OpenRequest {
     email_id: Option<String>,
     /// Set for send results: the queue item to show.
     outbox_id: Option<String>,
+    /// Set when a click should open the calendar rather than a message.
+    #[serde(default, skip_serializing_if = "skip_false")]
+    calendar: bool,
 }
 
 /// A click on a notification shown through the plugin (Linux, and the
@@ -518,13 +591,20 @@ pub(crate) fn on_click(app: &AppHandle) {
                 .and_then(|value| value.as_str())
                 .map(str::to_owned)
         };
+        let calendar = text(CALENDAR_KEY).as_deref() == Some("1");
+        let account_id = text(ACCOUNT_KEY);
         open(
             &handle,
-            text(ACCOUNT_KEY).map(|account_id| OpenRequest {
-                account_id,
-                email_id: text(EMAIL_KEY),
-                outbox_id: text(OUTBOX_KEY),
-            }),
+            if calendar || account_id.is_some() {
+                Some(OpenRequest {
+                    account_id: account_id.unwrap_or_default(),
+                    email_id: text(EMAIL_KEY),
+                    outbox_id: text(OUTBOX_KEY),
+                    calendar,
+                })
+            } else {
+                None
+            },
         );
     });
 }
@@ -545,6 +625,7 @@ pub(crate) fn open_email(app: &AppHandle, account_id: &str, email_id: &str) -> b
             account_id: account_id.to_owned(),
             email_id: Some(email_id.to_owned()),
             outbox_id: None,
+            calendar: false,
         },
     );
     true
@@ -560,6 +641,7 @@ mod open_request_tests {
             account_id: "a1".into(),
             email_id: Some("e1".into()),
             outbox_id: None,
+            calendar: false,
         })
         .unwrap();
         assert_eq!(
@@ -763,6 +845,36 @@ mod tests {
         assert_eq!(hidden.email_id, None);
         assert!(!hidden.body.contains("Lin"));
         assert!(!hidden.body.contains("机密合同"));
+    }
+
+    #[test]
+    fn a_calendar_reminder_opens_the_calendar_and_hides_the_title_without_preview() {
+        let due = lettai_core::ScheduleDue {
+            count: 1,
+            items: vec![lettai_core::ScheduleDueItem {
+                id: "e1".into(),
+                title: "周会".into(),
+                kind: "event".into(),
+            }],
+        };
+        let shown = plan_schedule_due_localized(
+            &due,
+            &NotificationSettings::default(),
+            false,
+            SupportedLocale::ZhCn,
+        )
+        .unwrap();
+        assert!(shown.calendar);
+        assert_eq!(shown.title, "日程提醒");
+        assert_eq!(shown.body, "周会");
+        let private = NotificationSettings {
+            show_preview: false,
+            ..NotificationSettings::default()
+        };
+        let hidden =
+            plan_schedule_due_localized(&due, &private, false, SupportedLocale::ZhCn).unwrap();
+        assert!(!hidden.body.contains("周会"));
+        assert!(plan_schedule_due_localized(&due, &private, true, SupportedLocale::ZhCn).is_none());
     }
 
     fn change(state: OutboxState) -> OutboxChanged {

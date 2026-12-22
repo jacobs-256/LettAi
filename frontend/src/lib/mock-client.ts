@@ -56,6 +56,7 @@ import type {
   SenderRulesSnapshot,
   SnoozeDue,
   SnoozeOutcome,
+  ScheduleDue,
   OverviewActivity,
   OverviewSender,
   OverviewTagCount,
@@ -192,6 +193,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
       composeAssets: true,
       organize: true,
       preferences: true,
+      calendars: true,
       networkRoutes: false,
     },
     backend: null,
@@ -248,7 +250,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
   let networkProxyPasswordValue: string | null = null
   let defaultRouteRevision = 1
   // A stored settings file that opens on the inbox (the app default is the Now page): the workbench tests start from the list.
-  let settings: import('@/generated/accounts').SettingsSnapshot = { effectiveLocale: cachedLanguage().effectiveLocale, revision: 1, settings: { profiles: mergeMockProfiles(undefined), general: { language: cachedLanguage().language, autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: emptySeed ? 'now' : 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: cachedAppearance(), security: { remoteImages: 'ask' as const, senderAvatars: false, trustedImageSenders: [], trustedImageDomains: [] }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: false, senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false }, autoTag: false, periodDigest: { enabled: false, cadence: 'daily' as const, time: '08:00' } }, translation: { provider: 'microsoftFree', microsoftRegion: '', route: { kind: 'inherit' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } }, stored: !emptySeed, recovered: false }
+  let settings: import('@/generated/accounts').SettingsSnapshot = { effectiveLocale: cachedLanguage().effectiveLocale, revision: 1, settings: { profiles: mergeMockProfiles(undefined), general: { language: cachedLanguage().language, autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: emptySeed ? 'now' : 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: cachedAppearance(), security: { remoteImages: 'ask' as const, senderAvatars: false, trustedImageSenders: [], trustedImageDomains: [] }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: 'off', senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false }, autoTag: false, periodDigest: { enabled: false, cadence: 'daily' as const, time: '08:00' } }, translation: { provider: 'microsoftFree', microsoftRegion: '', route: { kind: 'inherit' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } }, stored: !emptySeed, recovered: false }
 
   function readStoredSettings() {
     try {
@@ -797,6 +799,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
   }
   const snoozeReceipts = new Map<string, { entries: SnoozeSnapshot[]; expires: number }>()
   const snoozeDueListeners = new Set<(due: SnoozeDue) => void>()
+  const scheduleDueListeners = new Set<(due: ScheduleDue) => void>()
 
   function recomputeInboxSnoozeCounts(folderId: string) {
     const folder = folders.find((row) => row.id === folderId)
@@ -1995,16 +1998,20 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
         throw new LettaiClientError({ code: 'validation', message: '配置参数无效。', field: 'calendar.time' })
       }
+      const previous = request.id ? scheduleEvents.find((row) => row.id === request.id) : undefined
       const event = {
         id: request.id || `event-${scheduleEvents.length + 1}`,
-        sourceId: 'local',
+        sourceId: previous?.sourceId ?? 'local',
         title,
-        location: request.location?.trim() || null,
+        location: request.kind === 'task' ? null : request.location?.trim() || null,
         startAt: new Date(start).toISOString(),
         endAt: new Date(end).toISOString(),
         allDay: request.allDay,
-        manual: true,
-        color: '#475569',
+        kind: request.kind === 'task' ? 'task' as const : 'event' as const,
+        url: request.url?.trim() || null,
+        notes: request.notes?.trim() || null,
+        manual: previous?.manual ?? true,
+        color: previous?.color ?? '#475569',
       }
       const index = scheduleEvents.findIndex((row) => row.id === event.id)
       if (request.id && index < 0) throw notFound()
@@ -2661,6 +2668,10 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
     onSnoozeDue(listener) {
       snoozeDueListeners.add(listener)
       return () => { snoozeDueListeners.delete(listener) }
+    },
+    onScheduleDue(listener) {
+      scheduleDueListeners.add(listener)
+      return () => { scheduleDueListeners.delete(listener) }
     },
     onMailStateChanged(listener) {
       mailStateListeners.add(listener)
@@ -3872,6 +3883,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
         remoteTagCount: 2,
         remoteRuleCount: 1,
         remoteMailRuleCount: 0,
+        remoteCalendarSubscriptionCount: 0,
         hasRemotePreferences: true,
         hasRemoteSecrets: false,
         passthroughRecordCount: 0,

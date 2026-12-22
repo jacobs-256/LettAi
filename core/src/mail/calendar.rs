@@ -69,7 +69,7 @@ fn extract(raw: &[u8]) -> Vec<DetectedActionItem> {
 
 /// Parses an RFC 5545 iCalendar text into normalized `DetectedActionItem`s.
 pub fn parse_ics(ics: &str) -> Vec<DetectedActionItem> {
-    parse_ics_limited(ics, MAX_ICS_PART_BYTES, MAX_ICS_EVENTS_PER_MESSAGE).events
+    parse_ics_limited(ics, MAX_ICS_PART_BYTES, MAX_ICS_EVENTS_PER_MESSAGE, false).events
 }
 
 /// One subscribed calendar. Larger than a single email part, still bounded.
@@ -79,10 +79,17 @@ pub struct IcsFeed {
 }
 
 pub fn parse_ics_feed(ics: &str) -> IcsFeed {
-    parse_ics_limited(ics, 4 * 1024 * 1024, 8_000)
+    // Subscriptions keep to-dos as well as events. A calendar part inside one
+    // email stays events-only, so a to-do there does not become an action item.
+    parse_ics_limited(ics, 4 * 1024 * 1024, 8_000, true)
 }
 
-fn parse_ics_limited(ics: &str, max_bytes: usize, max_events: usize) -> IcsFeed {
+fn parse_ics_limited(
+    ics: &str,
+    max_bytes: usize,
+    max_events: usize,
+    include_todos: bool,
+) -> IcsFeed {
     if ics.len() > max_bytes {
         return IcsFeed {
             name: None,
@@ -92,8 +99,9 @@ fn parse_ics_limited(ics: &str, max_bytes: usize, max_events: usize) -> IcsFeed 
     let lines = unfold_lines(ics);
     let mut method = String::new();
     let mut calendar_name = None;
-    let mut in_vevent = false;
-    let mut in_nested = 0usize; // Skip VALARM etc. inside VEVENT
+    let mut in_item = false;
+    let mut item_is_task = false;
+    let mut in_nested = 0usize; // Skip VALARM etc. inside VEVENT / VTODO
     let mut current = RawVEvent::default();
     let mut items = Vec::new();
     let mut seen_keys = HashSet::new();
@@ -103,32 +111,42 @@ fn parse_ics_limited(ics: &str, max_bytes: usize, max_events: usize) -> IcsFeed 
         if trimmed.is_empty() {
             continue;
         }
-        if trimmed.eq_ignore_ascii_case("BEGIN:VEVENT") {
-            in_vevent = true;
+        if !in_item
+            && (trimmed.eq_ignore_ascii_case("BEGIN:VEVENT")
+                || (include_todos && trimmed.eq_ignore_ascii_case("BEGIN:VTODO")))
+        {
+            item_is_task = trimmed.eq_ignore_ascii_case("BEGIN:VTODO");
+            in_item = true;
             in_nested = 0;
-            current = RawVEvent::default();
+            current = RawVEvent {
+                is_task: item_is_task,
+                ..RawVEvent::default()
+            };
             continue;
         }
-        if trimmed.eq_ignore_ascii_case("END:VEVENT") {
-            if in_vevent {
-                let finished = std::mem::take(&mut current);
-                if let Some(item) = finished.into_item(&method)
-                    && seen_keys.insert(item.id.clone())
-                {
-                    items.push(item);
-                    if items.len() >= max_events {
-                        return IcsFeed {
-                            name: calendar_name,
-                            events: items,
-                        };
-                    }
+        let ended = in_item
+            && in_nested == 0
+            && ((!item_is_task && trimmed.eq_ignore_ascii_case("END:VEVENT"))
+                || (item_is_task && trimmed.eq_ignore_ascii_case("END:VTODO")));
+        if ended {
+            let finished = std::mem::take(&mut current);
+            if let Some(item) = finished.into_item(&method)
+                && seen_keys.insert(item.id.clone())
+            {
+                items.push(item);
+                if items.len() >= max_events {
+                    return IcsFeed {
+                        name: calendar_name,
+                        events: items,
+                    };
                 }
-                in_vevent = false;
-                in_nested = 0;
             }
+            in_item = false;
+            item_is_task = false;
+            in_nested = 0;
             continue;
         }
-        if in_vevent {
+        if in_item {
             if trimmed.len() > 6
                 && trimmed
                     .get(..6)
@@ -174,6 +192,7 @@ struct RawVEvent {
     recurrence_id: Option<String>,
     summary: Option<String>,
     dtstart: Option<ParsedDt>,
+    due: Option<ParsedDt>,
     dtend: Option<ParsedDt>,
     duration: Option<Duration>,
     rrule: Option<String>,
@@ -181,6 +200,8 @@ struct RawVEvent {
     description: Option<String>,
     url: Option<String>,
     status: Option<String>,
+    is_task: bool,
+    completed: bool,
 }
 
 #[derive(Clone)]
@@ -198,24 +219,32 @@ impl RawVEvent {
             "RECURRENCE-ID" => self.recurrence_id = Some(clean_text(value, 64, false)),
             "SUMMARY" => self.summary = Some(clean_text(&unescaped, MAX_TITLE_CHARS, false)),
             "DTSTART" => self.dtstart = parse_ics_datetime(value, &params),
+            "DUE" => self.due = parse_ics_datetime(value, &params),
             "DTEND" => self.dtend = parse_ics_datetime(value, &params),
             "DURATION" => self.duration = parse_ics_duration(value),
             "RRULE" => self.rrule = sanitize_rrule(value),
             "LOCATION" => self.location = Some(clean_text(&unescaped, MAX_LOCATION_CHARS, false)),
             "DESCRIPTION" => self.description = Some(clean_text(&unescaped, MAX_NOTES_CHARS, true)),
             "URL" => self.url = sanitize_http_url(value.trim()),
-            "STATUS" => self.status = Some(value.trim().to_ascii_uppercase()),
+            "STATUS" => {
+                let status = value.trim().to_ascii_uppercase();
+                self.completed = status == "COMPLETED";
+                self.status = Some(status);
+            }
             _ => {}
         }
     }
 
     fn into_item(self, method: &str) -> Option<DetectedActionItem> {
-        let dtstart = self.dtstart?;
+        let has_start = self.dtstart.is_some();
+        let dtstart = self.dtstart.clone().or(self.due.clone())?;
         let title = self
             .summary
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "Calendar event".to_owned());
-        let end_at = if let Some(end) = self.dtend {
+        // DTEND is exclusive. DUE is the inclusive moment it is due, and only
+        // fills the end when a separate start is also present.
+        let end_at = if let Some(end) = self.dtend.clone() {
             if dtstart.all_day && end.all_day {
                 // RFC 5545 all-day DTEND is exclusive; normalize to inclusive
                 // `YYYY-MM-DD` to match our internal DTO & EventKit semantics.
@@ -231,6 +260,8 @@ impl RawVEvent {
             } else {
                 Some(end.iso)
             }
+        } else if has_start && let Some(due) = self.due.clone() {
+            Some(due.iso)
         } else if let (Some(start_utc), Some(dur)) = (dtstart.utc, self.duration) {
             let end_utc = start_utc + dur;
             Some(end_utc.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
@@ -241,7 +272,9 @@ impl RawVEvent {
             .uid
             .filter(|u| !u.is_empty())
             .unwrap_or_else(|| format!("{}:{}", title, dtstart.iso));
-        let cancelled = method == "CANCEL" || self.status.as_deref() == Some("CANCELLED");
+        let cancelled = method == "CANCEL"
+            || self.status.as_deref() == Some("CANCELLED")
+            || (self.is_task && self.completed);
         let url = self
             .url
             .or_else(|| self.location.as_deref().and_then(extract_first_http_url))
@@ -249,7 +282,11 @@ impl RawVEvent {
 
         Some(DetectedActionItem {
             id: ics_item_key(&uid, self.recurrence_id.as_deref()),
-            kind: ActionItemKind::Event,
+            kind: if self.is_task {
+                ActionItemKind::Task
+            } else {
+                ActionItemKind::Event
+            },
             source: ActionItemSource::Ics,
             status: ActionItemStatus::Pending,
             title,
@@ -717,6 +754,62 @@ END:VCALENDAR\r\n";
         assert_eq!(feed.events[1].title, "Holiday");
         assert!(feed.events[1].all_day);
         assert_eq!(feed.events[1].start_at.as_deref(), Some("2026-01-30"));
+    }
+
+    #[test]
+    fn a_subscription_keeps_todos_while_an_email_part_does_not() {
+        let ics = "\
+BEGIN:VCALENDAR\r\n\
+BEGIN:VTODO\r\n\
+UID:todo-1\r\n\
+SUMMARY:Renew membership\r\n\
+DUE;VALUE=DATE:20270104\r\n\
+DESCRIPTION:Pay the invoice\r\n\
+URL:https://example.com/pay\r\n\
+STATUS:NEEDS-ACTION\r\n\
+END:VTODO\r\n\
+BEGIN:VTODO\r\n\
+UID:done-1\r\n\
+SUMMARY:Done already\r\n\
+DUE;VALUE=DATE:20270105\r\n\
+STATUS:COMPLETED\r\n\
+END:VTODO\r\n\
+BEGIN:VEVENT\r\n\
+UID:event-1\r\n\
+SUMMARY:Meeting\r\n\
+DTSTART:20270104T010000Z\r\n\
+URL:https://meet.example.com/room\r\n\
+DESCRIPTION:Bring notes\r\n\
+END:VEVENT\r\n\
+END:VCALENDAR\r\n";
+        let email = parse_ics(ics);
+        assert_eq!(email.len(), 1);
+        assert_eq!(email[0].kind, ActionItemKind::Event);
+        assert_eq!(
+            email[0].url.as_deref(),
+            Some("https://meet.example.com/room")
+        );
+        assert_eq!(email[0].notes.as_deref(), Some("Bring notes"));
+
+        let feed = parse_ics_feed(ics);
+        assert_eq!(feed.events.len(), 3);
+        let todo = feed
+            .events
+            .iter()
+            .find(|item| item.title == "Renew membership")
+            .expect("todo");
+        assert_eq!(todo.kind, ActionItemKind::Task);
+        assert!(todo.all_day);
+        assert_eq!(todo.start_at.as_deref(), Some("2027-01-04"));
+        assert_eq!(todo.url.as_deref(), Some("https://example.com/pay"));
+        assert_eq!(todo.notes.as_deref(), Some("Pay the invoice"));
+        assert!(!todo.cancelled);
+        let done = feed
+            .events
+            .iter()
+            .find(|item| item.title == "Done already")
+            .expect("done");
+        assert!(done.cancelled);
     }
 
     #[test]

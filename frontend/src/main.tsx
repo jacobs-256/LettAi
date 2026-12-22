@@ -22,9 +22,9 @@ if (host === 'desktop' && isMac) {
 if (host === 'desktop') document.documentElement.setAttribute('data-os', os)
 initializeLanguage()
 
-// A packaged app should not act like a browser tab. Development builds keep
-// reload and the inspector for working on the UI.
-if (import.meta.env.PROD && host === 'desktop') installBrowserDefaultGuards()
+// The webview's own menu (Reload, Inspect Element) is not an app command.
+// Development builds still keep the keyboard shortcuts for reload and the inspector.
+if (host === 'desktop') installBrowserDefaultGuards(window, { shortcuts: import.meta.env.PROD })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

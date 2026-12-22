@@ -4,9 +4,10 @@ use crate::{
     AppError, ErrorCode,
     mail::calendar::parse_ics_feed,
     schedules::{
-        LOCAL_SOURCE_ID, MACOS_SOURCE_ID, SaveScheduleEvent, ScheduleEvent, ScheduleRange,
-        ScheduleSource, ScheduleWindow, checked_calendar_url, clean_color, clean_location,
-        clean_name, clean_sync_minutes, clean_title, feed_bounds, parse_event_bounds, parse_range,
+        LOCAL_SOURCE_ID, MACOS_SOURCE_ID, SaveScheduleEvent, ScheduleEvent, ScheduleKind,
+        ScheduleRange, ScheduleSource, ScheduleWindow, checked_calendar_url, clean_color,
+        clean_link, clean_location, clean_name, clean_notes, clean_sync_minutes, clean_title,
+        feed_bounds, parse_event_bounds, parse_range,
     },
     storage::schedules::NewScheduleEvent,
 };
@@ -30,7 +31,13 @@ impl AccountService {
         request: SaveScheduleEvent,
     ) -> Result<ScheduleEvent, AppError> {
         let title = clean_title(&request.title)?;
-        let location = clean_location(request.location.as_deref());
+        let location = if request.kind == ScheduleKind::Task {
+            None
+        } else {
+            clean_location(request.location.as_deref())
+        };
+        let url = clean_link(request.url.as_deref())?;
+        let notes = clean_notes(request.notes.as_deref());
         let (start_at, end_at) = parse_event_bounds(&request.start_at, &request.end_at)?;
         let stamp = now();
         self.storage_mut().ensure_local_calendar(&stamp)?;
@@ -45,6 +52,9 @@ impl AccountService {
                     start_at: &start_at,
                     end_at: &end_at,
                     all_day: request.all_day,
+                    kind: request.kind,
+                    url: url.as_deref(),
+                    notes: notes.as_deref(),
                 };
                 // Subscribed and Mac events can be changed here, but the flag
                 // only keeps the copy on this computer. Refresh never writes it back.
@@ -58,6 +68,9 @@ impl AccountService {
                     start_at,
                     end_at,
                     all_day: request.all_day,
+                    kind: request.kind,
+                    url,
+                    notes,
                     manual: origin.manual,
                     color: origin.color,
                 });
@@ -72,6 +85,9 @@ impl AccountService {
                     start_at: &start_at,
                     end_at: &end_at,
                     all_day: request.all_day,
+                    kind: request.kind,
+                    url: url.as_deref(),
+                    notes: notes.as_deref(),
                 };
                 self.storage_mut()
                     .insert_calendar_event(LOCAL_SOURCE_ID, &event)?;
@@ -86,6 +102,9 @@ impl AccountService {
             start_at,
             end_at,
             all_day: request.all_day,
+            kind: request.kind,
+            url,
+            notes,
             manual: true,
             color: self
                 .storage()
@@ -200,30 +219,22 @@ impl AccountService {
             };
             let title = clean_title(&event.title).unwrap_or_else(|_| "Calendar event".to_owned());
             let location = clean_location(event.location.as_deref());
-            owned.push((
-                new_id(),
-                uid.to_owned(),
+            let url = clean_link(event.url.as_deref()).unwrap_or(None);
+            let notes = clean_notes(event.notes.as_deref());
+            owned.push(PreparedEvent {
+                id: new_id(),
+                uid: uid.to_owned(),
                 title,
                 location,
                 start_at,
                 end_at,
-                event.all_day,
-            ));
+                all_day: event.all_day,
+                kind: event.kind,
+                url,
+                notes,
+            });
         }
-        let stored: Vec<NewScheduleEvent<'_>> = owned
-            .iter()
-            .map(
-                |(event_id, uid, title, location, start_at, end_at, all_day)| NewScheduleEvent {
-                    id: event_id,
-                    uid,
-                    title,
-                    location: location.as_deref(),
-                    start_at,
-                    end_at,
-                    all_day: *all_day,
-                },
-            )
-            .collect();
+        let stored: Vec<NewScheduleEvent<'_>> = owned.iter().map(PreparedEvent::as_new).collect();
         self.storage_mut()
             .replace_calendar_feed(MACOS_SOURCE_ID, &stored)?;
         self.storage_mut()
@@ -274,30 +285,22 @@ impl AccountService {
                 continue;
             }
             let title = clean_title(&item.title).unwrap_or_else(|_| "Calendar event".to_owned());
-            events.push((
-                new_id(),
+            let url = clean_link(item.url.as_deref()).unwrap_or(None);
+            let notes = clean_notes(item.notes.as_deref());
+            events.push(PreparedEvent {
+                id: new_id(),
                 uid,
                 title,
-                item.location.clone(),
+                location: item.location.clone(),
                 start_at,
                 end_at,
                 all_day,
-            ));
+                kind: ScheduleKind::from(item.kind),
+                url,
+                notes,
+            });
         }
-        let stored: Vec<NewScheduleEvent<'_>> = events
-            .iter()
-            .map(
-                |(event_id, uid, title, location, start_at, end_at, all_day)| NewScheduleEvent {
-                    id: event_id,
-                    uid,
-                    title,
-                    location: location.as_deref(),
-                    start_at,
-                    end_at,
-                    all_day: *all_day,
-                },
-            )
-            .collect();
+        let stored: Vec<NewScheduleEvent<'_>> = events.iter().map(PreparedEvent::as_new).collect();
         self.storage_mut().replace_calendar_feed(id, &stored)?;
         self.storage_mut()
             .touch_calendar_source(id, name, stamp, None)
@@ -312,5 +315,35 @@ impl AccountService {
             return Err(AppError::validation("calendar.url"));
         }
         self.storage_mut().set_calendar_error(id, "download")
+    }
+}
+
+struct PreparedEvent {
+    id: String,
+    uid: String,
+    title: String,
+    location: Option<String>,
+    start_at: String,
+    end_at: String,
+    all_day: bool,
+    kind: ScheduleKind,
+    url: Option<String>,
+    notes: Option<String>,
+}
+
+impl PreparedEvent {
+    fn as_new(&self) -> NewScheduleEvent<'_> {
+        NewScheduleEvent {
+            id: &self.id,
+            uid: &self.uid,
+            title: &self.title,
+            location: self.location.as_deref(),
+            start_at: &self.start_at,
+            end_at: &self.end_at,
+            all_day: self.all_day,
+            kind: self.kind,
+            url: self.url.as_deref(),
+            notes: self.notes.as_deref(),
+        }
     }
 }

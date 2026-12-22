@@ -3,12 +3,18 @@
 
 use std::net::IpAddr;
 
-use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use url::Url;
 
-use crate::{AppError, ErrorCode, mail::action_items::DetectedActionItem, net};
+use crate::{
+    AppError, ErrorCode,
+    mail::action_items::{
+        ActionItemKind, DetectedActionItem, MAX_NOTES_CHARS, clean_text, sanitize_http_url,
+    },
+    net,
+};
 
 pub const LOCAL_SOURCE_ID: &str = "local";
 /// One macOS calendar source. It has no subscription URL and can exist only once.
@@ -39,6 +45,40 @@ pub struct ScheduleSource {
     pub visible: bool,
 }
 
+/// A calendar entry is either an event or a to-do. Both use the same fields.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScheduleKind {
+    #[default]
+    Event,
+    Task,
+}
+
+impl ScheduleKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Event => "event",
+            Self::Task => "task",
+        }
+    }
+
+    pub(crate) fn parse(value: &str) -> Self {
+        match value {
+            "task" => Self::Task,
+            _ => Self::Event,
+        }
+    }
+}
+
+impl From<ActionItemKind> for ScheduleKind {
+    fn from(kind: ActionItemKind) -> Self {
+        match kind {
+            ActionItemKind::Event => Self::Event,
+            ActionItemKind::Task => Self::Task,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleEvent {
@@ -51,7 +91,12 @@ pub struct ScheduleEvent {
     /// RFC 3339, exclusive.
     pub end_at: String,
     pub all_day: bool,
-    /// True only for events typed into LettAi. Subscribed and Mac events are not editable here.
+    pub kind: ScheduleKind,
+    /// An http or https link. Empty when the entry has none.
+    pub url: Option<String>,
+    pub notes: Option<String>,
+    /// True only for entries typed into LettAi. Subscribed and Mac copies can
+    /// still be changed on this computer; refresh does not write them back.
     pub manual: bool,
     /// The color of the calendar this event belongs to.
     pub color: String,
@@ -75,6 +120,9 @@ pub struct ImportedCalendarEvent {
     pub start_at: String,
     pub end_at: String,
     pub all_day: bool,
+    pub kind: ScheduleKind,
+    pub url: Option<String>,
+    pub notes: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -113,6 +161,13 @@ pub struct SaveScheduleEvent {
     pub start_at: String,
     pub end_at: String,
     pub all_day: bool,
+    /// Missing on older callers. Those stay events.
+    #[serde(default)]
+    pub kind: ScheduleKind,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -143,6 +198,22 @@ pub(crate) fn clean_title(value: &str) -> Result<String, AppError> {
 pub(crate) fn clean_location(value: Option<&str>) -> Option<String> {
     value
         .map(|value| collapse(value, MAX_LOCATION_CHARS))
+        .filter(|value| !value.is_empty())
+}
+
+/// Keeps an http or https link. A blank value is no link; anything else is rejected.
+pub(crate) fn clean_link(value: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(raw) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    sanitize_http_url(raw)
+        .map(Some)
+        .ok_or_else(|| AppError::validation("calendar.url"))
+}
+
+pub(crate) fn clean_notes(value: Option<&str>) -> Option<String> {
+    value
+        .map(|value| clean_text(value, MAX_NOTES_CHARS, true))
         .filter(|value| !value.is_empty())
 }
 
@@ -190,6 +261,86 @@ pub(crate) fn parse_event_bounds(start: &str, end: &str) -> Result<(String, Stri
 
 pub(crate) fn stamp(time: DateTime<Utc>) -> String {
     time.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+/// How late a reminder may be and still be announced. Older ones are marked
+/// done without a notice, so opening LettAi does not replay a backlog.
+pub(crate) const REMINDER_GRACE: Duration = Duration::hours(12);
+
+/// One stored entry the reminder worker may announce.
+pub(crate) struct ReminderCandidate {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub all_day: bool,
+    pub start_at: String,
+}
+
+/// An entry whose reminder time has arrived and is still inside the grace window.
+pub(crate) struct DueReminder {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+}
+
+pub(crate) struct ClassifiedReminders {
+    pub due: Vec<DueReminder>,
+    /// Already reminded, or too old / unreadable, so they must not be scanned again.
+    pub silence: Vec<String>,
+    pub next: Option<DateTime<Utc>>,
+}
+
+/// When this entry should notify. Timed entries use their start. All-day
+/// entries use 09:00 in the local time zone on the start's local date.
+pub(crate) fn reminder_instant(all_day: bool, start_at: &str) -> Option<DateTime<Utc>> {
+    let start = DateTime::parse_from_rfc3339(start_at)
+        .ok()?
+        .with_timezone(&Utc);
+    if !all_day {
+        return Some(start);
+    }
+    let day = start.with_timezone(&Local).date_naive();
+    let naive = day.and_hms_opt(9, 0, 0)?;
+    Local
+        .from_local_datetime(&naive)
+        .earliest()
+        .or_else(|| Local.from_local_datetime(&naive).latest())
+        .map(|time| time.with_timezone(&Utc))
+        .or(Some(start))
+}
+
+/// Split unreminded entries into those to announce, those to retire quietly,
+/// and the soonest reminder that is still ahead.
+pub(crate) fn classify_reminders(
+    rows: &[ReminderCandidate],
+    now: DateTime<Utc>,
+) -> ClassifiedReminders {
+    let mut due = Vec::new();
+    let mut silence = Vec::new();
+    let mut next = None;
+    for row in rows {
+        let Some(at) = reminder_instant(row.all_day, &row.start_at) else {
+            silence.push(row.id.clone());
+            continue;
+        };
+        if at > now {
+            next = Some(match next {
+                Some(best) if best <= at => best,
+                _ => at,
+            });
+            continue;
+        }
+        if now - at > REMINDER_GRACE {
+            silence.push(row.id.clone());
+            continue;
+        }
+        due.push(DueReminder {
+            id: row.id.clone(),
+            title: row.title.clone(),
+            kind: row.kind.clone(),
+        });
+    }
+    ClassifiedReminders { due, silence, next }
 }
 
 /// Turns one parsed feed event into stored UTC bounds. All-day dates use local midnights.
@@ -445,5 +596,65 @@ fn decode_chunks(mut bytes: &[u8]) -> Option<Vec<u8>> {
         }
         out.extend_from_slice(bytes.get(..size)?);
         bytes = bytes.get(size + 2..)?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{DateTime, Duration, Local, Utc};
+
+    use super::*;
+
+    fn row(id: &str, all_day: bool, start_at: &str) -> ReminderCandidate {
+        ReminderCandidate {
+            id: id.to_owned(),
+            title: id.to_owned(),
+            kind: "event".to_owned(),
+            all_day,
+            start_at: start_at.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_timed_reminder_is_the_start_and_an_all_day_one_is_nine() {
+        let start = "2026-06-15T16:00:00Z";
+        let timed = reminder_instant(false, start).unwrap();
+        assert_eq!(
+            timed,
+            DateTime::parse_from_rfc3339(start)
+                .unwrap()
+                .with_timezone(&Utc)
+        );
+        let all_day = reminder_instant(true, start).unwrap();
+        let local = all_day.with_timezone(&Local);
+        let start_local = timed.with_timezone(&Local);
+        assert_eq!(local.date_naive(), start_local.date_naive());
+        assert_eq!(local.format("%H:%M").to_string(), "09:00");
+    }
+
+    #[test]
+    fn reminders_inside_the_grace_window_fire_once_and_older_ones_do_not() {
+        let start = "2026-06-15T10:00:00Z";
+        let at = reminder_instant(false, start).unwrap();
+        let due = classify_reminders(&[row("soon", false, start)], at + Duration::hours(1));
+        assert_eq!(due.due.len(), 1);
+        assert!(due.silence.is_empty());
+        let late = classify_reminders(&[row("old", false, start)], at + Duration::hours(13));
+        assert!(late.due.is_empty());
+        assert_eq!(late.silence, vec!["old".to_owned()]);
+        let waiting = classify_reminders(&[row("later", false, start)], at - Duration::minutes(5));
+        assert!(waiting.due.is_empty());
+        assert_eq!(waiting.next, Some(at));
+    }
+
+    #[test]
+    fn an_all_day_item_waits_until_morning() {
+        let start = "2026-06-15T00:00:00Z";
+        let morning = reminder_instant(true, start).unwrap();
+        let before = classify_reminders(&[row("day", true, start)], morning - Duration::minutes(1));
+        assert!(before.due.is_empty());
+        assert_eq!(before.next, Some(morning));
+        let after = classify_reminders(&[row("day", true, start)], morning + Duration::minutes(1));
+        assert_eq!(after.due.len(), 1);
     }
 }

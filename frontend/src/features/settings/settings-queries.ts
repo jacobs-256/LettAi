@@ -77,7 +77,7 @@ export const DEFAULT_TRANSLATION: TranslationSettings = {
 export const useUpdateTranslation = (client: LettaiClient) => useSettingsSection(client, 'translation', DEFAULT_TRANSLATION)
 export const DEFAULT_NETWORK: NetworkSettings = { route: { kind: 'system' } }
 export const useUpdateNetwork = (client: LettaiClient) => useSettingsSection(client, 'network', DEFAULT_NETWORK, false)
-export const DEFAULT_EMAIL_SUMMARY: EmailSummarySettings = { auto: false, senders: [], style: 'brief', language: { mode: 'interface' }, collapsed: false }
+export const DEFAULT_EMAIL_SUMMARY: EmailSummarySettings = { auto: 'off', senders: [], style: 'brief', language: { mode: 'interface' }, collapsed: false }
 export const DEFAULT_ACTION_ITEMS = { autoExtract: false, promptDismissed: false }
 export const DEFAULT_ASSISTANT: AssistantSettings = {
   enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct', aiDrafts: 'direct', send: 'confirm', instructions: '', saveHistory: true, readHtml: false,

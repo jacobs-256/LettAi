@@ -189,7 +189,7 @@ describe('Now page', () => {
     const { client, onSelectMailbox } = setup({
       schedules: {
         sources: [{ id: 'local', name: 'LettAi', color: '#2563eb', url: null, refreshedAt: null, error: null, visible: true }],
-        events: [{ id: 'e1', sourceId: 'local', title: '产品同步', location: null, startAt: start.toISOString(), endAt: new Date(start.getTime() + 3_600_000).toISOString(), allDay: false, manual: true, color: '#2563eb' }],
+        events: [{ id: 'e1', sourceId: 'local', title: '产品同步', location: null, startAt: start.toISOString(), endAt: new Date(start.getTime() + 3_600_000).toISOString(), allDay: false, kind: 'event', url: null, notes: null, manual: true, color: '#2563eb' }],
         syncMinutes: 30,
       },
     })

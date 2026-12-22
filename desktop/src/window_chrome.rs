@@ -461,6 +461,20 @@ fn watch_page_load(app: &AppHandle, visible: bool, attempt: u32, boot: &Arc<Page
     });
 }
 
+/// Menu material held in the active appearance. The inactive appearance is a
+/// different gray, and the canvas is translucent, so following the key window
+/// repaints the sidebar.
+#[cfg(target_os = "macos")]
+fn macos_window_effects() -> WindowEffectsConfig {
+    WindowEffectsConfig {
+        effects: vec![Effect::Menu],
+        state: Some(EffectState::Active),
+        radius: None,
+        color: None,
+        interactive: false,
+    }
+}
+
 /// The platform title bar treatment shared by every window: macOS keeps the
 /// traffic lights over a transparent title bar, other platforms drop system
 /// decorations and the frontend draws the controls.
@@ -476,14 +490,14 @@ pub(crate) fn style_builder<'a, R: tauri::Runtime, M: Manager<R>>(
         .allow_link_preview(false)
         // The system menu material behind a transparent webview; the frontend
         // draws the canvas translucent and keeps the islands opaque.
+        // The material stays active. Following the key window crossfades the
+        // menu material between near-white and gray, and reading mail focuses
+        // an isolated iframe often enough to make the sidebar flash those two.
+        // A clear page backing (not the default white) keeps that same flash
+        // from showing through the translucent canvas while the iframe composites.
         .transparent(true)
-        .effects(WindowEffectsConfig {
-            effects: vec![Effect::Menu],
-            state: Some(EffectState::FollowsWindowActiveState),
-            radius: None,
-            color: None,
-            interactive: false,
-        });
+        .background_color(tauri::utils::config::Color(0, 0, 0, 0))
+        .effects(macos_window_effects());
     #[cfg(not(target_os = "macos"))]
     let builder = builder.decorations(false);
     builder
@@ -750,6 +764,20 @@ mod linux {
 
 #[cfg(test)]
 mod tests {
+    /// The inactive menu material is gray and the active one is near-white.
+    /// Following the key window flashes the translucent sidebar between them
+    /// while a message's iframe takes focus.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_canvas_material_stays_active() {
+        use tauri::window::EffectState;
+
+        assert_eq!(
+            super::macos_window_effects().state,
+            Some(EffectState::Active)
+        );
+    }
+
     #[test]
     fn the_app_is_in_front_when_any_window_is() {
         use lettai_core::Activity::{Active, Background};

@@ -20,6 +20,7 @@ function configuredSyncStatus(overrides: Partial<E2eeSyncStatus> = {}): E2eeSync
       composeAssets: true,
       organize: true,
       preferences: true,
+      calendars: true,
       networkRoutes: false,
     },
     backend: {

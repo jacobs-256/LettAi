@@ -221,13 +221,27 @@ function refuseUnsafe(file) {
 }
 
 /**
+ * A bundle that has been launched carries `com.apple.macl`. macOS then refuses
+ * in-place edits (EPERM), including a new Info.plist. Remove that directory and
+ * let the caller build a new one. A symlink is never followed.
+ */
+export function replaceDevelopmentBundle(app) {
+  refuseUnsafe(app);
+  if (!existsSync(app)) return;
+  if (!lstatSync(app).isDirectory()) {
+    throw new Error("Development signing refuses an unsafe app bundle path.");
+  }
+  rmSync(app, { recursive: true });
+}
+
+/**
  * macOS only records Calendar privacy for an app bundle. Copy the signed debug
  * binary into one and return the executable path inside it.
  */
 export function installDevelopmentApp(binary, directory = signingDirectory()) {
   const parent = path.dirname(binary);
   const app = path.join(parent, "LettAi Dev.app");
-  refuseUnsafe(app);
+  replaceDevelopmentBundle(app);
   const macos = path.join(app, "Contents", "MacOS");
   mkdirSync(macos, { recursive: true, mode: 0o755 });
   const executable = path.join(macos, "lettai-desktop");

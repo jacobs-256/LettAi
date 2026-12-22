@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { MoreHorizontalIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
 import { t } from '@/i18n'
 import { errorDetail } from '@/i18n/errors'
 import { ErrorNotice } from '@/components/error-notice'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/toast'
 import type { ActionItemExportInput, ActionItemKind, DetectedActionItem, EmailSummary } from '@/generated/accounts'
-import { clientFailure, type ClientFailure, type LettaiClient, type NativeCalendarCapabilities } from '@/lib/lettai-client'
+import { LettaiClientError, clientFailure, type ClientFailure, type LettaiClient, type NativeCalendarCapabilities } from '@/lib/lettai-client'
 import { cn } from '@/lib/utils'
 
 function toDatetimeLocalValue(iso: string | null, allDay: boolean): string {
@@ -23,6 +23,29 @@ function toDatetimeLocalValue(iso: string | null, allDay: boolean): string {
   if (Number.isNaN(d.getTime())) return ''
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function parseLocal(value: string) {
+  const [date, time] = value.split('T')
+  const [year, month, day] = date.split('-').map(Number)
+  if (!time) return new Date(year, month - 1, day)
+  const [hour, minute] = time.split(':').map(Number)
+  return new Date(year, month - 1, day, hour ?? 0, minute ?? 0)
+}
+
+function shiftDay(day: Date, amount: number) {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + amount)
+}
+
+/** LettAi stores an exclusive end. An empty end is one hour, or one day when all-day. */
+function lettAiBounds(kind: ActionItemKind, allDay: boolean, startValue: string, endValue: string) {
+  const start = parseLocal(allDay ? startValue.slice(0, 10) : startValue)
+  let end = kind === 'task' || !endValue.trim()
+    ? (allDay ? shiftDay(start, 1) : new Date(start.getTime() + 3_600_000))
+    : parseLocal(allDay ? endValue.slice(0, 10) : endValue)
+  if (allDay && kind === 'event' && endValue.trim()) end = shiftDay(end, 1)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return null
+  return { startAt: start.toISOString(), endAt: end.toISOString() }
 }
 
 function fromDatetimeLocalValue(value: string, allDay: boolean): string | null {
@@ -145,6 +168,26 @@ function ActionItemDialogBody({
       toast.success(t('mail:actionItemCalendarOpened'))
       onClose()
     }
+  })
+
+  const addToLettAi = () => runAction(async () => {
+    const bounds = lettAiBounds(kind, allDay, startValue, endValue)
+    if (!bounds) {
+      throw new LettaiClientError({ code: 'validation', message: t('mail:calendarEventInvalid'), field: 'calendar.time' })
+    }
+    await client.schedulesSaveEvent({
+      title: title.trim(),
+      location: kind === 'event' && location.trim() ? location.trim() : null,
+      allDay,
+      kind,
+      url: url.trim() || null,
+      notes: notes.trim() || null,
+      startAt: bounds.startAt,
+      endAt: bounds.endAt,
+    })
+    onAdded(item.id)
+    toast.success(t('mail:actionItemLettAiAdded'))
+    onClose()
   })
 
   const addEventPrimary = () => runAction(async () => {
@@ -371,41 +414,72 @@ function ActionItemDialogBody({
         </div>
 
         <DialogFooter className="gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="mr-auto text-muted-foreground"
-                  aria-label={t('mail:more')}
-                  disabled={busy || (kind === 'event' ? !canSubmitEvent : !canSubmitTask)}
-                />
-              }
-            >
-              <HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {kind === 'event' && caps.calendarWrite && (
-                <DropdownMenuItem onClick={() => void openCalendarIcs()}>
-                  {t('mail:actionItemFallbackIcs')}
+          {kind === 'task' && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="mr-auto text-muted-foreground"
+                    aria-label={t('mail:more')}
+                    disabled={busy || !canSubmitTask}
+                  />
+                }
+              >
+                <HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {caps.remindersWrite && (
+                  <DropdownMenuItem onClick={() => void copyTask()}>
+                    {t('mail:actionItemCopyTask')}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => void saveIcs()}>
+                  {t('mail:actionItemExportVtodo')}
                 </DropdownMenuItem>
-              )}
-              {kind === 'task' && caps.remindersWrite && (
-                <DropdownMenuItem onClick={() => void copyTask()}>
-                  {t('mail:actionItemCopyTask')}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => void saveIcs()}>
-                {kind === 'event' ? t('mail:actionItemSaveIcs') : t('mail:actionItemExportVtodo')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           {kind === 'event' ? (
-            <Button disabled={busy || !canSubmitEvent} onClick={() => void addEventPrimary()}>
-              {t('mail:actionItemAddToCalendar')}
-            </Button>
+            <div className="inline-flex items-stretch">
+              <Button
+                className="rounded-l-md! rounded-r-none! border-0! pr-2.5 active:translate-y-0!"
+                disabled={busy || !canSubmitEvent}
+                onClick={() => void addToLettAi()}
+              >
+                {t('mail:actionItemAddToLettAi')}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      aria-label={t('mail:actionItemCalendarChoices')}
+                      disabled={busy || !canSubmitEvent}
+                      className="relative w-7 rounded-l-none! rounded-r-md! border-0! px-0 shadow-[inset_1px_0_0_color-mix(in_srgb,var(--primary-foreground)_40%,transparent)]"
+                    />
+                  }
+                >
+                  <HugeiconsIcon icon={ArrowDown01Icon} className="size-3.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => void addEventPrimary()}>
+                    {t('mail:actionItemAddToCalendar')}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  {caps.calendarWrite && (
+                    <DropdownMenuItem onClick={() => void openCalendarIcs()}>
+                      {t('mail:actionItemFallbackIcs')}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={() => void saveIcs()}>
+                    {t('mail:actionItemSaveIcs')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           ) : (
             <Button disabled={busy || !canSubmitTask} onClick={() => void addTaskPrimary()}>
               {caps.remindersWrite ? t('mail:actionItemAddToReminders') : t('mail:actionItemCopyTask')}

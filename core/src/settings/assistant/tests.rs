@@ -104,6 +104,83 @@ fn turning_on_auto_tag_also_downloads_bodies_and_ignores_mail_already_here() {
 }
 
 #[test]
+fn summarizing_as_mail_arrives_downloads_bodies_and_falls_back_when_that_stops() {
+    use crate::settings::EmailSummaryWhen;
+    let directory = TempDir::new().unwrap();
+    let store = SettingsStore::open(directory.path()).unwrap();
+    let saved = store
+        .patch(SettingsPatch {
+            assistant: Some(assistant(|settings| {
+                settings.summary.auto = EmailSummaryWhen::Receive;
+            })),
+            mail: Some(crate::settings::MailSettings {
+                auto_download_bodies: false,
+                ..crate::settings::MailSettings::default()
+            }),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
+    assert_eq!(
+        saved.settings.assistant.summary.auto,
+        EmailSummaryWhen::Receive
+    );
+    assert!(saved.settings.mail.auto_download_bodies);
+    let since = saved
+        .settings
+        .assistant
+        .summary
+        .since
+        .clone()
+        .expect("enabling starts the new-mail window");
+    assert!(chrono::DateTime::parse_from_rfc3339(&since).is_ok());
+
+    let again = store
+        .patch(SettingsPatch {
+            assistant: Some(assistant(|settings| {
+                settings.summary.auto = EmailSummaryWhen::Receive;
+                settings.summary.since = Some(since.clone());
+            })),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
+    assert_eq!(
+        again.settings.assistant.summary.since.as_deref(),
+        Some(since.as_str())
+    );
+
+    let opened = store
+        .patch(SettingsPatch {
+            mail: Some(crate::settings::MailSettings {
+                auto_download_bodies: false,
+                ..again.settings.mail.clone()
+            }),
+            ..SettingsPatch::default()
+        })
+        .unwrap();
+    assert_eq!(
+        opened.settings.assistant.summary.auto,
+        EmailSummaryWhen::Open
+    );
+    assert!(opened.settings.assistant.summary.since.is_none());
+    assert!(!opened.settings.mail.auto_download_bodies);
+
+    fs::write(
+        directory.path().join(SETTINGS_FILE_NAME),
+        r#"{"version":1,"settings":{"assistant":{"summary":{"auto":"receive"}}}}"#,
+    )
+    .unwrap();
+    let loaded = SettingsStore::open(directory.path())
+        .unwrap()
+        .get()
+        .unwrap();
+    assert_eq!(
+        loaded.settings.assistant.summary.auto,
+        EmailSummaryWhen::Receive
+    );
+    assert!(loaded.settings.mail.auto_download_bodies);
+}
+
+#[test]
 fn save_history_can_be_turned_off_and_a_wrong_type_keeps_it_on() {
     let directory = TempDir::new().unwrap();
     let store = SettingsStore::open(directory.path()).unwrap();
@@ -340,7 +417,11 @@ fn summary_senders_and_language_are_checked_and_canonical() {
     let directory = TempDir::new().unwrap();
     let store = SettingsStore::open(directory.path()).unwrap();
     let defaults = AssistantSettings::default().summary;
-    assert!(!defaults.auto, "auto summary is off by default");
+    assert_eq!(
+        defaults.auto,
+        crate::settings::EmailSummaryWhen::Off,
+        "auto summary is off by default"
+    );
     assert_eq!(defaults.style, SummaryStyle::Brief);
     assert_eq!(defaults.language, SummaryLanguage::Interface);
     let saved = store
@@ -408,7 +489,7 @@ fn a_hand_edited_summary_section_is_repaired_per_field() {
         .settings
         .assistant
         .summary;
-    assert!(summary.auto);
+    assert_eq!(summary.auto, crate::settings::EmailSummaryWhen::Open);
     assert!(!summary.collapsed);
     assert_eq!(summary.style, SummaryStyle::Brief);
     assert_eq!(summary.language, SummaryLanguage::Interface);

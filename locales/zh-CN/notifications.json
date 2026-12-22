@@ -22,5 +22,9 @@
   "snoozeDueTitle": "延后提醒",
   "snoozeDueCount_other": "有 {{count}} 封延后邮件已到期",
   "snoozeDueSingle": "{{sender}}：{{subject}}",
+  "scheduleDueTitle": "日程提醒",
+  "scheduleDueTaskTitle": "待办提醒",
+  "scheduleDueCount_other": "有 {{count}} 项日程或待办到时间了",
+  "scheduleDueSingle": "{{title}}",
   "test": "这是一条测试通知，新邮件会这样提醒你。"
 }

@@ -11,6 +11,8 @@ export type ScheduleSource = {
 /** The single macOS calendar source. It is absent until the user adds it. */
 export const MACOS_CALENDAR_ID = 'macos'
 
+export type ScheduleKind = 'event' | 'task'
+
 export type ScheduleEvent = {
   id: string
   sourceId: string
@@ -19,6 +21,9 @@ export type ScheduleEvent = {
   startAt: string
   endAt: string
   allDay: boolean
+  kind: ScheduleKind
+  url: string | null
+  notes: string | null
   manual: boolean
   color: string
 }
@@ -36,6 +41,9 @@ export type SaveScheduleEvent = {
   startAt: string
   endAt: string
   allDay: boolean
+  kind?: ScheduleKind
+  url?: string | null
+  notes?: string | null
 }
 
 export type SubscribeSchedule = {

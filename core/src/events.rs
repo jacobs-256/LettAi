@@ -47,6 +47,8 @@ pub enum CoreEvent {
     NewMail(NewMail),
     /// One or more snoozed inbox messages reached their reminder time and woke back into Inbox.
     SnoozeDue(SnoozeDue),
+    /// A visible calendar event started, or a to-do reached its due time.
+    ScheduleDue(ScheduleDue),
     /// A send queue item changed state (queued, sending, accepted, ...).
     Outbox(OutboxChanged),
     /// A draft was locked, unlocked or deleted by the send queue.
@@ -86,6 +88,7 @@ impl CoreEvent {
             Self::BodyDownloadProgress(_) => "lettai://body-download-progress",
             Self::NewMail(_) => "lettai://new-mail",
             Self::SnoozeDue(_) => "lettai://snooze-due",
+            Self::ScheduleDue(_) => "lettai://schedule-due",
             Self::Outbox(_) => "lettai://outbox",
             Self::DraftChanged(_) => "lettai://drafts",
             Self::SentCopies(_) => "lettai://sent-copies",
@@ -317,6 +320,25 @@ impl SnoozeDue {
             _ => (title, locale.snooze_due_count(self.count)),
         }
     }
+}
+
+/// One calendar event or to-do whose reminder time has arrived.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleDueItem {
+    pub id: String,
+    pub title: String,
+    /// `event` or `task`.
+    pub kind: String,
+}
+
+/// One or more calendar reminders that became due together.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleDue {
+    #[ts(type = "number")]
+    pub count: u32,
+    pub items: Vec<ScheduleDueItem>,
 }
 
 impl NewMail {
