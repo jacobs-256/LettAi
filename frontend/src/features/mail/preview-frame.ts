@@ -22,10 +22,11 @@ export function usePreviewFullscreen(active: boolean) {
     return () => document.removeEventListener('fullscreenchange', sync)
   }, [])
 
+  if (!active && fallback) setFallback(false)
+
   useEffect(() => {
-    if (active) return
-    setFallback(false)
-    if (document.fullscreenElement) void document.exitFullscreen?.()
+    if (active || !document.fullscreenElement) return
+    void document.exitFullscreen?.()
   }, [active])
 
   useEffect(() => {
@@ -99,8 +100,12 @@ export function usePreviewPointerZoom(
   setZoom: Dispatch<SetStateAction<number>>,
 ) {
   const zoomRef = useRef(zoom)
-  zoomRef.current = zoom
   const [cover, setCover] = useState(false)
+  if (!active && cover) setCover(false)
+
+  useEffect(() => {
+    zoomRef.current = zoom
+  }, [zoom])
 
   useEffect(() => {
     if (!active) return
@@ -184,7 +189,6 @@ export function usePreviewPointerZoom(
       window.removeEventListener('gesturestart', onPinchStart, { capture: true })
       window.removeEventListener('gesturechange', onPinch, { capture: true })
       window.removeEventListener('gestureend', onPinchEnd, { capture: true })
-      setCover(false)
     }
   }, [active, area, setZoom])
 

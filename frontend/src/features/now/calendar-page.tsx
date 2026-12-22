@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { lunarCaption, lunarDateLine } from './calendar'
 import { formatSyncCountdown, nextSubscriptionSync } from './calendar-sync-time'
 import { EventDialog, SubscribeDialog } from './schedule-dialogs'
-import { openScheduleAlarm } from './schedule-alarm'
+import { openScheduleAlarm } from './schedule-alarm-bus'
 
 type CalendarMode = 'day' | 'week' | 'month'
 

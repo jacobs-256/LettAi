@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, Download04Icon, FullScreenIcon, MinimizeScreenIcon, RefreshIcon, ZoomInIcon, ZoomOutIcon } from '@hugeicons/core-free-icons'
@@ -25,6 +25,16 @@ type PreviewState =
 
 function appIsDark(): boolean {
   return document.documentElement.classList.contains('dark')
+}
+
+/** What the window can show before any network call. The effect only fills in the bytes. */
+function idlePreview(attachment: AttachmentSummary, client: LettaiClient): PreviewState {
+  if (isPreviewableImageAttachment(attachment) && client.attachmentImagePreview) return { phase: 'loading' }
+  const kind = documentPreviewKind(attachment)
+  if (!kind) return { phase: 'unsupported' }
+  if (!client.prepareAttachmentPreview) return { phase: 'failed' }
+  if (attachment.size > documentPreviewLimit(kind)) return { phase: 'tooLarge' }
+  return { phase: 'loading' }
 }
 
 function AttachmentFileList({
@@ -95,23 +105,31 @@ export function AttachmentPreviewDialog({
   loadingPercent?: number | null
 }) {
   useTranslation()
-  const files = attachments && attachments.length > 0 ? attachments : [attachment]
+  const files = useMemo(
+    () => (attachments && attachments.length > 0 ? attachments : [attachment]),
+    [attachments, attachment],
+  )
   const showList = files.length > 1 && Boolean(onSelect)
   const filename = attachment.filename || t('mail:unnamedAttachment')
   const { ref: frameRef, expanded, toggle } = usePreviewFullscreen(open)
   const stageRef = useRef<HTMLDivElement>(null)
+  const previewKey = open ? `${emailId}\0${attachment.id}` : ''
+  const [trackedKey, setTrackedKey] = useState(previewKey)
   const [zoom, setZoom] = useState(1)
-  const [state, setState] = useState<PreviewState>({ phase: 'loading' })
+  const [state, setState] = useState<PreviewState>(() => (previewKey ? idlePreview(attachment, client) : { phase: 'loading' }))
+  if (trackedKey !== previewKey) {
+    setTrackedKey(previewKey)
+    setZoom(1)
+    setState(previewKey ? idlePreview(attachment, client) : { phase: 'loading' })
+  }
   const coverGestures = usePreviewPointerZoom(open && state.phase === 'ready', stageRef, zoom, setZoom)
 
   useEffect(() => {
     if (!open) return undefined
-    setZoom(1)
     const previewImage = isPreviewableImageAttachment(attachment) ? client.attachmentImagePreview : undefined
     if (previewImage) {
       let cancelled = false
       let objectUrl: string | null = null
-      setState({ phase: 'loading' })
       previewImage(emailId, attachment.id).then(
         (bytes) => {
           if (cancelled) return
@@ -127,24 +145,12 @@ export function AttachmentPreviewDialog({
         if (objectUrl) URL.revokeObjectURL(objectUrl)
       }
     }
-    if (!documentPreviewKind(attachment)) {
-      setState({ phase: 'unsupported' })
-      return undefined
-    }
     const prepare = client.prepareAttachmentPreview
     const release = client.releaseAttachmentPreview
-    if (!prepare) {
-      setState({ phase: 'failed' })
-      return undefined
-    }
     const hinted = documentPreviewKind(attachment)
-    if (hinted && attachment.size > documentPreviewLimit(hinted)) {
-      setState({ phase: 'tooLarge' })
-      return undefined
-    }
+    if (!prepare || !hinted || attachment.size > documentPreviewLimit(hinted)) return undefined
     let cancelled = false
     let token: string | null = null
-    setState({ phase: 'loading' })
     prepare(emailId, attachment.id).then(
       (prepared) => {
         if (cancelled) {

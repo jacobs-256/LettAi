@@ -4,19 +4,6 @@ import type { ScheduleDueItem } from '@/generated/accounts'
 import type { LettaiClient } from '@/lib/lettai-client'
 import { Button } from '@/components/ui/button'
 
-const listeners = new Set<(items: ScheduleDueItem[]) => void>()
-
-/** Opens the in-app calendar reminder. Used by the calendar Test button. */
-export function openScheduleAlarm(items: ScheduleDueItem[]) {
-  if (items.length === 0) return
-  for (const listener of listeners) listener(items)
-}
-
-export function subscribeScheduleAlarm(listener: (items: ScheduleDueItem[]) => void) {
-  listeners.add(listener)
-  return () => { listeners.delete(listener) }
-}
-
 function whenLabel(item: ScheduleDueItem, locale: string, allDay: string) {
   if (!item.startAt) return ''
   const start = new Date(item.startAt)
