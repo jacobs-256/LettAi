@@ -22,7 +22,7 @@ use axum::extract::{Path as AxumPath, Query, State};
 use axum::response::Response;
 use axum::routing::get;
 use http::{StatusCode, header};
-use lettai_core::mail::render::{self, ResourceBinding};
+use lettai_core::mail::render::{self, AttachmentPreviewKind, ResourceBinding};
 use lettai_core::mail::{
     BODY_TOKEN_LIFETIME, BodySource, action_detect, body_dark_css, prune_body_tokens,
 };
@@ -106,10 +106,27 @@ pub struct DocumentActionsDto {
 }
 
 /// Per-user store of active body document tokens and link confirmations.
+#[derive(Clone)]
+struct AttachmentPreviewGrant {
+    user_id: String,
+    email_id: String,
+    attachment_id: String,
+    kind: AttachmentPreviewKind,
+    expires_at: Instant,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedAttachmentPreview {
+    pub document_token: String,
+    pub kind: AttachmentPreviewKind,
+}
+
 pub struct BodyTokenStore {
     user_id: String,
     documents: Mutex<HashMap<String, DocumentGrant>>,
     confirmations: Mutex<HashMap<String, PendingConfirmation>>,
+    previews: Mutex<HashMap<String, AttachmentPreviewGrant>>,
 }
 
 pub struct ServeDocumentOptions<'a> {
@@ -130,11 +147,22 @@ impl BodyTokenStore {
             user_id,
             documents: Mutex::new(HashMap::new()),
             confirmations: Mutex::new(HashMap::new()),
+            previews: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn owns_token(&self, email_id: &str, token: &str) -> bool {
-        self.resolve(email_id, token).is_ok()
+        self.resolve(email_id, token).is_ok() || self.preview_owned(email_id, token)
+    }
+
+    fn preview_owned(&self, email_id: &str, token: &str) -> bool {
+        self.previews.lock().is_ok_and(|previews| {
+            previews.get(token).is_some_and(|preview| {
+                preview.user_id == self.user_id
+                    && preview.email_id == email_id
+                    && Instant::now() < preview.expires_at
+            })
+        })
     }
 
     fn issue(
@@ -249,6 +277,106 @@ impl BodyTokenStore {
             confs.retain(|_, c| c.document.token != token);
         }
         Ok(())
+    }
+
+    pub async fn prepare_attachment_preview(
+        &self,
+        core: &LettaiCore,
+        email_id: String,
+        attachment_id: String,
+    ) -> Result<PreparedAttachmentPreview, AppError> {
+        if !valid_preview_attachment_id(&email_id, &attachment_id) {
+            return Err(missing());
+        }
+        let kind = core
+            .attachment_preview(email_id.clone(), attachment_id.clone())
+            .await?
+            .kind();
+        let mut previews = self.previews.lock().map_err(|_| missing())?;
+        let now = Instant::now();
+        prune_body_tokens(
+            &mut previews,
+            MAX_DOCUMENTS_PER_USER,
+            now,
+            |preview| preview.expires_at,
+            |_| {},
+        );
+        let token = Uuid::new_v4().hyphenated().to_string();
+        previews.insert(
+            token.clone(),
+            AttachmentPreviewGrant {
+                user_id: self.user_id.clone(),
+                email_id,
+                attachment_id,
+                kind,
+                expires_at: now + BODY_TOKEN_LIFETIME,
+            },
+        );
+        Ok(PreparedAttachmentPreview {
+            document_token: token,
+            kind,
+        })
+    }
+
+    pub fn release_attachment_preview(&self, email_id: &str, token: &str) -> Result<(), AppError> {
+        let mut previews = self.previews.lock().map_err(|_| missing())?;
+        if let Some(preview) = previews.get(token)
+            && (preview.user_id != self.user_id || preview.email_id != email_id)
+        {
+            return Err(missing());
+        }
+        previews.remove(token);
+        Ok(())
+    }
+
+    pub async fn serve_attachment_preview(
+        &self,
+        core: &LettaiCore,
+        email_id: &str,
+        token: &str,
+        attachment_id: &str,
+        dark: bool,
+        public_origin: &str,
+    ) -> Result<Response, AppError> {
+        let grant = {
+            let previews = self.previews.lock().map_err(|_| missing())?;
+            previews
+                .get(token)
+                .filter(|preview| {
+                    preview.user_id == self.user_id
+                        && preview.email_id == email_id
+                        && preview.attachment_id == attachment_id
+                        && Instant::now() < preview.expires_at
+                })
+                .cloned()
+                .ok_or_else(missing)?
+        };
+        let preview = core
+            .attachment_preview(email_id.to_owned(), attachment_id.to_owned())
+            .await?;
+        if preview.kind() != grant.kind {
+            return Err(missing());
+        }
+        Ok(match preview.kind() {
+            AttachmentPreviewKind::Pdf => preview_pdf_response(
+                preview
+                    .html_document(false)
+                    .unwrap_or_default()
+                    .into_bytes(),
+                public_origin,
+            ),
+            AttachmentPreviewKind::Html | AttachmentPreviewKind::Text => preview_html_response(
+                preview.html_document(dark).unwrap_or_default().into_bytes(),
+                public_origin,
+            ),
+            AttachmentPreviewKind::Page => preview_page_response(
+                preview
+                    .html_document(false)
+                    .unwrap_or_default()
+                    .into_bytes(),
+                public_origin,
+            ),
+        })
     }
 
     pub fn revoke_remote_images(&self) {
@@ -761,6 +889,60 @@ fn missing() -> AppError {
     AppError::new(ErrorCode::NotFound)
 }
 
+fn valid_preview_attachment_id(email_id: &str, attachment_id: &str) -> bool {
+    attachment_id
+        .strip_prefix(email_id)
+        .and_then(|rest| rest.strip_prefix(':'))
+        .is_some_and(|index| {
+            !index.is_empty() && index.len() <= 6 && index.bytes().all(|byte| byte.is_ascii_digit())
+        })
+}
+
+fn preview_html_response(bytes: Vec<u8>, public_origin: &str) -> Response {
+    let csp = format!(
+        "default-src 'none'; sandbox; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors {public_origin}"
+    );
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CONTENT_SECURITY_POLICY, csp)
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(header::REFERRER_POLICY, "no-referrer")
+        .header(header::CACHE_CONTROL, "private, no-store")
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| Response::new(Body::empty()))
+}
+
+fn preview_page_response(bytes: Vec<u8>, public_origin: &str) -> Response {
+    let csp = format!(
+        "default-src 'none'; sandbox allow-scripts; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline' blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; frame-src blob:; connect-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors {public_origin}"
+    );
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CONTENT_SECURITY_POLICY, csp)
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(header::REFERRER_POLICY, "no-referrer")
+        .header(header::CACHE_CONTROL, "private, no-store")
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| Response::new(Body::empty()))
+}
+
+fn preview_pdf_response(bytes: Vec<u8>, public_origin: &str) -> Response {
+    let csp = format!(
+        "default-src 'none'; sandbox allow-scripts; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src blob:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors {public_origin}"
+    );
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CONTENT_SECURITY_POLICY, csp)
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(header::REFERRER_POLICY, "no-referrer")
+        .header(header::CACHE_CONTROL, "private, no-store")
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| Response::new(Body::empty()))
+}
+
 pub fn sandbox_csp(public_origin: &str) -> String {
     format!(
         "default-src 'none'; script-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline' 'self'; font-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors {public_origin}; sandbox allow-same-origin"
@@ -807,6 +989,10 @@ pub fn router(tenants: Arc<TenantManager>) -> Router {
             get(handle_remote),
         )
         .route("/body/{email_id}/{token}/link/{index}", get(handle_link))
+        .route(
+            "/body/{email_id}/{token}/attachment/{attachment_id}",
+            get(handle_attachment_preview),
+        )
         .route(
             "/body/{email_id}/{token}/action/{index}",
             get(handle_action),
@@ -990,6 +1176,49 @@ async fn handle_remote(
     }
 }
 
+#[derive(Deserialize, Default)]
+struct AttachmentPreviewQuery {
+    #[serde(default)]
+    scheme: Option<String>,
+}
+
+async fn handle_attachment_preview(
+    State(tenants): State<Arc<TenantManager>>,
+    AxumPath((email_id, token, attachment_id)): AxumPath<(String, String, String)>,
+    Query(query): Query<AttachmentPreviewQuery>,
+) -> Response {
+    let public_origin = tenants.config().public_origin.clone();
+    let Some(runtime) = tenants.find_runtime_for_body_token(&email_id, &token) else {
+        return sandbox_response(
+            StatusCode::NOT_FOUND,
+            "text/plain; charset=utf-8",
+            Vec::new(),
+            &public_origin,
+        );
+    };
+    runtime.touch();
+    match runtime
+        .body_store
+        .serve_attachment_preview(
+            &runtime.core,
+            &email_id,
+            &token,
+            &attachment_id,
+            query.scheme.as_deref() == Some("dark"),
+            &public_origin,
+        )
+        .await
+    {
+        Ok(response) => response,
+        Err(_) => sandbox_response(
+            StatusCode::NOT_FOUND,
+            "text/plain; charset=utf-8",
+            Vec::new(),
+            &public_origin,
+        ),
+    }
+}
+
 async fn handle_link(
     State(tenants): State<Arc<TenantManager>>,
     AxumPath((email_id, token, index)): AxumPath<(String, String, usize)>,
@@ -1143,5 +1372,97 @@ mod tests {
                 .unwrap_err();
             assert_eq!(unknown_index.code, ErrorCode::NotFound);
         }
+    }
+
+    #[tokio::test]
+    async fn attachment_preview_is_scriptless_html_and_sniffed_pdf() {
+        let raw = "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=mix\r\n\r\n\
+             --mix\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhello\r\n\
+             --mix\r\nContent-Type: text/html; charset=utf-8\r\n\
+             Content-Disposition: attachment; filename=\"list.html\"\r\n\r\n\
+             <p>Checklist</p><script>alert(1)</script>\r\n\
+             --mix\r\nContent-Type: application/pdf\r\n\
+             Content-Disposition: attachment; filename=\"notes.pdf\"\r\n\r\n\
+             %PDF-1.4\n%%EOF\r\n\
+             --mix--\r\n";
+        let dir = tempfile::tempdir().unwrap();
+        let (core, ids) = LettaiCore::body_test_fixture(
+            dir.path(),
+            tokio::runtime::Handle::current(),
+            &[raw.as_bytes()],
+        )
+        .unwrap();
+        let store = BodyTokenStore::new(Uuid::new_v4().to_string());
+        let detail = core.get_email(&ids[0]).unwrap();
+        let html = detail
+            .attachments
+            .iter()
+            .find(|item| item.filename == "list.html")
+            .unwrap();
+        let prepared = store
+            .prepare_attachment_preview(&core, ids[0].clone(), html.id.clone())
+            .await
+            .unwrap();
+        assert!(store.owns_token(&ids[0], &prepared.document_token));
+        let response = store
+            .serve_attachment_preview(
+                &core,
+                &ids[0],
+                &prepared.document_token,
+                &html.id,
+                false,
+                "https://mail.example",
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let csp = response.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(csp.contains("sandbox;"), "{csp}");
+        assert!(!csp.contains("allow-scripts"), "{csp}");
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("Checklist"));
+        assert!(!body.to_ascii_lowercase().contains("<script"));
+
+        let pdf = detail
+            .attachments
+            .iter()
+            .find(|item| item.filename == "notes.pdf")
+            .unwrap();
+        let pdf_token = store
+            .prepare_attachment_preview(&core, ids[0].clone(), pdf.id.clone())
+            .await
+            .unwrap();
+        let pdf_response = store
+            .serve_attachment_preview(
+                &core,
+                &ids[0],
+                &pdf_token.document_token,
+                &pdf.id,
+                false,
+                "https://mail.example",
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            pdf_response.headers()[header::CONTENT_TYPE],
+            "text/html; charset=utf-8"
+        );
+        assert_eq!(
+            pdf_response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff"
+        );
+        let pdf_csp = pdf_response.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(pdf_csp.contains("sandbox allow-scripts"), "{pdf_csp}");
+        assert!(pdf_csp.contains("worker-src blob:"), "{pdf_csp}");
+        assert!(!pdf_csp.contains("allow-same-origin"), "{pdf_csp}");
+        let bytes = pdf_response.into_body().collect().await.unwrap().to_bytes();
+        let body = std::str::from_utf8(&bytes).unwrap();
+        assert!(body.contains("JVBERi0"));
+        assert!(body.contains("isEvalSupported: false"));
     }
 }

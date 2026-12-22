@@ -5,10 +5,22 @@ import { testClient } from '@/features/accounts/test-fixtures'
 import type { AttachmentSummary } from '@/generated/accounts'
 import { LettaiClientError, type AttachmentSaveOutcome } from '@/lib/lettai-client'
 import { AttachmentList } from './attachment-list'
-import { classifyAttachmentVisual, isPreviewableImageAttachment, middleTruncateFilename } from './attachment-format'
+import { classifyAttachmentVisual, documentPreviewKind, isPreviewableImageAttachment, middleTruncateFilename } from './attachment-format'
 import { i18n } from '@/i18n'
 
 const lightboxFault = vi.hoisted(() => ({ active: false }))
+const previewFault = vi.hoisted(() => ({ active: false }))
+
+vi.mock('./attachment-preview', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./attachment-preview')>()
+  return {
+    ...actual,
+    AttachmentPreviewDialog: (props: Parameters<typeof actual.AttachmentPreviewDialog>[0]) => {
+      if (previewFault.active) throw new Error('synthetic attachment preview failure')
+      return <actual.AttachmentPreviewDialog {...props} />
+    },
+  }
+})
 
 vi.mock('./image-lightbox', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./image-lightbox')>()
@@ -237,14 +249,22 @@ describe('attachment list', () => {
       await waitFor(() => expect(client.attachmentImagePreview).toHaveBeenCalledWith('mail-1', 'mail-1:img'))
       const img = await within(dialog).findByRole('img', { name: 'photo.png' })
       expect(img).toHaveAttribute('src', 'blob:mock-image-1')
+      expect(within(dialog).getByRole('navigation', { name: '附件' })).toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { current: true, name: /photo\.png/ })).toBeInTheDocument()
 
-      // Saving inside the lightbox delegates to saveAttachment, never opening external OS apps.
-      await userEvent.click(within(dialog).getByRole('button', { name: '保存' }))
-      expect(client.saveAttachment).toHaveBeenCalledWith('mail-1', 'mail-1:img')
-
-      // If the WebView fails to decode the blob, the lightbox shows an explicit error notice.
+      // If the WebView fails to decode the blob, the preview shows an explicit error notice.
       fireEvent.error(img)
       expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
+
+      client.prepareAttachmentPreview.mockResolvedValueOnce({ documentToken: 'pdf-token', kind: 'pdf' })
+      await userEvent.click(within(dialog).getByRole('button', { name: /季度报告\.pdf/ }))
+      const pdf = await within(dialog).findByTitle('预览附件 季度报告.pdf')
+      expect(pdf).toHaveAttribute('sandbox', 'allow-scripts')
+      expect(client.prepareAttachmentPreview).toHaveBeenCalledWith('mail-1', 'mail-1:2')
+
+      // Saving inside the preview delegates to saveAttachment, never opening external OS apps.
+      await userEvent.click(within(dialog).getByRole('button', { name: '保存附件 季度报告.pdf' }))
+      expect(client.saveAttachment).toHaveBeenCalledWith('mail-1', 'mail-1:2')
     } finally {
       createUrl.mockRestore()
       revokeUrl.mockRestore()
@@ -263,9 +283,9 @@ describe('attachment list', () => {
     expect(classifyAttachmentVisual(heic).kind).toBe('image')
   })
 
-  it('keeps attachments readable and savable when ImageLightbox throws, and reports readingPane failure', async () => {
+  it('keeps attachments readable and savable when the preview throws, and reports readingPane failure', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    lightboxFault.active = true
+    previewFault.active = true
     try {
       const photo: AttachmentSummary = {
         id: 'mail-1:img',
@@ -277,14 +297,14 @@ describe('attachment list', () => {
       const client = testClient()
       render(<AttachmentList client={client} emailId="mail-1" attachments={[photo, report]} />)
 
-      // Attachment list and save actions remain completely usable even though ImageLightbox threw.
+      await userEvent.click(screen.getByRole('button', { name: '预览附件 photo.png' }))
       expect(screen.getByText('photo.png')).toBeInTheDocument()
       expect(screen.getByText('季度报告.pdf')).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: '保存附件 photo.png' }))
       expect(client.saveAttachment).toHaveBeenCalledWith('mail-1', 'mail-1:img')
       await waitFor(() => expect(client.reportUiFailure).toHaveBeenCalledWith('readingPane'))
     } finally {
-      lightboxFault.active = false
+      previewFault.active = false
       errorSpy.mockRestore()
     }
   })
@@ -366,6 +386,85 @@ describe('attachment list', () => {
     } finally {
       createUrl.mockRestore()
       revokeUrl.mockRestore()
+    }
+  })
+
+  it('opens HTML without scripts and PDF with scripts only', async () => {
+    const html: AttachmentSummary = {
+      id: 'mail-1:9', filename: '清单.html', mimeType: 'text/html', size: 120, isInline: false,
+    }
+    const client = testClient()
+    client.prepareAttachmentPreview.mockResolvedValueOnce({ documentToken: 'html-token', kind: 'html' })
+    render(<AttachmentList client={client} emailId="mail-1" attachments={[html]} />)
+    await userEvent.click(screen.getByRole('button', { name: '预览附件 清单.html' }))
+    const frame = await screen.findByTitle('预览附件 清单.html')
+    expect(frame).toHaveAttribute('sandbox', '')
+    expect(frame.getAttribute('src')).toContain('html-token')
+    expect(client.prepareAttachmentPreview).toHaveBeenCalledWith('mail-1', 'mail-1:9')
+    const dialog = frame.closest('[role="dialog"]')
+    expect(dialog).toBeTruthy()
+    await userEvent.click(within(dialog as HTMLElement).getByRole('button', { name: '放大' }))
+    expect(frame).toHaveStyle({ transform: 'scale(1.25)' })
+    fireEvent.wheel(frame, { deltaY: -120, ctrlKey: true })
+    expect(frame).toHaveStyle({ transform: 'scale(1.69)' })
+    fireEvent.wheel(frame, { deltaY: -8, deltaX: -2 })
+    expect(frame).toHaveStyle({ transform: 'scale(1.69)' })
+    fireEvent(window, new CustomEvent('lettai:preview-magnify', { detail: { phase: 'begin', magnification: 0 } }))
+    fireEvent(window, new CustomEvent('lettai:preview-magnify', { detail: { phase: 'change', magnification: 0.2 } }))
+    expect(frame).toHaveStyle({ transform: 'scale(2.03)' })
+    await userEvent.click(within(dialog as HTMLElement).getByRole('button', { name: '进入全屏' }))
+    expect(dialog).toHaveClass('h-dvh')
+    await userEvent.click(within(dialog as HTMLElement).getByRole('button', { name: '退出全屏' }))
+    expect(dialog).not.toHaveClass('h-dvh')
+
+    client.prepareAttachmentPreview.mockResolvedValueOnce({ documentToken: 'pdf-token', kind: 'pdf' })
+    render(<AttachmentList client={client} emailId="mail-1" attachments={[report]} />)
+    await userEvent.click(screen.getByRole('button', { name: '预览附件 季度报告.pdf' }))
+    const pdf = await screen.findByTitle('预览附件 季度报告.pdf')
+    expect(pdf).toHaveAttribute('sandbox', 'allow-scripts')
+    expect(pdf.getAttribute('sandbox')).not.toContain('allow-same-origin')
+
+    client.prepareAttachmentPreview.mockResolvedValueOnce({ documentToken: 'page-token', kind: 'page' })
+    render(<AttachmentList client={client} emailId="mail-1" attachments={[html]} />)
+    const pages = screen.getAllByRole('button', { name: '预览附件 清单.html' })
+    await userEvent.click(pages[pages.length - 1]!)
+    const packed = await waitFor(() => {
+      const frame = screen.getAllByTitle('预览附件 清单.html').find((item) => item.getAttribute('src')?.includes('page-token'))
+      expect(frame).toBeTruthy()
+      return frame!
+    })
+    expect(packed).toHaveAttribute('sandbox', 'allow-scripts')
+    expect(packed.getAttribute('sandbox')).not.toContain('allow-same-origin')
+  })
+
+  it('explains an oversized text file without preparing it, and save still works', async () => {
+    const huge: AttachmentSummary = { ...notes, size: 2 * 1024 * 1024 }
+    expect(documentPreviewKind(huge)).toBe('text')
+    const client = testClient()
+    render(<AttachmentList client={client} emailId="mail-1" attachments={[huge]} />)
+    await userEvent.click(screen.getByRole('button', { name: '预览附件 notes.txt' }))
+    expect(await screen.findByText('文件太大，无法在应用内预览。可以先保存后再打开。')).toBeInTheDocument()
+    expect(client.prepareAttachmentPreview).not.toHaveBeenCalled()
+    const save = screen.getAllByRole('button', { name: '保存附件 notes.txt' })
+    expect(save.length).toBeGreaterThan(0)
+    await userEvent.click(save[0]!)
+    expect(client.saveAttachment).toHaveBeenCalledWith('mail-1', notes.id)
+  })
+
+  it('keeps the attachment list when the document preview throws', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    previewFault.active = true
+    try {
+      const client = testClient()
+      render(<AttachmentList client={client} emailId="mail-1" attachments={[report]} />)
+      await userEvent.click(screen.getByRole('button', { name: '预览附件 季度报告.pdf' }))
+      expect(screen.getByText('季度报告.pdf')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: '保存附件 季度报告.pdf' }))
+      expect(client.saveAttachment).toHaveBeenCalledWith('mail-1', report.id)
+      await waitFor(() => expect(client.reportUiFailure).toHaveBeenCalledWith('readingPane'))
+    } finally {
+      previewFault.active = false
+      errorSpy.mockRestore()
     }
   })
 })

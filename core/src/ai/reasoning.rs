@@ -132,14 +132,20 @@ impl ReasoningEcho {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ReasoningSpan {
-    /// Bytes of [`ReasoningEcho::shown_text`] this stretch covers, following
-    /// the previous stretches.
+    /// Bytes of the readable text. Protocol stretches slice
+    /// [`ReasoningEcho::shown_text`] in order, skipping inline ones. An inline
+    /// stretch stores its text in [`Self::inline`] and does not consume the echo.
     pub bytes: usize,
     pub duration_ms: u64,
     /// Bytes of the message text written before it began.
     pub text_at: usize,
     /// Tool calls of the message that came before it.
     pub tools_before: usize,
+    /// Thinking lifted out of the answer (`<think>` / `<thinking>`). Shown and
+    /// kept with the reply, never sent back: the server did not send it as a
+    /// reasoning field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inline: Option<String>,
 }
 
 /// The reasoning of one assistant message: opaque echo data plus what the
@@ -175,6 +181,9 @@ impl AssistantReasoning {
         self.spans
             .iter()
             .map(|span| {
+                if let Some(inline) = &span.inline {
+                    return (span, inline.clone());
+                }
                 let to = from.saturating_add(span.bytes);
                 let part = text.get(from..to).unwrap_or_default().to_owned();
                 from = to;
@@ -252,12 +261,14 @@ mod tests {
                     duration_ms: 1,
                     text_at: 0,
                     tools_before: 0,
+                    inline: None,
                 },
                 ReasoningSpan {
                     bytes: 5,
                     duration_ms: 2,
                     text_at: 0,
                     tools_before: 1,
+                    inline: None,
                 },
             ],
         };
@@ -265,5 +276,42 @@ mod tests {
         assert_eq!(shown, ["想一下", "again"]);
         let echo = reasoning.echo.as_ref().unwrap();
         assert_eq!(echo.sent_text(), "想一下sigxagain");
+    }
+
+    #[test]
+    fn inline_thinking_is_shown_and_does_not_consume_the_echo() {
+        let reasoning = AssistantReasoning {
+            origin: origin("a"),
+            echo: Some(ReasoningEcho::Field {
+                field: ReasoningField::ReasoningContent,
+                text: "proto".into(),
+            }),
+            spans: vec![
+                ReasoningSpan {
+                    bytes: 5,
+                    duration_ms: 1,
+                    text_at: 0,
+                    tools_before: 0,
+                    inline: None,
+                },
+                ReasoningSpan {
+                    bytes: 3,
+                    duration_ms: 2,
+                    text_at: 0,
+                    tools_before: 0,
+                    inline: Some("tag".into()),
+                },
+            ],
+        };
+        let shown: Vec<String> = reasoning
+            .shown()
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+        assert_eq!(shown, ["proto", "tag"]);
+        assert_eq!(
+            reasoning.echo_for(&origin("a")).unwrap().sent_text(),
+            "proto"
+        );
     }
 }

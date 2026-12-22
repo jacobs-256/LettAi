@@ -514,6 +514,8 @@ fn main() {
             commands::attachments_save,
             commands::attachments_reveal,
             commands::attachments_preview_image,
+            commands::attachments_prepare_preview,
+            commands::attachments_release_preview,
             commands::emails_preview_body_image,
             commands::avatars_get,
             commands::image_cache_clear,
@@ -582,6 +584,9 @@ fn main() {
             commands::settings_list_system_fonts,
             commands::settings_pick_download_directory,
             commands::settings_clear_download_directory,
+            commands::calendar_alarm_start,
+            commands::calendar_alarm_stop,
+            commands::calendar_reminder_test,
             commands::notifications_test,
             commands::notifications_preview_sound,
             commands::window_get_chrome,
@@ -748,6 +753,7 @@ fn main() {
         // Every window is gone and every composer has saved: install a
         // downloaded update now, and relaunch when the user asked to.
         if matches!(_event, tauri::RunEvent::Exit) {
+            notifications::hand_calendar_reminders_to_system(_app);
             // Close the local MCP endpoint and remove its discovery file
             // before an update installer or relaunch takes over.
             mcp::shutdown(_app);

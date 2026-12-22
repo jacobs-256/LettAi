@@ -20,3 +20,11 @@ fn notify(window: &WebviewWindow, phase: &str, displacement: Option<f64>) {
         "window.dispatchEvent(new CustomEvent('lettai:trackpad-phase',{{detail:{{phase:'{phase}',dx:{dx}}}}}))"
     ));
 }
+
+/// A trackpad pinch. `magnification` is AppKit's fractional change, not a CSS scale.
+#[cfg(target_os = "macos")]
+fn notify_magnify(window: &WebviewWindow, phase: &str, magnification: f64) {
+    let _ = window.eval(format!(
+        "window.dispatchEvent(new CustomEvent('lettai:preview-magnify',{{detail:{{phase:'{phase}',magnification:{magnification}}}}}))"
+    ));
+}

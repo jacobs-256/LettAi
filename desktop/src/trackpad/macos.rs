@@ -8,7 +8,7 @@ use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventPhase};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-use super::notify;
+use super::{notify, notify_magnify};
 
 struct Gesture {
     window: WebviewWindow,
@@ -71,4 +71,47 @@ pub(crate) fn install(app: &AppHandle) {
     let _monitor = unsafe {
         NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::ScrollWheel, &block)
     };
+    install_magnify(app, mtm);
+}
+
+/// WKWebView does not turn a trackpad pinch into a DOM wheel or gesture event,
+/// and a pinch over a preview frame never reaches the page. Watch the AppKit
+/// magnify events and let the preview apply them.
+#[allow(unsafe_code)]
+fn install_magnify(app: &AppHandle, mtm: MainThreadMarker) {
+    let handle = app.clone();
+    let block = RcBlock::new(move |ptr: NonNull<NSEvent>| {
+        // SAFETY: AppKit supplies a live NSEvent on the main thread. The event
+        // is returned so WebKit still receives it.
+        let event = unsafe { ptr.as_ref() };
+        let magnification = event.magnification();
+        if !magnification.is_finite() {
+            return ptr.as_ptr();
+        }
+        let phase = event.phase();
+        let kind = if phase.contains(NSEventPhase::Cancelled) {
+            "cancel"
+        } else if phase.contains(NSEventPhase::Ended) {
+            "end"
+        } else if phase.contains(NSEventPhase::Began) {
+            "begin"
+        } else if phase.contains(NSEventPhase::Changed) || magnification != 0.0 {
+            "change"
+        } else {
+            return ptr.as_ptr();
+        };
+        if let Some(window) = handle.get_webview_window(crate::window_chrome::MAIN_WINDOW)
+            && let Some(native) = event.window(mtm)
+            && window.ns_window().ok() == Some(Retained::as_ptr(&native) as *mut c_void)
+        {
+            notify_magnify(&window, kind, magnification);
+        }
+        ptr.as_ptr()
+    });
+    // SAFETY: same contract as the scroll monitor. The token must stay alive;
+    // releasing it removes the monitor.
+    let monitor = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::Magnify, &block)
+    };
+    std::mem::forget(monitor);
 }

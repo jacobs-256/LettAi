@@ -161,6 +161,7 @@ pub use openpgp::{
     SetOpenPgpExpiryRequest, SetOpenPgpSenderDefaultsRequest,
 };
 pub use providers::help_url as provider_help_url;
+pub use schedules::{QUIT_CALENDAR_REMINDER_FILE, QuitCalendarReminder};
 pub use send::types::*;
 pub use settings::{
     ActionItemSettings, AiConsent, AppSettings, AppearanceSettings, AssistantMode,

@@ -69,7 +69,7 @@ export const useUpdateLayout = (client: LettaiClient) => useSettingsSection(clie
 export const useUpdateNotifications = (client: LettaiClient) => useSettingsSection(client, 'notifications', DEFAULT_NOTIFICATIONS)
 export const useUpdateBadge = (client: LettaiClient) => useSettingsSection(client, 'badge', DEFAULT_BADGE)
 export const useUpdateNow = (client: LettaiClient) => useSettingsSection(client, 'now', DEFAULT_NOW)
-export const useUpdateCompose = (client: LettaiClient) => useSettingsSection(client, 'compose', { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' })
+export const useUpdateCompose = (client: LettaiClient) => useSettingsSection(client, 'compose', { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window', quoteOriginal: true })
 export const DEFAULT_TRANSLATION: TranslationSettings = {
   provider: 'microsoftFree', microsoftRegion: '', route: { kind: 'inherit' }, targetLanguage: 'auto', suggest: true,
   neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null,

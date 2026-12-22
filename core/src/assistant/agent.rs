@@ -141,31 +141,67 @@ struct Turn {
     echo: Option<ReasoningEcho>,
     spans: Vec<ReasoningSpan>,
     /// The thinking stretch going on now.
-    thinking: Option<(Instant, ReasoningSpan)>,
+    thinking: Option<OpenThought>,
+}
+
+/// One stretch still being written. `inline` is set when the text came out of
+/// the answer (`<think>` / `<thinking>`), not from a protocol reasoning field.
+struct OpenThought {
+    since: Instant,
+    span: ReasoningSpan,
+    inline: Option<String>,
 }
 
 impl Turn {
     fn think(&mut self, inner: &Inner, run_id: &str, delta: String) {
+        self.push_thought(inner, run_id, delta, false);
+    }
+
+    /// Thinking lifted out of the answer. Not sent back as a reasoning field.
+    fn think_inline(&mut self, inner: &Inner, run_id: &str, delta: String) {
+        if delta.is_empty() {
+            return;
+        }
+        self.push_thought(inner, run_id, delta, true);
+    }
+
+    fn push_thought(&mut self, inner: &Inner, run_id: &str, delta: String, inline: bool) {
+        if self
+            .thinking
+            .as_ref()
+            .is_some_and(|open| open.inline.is_some() != inline)
+        {
+            self.stop_thinking(inner, run_id);
+        }
         let (text_at, tools_before) = (self.text.len(), self.calls.len());
-        let (_, span) = self.thinking.get_or_insert_with(|| {
-            (
-                Instant::now(),
-                ReasoningSpan {
-                    bytes: 0,
-                    duration_ms: 0,
-                    text_at,
-                    tools_before,
-                },
-            )
+        let open = self.thinking.get_or_insert_with(|| OpenThought {
+            since: Instant::now(),
+            span: ReasoningSpan {
+                bytes: 0,
+                duration_ms: 0,
+                text_at,
+                tools_before,
+                inline: None,
+            },
+            inline: inline.then(String::new),
         });
-        span.bytes += delta.len();
+        open.span.bytes += delta.len();
+        if let Some(text) = &mut open.inline {
+            text.push_str(&delta);
+        }
         inner.runs.reasoning(run_id, delta);
     }
 
     /// Ends the thinking stretch, if one is going.
     fn stop_thinking(&mut self, inner: &Inner, run_id: &str) {
-        if let Some((since, mut span)) = self.thinking.take() {
+        if let Some(OpenThought {
+            since,
+            mut span,
+            inline,
+        }) = self.thinking.take()
+        {
             span.duration_ms = u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX);
+            span.inline = inline.filter(|text| !text.is_empty());
             inner.runs.reasoning_end(run_id, span.duration_ms);
             self.spans.push(span);
         }
@@ -214,6 +250,9 @@ async fn model_turn(
         origin: &origin,
     };
     let mut turn = Turn::default();
+    // `<think>` / `<thinking>` inside the answer is reasoning, not the reply.
+    // Held until the tag is complete so a split tag is never shown as text.
+    let mut tags = super::think_tags::ThinkTags::default();
     let result = stream_chat(
         &endpoint,
         &request,
@@ -221,25 +260,47 @@ async fn model_turn(
         |event| match event {
             StreamEvent::Reasoning(delta) => turn.think(inner, run_id, delta),
             StreamEvent::ReasoningEcho(echo) => turn.echo = Some(echo),
-            StreamEvent::Text(delta) => {
-                turn.stop_thinking(inner, run_id);
-                turn.text.push_str(&delta);
-                inner.runs.text(run_id, delta);
-            }
+            StreamEvent::Text(delta) => apply_pieces(&mut turn, inner, run_id, tags.push(&delta)),
             StreamEvent::ToolCall(call) => {
+                // The content before a tool call is finished; flush a partial tag.
+                apply_pieces(&mut turn, inner, run_id, tags.finish());
                 turn.stop_thinking(inner, run_id);
                 turn.calls.push(call);
             }
             StreamEvent::Finished { reason, .. } => {
+                apply_pieces(&mut turn, inner, run_id, tags.finish());
                 turn.stop_thinking(inner, run_id);
                 turn.reason = Some(reason);
             }
         },
     )
     .await;
+    apply_pieces(&mut turn, inner, run_id, tags.finish());
     turn.stop_thinking(inner, run_id);
     result?;
     Ok(turn)
+}
+
+fn apply_pieces(
+    turn: &mut Turn,
+    inner: &Inner,
+    run_id: &str,
+    pieces: Vec<super::think_tags::Piece>,
+) {
+    use super::think_tags::Piece;
+    for piece in pieces {
+        match piece {
+            Piece::Answer(delta) => {
+                if delta.is_empty() {
+                    continue;
+                }
+                turn.stop_thinking(inner, run_id);
+                turn.text.push_str(&delta);
+                inner.runs.text(run_id, delta);
+            }
+            Piece::Thought(delta) => turn.think_inline(inner, run_id, delta),
+        }
+    }
 }
 
 // --------------------------------------------------------------------- chat

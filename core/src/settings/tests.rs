@@ -897,7 +897,7 @@ fn snapshot_serializes_as_camel_case_for_the_frontend() {
                 "badge": { "enabled": true, "excludedAccounts": [] },
                 "now": { "arrangement": "auto", "order": [], "hidden": [] },
                 "profiles": { "profiles": [], "activeProfileId": null, "shortcutSlots": [] },
-                "compose": { "defaultAccountId": "", "undoSendSeconds": 0, "openMode": "window" },
+                "compose": { "defaultAccountId": "", "undoSendSeconds": 0, "openMode": "window", "quoteOriginal": true },
                 "mcp": { "enabled": false, "allowTrash": false },
                 "assistant": {
                     "enabled": true,
@@ -911,7 +911,7 @@ fn snapshot_serializes_as_camel_case_for_the_frontend() {
                     "saveHistory": true,
                     "readHtml": false,
                     "summary": {
-                        "auto": false,
+                        "auto": "off",
                         "senders": [],
                         "style": "brief",
                         "language": { "mode": "interface" },
@@ -1832,6 +1832,7 @@ fn compose_defaults_apply_to_old_files_and_patches_keep_other_sections() {
             default_account_id: String::new(),
             undo_send_seconds: 0,
             open_mode: ComposeOpenMode::Window,
+            quote_original: true,
         }
     );
     fs::write(
@@ -1849,6 +1850,7 @@ fn compose_defaults_apply_to_old_files_and_patches_keep_other_sections() {
         default_account_id: "  account-1 ".into(),
         undo_send_seconds: 20,
         open_mode: ComposeOpenMode::Inline,
+        quote_original: true,
     };
     let saved = store
         .patch(SettingsPatch {
@@ -1874,6 +1876,7 @@ fn compose_defaults_apply_to_old_files_and_patches_keep_other_sections() {
     assert_eq!(reloaded.settings.compose.undo_send_seconds, 20);
     assert_eq!(reloaded.settings.compose.default_account_id, "account-1");
     assert_eq!(reloaded.settings.compose.open_mode, ComposeOpenMode::Inline);
+    assert!(reloaded.settings.compose.quote_original);
     let persisted: serde_json::Value =
         serde_json::from_str(&file_text(&directory, SETTINGS_FILE_NAME)).unwrap();
     assert_eq!(persisted["settings"]["compose"]["openMode"], "inline");
@@ -1940,6 +1943,72 @@ fn hand_edited_invalid_compose_values_fall_back_to_defaults() {
         .compose;
     assert_eq!(compose.undo_send_seconds, 0);
     assert_eq!(compose.default_account_id, "keep-me");
+}
+
+#[test]
+fn quote_original_defaults_on_repairs_a_bad_value_and_can_be_turned_off() {
+    let directory = TempDir::new().unwrap();
+    fs::write(
+        directory.path().join(SETTINGS_FILE_NAME),
+        r#"{"version":1,"settings":{"compose":{"defaultAccountId":"keep-me","undoSendSeconds":10,"openMode":"inline","quoteOriginal":"no"},"appearance":{"theme":"dark"}}}"#,
+    )
+    .unwrap();
+    let loaded = SettingsStore::open(directory.path())
+        .unwrap()
+        .get()
+        .unwrap();
+    assert!(loaded.settings.compose.quote_original);
+    assert_eq!(loaded.settings.compose.default_account_id, "keep-me");
+    assert_eq!(loaded.settings.compose.undo_send_seconds, 10);
+    assert_eq!(loaded.settings.compose.open_mode, ComposeOpenMode::Inline);
+    assert_eq!(loaded.settings.appearance.theme, ThemeMode::Dark);
+    assert!(!loaded.recovered);
+
+    let directory = TempDir::new().unwrap();
+    fs::write(
+        directory.path().join(SETTINGS_FILE_NAME),
+        r#"{"version":1,"settings":{"compose":{"quoteOriginal":false,"undoSendSeconds":5}}}"#,
+    )
+    .unwrap();
+    let store = SettingsStore::open(directory.path()).unwrap();
+    assert!(!store.get().unwrap().settings.compose.quote_original);
+    let turned_on = store
+        .patch(SettingsPatch {
+            compose: Some(ComposeSettings {
+                quote_original: true,
+                undo_send_seconds: 5,
+                ..ComposeSettings::default()
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(turned_on.settings.compose.quote_original);
+    assert_eq!(turned_on.settings.compose.undo_send_seconds, 5);
+    let turned_off = store
+        .patch(SettingsPatch {
+            compose: Some(ComposeSettings {
+                quote_original: false,
+                undo_send_seconds: 5,
+                ..ComposeSettings::default()
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(!turned_off.settings.compose.quote_original);
+    // A compose patch that omits the field is a whole-section replace, so it
+    // returns to quoting, the same way a missing openMode returns to a window.
+    let omitted: SettingsPatch = serde_json::from_value(serde_json::json!({
+        "compose": { "defaultAccountId": "", "undoSendSeconds": 5, "openMode": "window" }
+    }))
+    .unwrap();
+    assert!(
+        store
+            .patch(omitted)
+            .unwrap()
+            .settings
+            .compose
+            .quote_original
+    );
 }
 
 #[test]

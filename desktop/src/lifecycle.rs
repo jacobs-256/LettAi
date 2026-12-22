@@ -27,6 +27,14 @@ const PAGE_BOOT_GRACE: Duration = Duration::from_secs(5);
 /// animation finishes in well under a second; the cap is only a backstop.
 const FULLSCREEN_HIDE_INTERVAL: Duration = Duration::from_millis(50);
 const FULLSCREEN_HIDE_ATTEMPTS: u32 = 80;
+/// Polls with the native fullscreen style mask already clear before hiding
+/// without `windowDidExitFullScreen`. The mask can drop at the start of the
+/// transition, so this wait is long enough for that animation to finish.
+const FULLSCREEN_HIDE_FALLBACK_POLLS: u32 = 16;
+/// Hides after the Space is gone. AppKit orders the window back on screen
+/// while restoring the title bar and a previously maximized frame, which is
+/// why one hide only leaves fullscreen.
+const FULLSCREEN_REHIDE_DELAYS_MS: [u64; 4] = [0, 150, 500, 1200];
 
 pub(crate) struct LifecycleState(Mutex<Inner>);
 
@@ -77,6 +85,10 @@ struct Inner {
     /// Non-zero while macOS must leave fullscreen before the window is hidden.
     /// Matches [`Self::fullscreen_hide_generation`] for the wait that is armed.
     hide_after_fullscreen: u64,
+    /// Generation whose `windowDidExitFullScreen` notification has arrived.
+    fullscreen_exit_seen: u64,
+    /// Generation whose post-exit hide sequence has started.
+    fullscreen_hide_started: u64,
 }
 
 impl Default for LifecycleState {
@@ -113,6 +125,8 @@ impl Default for LifecycleState {
             startup_silent: None,
             fullscreen_hide_generation: 0,
             hide_after_fullscreen: 0,
+            fullscreen_exit_seen: 0,
+            fullscreen_hide_started: 0,
         }))
     }
 }
@@ -280,22 +294,73 @@ fn background_hides_after_fullscreen_exit(fullscreen: bool) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FullscreenHide {
-    /// Still in the fullscreen Space.
+    /// The fullscreen Space is still up.
     Wait,
-    /// The Space is gone; hide now.
+    /// The Space is gone; start hiding.
     Hide,
+    /// A hide sequence is already running. Leave its generation armed.
+    Busy,
     /// The wait was cancelled, or the app is quitting.
     Stop,
 }
 
-fn fullscreen_hide_step(armed: bool, fullscreen: bool, quitting: bool) -> FullscreenHide {
-    if !armed || quitting {
+/// One poll while a fullscreen window is waiting to hide into the background.
+///
+/// `space_gone` is AppKit's `windowDidExitFullScreen`, or the native style
+/// mask having stayed clear for [`FULLSCREEN_HIDE_FALLBACK_POLLS`]. Tauri's
+/// `is_fullscreen` cannot be used: `set_fullscreen(false)` clears it before
+/// `toggleFullScreen:` runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FullscreenExit {
+    armed: bool,
+    quitting: bool,
+    space_gone: bool,
+    started: bool,
+}
+
+fn fullscreen_hide_step(exit: FullscreenExit) -> FullscreenHide {
+    if !exit.armed || exit.quitting {
         FullscreenHide::Stop
-    } else if fullscreen {
-        FullscreenHide::Wait
-    } else {
+    } else if exit.started {
+        FullscreenHide::Busy
+    } else if exit.space_gone {
         FullscreenHide::Hide
+    } else {
+        FullscreenHide::Wait
     }
+}
+
+/// `None` when the native window cannot be read. That is not "still in the
+/// Space": a failed lookup must not block a normal hide, and must not be
+/// treated as permission to order a fullscreen window out.
+fn native_fullscreen_space(window: &tauri::WebviewWindow) -> Option<bool> {
+    #[cfg(target_os = "macos")]
+    {
+        macos_fullscreen_space(window)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        Some(false)
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_fullscreen_space(window: &tauri::WebviewWindow) -> Option<bool> {
+    let ptr = window.ns_window().ok()?;
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: `ns_window()` is the live NSWindow for this webview. The caller
+    // is on the main thread, which is where AppKit reads the style mask, and
+    // the window was just retrieved so the pointer is still valid.
+    let ns_window: &objc2_app_kit::NSWindow = unsafe { &*ptr.cast() };
+    Some(
+        ns_window
+            .styleMask()
+            .contains(objc2_app_kit::NSWindowStyleMask::FullScreen),
+    )
 }
 
 fn enter_background(app: &AppHandle) -> Result<(), AppError> {
@@ -306,7 +371,9 @@ fn enter_background(app: &AppHandle) -> Result<(), AppError> {
     let window = app
         .get_webview_window(MAIN_WINDOW)
         .ok_or_else(|| AppError::new(ErrorCode::Internal))?;
-    if background_hides_after_fullscreen_exit(window.is_fullscreen().unwrap_or(false)) {
+    let tauri_fullscreen = window.is_fullscreen().unwrap_or(false);
+    let native_fullscreen = native_fullscreen_space(&window) == Some(true);
+    if background_hides_after_fullscreen_exit(tauri_fullscreen || native_fullscreen) {
         let generation = {
             let mut inner = state.lock();
             let mut next = inner.fullscreen_hide_generation.wrapping_add(1);
@@ -315,31 +382,82 @@ fn enter_background(app: &AppHandle) -> Result<(), AppError> {
             }
             inner.fullscreen_hide_generation = next;
             inner.hide_after_fullscreen = next;
+            inner.fullscreen_exit_seen = 0;
+            inner.fullscreen_hide_started = 0;
             next
         };
-        window
-            .set_fullscreen(false)
-            .map_err(|_| AppError::new(ErrorCode::Internal))?;
+        // Listen before toggling. With Reduce Motion the exit notification
+        // can arrive before `set_fullscreen` returns.
+        #[cfg(target_os = "macos")]
+        register_fullscreen_exit_observer(app, &window, generation);
+        let exited = if tauri_fullscreen {
+            window
+                .set_fullscreen(false)
+                .map_err(|_| AppError::new(ErrorCode::Internal))
+        } else {
+            toggle_native_fullscreen(&window);
+            Ok(())
+        };
+        if let Err(error) = exited {
+            cancel_fullscreen_background_hide(app);
+            return Err(error);
+        }
         schedule_fullscreen_background_hide(app.clone(), generation);
         return Ok(());
     }
     finish_background_hide(app, &window)
 }
 
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn toggle_native_fullscreen(window: &tauri::WebviewWindow) {
+    let Ok(ptr) = window.ns_window() else {
+        return;
+    };
+    if ptr.is_null() {
+        return;
+    }
+    // SAFETY: same main-thread NSWindow as `macos_fullscreen_space`. Tao's
+    // fullscreen flag is already clear, so `set_fullscreen(false)` would
+    // not toggle a Space the green button opened without updating that flag.
+    let ns_window: &objc2_app_kit::NSWindow = unsafe { &*ptr.cast() };
+    ns_window.toggleFullScreen(None);
+}
+
+#[cfg(not(target_os = "macos"))]
+fn toggle_native_fullscreen(window: &tauri::WebviewWindow) {
+    let _ = window;
+}
+
 /// Hide the main window and, when background power saving is on, ask the page
 /// to flush its drafts before the WebView is destroyed.
 fn finish_background_hide(app: &AppHandle, window: &tauri::WebviewWindow) -> Result<(), AppError> {
+    hide_main_for_background(app, window, true)
+}
+
+/// `finish` releases the hidden page. A fullscreen exit hides several times
+/// first, because AppKit shows the window again after the first `orderOut:`.
+fn hide_main_for_background(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    finish: bool,
+) -> Result<(), AppError> {
     window
         .hide()
         .map_err(|_| AppError::new(ErrorCode::Internal))?;
     #[cfg(target_os = "macos")]
     crate::tray::background(app);
+    if !finish {
+        return Ok(());
+    }
     // Keep the hidden page alive until it acknowledges its saves. A page still
     // starting up will pick up the same generation in app_get_lifecycle.
     let release = {
         let state = app.state::<LifecycleState>();
         let mut inner = state.lock();
         inner.hide_after_fullscreen = 0;
+        inner.fullscreen_exit_seen = 0;
+        inner.fullscreen_hide_started = 0;
         if inner.release_ui_in_background {
             inner.generation += 1;
             inner.releasing = Some(inner.generation);
@@ -353,17 +471,16 @@ fn finish_background_hide(app: &AppHandle, window: &tauri::WebviewWindow) -> Res
     Ok(())
 }
 
-/// Poll until the fullscreen exit animation has finished, then hide. Hiding
-/// earlier orders the window out while its Space still exists.
+/// Poll until the fullscreen Space is gone, then hide more than once.
 fn schedule_fullscreen_background_hide(app: AppHandle, generation: u64) {
     tauri::async_runtime::spawn(async move {
-        for _ in 0..FULLSCREEN_HIDE_ATTEMPTS {
+        for poll in 1..=FULLSCREEN_HIDE_ATTEMPTS {
             tokio::time::sleep(FULLSCREEN_HIDE_INTERVAL).await;
             let (tx, rx) = tokio::sync::oneshot::channel();
             let handle = app.clone();
             if app
                 .run_on_main_thread(move || {
-                    let _ = tx.send(poll_fullscreen_background_hide(&handle, generation));
+                    let _ = tx.send(poll_fullscreen_background_hide(&handle, generation, poll));
                 })
                 .is_err()
             {
@@ -371,14 +488,24 @@ fn schedule_fullscreen_background_hide(app: AppHandle, generation: u64) {
             }
             match rx.await {
                 Ok(FullscreenHide::Wait) => continue,
+                Ok(FullscreenHide::Hide) => {
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        if begin_fullscreen_hide_sequence(&handle, generation) {
+                            spawn_fullscreen_rehides(handle, generation);
+                        }
+                    });
+                    return;
+                }
                 _ => return,
             }
         }
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
-            let still_waiting = handle
-                .try_state::<LifecycleState>()
-                .is_some_and(|state| state.lock().hide_after_fullscreen == generation);
+            let still_waiting = handle.try_state::<LifecycleState>().is_some_and(|state| {
+                let inner = state.lock();
+                inner.hide_after_fullscreen == generation && inner.fullscreen_hide_started == 0
+            });
             if still_waiting {
                 cancel_fullscreen_background_hide(&handle);
                 // Leaving fullscreen did not finish. Ask again instead of
@@ -389,46 +516,197 @@ fn schedule_fullscreen_background_hide(app: AppHandle, generation: u64) {
     });
 }
 
-fn poll_fullscreen_background_hide(app: &AppHandle, generation: u64) -> FullscreenHide {
+fn poll_fullscreen_background_hide(app: &AppHandle, generation: u64, poll: u32) -> FullscreenHide {
     let Some(state) = app.try_state::<LifecycleState>() else {
         return FullscreenHide::Stop;
     };
-    let armed = state.lock().hide_after_fullscreen == generation;
+    let (armed, exit_seen, started) = {
+        let inner = state.lock();
+        (
+            inner.hide_after_fullscreen == generation,
+            inner.fullscreen_exit_seen == generation,
+            inner.fullscreen_hide_started == generation,
+        )
+    };
     let quitting = crate::compose::is_quitting(app);
-    let fullscreen = app
+    // A failed lookup is not "the Space is gone". Only a mask that is present
+    // and clear, or the exit notification, may start the hide.
+    let mask_clear = app
         .get_webview_window(MAIN_WINDOW)
-        .and_then(|window| window.is_fullscreen().ok())
-        .unwrap_or(false);
-    match fullscreen_hide_step(armed, fullscreen, quitting) {
-        FullscreenHide::Hide => {
-            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let _ = finish_background_hide(app, &window);
-            } else {
-                let mut inner = state.lock();
-                if inner.hide_after_fullscreen == generation {
-                    inner.hide_after_fullscreen = 0;
-                }
+        .and_then(|window| native_fullscreen_space(&window))
+        == Some(false);
+    fullscreen_hide_step(FullscreenExit {
+        armed,
+        quitting,
+        space_gone: exit_seen || (mask_clear && poll >= FULLSCREEN_HIDE_FALLBACK_POLLS),
+        started,
+    })
+}
+
+fn begin_fullscreen_hide_sequence(app: &AppHandle, generation: u64) -> bool {
+    let Some(state) = app.try_state::<LifecycleState>() else {
+        return false;
+    };
+    let mut inner = state.lock();
+    if inner.hide_after_fullscreen != generation
+        || inner.fullscreen_hide_started == generation
+        || crate::compose::is_quitting(app)
+    {
+        return false;
+    }
+    inner.fullscreen_hide_started = generation;
+    true
+}
+
+fn spawn_fullscreen_rehides(app: AppHandle, generation: u64) {
+    tauri::async_runtime::spawn(async move {
+        let mut elapsed = 0u64;
+        let last = FULLSCREEN_REHIDE_DELAYS_MS.len().saturating_sub(1);
+        for (index, at) in FULLSCREEN_REHIDE_DELAYS_MS.into_iter().enumerate() {
+            let wait = at.saturating_sub(elapsed);
+            if wait > 0 {
+                tokio::time::sleep(Duration::from_millis(wait)).await;
             }
-            FullscreenHide::Hide
-        }
-        FullscreenHide::Stop => {
-            // Only this generation may disarm itself. A newer wait, or a dock
-            // click that already cleared it, must be left alone.
-            let mut inner = state.lock();
-            if inner.hide_after_fullscreen == generation {
-                inner.hide_after_fullscreen = 0;
+            elapsed = at;
+            let finish = index == last;
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let handle = app.clone();
+            if app
+                .run_on_main_thread(move || {
+                    let still = handle.try_state::<LifecycleState>().is_some_and(|state| {
+                        state.lock().hide_after_fullscreen == generation
+                            && !crate::compose::is_quitting(&handle)
+                    });
+                    if !still {
+                        let _ = tx.send(false);
+                        return;
+                    }
+                    if let Some(window) = handle.get_webview_window(MAIN_WINDOW) {
+                        let _ = hide_main_for_background(&handle, &window, finish);
+                    } else if finish {
+                        if let Some(state) = handle.try_state::<LifecycleState>() {
+                            let mut inner = state.lock();
+                            if inner.hide_after_fullscreen == generation {
+                                inner.hide_after_fullscreen = 0;
+                                inner.fullscreen_exit_seen = 0;
+                                inner.fullscreen_hide_started = 0;
+                            }
+                        }
+                    }
+                    if finish {
+                        #[cfg(target_os = "macos")]
+                        clear_fullscreen_exit_observer();
+                    }
+                    let _ = tx.send(true);
+                })
+                .is_err()
+            {
+                return;
             }
-            FullscreenHide::Stop
+            if !matches!(rx.await, Ok(true)) {
+                return;
+            }
         }
-        FullscreenHide::Wait => FullscreenHide::Wait,
+    });
+}
+
+/// Dock, Finder, or another close click arrived before the window stayed
+/// hidden. Do not hide afterwards.
+pub(crate) fn cancel_fullscreen_background_hide(app: &AppHandle) {
+    if let Some(state) = app.try_state::<LifecycleState>() {
+        let mut inner = state.lock();
+        inner.hide_after_fullscreen = 0;
+        inner.fullscreen_exit_seen = 0;
+        inner.fullscreen_hide_started = 0;
+    }
+    #[cfg(target_os = "macos")]
+    clear_fullscreen_exit_observer();
+}
+
+fn note_fullscreen_exited(app: &AppHandle, generation: u64) {
+    let Some(state) = app.try_state::<LifecycleState>() else {
+        return;
+    };
+    let mut inner = state.lock();
+    if inner.hide_after_fullscreen == generation {
+        inner.fullscreen_exit_seen = generation;
     }
 }
 
-/// Dock, Finder, or another close click arrived before the fullscreen Space
-/// was gone. Do not hide afterwards.
-pub(crate) fn cancel_fullscreen_background_hide(app: &AppHandle) {
-    if let Some(state) = app.try_state::<LifecycleState>() {
-        state.lock().hide_after_fullscreen = 0;
+#[cfg(target_os = "macos")]
+fn register_fullscreen_exit_observer(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    generation: u64,
+) {
+    macos_fullscreen_exit::register(app, window, generation);
+}
+
+#[cfg(target_os = "macos")]
+fn clear_fullscreen_exit_observer() {
+    macos_fullscreen_exit::clear();
+}
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod macos_fullscreen_exit {
+    use std::cell::RefCell;
+    use std::ptr::NonNull;
+
+    use block2::RcBlock;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
+    use objc2_app_kit::NSWindowDidExitFullScreenNotification;
+    use objc2_foundation::{NSNotification, NSNotificationCenter};
+    use tauri::AppHandle;
+
+    use super::{begin_fullscreen_hide_sequence, note_fullscreen_exited, spawn_fullscreen_rehides};
+
+    thread_local! {
+        static OBSERVER: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>> =
+            const { RefCell::new(None) };
+    }
+
+    pub(super) fn clear() {
+        let Some(observer) = OBSERVER.with(|slot| slot.borrow_mut().take()) else {
+            return;
+        };
+        // SAFETY: the token came from `addObserverForName` on this thread, and
+        // the center still holds it until `removeObserver`. The pointer is the
+        // observer object itself.
+        unsafe {
+            let object = &*Retained::as_ptr(&observer).cast::<AnyObject>();
+            NSNotificationCenter::defaultCenter().removeObserver(object);
+        }
+    }
+
+    pub(super) fn register(app: &AppHandle, window: &tauri::WebviewWindow, generation: u64) {
+        clear();
+        let Ok(ptr) = window.ns_window() else {
+            return;
+        };
+        if ptr.is_null() {
+            return;
+        }
+        // SAFETY: main-thread NSWindow for this webview, valid while the
+        // window exists. The center copies the block and retains the token.
+        let ns_window: &objc2_app_kit::NSWindow = unsafe { &*ptr.cast() };
+        let app = app.clone();
+        let block = RcBlock::new(move |_notification: NonNull<NSNotification>| {
+            note_fullscreen_exited(&app, generation);
+            if begin_fullscreen_hide_sequence(&app, generation) {
+                spawn_fullscreen_rehides(app.clone(), generation);
+            }
+        });
+        let observer = unsafe {
+            NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                Some(NSWindowDidExitFullScreenNotification),
+                Some(ns_window.as_ref()),
+                None,
+                &block,
+            )
+        };
+        OBSERVER.with(|slot| *slot.borrow_mut() = Some(observer));
     }
 }
 
@@ -1087,23 +1365,51 @@ mod tests {
         assert_eq!(startup_visibility(true, true, true), Some(false));
     }
 
+    fn armed_exit() -> FullscreenExit {
+        FullscreenExit {
+            armed: true,
+            quitting: false,
+            space_gone: false,
+            started: false,
+        }
+    }
+
     #[test]
     fn fullscreen_background_hides_only_after_the_space_is_gone() {
+        // Tauri's fullscreen flag is already false here. Until AppKit says the
+        // Space is gone, hiding would be undone and the window would only
+        // leave fullscreen.
+        assert_eq!(fullscreen_hide_step(armed_exit()), FullscreenHide::Wait);
         assert_eq!(
-            fullscreen_hide_step(true, true, false),
-            FullscreenHide::Wait
-        );
-        assert_eq!(
-            fullscreen_hide_step(true, false, false),
+            fullscreen_hide_step(FullscreenExit {
+                space_gone: true,
+                ..armed_exit()
+            }),
             FullscreenHide::Hide
         );
-        // A dock click or a new close prompt disarms the wait.
+        // The hide sequence owns the generation. A later poll must not cancel it.
         assert_eq!(
-            fullscreen_hide_step(false, true, false),
+            fullscreen_hide_step(FullscreenExit {
+                space_gone: true,
+                started: true,
+                ..armed_exit()
+            }),
+            FullscreenHide::Busy
+        );
+        assert_eq!(
+            fullscreen_hide_step(FullscreenExit {
+                armed: false,
+                space_gone: true,
+                ..armed_exit()
+            }),
             FullscreenHide::Stop
         );
         assert_eq!(
-            fullscreen_hide_step(true, false, true),
+            fullscreen_hide_step(FullscreenExit {
+                quitting: true,
+                space_gone: true,
+                ..armed_exit()
+            }),
             FullscreenHide::Stop
         );
         assert!(!background_hides_after_fullscreen_exit(false));

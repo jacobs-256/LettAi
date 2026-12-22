@@ -263,16 +263,17 @@ pub(crate) fn plan_snooze_due_localized(
 }
 
 /// Whether and how to announce calendar events and to-dos that just became due.
+///
+/// These are alarms, not new-mail notices. The new-mail switch and the
+/// "only when LettAi is in the background" rule do not silence them. The
+/// banner uses the same sound as new mail. The repeating telephone ring
+/// belongs to the in-app reminder, not to this banner.
 pub(crate) fn plan_schedule_due_localized(
     due: &ScheduleDue,
     settings: &NotificationSettings,
-    window_in_front: bool,
     locale: SupportedLocale,
 ) -> Option<Shown> {
-    if !settings.enabled || due.count == 0 || due.items.is_empty() {
-        return None;
-    }
-    if window_in_front && !settings.when_focused {
+    if due.count == 0 || due.items.is_empty() {
         return None;
     }
     let tasks_only = due.items.iter().all(|item| item.kind == "task");
@@ -309,13 +310,68 @@ pub(crate) fn schedule_due(app: &AppHandle, due: ScheduleDue) {
         let Some((settings, locale)) = state.notification_settings() else {
             return;
         };
-        let Some(shown) =
-            plan_schedule_due_localized(&due, &settings, window_in_front(&app), locale)
-        else {
+        let Some(shown) = plan_schedule_due_localized(&due, &settings, locale) else {
             return;
         };
         show(&app, shown);
     });
+}
+
+/// While LettAi is quitting, ask the system to deliver reminders that are still
+/// ahead. The next launch cancels the ones that have not fired yet.
+pub(crate) fn hand_calendar_reminders_to_system(app: &AppHandle) {
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+    #[cfg(target_os = "macos")]
+    {
+        let Some(state) = app.try_state::<crate::state::DesktopState>() else {
+            return;
+        };
+        let Ok(core) = state.core() else {
+            return;
+        };
+        let Ok(directory) = state.data_dir() else {
+            return;
+        };
+        let Some((settings, locale)) = state.notification_settings() else {
+            return;
+        };
+        let Ok(upcoming) = core.upcoming_calendar_reminders() else {
+            return;
+        };
+        let play_sound = settings.sound != NotificationSound::None;
+        let mut scheduled = Vec::new();
+        for item in upcoming {
+            let due = ScheduleDue {
+                count: 1,
+                items: vec![schedule_due_item(
+                    item.id.clone(),
+                    item.title.clone(),
+                    item.kind.clone(),
+                )],
+            };
+            let Some(shown) = plan_schedule_due_localized(&due, &settings, locale) else {
+                continue;
+            };
+            if macos::schedule_later(
+                &item.id,
+                &shown.title,
+                &shown.body,
+                item.at_unix as f64,
+                play_sound,
+            ) {
+                scheduled.push(item);
+            }
+        }
+        let path = directory.join(lettai_core::QUIT_CALENDAR_REMINDER_FILE);
+        if scheduled.is_empty() {
+            let _ = std::fs::remove_file(&path);
+            return;
+        }
+        if let Ok(bytes) = serde_json::to_vec(&scheduled) {
+            let _ = std::fs::write(path, bytes);
+        }
+    }
 }
 
 pub(crate) fn snooze_due(app: &AppHandle, due: SnoozeDue, accounts: Arc<AccountNotifications>) {
@@ -337,6 +393,8 @@ pub(crate) fn snooze_due(app: &AppHandle, due: SnoozeDue, accounts: Arc<AccountN
 }
 
 pub(crate) fn setup(app: &AppHandle, accounts: Arc<AccountNotifications>) {
+    #[cfg(target_os = "macos")]
+    macos::cancel_scheduled_calendar();
     #[cfg(windows)]
     app.manage(OpenTargets::default());
     codes::setup(app, accounts);
@@ -349,15 +407,29 @@ pub(crate) fn show(app: &AppHandle, shown: Shown) {
         outbox_id: shown.outbox_id,
         calendar: shown.calendar,
     };
-    if present(
+    let presented = present(
         app,
         shown.title,
         shown.body,
         shown.system_sound,
         Some(target),
-    ) && let Some(sound) = shown.own_sound
-    {
+    );
+    if presented && let Some(sound) = shown.own_sound {
         sounds::play(sound);
+    }
+}
+
+fn schedule_due_item(id: String, title: String, kind: String) -> lettai_core::ScheduleDueItem {
+    lettai_core::ScheduleDueItem {
+        id,
+        title,
+        kind,
+        start_at: String::new(),
+        end_at: String::new(),
+        all_day: false,
+        location: None,
+        notes: None,
+        url: None,
     }
 }
 
@@ -530,6 +602,26 @@ pub(crate) fn send_result(
     });
 }
 
+/// A sample calendar reminder, including a sound while the window is in front.
+pub(crate) fn test_calendar(
+    app: &AppHandle,
+    settings: &NotificationSettings,
+    locale: SupportedLocale,
+) {
+    let due = ScheduleDue {
+        count: 1,
+        items: vec![schedule_due_item(
+            "calendar-reminder-test".into(),
+            "Test".into(),
+            "event".into(),
+        )],
+    };
+    let Some(shown) = plan_schedule_due_localized(&due, settings, locale) else {
+        return;
+    };
+    show(app, shown);
+}
+
 /// A sample notification under the current settings, ignoring whether the
 /// window is in front: the user is looking at the settings when asking.
 pub(crate) fn test(app: &AppHandle, settings: &NotificationSettings, locale: SupportedLocale) {
@@ -549,6 +641,16 @@ pub(crate) fn test(app: &AppHandle, settings: &NotificationSettings, locale: Sup
 /// Plays one of LettAi's own sounds, for choosing between them.
 pub(crate) fn preview(sound: NotificationSound) {
     sounds::play(sound);
+}
+
+/// Loops the telephone ring until [`stop_calendar_alarm`].
+pub(crate) fn start_calendar_alarm() {
+    sounds::start_alarm();
+}
+
+/// Stops the telephone ring started for the in-app calendar reminder.
+pub(crate) fn stop_calendar_alarm() {
+    sounds::stop_alarm();
 }
 
 fn skip_false(value: &bool) -> bool {
@@ -851,30 +953,40 @@ mod tests {
     fn a_calendar_reminder_opens_the_calendar_and_hides_the_title_without_preview() {
         let due = lettai_core::ScheduleDue {
             count: 1,
-            items: vec![lettai_core::ScheduleDueItem {
-                id: "e1".into(),
-                title: "周会".into(),
-                kind: "event".into(),
-            }],
+            items: vec![schedule_due_item(
+                "e1".into(),
+                "周会".into(),
+                "event".into(),
+            )],
         };
         let shown = plan_schedule_due_localized(
             &due,
             &NotificationSettings::default(),
-            false,
             SupportedLocale::ZhCn,
         )
         .unwrap();
         assert!(shown.calendar);
         assert_eq!(shown.title, "日程提醒");
         assert_eq!(shown.body, "周会");
+        assert!(shown.system_sound.is_some());
+        assert!(shown.own_sound.is_none());
         let private = NotificationSettings {
             show_preview: false,
+            enabled: false,
+            when_focused: false,
             ..NotificationSettings::default()
         };
-        let hidden =
-            plan_schedule_due_localized(&due, &private, false, SupportedLocale::ZhCn).unwrap();
+        let hidden = plan_schedule_due_localized(&due, &private, SupportedLocale::ZhCn).unwrap();
         assert!(!hidden.body.contains("周会"));
-        assert!(plan_schedule_due_localized(&due, &private, true, SupportedLocale::ZhCn).is_none());
+        assert!(hidden.system_sound.is_some());
+        assert!(hidden.own_sound.is_none());
+        let quiet = NotificationSettings {
+            sound: NotificationSound::None,
+            ..NotificationSettings::default()
+        };
+        let silent = plan_schedule_due_localized(&due, &quiet, SupportedLocale::ZhCn).unwrap();
+        assert!(silent.system_sound.is_none());
+        assert!(silent.own_sound.is_none());
     }
 
     fn change(state: OutboxState) -> OutboxChanged {

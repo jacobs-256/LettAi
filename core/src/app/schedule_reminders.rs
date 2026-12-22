@@ -4,6 +4,7 @@
 //! Each item is announced once. A new start time clears the stamp. Anything
 //! more than twelve hours late is stamped without a notice.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -15,11 +16,47 @@ use tokio::sync::Notify;
 use crate::AppError;
 use crate::accounts::{AccountService, lock_service};
 use crate::events::{CoreEvent, Events, ScheduleDue, ScheduleDueItem};
-use crate::schedules::classify_reminders;
+use crate::schedules::{QuitCalendarReminder, classify_reminders, handoff_reminders};
 
 /// Poll ceiling so sleep, wake, or a clock change is noticed even if nothing
 /// asks the worker to look again.
 const MAX_SLEEP: Duration = Duration::from_secs(60);
+
+/// Marks reminders the system was asked to deliver while LettAi was quit, once
+/// their time has passed. Future ones stay unreminded: the desktop cancels the
+/// system copies and this worker announces them.
+pub(super) fn reconcile_quit_file(directory: &Path, storage: &crate::storage::Storage) {
+    let path = directory.join(crate::schedules::QUIT_CALENDAR_REMINDER_FILE);
+    let Ok(bytes) = std::fs::read(&path) else {
+        return;
+    };
+    let _ = std::fs::remove_file(&path);
+    let Ok(items) = serde_json::from_slice::<Vec<QuitCalendarReminder>>(&bytes) else {
+        return;
+    };
+    let now = Utc::now();
+    let ids = items
+        .into_iter()
+        .filter_map(|item| {
+            let at = DateTime::parse_from_rfc3339(&item.at)
+                .ok()?
+                .with_timezone(&Utc);
+            (at <= now).then_some(item.id)
+        })
+        .collect::<Vec<_>>();
+    if ids.is_empty() {
+        return;
+    }
+    let stamp = now.to_rfc3339_opts(SecondsFormat::Millis, true);
+    let _ = storage.mark_schedule_reminded(&ids, &stamp);
+}
+
+pub(super) fn upcoming_for_quit(
+    storage: &crate::storage::Storage,
+) -> Result<Vec<QuitCalendarReminder>, AppError> {
+    let rows = storage.unreminded_visible_events()?;
+    Ok(handoff_reminders(&rows, Utc::now()))
+}
 
 pub(super) struct ScheduleReminderManager {
     notify: Arc<Notify>,
@@ -106,6 +143,12 @@ async fn wake_and_next(service: Arc<Mutex<AccountService>>, events: Events) -> O
                     id: item.id,
                     title: item.title,
                     kind: item.kind,
+                    start_at: item.start_at,
+                    end_at: item.end_at,
+                    all_day: item.all_day,
+                    location: item.location,
+                    notes: item.notes,
+                    url: item.url,
                 })
                 .collect();
             let next = classified

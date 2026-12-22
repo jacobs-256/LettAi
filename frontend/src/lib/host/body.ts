@@ -50,3 +50,27 @@ export function bodyDocumentUrl(
   if (options.bilingualStyle) url.searchParams.set('bilingual', options.bilingualStyle)
   return url.href
 }
+
+/**
+ * Isolated frame for one attachment. HTML and text are scriptless. PDF asks
+ * the frame for `allow-scripts` only so the in-app viewer can draw pages. The
+ * token is the first query on desktop, matching the body protocol parser.
+ */
+export function attachmentPreviewUrl(
+  emailId: string,
+  attachmentId: string,
+  documentToken: string,
+  options: { dark: boolean },
+): string {
+  if (currentHost() === 'browser') {
+    const base = getActiveWebBodyOrigin() ?? window.location.origin
+    const url = new URL(`${base}/body/${encodeURIComponent(emailId)}/${encodeURIComponent(documentToken)}/attachment/${encodeURIComponent(attachmentId)}`)
+    if (options.dark) url.searchParams.set('scheme', 'dark')
+    return url.href
+  }
+  const url = new URL(convertFileSrc('', 'lettai-body'))
+  url.pathname = `/attachment/${encodeURIComponent(emailId)}/${encodeURIComponent(attachmentId)}`
+  url.searchParams.set('token', documentToken)
+  if (options.dark) url.searchParams.set('scheme', 'dark')
+  return url.href
+}

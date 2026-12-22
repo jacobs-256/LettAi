@@ -22,12 +22,54 @@ use super::{CodeAction, CodeActionHandler, CodeNotification, CodeNotificationKin
 #[allow(unsafe_code)]
 unsafe extern "C" {
     safe fn lettai_notifications_show_when_foreground() -> bool;
+    safe fn lettai_schedule_user_notification(
+        identifier: *const std::ffi::c_char,
+        title: *const std::ffi::c_char,
+        body: *const std::ffi::c_char,
+        delivery_unix: f64,
+        play_sound: bool,
+    ) -> bool;
+    safe fn lettai_cancel_scheduled_calendar_notifications();
 }
 
 /// Idempotent. A `false` return means the delegate class could not be found,
 /// which leaves macOS's ordinary behavior (no banner while LettAi is in front).
 fn enable_foreground_presentation() -> bool {
     lettai_notifications_show_when_foreground()
+}
+
+/// Asks Notification Center to deliver one calendar reminder after a quit.
+/// The identifier is `lettai-cal-` plus the event id, which the next launch removes.
+pub(super) fn schedule_later(
+    id: &str,
+    title: &str,
+    body: &str,
+    delivery_unix: f64,
+    play_sound: bool,
+) -> bool {
+    let identifier = format!("lettai-cal-{id}");
+    let Ok(identifier) = std::ffi::CString::new(identifier) else {
+        return false;
+    };
+    let Ok(title) = std::ffi::CString::new(title) else {
+        return false;
+    };
+    let Ok(body) = std::ffi::CString::new(body) else {
+        return false;
+    };
+    lettai_schedule_user_notification(
+        identifier.as_ptr(),
+        title.as_ptr(),
+        body.as_ptr(),
+        delivery_unix,
+        play_sound,
+    )
+}
+
+/// Drops calendar reminders scheduled by the previous quit. Delivered banners
+/// stay in Notification Center.
+pub(super) fn cancel_scheduled_calendar() {
+    lettai_cancel_scheduled_calendar_notifications();
 }
 
 /// The ordinary notification tap handler must ignore notifications with this

@@ -14,8 +14,9 @@ import { clientFailure, type AttachmentSaveOutcome, type ClientFailure, type Let
 import { cn } from '@/lib/utils'
 import { useSettings } from '@/features/settings/settings-queries'
 import { formatSize } from './format'
-import { classifyAttachmentVisual, isPreviewableImageAttachment, middleTruncateFilename } from './attachment-format'
-import { ImageLightbox, type LightboxImageItem } from './image-lightbox'
+import { classifyAttachmentVisual, documentPreviewKind, isPreviewableImageAttachment, middleTruncateFilename } from './attachment-format'
+import { AttachmentPreviewDialog } from './attachment-preview'
+import type { LightboxImageItem } from './image-lightbox'
 import { useBodyDownloadPercent } from './use-body-download-progress'
 
 type SaveState =
@@ -113,16 +114,12 @@ function useAttachmentListActions({
   }, [client.attachmentImagePreview, listed, saveOne])
 
   const [save, setSave] = useSaveState()
-  const [previewIndex, setPreviewIndex] = useState<number | null>(null)
+  const [previewAttachment, setPreviewAttachment] = useState<AttachmentSummary | null>(null)
+  const documentsEnabled = !saveOne && Boolean(client.prepareAttachmentPreview)
 
-  const loadAttachmentImage = useCallback(async (item: PreviewAttachmentItem) => {
-    if (!client.attachmentImagePreview) throw new Error('unavailable')
-    return client.attachmentImagePreview(emailId, item.attachment.id)
-  }, [client, emailId])
-
-  const saveFromLightbox = useCallback(async (item: PreviewAttachmentItem) => {
+  const savePreviewed = useCallback(async (file: AttachmentSummary) => {
     try {
-      const outcome = await client.saveAttachment(emailId, item.attachment.id)
+      const outcome = await client.saveAttachment(emailId, file.id)
       setSave(toSavedState(outcome))
     } catch (error) {
       setSave({ kind: 'failed', failure: clientFailure(error) })
@@ -145,9 +142,10 @@ function useAttachmentListActions({
       setSave({ kind: 'failed', failure: clientFailure(error) })
     })
   }
-  const openPreview = (attachmentId: string) => {
-    const idx = previewableImages.findIndex((item) => item.id === attachmentId)
-    if (idx >= 0) setPreviewIndex(idx)
+  const openPreview = (attachment: AttachmentSummary) => {
+    if (saveOne) return
+    const image = Boolean(client.attachmentImagePreview) && isPreviewableImageAttachment(attachment)
+    if (image || (documentsEnabled && documentPreviewKind(attachment))) setPreviewAttachment(attachment)
   }
   const saveStored: SaveOneAttachment = (file, options) => options?.prompt
     ? client.saveAttachment(emailId, file.id, { prompt: true })
@@ -158,10 +156,10 @@ function useAttachmentListActions({
     listed,
     previewableImages,
     save,
-    previewIndex,
-    setPreviewIndex,
-    loadAttachmentImage,
-    saveFromLightbox,
+    previewAttachment,
+    setPreviewAttachment,
+    documentsEnabled,
+    savePreviewed,
     pack,
     reveal,
     openPreview,
@@ -188,10 +186,10 @@ export function AttachmentList({ client, emailId, attachments, mode = 'full', cl
     listed,
     previewableImages,
     save,
-    previewIndex,
-    setPreviewIndex,
-    loadAttachmentImage,
-    saveFromLightbox,
+    previewAttachment,
+    setPreviewAttachment,
+    documentsEnabled,
+    savePreviewed,
     pack,
     reveal,
     openPreview,
@@ -202,7 +200,7 @@ export function AttachmentList({ client, emailId, attachments, mode = 'full', cl
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const packPercent = useBodyDownloadPercent(client, emailId, save.kind === 'saving')
-  const previewPercent = useBodyDownloadPercent(client, emailId, previewIndex !== null)
+  const previewPercent = useBodyDownloadPercent(client, emailId, previewAttachment !== null)
 
   if (listed.length === 0) return null
 
@@ -210,6 +208,7 @@ export function AttachmentList({ client, emailId, attachments, mode = 'full', cl
     <ul className="flex flex-wrap gap-2">
       {listed.map((attachment) => {
         const canPreview = previewableImages.some((item) => item.id === attachment.id)
+          || (documentsEnabled && documentPreviewKind(attachment) !== null)
         return (
           <AttachmentItem
             key={attachment.id}
@@ -218,7 +217,7 @@ export function AttachmentList({ client, emailId, attachments, mode = 'full', cl
             attachment={attachment}
             directSave={directSave}
             save={saveOne ?? saveStored}
-            onPreview={canPreview ? () => openPreview(attachment.id) : undefined}
+            onPreview={canPreview ? () => openPreview(attachment) : undefined}
           />
         )
       })}
@@ -275,16 +274,18 @@ export function AttachmentList({ client, emailId, attachments, mode = 'full', cl
       {save.kind === 'failed' && <span role="alert" className="text-xs text-destructive">{errorText(save.failure)}</span>}
       {save.kind === 'saved' && <SavedStatus state={save} onReveal={reveal} />}
       {save.kind === 'started' && <DownloadStarted />}
-      {previewableImages.length > 0 && (
+      {previewAttachment && (
         <FailureBoundary area="readingPane" onFailure={reportFailureTo(client)} resetKey={emailId}>
-          <ImageLightbox
-            open={previewIndex !== null}
-            onOpenChange={(next) => { if (!next) setPreviewIndex(null) }}
-            items={previewableImages}
-            initialIndex={previewIndex ?? 0}
-            loadBytes={loadAttachmentImage}
-            onSaveItem={saveFromLightbox}
+          <AttachmentPreviewDialog
+            open
+            onOpenChange={(next) => { if (!next) setPreviewAttachment(null) }}
+            client={client}
+            emailId={emailId}
+            attachment={previewAttachment}
+            attachments={listed}
+            onSelect={setPreviewAttachment}
             loadingPercent={previewPercent}
+            onSave={() => { void savePreviewed(previewAttachment) }}
           />
         </FailureBoundary>
       )}
@@ -315,10 +316,10 @@ export function HeaderAttachmentButton({
     listed,
     previewableImages,
     save,
-    previewIndex,
-    setPreviewIndex,
-    loadAttachmentImage,
-    saveFromLightbox,
+    previewAttachment,
+    setPreviewAttachment,
+    documentsEnabled,
+    savePreviewed,
     pack,
     reveal,
     openPreview,
@@ -326,7 +327,7 @@ export function HeaderAttachmentButton({
   } = useAttachmentListActions({ client, emailId, attachments, saveOne })
   const [open, setOpen] = useState(false)
   const packPercent = useBodyDownloadPercent(client, emailId, save.kind === 'saving')
-  const previewPercent = useBodyDownloadPercent(client, emailId, previewIndex !== null)
+  const previewPercent = useBodyDownloadPercent(client, emailId, previewAttachment !== null)
 
   if (listed.length === 0) return null
 
@@ -383,6 +384,7 @@ export function HeaderAttachmentButton({
           <ul className="flex max-h-72 flex-col gap-1.5 overflow-y-auto">
             {listed.map((attachment) => {
               const canPreview = previewableImages.some((item) => item.id === attachment.id)
+                || (documentsEnabled && documentPreviewKind(attachment) !== null)
               return (
                 <AttachmentItem
                   key={attachment.id}
@@ -394,7 +396,7 @@ export function HeaderAttachmentButton({
                   fullWidth
                   onPreview={canPreview ? () => {
                     setOpen(false)
-                    openPreview(attachment.id)
+                    openPreview(attachment)
                   } : undefined}
                 />
               )
@@ -405,16 +407,18 @@ export function HeaderAttachmentButton({
           {save.kind === 'started' && <DownloadStarted className="px-0.5" />}
         </PopoverContent>
       </Popover>
-      {previewableImages.length > 0 && (
+      {previewAttachment && (
         <FailureBoundary area="readingPane" onFailure={reportFailureTo(client)} resetKey={emailId}>
-          <ImageLightbox
-            open={previewIndex !== null}
-            onOpenChange={(next) => { if (!next) setPreviewIndex(null) }}
-            items={previewableImages}
-            initialIndex={previewIndex ?? 0}
-            loadBytes={loadAttachmentImage}
-            onSaveItem={saveFromLightbox}
+          <AttachmentPreviewDialog
+            open
+            onOpenChange={(next) => { if (!next) setPreviewAttachment(null) }}
+            client={client}
+            emailId={emailId}
+            attachment={previewAttachment}
+            attachments={listed}
+            onSelect={setPreviewAttachment}
             loadingPercent={previewPercent}
+            onSave={() => { void savePreviewed(previewAttachment) }}
           />
         </FailureBoundary>
       )}
@@ -491,8 +495,8 @@ function AttachmentItem({ client, emailId, attachment, directSave, save: saveFil
             <button
               type="button"
               onClick={onPreview}
-              aria-label={t('mail:imagePreviewTitle')}
-              title={t('mail:imagePreviewTitle')}
+              aria-label={t('mail:previewFile')}
+              title={t('mail:previewFile')}
               className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-hidden transition-colors hover:bg-background/80 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <HugeiconsIcon icon={ViewIcon} className="size-3.5" />

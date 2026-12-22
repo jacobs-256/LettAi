@@ -10,6 +10,7 @@ Click **Compose** at the top of the sidebar — or click Reply, Reply all or For
 - New messages open in a separate compose window by default so you can look at other mail while writing.
 - Prefer to write inside the main window? Choose **Main window** under **Settings → Sending → Open composer in**.
 - Hold `Shift` while clicking **Compose** or a reply button to use the other option just once.
+- **Include the original when replying**: on by default. Turn it off under **Settings → Sending → Replies**. New replies and reply-all messages still fill in the recipients and subject and stay in the same conversation, but they no longer include the original text. Forwarding always includes it. When the original is included, pictures in that message come along; ordinary attachments do not. Drafts you already started are left as they are.
 
 ## Recipients, attachments and drafts
 

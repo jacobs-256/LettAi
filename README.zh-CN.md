@@ -103,11 +103,12 @@ Gmail · iCloud 邮箱 · Outlook · Microsoft 365 · Exchange（自建服务器
 | 平台 | 文件 |
 | --- | --- |
 | macOS（Apple 芯片） | `LettAi_<版本>_macos-arm64.dmg` |
+| macOS（Intel） | `LettAi_<版本>_macos-x64.dmg` |
 | Windows（x64） | `LettAi_<版本>_windows-x64-setup.exe` |
 
-当前版本只发布这两份安装包。Intel Mac、Windows ARM 和 Linux 暂不提供。
+当前版本发布这三份安装包。Windows ARM 和 Linux 暂不提供。
 
-macOS 安装包已使用 Developer ID 签名并公证，下载后可以直接打开。Windows 安装包尚未做代码签名，系统可能拦截首次启动，各版本发布说明里的安装说明介绍了打开方法。这两份安装包都可以在应用内自动更新。
+macOS 安装包已使用 Developer ID 签名并公证，下载后可以直接打开。Windows 安装包尚未做代码签名，系统可能拦截首次启动，各版本发布说明里的安装说明介绍了打开方法。这三份安装包都可以在应用内自动更新。
 
 ### Homebrew（macOS）
 

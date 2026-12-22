@@ -267,6 +267,26 @@ pub(crate) fn stamp(time: DateTime<Utc>) -> String {
 /// done without a notice, so opening LettAi does not replay a backlog.
 pub(crate) const REMINDER_GRACE: Duration = Duration::hours(12);
 
+/// Written when LettAi quits after handing upcoming reminders to the system.
+/// The next launch marks the ones whose time has passed, so they are not announced again.
+pub const QUIT_CALENDAR_REMINDER_FILE: &str = "calendar-reminder-schedule.json";
+/// How far ahead a quit may ask the system to keep reminding.
+pub(crate) const QUIT_REMINDER_HORIZON: Duration = Duration::days(7);
+pub(crate) const QUIT_REMINDER_LIMIT: usize = 32;
+
+/// One reminder the operating system can deliver after LettAi has quit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuitCalendarReminder {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    /// RFC3339 instant. The next launch compares this with the clock.
+    pub at: String,
+    /// Unix seconds, for the system notification's delivery date.
+    pub at_unix: i64,
+}
+
 /// One stored entry the reminder worker may announce.
 pub(crate) struct ReminderCandidate {
     pub id: String,
@@ -274,6 +294,10 @@ pub(crate) struct ReminderCandidate {
     pub kind: String,
     pub all_day: bool,
     pub start_at: String,
+    pub end_at: String,
+    pub location: Option<String>,
+    pub notes: Option<String>,
+    pub url: Option<String>,
 }
 
 /// An entry whose reminder time has arrived and is still inside the grace window.
@@ -281,6 +305,12 @@ pub(crate) struct DueReminder {
     pub id: String,
     pub title: String,
     pub kind: String,
+    pub start_at: String,
+    pub end_at: String,
+    pub all_day: bool,
+    pub location: Option<String>,
+    pub notes: Option<String>,
+    pub url: Option<String>,
 }
 
 pub(crate) struct ClassifiedReminders {
@@ -338,9 +368,45 @@ pub(crate) fn classify_reminders(
             id: row.id.clone(),
             title: row.title.clone(),
             kind: row.kind.clone(),
+            start_at: row.start_at.clone(),
+            end_at: row.end_at.clone(),
+            all_day: row.all_day,
+            location: row.location.clone(),
+            notes: row.notes.clone(),
+            url: row.url.clone(),
         });
     }
     ClassifiedReminders { due, silence, next }
+}
+
+/// Future reminders to hand to the system when LettAi quits. Past and far-future
+/// items stay with the in-app worker.
+pub(crate) fn handoff_reminders(
+    rows: &[ReminderCandidate],
+    now: DateTime<Utc>,
+) -> Vec<QuitCalendarReminder> {
+    let mut upcoming = Vec::new();
+    for row in rows {
+        let Some(at) = reminder_instant(row.all_day, &row.start_at) else {
+            continue;
+        };
+        if at <= now || at > now + QUIT_REMINDER_HORIZON {
+            continue;
+        }
+        upcoming.push((at, row));
+    }
+    upcoming.sort_by_key(|(at, _)| *at);
+    upcoming.truncate(QUIT_REMINDER_LIMIT);
+    upcoming
+        .into_iter()
+        .map(|(at, row)| QuitCalendarReminder {
+            id: row.id.clone(),
+            title: row.title.clone(),
+            kind: row.kind.clone(),
+            at: at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            at_unix: at.timestamp(),
+        })
+        .collect()
 }
 
 /// Turns one parsed feed event into stored UTC bounds. All-day dates use local midnights.
@@ -612,6 +678,10 @@ mod tests {
             kind: "event".to_owned(),
             all_day,
             start_at: start_at.to_owned(),
+            end_at: start_at.to_owned(),
+            location: None,
+            notes: None,
+            url: None,
         }
     }
 
@@ -656,5 +726,26 @@ mod tests {
         assert_eq!(before.next, Some(morning));
         let after = classify_reminders(&[row("day", true, start)], morning + Duration::minutes(1));
         assert_eq!(after.due.len(), 1);
+    }
+
+    #[test]
+    fn quitting_hands_off_only_the_next_week() {
+        let now = DateTime::parse_from_rfc3339("2026-06-15T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let soon = (now + Duration::hours(2)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let later = (now + Duration::days(8)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let past = (now - Duration::hours(1)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let handed = handoff_reminders(
+            &[
+                row("past", false, &past),
+                row("soon", false, &soon),
+                row("later", false, &later),
+            ],
+            now,
+        );
+        assert_eq!(handed.len(), 1);
+        assert_eq!(handed[0].id, "soon");
+        assert_eq!(handed[0].at_unix, (now + Duration::hours(2)).timestamp());
     }
 }

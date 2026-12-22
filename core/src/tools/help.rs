@@ -67,14 +67,17 @@ const NOTES: &[(&str, &str)] = &[
     (
         "draft_create",
         "Creates a new draft. Use draft_reply for anything that answers or forwards an existing mail: it keeps \
-         the thread, quote, recipients and attachments.",
+         the thread and recipients, quotes the original unless that setting is off, and carries pictures in \
+         the text but not the original's file attachments.",
     ),
     (
         "draft_reply",
-        "mode reply, replyAll or forward. LettAi fills recipients, subject and quote; bodyHtml is the user's own \
-         text above the quote. A forward carries the original's files and the pictures in its text, and starts \
-         with no recipients: set them with draft_update on the returned draftId and revision. quoteTruncated \
-         means the original was longer than a quote may be, so its end is missing; tell the user.",
+        "mode reply, replyAll or forward. LettAi fills recipients and subject, and quotes the original unless \
+         compose.quoteOriginal is off (on by default; pictures in the original come along, file attachments do \
+         not; a forward always quotes and carries both). bodyHtml is only the user's own \
+         text, above the quote when there is one. A forward carries the original's files and the pictures in its \
+         text, and starts with no recipients: set them with draft_update on the returned draftId and revision. \
+         quoteTruncated means the original was longer than a quote may be, so its end is missing; tell the user.",
     ),
     (
         "mail_archive",

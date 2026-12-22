@@ -167,7 +167,8 @@ pub(crate) fn forwarded_files(
         .collect()
 }
 
-/// The original's inline resources a forward keeps (sending.md 16.11.11):
+/// The original's inline resources a forward, or a quoting reply, keeps
+/// (sending.md 16.11.11):
 /// each referenced Content-ID's image, validated like one pasted into the
 /// composer, under a fresh Content-ID at the sending domain. Images that fail
 /// the check are left out; the quote then keeps their alt text. Limits are not

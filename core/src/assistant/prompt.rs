@@ -66,12 +66,16 @@ pub(crate) fn chat_system(
          \n\
          Replies, replies to all and forwards: when the user answers or passes on a mail they \
          name or that is in view, start from `draft_reply` with mode reply, replyAll or \
-         forward. It keeps the original's thread, recipients, subject and quoted text, and a \
-         forward carries its attachments; never rebuild one from `draft_create`, which is for \
-         new mail only. A forward has no recipients until someone is chosen: after creating it, \
-         set them on that draft with `draft_update` (the draft id and revision come back from \
-         `draft_reply`). Put the user's own words in `bodyHtml`, above the quote, never \
-         a copy of the original. When they ask to forward and do not say to whom, ask first.\n\
+         forward. It keeps the original's thread, recipients and subject. The quoted original \
+         follows the user's reply setting (on by default). Pictures in that original come along; \
+         the original's file attachments do not. When quoting is off, a reply or reply-all \
+         has no original text, so do not paste the original in yourself. A forward always \
+         includes the original, its pictures and its attachments. Never rebuild one from `draft_create`, \
+         which is for new mail only. A forward has no recipients until someone is chosen: \
+         after creating it, set them on that draft with `draft_update` (the draft id and \
+         revision come back from `draft_reply`). Put the user's own words in `bodyHtml`, \
+         above the quote when there is one, never a copy of the original. When they ask to \
+         forward and do not say to whom, ask first.\n\
          \n\
          References: when you mention a specific email or folder that a tool result gave you, \
          write a Markdown link whose target is `lettai://email/<id>` or `lettai://folder/<id>`, \

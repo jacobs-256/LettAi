@@ -102,6 +102,34 @@ impl LettaiCore {
         .map_err(|_| AppError::new(ErrorCode::Internal))?
     }
 
+    /// A passive in-app preview of one listed attachment. HTML is sanitized,
+    /// plain text is returned for the host to escape, and PDF bytes are returned
+    /// only after a header check. Images stay on [`Self::attachment_image_preview`].
+    /// A panic in the sanitizer becomes `unsupported` and does not fail the reader.
+    pub async fn attachment_preview(
+        &self,
+        email_id: String,
+        attachment_id: String,
+    ) -> Result<render::PreparedAttachmentPreview, AppError> {
+        let core = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let file = core.attachment_content_blocking(&email_id, &attachment_id)?;
+            crate::diagnostics::addon(
+                || {
+                    render::prepare_attachment_preview(
+                        &file.bytes,
+                        &file.info.file_name,
+                        &file.info.mime_type,
+                    )
+                    .map_err(|_| AppError::new(ErrorCode::Unsupported))
+                },
+                || Err(AppError::new(ErrorCode::Unsupported)),
+            )
+        })
+        .await
+        .map_err(|_| AppError::new(ErrorCode::Internal))?
+    }
+
     /// Build the selected entries from one checked, size-limited local MIME snapshot.
     pub async fn attachment_archive(
         &self,
@@ -251,5 +279,41 @@ mod tests {
             .err()
             .expect("disguised svg rejected");
         assert_eq!(err.code, ErrorCode::NotFound);
+    }
+
+    #[tokio::test]
+    async fn attachment_preview_reads_the_listed_part_and_refuses_a_foreign_id() {
+        let dir = TempDir::new().unwrap();
+        let raw = "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=mix\r\n\r\n\
+             --mix\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhello\r\n\
+             --mix\r\nContent-Type: text/html; charset=utf-8\r\n\
+             Content-Disposition: attachment; filename=\"list.html\"\r\n\r\n\
+             <p>卡点清单</p><script>alert(1)</script>\r\n\
+             --mix--\r\n";
+        let (core, ids) = LettaiCore::body_test_fixture(
+            dir.path(),
+            tokio::runtime::Handle::current(),
+            &[raw.as_bytes()],
+        )
+        .unwrap();
+        let detail = core.get_email(&ids[0]).unwrap();
+        let file = detail
+            .attachments
+            .iter()
+            .find(|item| item.filename == "list.html")
+            .expect("html attachment");
+        let preview = core
+            .attachment_preview(ids[0].clone(), file.id.clone())
+            .await
+            .expect("html preview");
+        let document = preview.html_document(false).unwrap();
+        assert!(document.contains("卡点清单"));
+        assert!(!document.to_ascii_lowercase().contains("<script"));
+        let foreign = core
+            .attachment_preview(ids[0].clone(), format!("{}:99", ids[0]))
+            .await
+            .err()
+            .expect("missing part");
+        assert_eq!(foreign.code, ErrorCode::NotFound);
     }
 }

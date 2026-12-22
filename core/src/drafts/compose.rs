@@ -230,6 +230,9 @@ fn add_recipients(
 ///
 /// `offset` is the time zone the quoted date is shown in. Forwards do not
 /// carry `In-Reply-To` / `References`: a forward starts a new conversation.
+/// `quote_original` includes the attribution and the original under a reply
+/// or reply-all. Forwarding always includes the original and ignores it.
+/// Recipients, the `Re:` subject and the thread headers stay either way.
 pub(crate) fn compose(
     source: &EmailDetail,
     original: &str,
@@ -238,6 +241,7 @@ pub(crate) fn compose(
     headers: &SourceHeaders,
     offset: FixedOffset,
     locale: crate::SupportedLocale,
+    quote_original: bool,
 ) -> Composed {
     let summary = &source.summary;
     let date = format_date(&summary.received_at, offset);
@@ -275,10 +279,16 @@ pub(crate) fn compose(
             add_recipients(&mut to, &mut taken, own_addresses, &source.to);
             add_recipients(&mut to, &mut taken, own_addresses, &headers.to);
         }
-        format!(
-            "{}<blockquote>{original}</blockquote>",
-            plain_text_to_html(&locale.reply_intro(&date, &sender))
-        )
+        if quote_original {
+            format!(
+                "{}<blockquote>{original}</blockquote>",
+                plain_text_to_html(&locale.reply_intro(&date, &sender))
+            )
+        } else {
+            // The blank line the cursor starts in, without the attribution
+            // or the original. Other mail apps leave a reply the same way.
+            "<p></p>".to_owned()
+        }
     };
 
     let (in_reply_to, references) = match (&headers.message_id, kind) {

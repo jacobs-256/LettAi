@@ -201,6 +201,7 @@ fn span(bytes: usize, duration_ms: u64, text_at: usize) -> crate::ai::reasoning:
         duration_ms,
         text_at,
         tools_before: 0,
+        inline: None,
     }
 }
 

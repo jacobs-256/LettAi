@@ -476,7 +476,7 @@ impl Storage {
         let mut statement = self
             .db
             .prepare(
-                "SELECT e.id, e.title, e.kind, e.all_day, e.start_at FROM calendar_events e JOIN calendar_sources s ON s.id = e.source_id WHERE s.visible != 0 AND e.reminded_at IS NULL",
+                "SELECT e.id, e.title, e.kind, e.all_day, e.start_at, e.end_at, e.location, e.notes, e.url FROM calendar_events e JOIN calendar_sources s ON s.id = e.source_id WHERE s.visible != 0 AND e.reminded_at IS NULL",
             )
             .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;
         let rows = statement
@@ -487,6 +487,10 @@ impl Storage {
                     kind: row.get(2)?,
                     all_day: row.get::<_, i64>(3)? != 0,
                     start_at: row.get(4)?,
+                    end_at: row.get(5)?,
+                    location: row.get(6)?,
+                    notes: row.get(7)?,
+                    url: row.get(8)?,
                 })
             })
             .map_err(|_| AppError::new(ErrorCode::StorageIncompatible))?;

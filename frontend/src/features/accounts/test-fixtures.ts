@@ -65,7 +65,7 @@ export function exampleSyncState(overrides: Partial<AccountSyncState> = {}): Acc
 }
 
 export function testClient(rows: Account[] = [], startup: StartupStatus = { state: 'ready', revision: 1 }) {
-  let preferences: import('@/generated/accounts').AppSettings = { profiles: { profiles: [], activeProfileId: null, shortcutSlots: [] }, general: { language: 'zh-CN', autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: DEFAULT_APPEARANCE, security: { remoteImages: 'ask', senderAvatars: false, trustedImageSenders: [], trustedImageDomains: [] }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window' }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: 'off', senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false }, autoTag: false, periodDigest: { enabled: false, cadence: 'daily' as const, time: '08:00' } }, translation: { provider: null, microsoftRegion: '', route: { kind: 'inherit' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } }
+  let preferences: import('@/generated/accounts').AppSettings = { profiles: { profiles: [], activeProfileId: null, shortcutSlots: [] }, general: { language: 'zh-CN', autoUpdate: true, updateSource: 'github', closeBehavior: 'ask', releaseUiInBackground: false, showMenuBarIcon: true, hideDockInBackground: false, silentStart: false, singleKeyShortcuts: true, startupView: 'inbox', downloadDirectory: null, askDownloadLocation: true }, network: { route: { kind: 'system' } }, mail: DEFAULT_MAIL_SETTINGS, appearance: DEFAULT_APPEARANCE, security: { remoteImages: 'ask', senderAvatars: false, trustedImageSenders: [], trustedImageDomains: [] }, layout: DEFAULT_LAYOUT, notifications: DEFAULT_NOTIFICATIONS, badge: DEFAULT_BADGE, now: DEFAULT_NOW, compose: { defaultAccountId: '', undoSendSeconds: 0, openMode: 'window', quoteOriginal: true }, mcp: { enabled: false, allowTrash: false }, assistant: { enabled: true, model: null, consented: null, excludedAccounts: [], organize: 'direct' as const, aiDrafts: 'direct' as const, send: 'confirm' as const, instructions: '', saveHistory: true, readHtml: false, summary: { auto: 'off', senders: [], style: 'brief' as const, language: { mode: 'interface' as const }, collapsed: false }, actionItems: { autoExtract: false, promptDismissed: false }, autoTag: false, periodDigest: { enabled: false, cadence: 'daily' as const, time: '08:00' } }, translation: { provider: null, microsoftRegion: '', route: { kind: 'inherit' }, targetLanguage: 'auto', suggest: true, neverSuggest: [], alwaysTranslate: [], includeQuotes: false, comparisonLayout: 'inline', comparisonStyle: 'quote', consentedProvider: null, consentedAi: null } }
   let networkProxyPasswordConfigured = false
   let settingsRevision = 0
   let autostart = { enabled: false, available: true }
@@ -210,6 +210,11 @@ export function testClient(rows: Account[] = [], startup: StartupStatus = { stat
       new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]).buffer,
     ),
     revealSavedAttachment: vi.fn<LettaiClient['revealSavedAttachment']>().mockResolvedValue(undefined),
+    prepareAttachmentPreview: vi.fn<NonNullable<LettaiClient['prepareAttachmentPreview']>>().mockResolvedValue({
+      documentToken: 'preview-token',
+      kind: 'html',
+    }),
+    releaseAttachmentPreview: vi.fn<NonNullable<LettaiClient['releaseAttachmentPreview']>>().mockResolvedValue(undefined),
     clearImageCache: vi.fn<LettaiClient['clearImageCache']>().mockResolvedValue(undefined),
     translationStatus: vi.fn<LettaiClient['translationStatus']>().mockImplementation(async (emailId) => ({ emailId, targetLanguage: 'en', detectedLanguage: null, detectionReliable: false, suggested: false, autoTranslate: false, translation: null })),
     translateEmail: vi.fn<LettaiClient['translateEmail']>().mockRejectedValue(new Error('not configured')),
@@ -394,6 +399,9 @@ export function testClient(rows: Account[] = [], startup: StartupStatus = { stat
     }),
     onSettingsChanged: vi.fn<LettaiClient['onSettingsChanged']>().mockImplementation(async () => () => undefined),
     testNotification: vi.fn<LettaiClient['testNotification']>().mockResolvedValue(undefined),
+    testCalendarReminder: vi.fn<LettaiClient['testCalendarReminder']>().mockResolvedValue(undefined),
+    startCalendarAlarm: vi.fn<LettaiClient['startCalendarAlarm']>().mockResolvedValue(undefined),
+    stopCalendarAlarm: vi.fn<LettaiClient['stopCalendarAlarm']>().mockResolvedValue(undefined),
     previewSound: vi.fn<LettaiClient['previewSound']>().mockResolvedValue(undefined),
     onNotificationOpen: vi.fn<LettaiClient['onNotificationOpen']>().mockReturnValue(() => undefined),
     createDraft: vi.fn<LettaiClient['createDraft']>().mockRejectedValue(new Error('unused')),

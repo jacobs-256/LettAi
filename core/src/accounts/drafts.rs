@@ -339,6 +339,7 @@ impl AccountService {
         locale: crate::SupportedLocale,
         origin: DraftOrigin,
         intro_html: Option<&str>,
+        quote_original: bool,
     ) -> Result<(Draft, bool), AppError> {
         let SourceMessage {
             detail,
@@ -353,14 +354,21 @@ impl AccountService {
             .unwrap_or_default();
         let identity = self.storage.body_identity(&request.email_id)?;
         let cached = self.storage.body_cache(&identity)?;
-        // A forward keeps the original's inline images: the quote writes each
-        // kept one with the draft's own Content-ID, so it resolves in the
-        // composer and on the way out.
+        // Pictures in the quoted original are rewritten onto the draft's own
+        // Content-IDs, so they resolve in the composer and on the way out.
+        // A reply copies only those pictures; a forward also copies files.
         let images: HashMap<String, String> = forwarded
             .iter()
             .filter_map(|file| file.content_id.clone())
             .collect();
-        let original = if request.kind == crate::DraftKind::Forward {
+        // Forwarding always carries the original. A reply quotes it only when
+        // the user still wants that (compose.quoteOriginal, on by default).
+        let original = if request.kind != crate::DraftKind::Forward && !quote_original {
+            crate::drafts::body::Quoted {
+                html: String::new(),
+                truncated: false,
+            }
+        } else {
             crate::drafts::body::quote_cached_source_for_forward(
                 cached
                     .as_ref()
@@ -373,19 +381,6 @@ impl AccountService {
                 text,
                 locale,
                 &images,
-            )
-        } else {
-            crate::drafts::body::quote_cached_source(
-                cached
-                    .as_ref()
-                    .filter(|_| headers.has_html)
-                    .and_then(|body| body.rendered.sanitized_html.as_deref()),
-                cached
-                    .as_ref()
-                    .map(|body| body.rendered.links.as_slice())
-                    .unwrap_or_default(),
-                text,
-                locale,
             )
         };
         let identities = self
@@ -410,6 +405,7 @@ impl AccountService {
             headers,
             offset,
             locale,
+            quote_original,
         );
         // The caller's own text goes above the quoted original, as in the
         // composer. The whole body is sanitized together below.

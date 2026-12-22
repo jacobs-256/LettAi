@@ -902,8 +902,8 @@ pub(crate) fn quote_cached_source(
     quote(html, Some(links), text, locale, false, None)
 }
 
-/// The quote a forward carries: the same as a reply's, except that images the
-/// original brings along stay, for the draft's own inline copies to resolve.
+/// The quote when the original's pictures come along: a forward, or a reply
+/// that still includes the original. Each kept image is the draft's own copy.
 pub(crate) fn quote_cached_source_for_forward(
     html: Option<&str>,
     links: &[String],
@@ -981,8 +981,9 @@ pub(crate) fn email_document(fragment: &str) -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Draft,
-    /// `true` keeps `<img src="cid:…">` (a forward carries the images over);
-    /// otherwise quoted mail keeps only its alt text.
+    /// `true` keeps `<img src="cid:…">` for pictures the draft copied;
+    /// anything it did not copy, and every reply that does not quote, keeps
+    /// only the alt text.
     Quote(SupportedLocale, bool),
     Email,
 }
@@ -1134,10 +1135,11 @@ fn serialize_nodes(
             if let Mode::Quote(locale, keep_images) = mode
                 && original == "img"
             {
-                // A forward keeps images it brings along; a reply keeps only the
-                // alt text, which stays in the quote instead of a broken image.
-                // The cached reader body carries the Content-ID in its own slot,
-                // never as a `cid:` src the composer would accept.
+                // A copied picture is rewritten onto the draft's Content-ID.
+                // One that was not copied (or a reply that does not quote)
+                // keeps its alt text instead of a broken image. The cached
+                // reader body carries the Content-ID in its own slot, never
+                // as a `cid:` src the composer would accept.
                 let cid = element
                     .value()
                     .attr("data-lettai-cid")
@@ -1160,6 +1162,17 @@ fn serialize_nodes(
                         // Content-ID: nothing else of the sender's comes along.
                         if let Some(new) = images.get(&cid) {
                             quote_src = Some(format!("cid:{new}"));
+                        } else if let Some(alt) = element
+                            .value()
+                            .attr("alt")
+                            .filter(|alt| !alt.trim().is_empty())
+                        {
+                            full = !escape_into(
+                                &locale.image_alt(alt),
+                                &mut output,
+                                limit.saturating_sub(reserved),
+                            );
+                            continue;
                         } else {
                             continue;
                         }

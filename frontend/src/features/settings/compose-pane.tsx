@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Delayed } from '@/components/ui/delayed'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
 import { loadMailTree } from '@/features/mail/mail-tree'
 import { sortAccountsForDisplay } from '@/features/accounts/account-order'
 import { canSend } from '@/features/accounts/account-status'
@@ -67,6 +68,14 @@ export function ComposePane({ client }: { client: LettaiClient }) {
         />
       </SettingsRow>
       <SettingsSaveError update={update} fields={['defaultAccountId', 'openMode']} />
+    </SettingsGroup>
+    <SettingsGroup title={t('settings:reply')}>
+      <SettingsRow label={t('settings:quoteOriginal')} htmlFor="compose.quoteOriginal"
+        description={t('settings:quoteOriginalDescription')}>
+        <Switch id="compose.quoteOriginal" checked={compose.quoteOriginal}
+          onCheckedChange={(quoteOriginal) => update.mutate({ quoteOriginal })} />
+      </SettingsRow>
+      <SettingsSaveError update={update} fields={['quoteOriginal']} />
     </SettingsGroup>
     <SettingsGroup title={t('settings:send')}>
       <SettingsRow label={t('settings:undo')} htmlFor="compose.undoSend"

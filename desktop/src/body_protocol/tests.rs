@@ -1605,3 +1605,210 @@ async fn preview_image_resolves_bound_parts_and_enforces_token_and_remote_policy
         .expect("released token rejected");
     assert_eq!(err.code, ErrorCode::NotFound);
 }
+
+#[tokio::test]
+async fn attachment_preview_serves_sanitized_html_and_sniffed_pdf_without_scripts() {
+    let directory = TempDir::new().unwrap();
+    let raw = b"MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=mix\r\n\r\n\
+--mix\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhello\r\n\
+--mix\r\nContent-Type: text/html; charset=utf-8\r\n\
+Content-Disposition: attachment; filename=\"list.html\"\r\n\r\n\
+<html><body><h1>Checklist</h1><script>window.untrustedExecuted=true</script>\
+<img src=\"https://evil.test/a.png\"></body></html>\r\n\
+--mix\r\nContent-Type: application/pdf\r\n\
+Content-Disposition: attachment; filename=\"notes.pdf\"\r\n\r\n\
+%PDF-1.4\ntrailer\n<<>>\n%%EOF\r\n\
+--mix\r\nContent-Type: application/pdf\r\n\
+Content-Disposition: attachment; filename=\"fake.pdf\"\r\n\r\n\
+<html><script>alert(1)</script></html>\r\n\
+--mix\r\nContent-Type: text/plain; charset=utf-8\r\n\
+Content-Disposition: attachment; filename=\"notes.txt\"\r\n\r\n\
+hello <b>there</b>\r\n\
+--mix--\r\n";
+    let (core, ids) = LettaiCore::body_test_fixture(
+        directory.path(),
+        tokio::runtime::Handle::current(),
+        &[raw.as_slice()],
+    )
+    .unwrap();
+    let protocol = BodyProtocol::default();
+    let detail = core.get_email(&ids[0]).unwrap();
+    let find = |name: &str| {
+        detail
+            .attachments
+            .iter()
+            .find(|item| item.filename == name)
+            .unwrap_or_else(|| panic!("missing {name}"))
+            .clone()
+    };
+    let html = find("list.html");
+    let pdf = find("notes.pdf");
+    let fake = find("fake.pdf");
+    let text = find("notes.txt");
+
+    let prepared = protocol
+        .prepare_attachment_preview(&core, ids[0].clone(), html.id.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        prepared.kind,
+        lettai_core::mail::render::AttachmentPreviewKind::Html
+    );
+    let url = format!(
+        "lettai-body://localhost/attachment/{}/{}?token={}",
+        ids[0], html.id, prepared.document_token
+    );
+    let (response, event) = protocol
+        .serve(&core, request(Method::GET, &url), APP_ORIGIN)
+        .await;
+    assert!(event.is_none());
+    assert_eq!(response.status(), StatusCode::OK);
+    let csp = response
+        .headers()
+        .get("content-security-policy")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(csp.contains("sandbox;"), "{csp}");
+    assert!(!csp.contains("allow-scripts"), "{csp}");
+    assert!(!csp.contains("script-src"), "{csp}");
+    let body = String::from_utf8(response.into_body()).unwrap();
+    assert!(body.contains("Checklist"));
+    assert!(!body.to_ascii_lowercase().contains("<script"));
+    assert!(!body.contains("untrustedExecuted"));
+    assert!(!body.contains("src=\"https://"));
+
+    let wrong = format!(
+        "lettai-body://localhost/attachment/{}/{}?token={}",
+        ids[0],
+        html.id,
+        Uuid::new_v4()
+    );
+    let (missing, _) = protocol
+        .serve(&core, request(Method::GET, &wrong), APP_ORIGIN)
+        .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+
+    let pdf_prepared = protocol
+        .prepare_attachment_preview(&core, ids[0].clone(), pdf.id.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        pdf_prepared.kind,
+        lettai_core::mail::render::AttachmentPreviewKind::Pdf
+    );
+    let pdf_url = format!(
+        "lettai-body://localhost/attachment/{}/{}?token={}",
+        ids[0], pdf.id, pdf_prepared.document_token
+    );
+    let (pdf_response, _) = protocol
+        .serve(&core, request(Method::GET, &pdf_url), APP_ORIGIN)
+        .await;
+    assert_eq!(
+        pdf_response
+            .headers()
+            .get("content-type")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "text/html; charset=utf-8"
+    );
+    assert_eq!(
+        pdf_response
+            .headers()
+            .get("x-content-type-options")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "nosniff"
+    );
+    let pdf_csp = pdf_response
+        .headers()
+        .get("content-security-policy")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(pdf_csp.contains("sandbox allow-scripts"), "{pdf_csp}");
+    assert!(pdf_csp.contains("worker-src blob:"), "{pdf_csp}");
+    assert!(!pdf_csp.contains("allow-same-origin"), "{pdf_csp}");
+    let pdf_body = String::from_utf8(pdf_response.into_body()).unwrap();
+    assert!(pdf_body.contains("JVBERi0"));
+    assert!(pdf_body.contains("isEvalSupported: false"));
+    assert!(!pdf_body.contains("untrustedExecuted"));
+
+    let rejected = protocol
+        .prepare_attachment_preview(&core, ids[0].clone(), fake.id.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(rejected.code, ErrorCode::Unsupported);
+
+    let text_prepared = protocol
+        .prepare_attachment_preview(&core, ids[0].clone(), text.id.clone())
+        .await
+        .unwrap();
+    let text_url = format!(
+        "lettai-body://localhost/attachment/{}/{}?token={}&scheme=dark",
+        ids[0], text.id, text_prepared.document_token
+    );
+    let (text_response, _) = protocol
+        .serve(&core, request(Method::GET, &text_url), APP_ORIGIN)
+        .await;
+    let text_body = String::from_utf8(text_response.into_body()).unwrap();
+    assert!(text_body.contains("&lt;b&gt;"));
+    assert!(!text_body.contains("<b>"));
+    assert!(text_body.contains("background:#171717"));
+}
+
+#[tokio::test]
+async fn bundled_html_preview_keeps_the_unpacker_without_a_same_origin() {
+    let directory = TempDir::new().unwrap();
+    let raw = b"MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=mix\r\n\r\n\
+--mix\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nhello\r\n\
+--mix\r\nContent-Type: text/html; charset=utf-8\r\n\
+Content-Disposition: attachment; filename=\"list.html\"\r\n\r\n\
+<!doctype html><script type=\"__bundler/manifest\">{}</script>\
+<div id=\"__bundler_loading\">Unpacking...</div><script>unpack()</script>\r\n\
+--mix--\r\n";
+    let (core, ids) = LettaiCore::body_test_fixture(
+        directory.path(),
+        tokio::runtime::Handle::current(),
+        &[raw.as_slice()],
+    )
+    .unwrap();
+    let protocol = BodyProtocol::default();
+    let detail = core.get_email(&ids[0]).unwrap();
+    let html = detail
+        .attachments
+        .iter()
+        .find(|item| item.filename == "list.html")
+        .expect("packed page");
+    let prepared = protocol
+        .prepare_attachment_preview(&core, ids[0].clone(), html.id.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        prepared.kind,
+        lettai_core::mail::render::AttachmentPreviewKind::Page
+    );
+    let url = format!(
+        "lettai-body://localhost/attachment/{}/{}?token={}",
+        ids[0], html.id, prepared.document_token
+    );
+    let (response, _) = protocol
+        .serve(&core, request(Method::GET, &url), APP_ORIGIN)
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let csp = response
+        .headers()
+        .get("content-security-policy")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(csp.contains("sandbox allow-scripts"), "{csp}");
+    assert!(csp.contains("unsafe-eval"), "{csp}");
+    assert!(csp.contains("connect-src blob:"), "{csp}");
+    assert!(!csp.contains("allow-same-origin"), "{csp}");
+    let body = String::from_utf8(response.into_body()).unwrap();
+    assert!(body.contains("unpack()"));
+    assert!(body.contains("__bundler/manifest"));
+}

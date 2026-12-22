@@ -7,7 +7,7 @@ import { reportFailureTo } from '@/lib/report-failure'
 import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Account, AccountSyncState, EmailListQuery, EmailSummary, Folder, FolderRole, MailAddress, MailCategory, MailProfile, OutboxItem } from '@/generated/accounts'
+import type { Account, AccountSyncState, EmailListQuery, EmailSummary, Folder, FolderRole, MailAddress, MailCategory, MailProfile, OutboxItem, ScheduleDueItem } from '@/generated/accounts'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/ui/toast'
 import { usePanelRef } from 'react-resizable-panels'
@@ -38,6 +38,7 @@ import { QuickAiSetupDialog } from '@/features/settings/ai-provider-dialog'
 import { AccountsDialog, type AccountsTarget } from '@/features/accounts/accounts-dialog'
 import { MailProfileDialog } from '@/features/accounts/mail-profile-dialog'
 import { AddAccountDialog } from '@/features/accounts/add-account-dialog'
+import { ScheduleAlarm, subscribeScheduleAlarm } from '@/features/now/schedule-alarm'
 import { sortAccountsForDisplay } from '@/features/accounts/account-order'
 import { canSend } from '@/features/accounts/account-status'
 import { useDebouncedLayoutSave, useSettings, useUpdateAppearance, useUpdateMailSettings, useUpdateProfiles } from '@/features/settings/settings-queries'
@@ -1243,19 +1244,17 @@ export function Workbench({ client }: { client: LettaiClient }) {
     }
   }), [client, openNotification, queryClient])
 
-  useEffect(() => client.onScheduleDue((due) => {
-    const open = () => { openNotification({ accountId: '', calendar: true }) }
-    if (due.count === 1 && due.items[0]) {
-      const title = due.items[0].title.trim() || t('mail:scheduleDueUntitled')
-      toast.info(t('mail:scheduleDueToastSingle', { title }), {
-        action: { label: t('mail:openCalendar'), onClick: open },
-      })
-    } else if (due.count > 1) {
-      toast.info(t('mail:scheduleDueToastCount', { count: due.count }), {
-        action: { label: t('mail:openCalendar'), onClick: open },
-      })
-    }
-  }), [client, openNotification])
+  const [scheduleAlarm, setScheduleAlarm] = useState<ScheduleDueItem[] | null>(null)
+  const showScheduleAlarm = useEffectEvent((next: ScheduleDueItem[]) => {
+    if (next.length === 0) return
+    setScheduleAlarm((current) => {
+      const seen = new Set((current ?? []).map((item) => item.id))
+      const extra = next.filter((item) => !seen.has(item.id))
+      return [...(current ?? []), ...extra]
+    })
+  })
+  useEffect(() => client.onScheduleDue((due) => { showScheduleAlarm(due.items) }), [client])
+  useEffect(() => subscribeScheduleAlarm((items) => { showScheduleAlarm(items) }), [])
 
   // Dismiss the awakened pending-reminder cue once the user actively views the
   // email in the visible reader pane, while keeping its Today sort position.
@@ -2180,6 +2179,9 @@ export function Workbench({ client }: { client: LettaiClient }) {
         />
         <div className="absolute inset-0 z-30 empty:hidden">{settingsPane}{accountsPane}</div>
         {dialog}
+        {scheduleAlarm && scheduleAlarm.length > 0 && (
+          <ScheduleAlarm client={client} items={scheduleAlarm} onClose={() => setScheduleAlarm(null)} />
+        )}
       </div>
     )
   }
@@ -2942,6 +2944,9 @@ export function Workbench({ client }: { client: LettaiClient }) {
         />
       )}
       </AssistantChatProvider>
+      {scheduleAlarm && scheduleAlarm.length > 0 && (
+        <ScheduleAlarm client={client} items={scheduleAlarm} onClose={() => setScheduleAlarm(null)} />
+      )}
     </>
   )
 }

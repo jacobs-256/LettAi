@@ -684,6 +684,97 @@ async fn reply_goes_to_reply_to_else_from_and_quotes_the_text() {
 }
 
 #[tokio::test]
+async fn reply_omits_the_original_when_quoting_is_off_and_forward_keeps_it() {
+    let raw = b"Message-ID: <orig@example.com>\r\nReferences: <root@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nline one\r\n".to_vec();
+    let f = fixture(&[raw]);
+    f.set_headers(
+        0,
+        "Weekly",
+        ("Ann", "ann@example.com"),
+        (
+            r#"[{"name":"Bob","address":"bob@example.com"}]"#,
+            "[]",
+            "[]",
+        ),
+        Some("orig@example.com"),
+    );
+    let store = f.core.settings_store();
+    assert!(store.get().unwrap().settings.compose.quote_original);
+    let mut compose = store.get().unwrap().settings.compose;
+    compose.quote_original = false;
+    store
+        .patch(crate::SettingsPatch {
+            compose: Some(compose),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let reply = f.derive(0, DraftKind::Reply).unwrap();
+    assert_eq!(reply.subject, "Re: Weekly");
+    assert_eq!(reply.to, vec![who(Some("Ann"), "ann@example.com")]);
+    assert_eq!(reply.body_html, "<p></p>");
+    assert!(!reply.body_text.contains("line one"));
+    assert!(!reply.body_text.contains("写道"));
+    assert_eq!(reply.in_reply_to.as_deref(), Some("<orig@example.com>"));
+    assert_eq!(
+        reply.references.as_deref(),
+        Some("<root@example.com> <orig@example.com>")
+    );
+
+    let all = f.derive(0, DraftKind::ReplyAll).unwrap();
+    assert_eq!(all.body_html, "<p></p>");
+    assert_eq!(all.subject, "Re: Weekly");
+    assert!(
+        all.to
+            .iter()
+            .any(|person| person.address == "bob@example.com")
+    );
+    assert!(!all.body_text.contains("line one"));
+
+    let forward = f.derive(0, DraftKind::Forward).unwrap();
+    assert!(forward.body_text.contains("line one"));
+    assert!(forward.body_text.contains("转发的邮件"));
+
+    let request = CreateDraftFromRequest {
+        sender_address: None,
+        email_id: f.emails[0].clone(),
+        kind: DraftKind::Reply,
+        client_mutation_id: id(),
+        signature: None,
+        template: None,
+    };
+    let intro = f
+        .core
+        .create_draft_from_with_origin(
+            request.clone(),
+            crate::SupportedLocale::ZhCn,
+            DraftOrigin::User,
+            Some("<p>Thanks</p>"),
+        )
+        .unwrap();
+    assert_eq!(intro.body_html, "<p>Thanks</p><p></p>");
+    assert!(!intro.body_text.contains("line one"));
+    // Replaying the same id keeps the unquoted draft after quoting is turned back on.
+    let mut compose = store.get().unwrap().settings.compose;
+    compose.quote_original = true;
+    store
+        .patch(crate::SettingsPatch {
+            compose: Some(compose),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(f.core.create_draft_from(request).unwrap().id, intro.id);
+    assert_eq!(
+        f.core.get_draft(&intro.id).unwrap().body_html,
+        "<p>Thanks</p><p></p>"
+    );
+    let fresh = f.derive(0, DraftKind::Reply).unwrap();
+    assert!(fresh.body_html.contains("<blockquote>"));
+    assert!(fresh.body_text.contains("line one"));
+    assert!(fresh.body_text.contains("写道"));
+}
+
+#[tokio::test]
 async fn reply_all_excludes_own_address_and_dedupes_case_insensitively() {
     let f = fixture(&[plain("hi")]);
     f.set_headers(
@@ -2425,7 +2516,8 @@ async fn a_forward_carries_the_originals_inline_images_under_its_own_content_ids
             .all(|a| a.inline || a.file_name != "image.png")
     );
 
-    // A reply keeps the alt text and no image: a reply never re-sends pictures.
+    // A reply keeps the picture in the quote, under its own id, and invents
+    // no ordinary attachment. This message has none.
     let reply = f
         .core
         .create_draft_from_localized(
@@ -2440,13 +2532,83 @@ async fn a_forward_carries_the_originals_inline_images_under_its_own_content_ids
             crate::SupportedLocale::En,
         )
         .unwrap();
-    assert!(inline_of(&reply).is_empty());
-    assert!(!reply.body_html.contains("cid:"));
+    let [image] = inline_of(&reply)[..] else {
+        panic!(
+            "the reply carries one inline image, got {:?}",
+            reply.attachments
+        );
+    };
+    let reply_cid = image.content_id.clone().expect("the reply's own id");
+    assert_ne!(reply_cid, cid);
+    assert!(reply.body_html.contains(&format!("cid:{reply_cid}")));
+    assert!(!reply.body_html.contains(cid));
+    assert!(reply.attachments.iter().all(|file| file.inline));
+}
+
+#[tokio::test]
+async fn reply_keeps_pictures_in_the_original_but_not_its_attachments() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let cid = "logo@example.test";
+    let image = picture(image::ImageFormat::Png, 4, 3);
+    let raw = format!(
+        "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=outer\r\n\r\n\
+         --outer\r\nContent-Type: multipart/related; boundary=inner\r\n\r\n\
+         --inner\r\nContent-Type: text/html; charset=utf-8\r\n\r\n\
+         <p>Look at this</p><p><img src=\"cid:{cid}\" alt=\"chart\"></p>\r\n\
+         --inner\r\nContent-Type: image/png\r\nContent-Disposition: inline\r\n\
+         Content-ID: <{cid}>\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n\
+         --inner--\r\n\
+         --outer\r\nContent-Type: application/pdf; name=\"a.pdf\"\r\n\
+         Content-Disposition: attachment; filename=\"a.pdf\"\r\n\
+         Content-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjcgaGk=\r\n\
+         --outer--\r\n",
+        STANDARD.encode(&image),
+    )
+    .into_bytes();
+    let f = fixture(&[raw]);
+
+    let reply = f.derive(0, DraftKind::Reply).unwrap();
+    let [image] = inline_of(&reply)[..] else {
+        panic!("reply keeps the picture only, got {:?}", reply.attachments);
+    };
+    let reply_cid = image.content_id.clone().unwrap();
+    assert_ne!(reply_cid, cid);
+    assert!(reply.body_html.contains(&format!("cid:{reply_cid}")));
+    assert!(reply.body_html.contains("Look at this"));
+    assert!(reply.attachments.iter().all(|file| file.inline));
     assert!(
-        reply.body_text.contains("[Image: chart]"),
-        "{}",
-        reply.body_text
+        reply
+            .attachments
+            .iter()
+            .all(|file| file.file_name != "a.pdf")
     );
+
+    let all = f.derive(0, DraftKind::ReplyAll).unwrap();
+    assert_eq!(inline_of(&all).len(), 1);
+    assert!(all.attachments.iter().all(|file| file.inline));
+
+    let forward = f.derive(0, DraftKind::Forward).unwrap();
+    assert_eq!(inline_of(&forward).len(), 1);
+    assert!(
+        forward
+            .attachments
+            .iter()
+            .any(|file| !file.inline && file.file_name == "a.pdf")
+    );
+
+    let store = f.core.settings_store();
+    let mut compose = store.get().unwrap().settings.compose;
+    compose.quote_original = false;
+    store
+        .patch(crate::SettingsPatch {
+            compose: Some(compose),
+            ..Default::default()
+        })
+        .unwrap();
+    let quiet = f.derive(0, DraftKind::Reply).unwrap();
+    assert_eq!(quiet.body_html, "<p></p>");
+    assert!(quiet.attachments.is_empty());
+    assert!(!quiet.body_html.contains("Look at this"));
 }
 
 #[tokio::test]

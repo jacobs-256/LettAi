@@ -126,7 +126,7 @@ describe('HeaderAttachmentButton', () => {
     await userEvent.click(within(popover).getByRole('button', { name: '打包下载' }))
     expect(client.saveAttachmentArchive).toHaveBeenCalledWith('mail-1', [REPORT.id, PHOTO.id])
 
-    // Clicking preview closes the popover while keeping the ImageLightbox open.
+    // Clicking preview closes the popover while keeping the preview window open.
     await userEvent.click(within(popover).getByRole('button', { name: '预览附件 photo.png' }))
     expect(await screen.findByRole('dialog', { name: 'photo.png' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: '附件' })).not.toBeInTheDocument()

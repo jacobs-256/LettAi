@@ -1234,6 +1234,7 @@ fn with_reasoning(echo: ReasoningEcho, origin: ReasoningOrigin) -> Option<Assist
             duration_ms: 1200,
             text_at: 0,
             tools_before: 0,
+            inline: None,
         }],
     })
 }

@@ -95,6 +95,8 @@ Tauri 的信任边界和能力机制要求限制 WebView 对原生能力的访�
 
 实际协议为 macOS / Linux 的 `lettai-body://localhost` 和 Windows 的 `http://lettai-body.localhost`。Wry 会重写 Windows 传入请求的 scheme，因此资源与 CSP 必须按浏览器实际 origin 生成。协议仅 GET；404 不暴露原因，其他方法为 405；所有响应包含 CSP、nosniff、no-referrer、no-store。图片 CSP 限定当前邮件 /part 与 /remote 路径，不能通过资源加载触发 /link。每次 document / part / remote / link / links_open 都重新验证绑定。
 
+附件里的 HTML、PDF 和纯文本也只从这条正文源打开，不进入主窗口，也不交给系统打开。普通 HTML 先净化，文本先转义，响应 CSP 为 `default-src 'none'; sandbox`（不含 `allow-scripts`、不含 `allow-same-origin`），图片只允许 `data:`。带 `__bundler/manifest` 的自解包页面保留原文：CSP 为 `sandbox allow-scripts`，脚本允许内联、`unsafe-eval` 和 `blob:`（这类页面用 `new Function` 展开），`connect-src` 只有 `blob:`，仍然没有 `allow-same-origin`，iframe 也只给 `allow-scripts`。PDF 不交给系统查看器（隔离帧里会白屏），而由页面内的 PDF.js 画出来：CSP 允许内联和 `blob:` 脚本以及 `blob:` worker，`enableScripting` 关闭，iframe 仅 `allow-scripts`，不授予同源。令牌只绑定这一封邮件的这一个附件；再次读取时若类型变了就拒绝。
+
 导航在提交前拦截，WebView2 保留 204 后备。普通前端与 Rust 检查自动运行；修改正文 CSP、sandbox、自定义协议、链接拦截或升级 Tauri / Wry 时，按受影响行为和平台安排专项原生验证。专用 Body WebView 工作流及测试脚手架已移除，普通测试不等同于真实引擎隔离验证，也不能沿用旧实现的通过结论。验证方式与执行证据统一见[验证指引](../development/validation.md#body-native-validation)。
 
 ## 6. 端点与 SSRF

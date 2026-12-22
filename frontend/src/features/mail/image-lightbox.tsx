@@ -7,6 +7,8 @@ import {
   Cancel01Icon,
   Download04Icon,
   RefreshIcon,
+  FullScreenIcon,
+  MinimizeScreenIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from '@hugeicons/core-free-icons'
@@ -17,19 +19,12 @@ import { Spinner } from '@/components/ui/spinner'
 import { t } from '@/i18n'
 import { errorText } from '@/i18n/errors'
 import { cn } from '@/lib/utils'
+import { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, clampZoom, usePreviewFullscreen } from './preview-frame'
 
 export type LightboxImageItem = {
   id: string
   label: string
   canSave?: boolean
-}
-
-const MIN_ZOOM = 0.5
-const MAX_ZOOM = 3
-const ZOOM_STEP = 0.25
-
-function clampZoom(value: number): number {
-  return Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value)) * 100) / 100
 }
 
 /**
@@ -57,6 +52,7 @@ export function ImageLightbox<T extends LightboxImageItem>({
   useTranslation()
   const safeInitial = items.length > 0 ? Math.min(Math.max(initialIndex, 0), items.length - 1) : 0
   const [index, setIndex] = useState(safeInitial)
+  const { ref: frameRef, expanded, toggle } = usePreviewFullscreen(open)
   const [zoom, setZoom] = useState(1)
   const [saving, setSaving] = useState(false)
   const [openCount, setOpenCount] = useState(open ? 1 : 0)
@@ -165,7 +161,11 @@ export function ImageLightbox<T extends LightboxImageItem>({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="flex h-[min(86vh,780px)] w-[min(92vw,1040px)] max-w-none flex-col gap-0 overflow-hidden bg-background/95 p-0 backdrop-blur-md sm:max-w-none"
+        ref={frameRef}
+        className={cn(
+          'flex max-w-none flex-col gap-0 overflow-hidden bg-background/95 p-0 backdrop-blur-md sm:max-w-none',
+          expanded ? 'h-dvh w-dvw rounded-none' : 'h-[min(86vh,780px)] w-[min(92vw,1040px)]',
+        )}
       >
         <DialogTitle className="sr-only">
           {current?.label || t('mail:imagePreviewTitle')}
@@ -227,6 +227,16 @@ export function ImageLightbox<T extends LightboxImageItem>({
                 <HugeiconsIcon icon={RefreshIcon} className="size-3.5" />
               </Button>
             )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={expanded ? t('appMenu:exitFullscreen') : t('appMenu:toggleFullscreen')}
+              title={expanded ? t('appMenu:exitFullscreen') : t('appMenu:toggleFullscreen')}
+              onClick={() => void toggle()}
+            >
+              <HugeiconsIcon icon={expanded ? MinimizeScreenIcon : FullScreenIcon} className="size-4" />
+            </Button>
             {current?.canSave && onSaveItem && (
               <Button
                 type="button"

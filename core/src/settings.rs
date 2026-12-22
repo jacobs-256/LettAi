@@ -440,6 +440,9 @@ pub enum NotificationSound {
     Knock,
     /// A major chord ringing out.
     Chord,
+    /// Two short telephone rings. Calendar and to-do alarms use this, not the
+    /// sound chosen for new mail.
+    Ringtone,
     None,
 }
 
@@ -1351,8 +1354,12 @@ fn repair_translation(value: &mut serde_json::Value) {
 /// Seconds a sent message waits in the queue where it can still be undone.
 pub const UNDO_SEND_SECONDS: [u32; 5] = [0, 5, 10, 20, 30];
 
+fn default_quote_original() -> bool {
+    true
+}
+
 /// Writing and sending mail.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ComposeSettings {
     /// Account used for new mail outside any account's folders; `""` for none.
@@ -1365,6 +1372,23 @@ pub struct ComposeSettings {
     /// Where new mail, replies and continued drafts open. Files written
     /// before the setting existed open a composer window.
     pub open_mode: ComposeOpenMode,
+    /// Quote the original under a reply or reply-all. Forwarding always
+    /// includes it. Files written before the setting existed quote, which is
+    /// also what other mail apps do. A non-boolean in a hand-edited file is
+    /// dropped before this default applies.
+    #[serde(default = "default_quote_original")]
+    pub quote_original: bool,
+}
+
+impl Default for ComposeSettings {
+    fn default() -> Self {
+        Self {
+            default_account_id: String::new(),
+            undo_send_seconds: 0,
+            open_mode: ComposeOpenMode::Window,
+            quote_original: true,
+        }
+    }
 }
 
 /// Where the composer opens (sending.md section 17.7).
@@ -1983,6 +2007,7 @@ impl AppSettings {
                 ComposeOpenMode::Invalid => ComposeOpenMode::Window,
                 mode => mode,
             },
+            quote_original: self.compose.quote_original,
         };
         let mut settings = Self {
             network: self.network.sanitized(),
@@ -2873,6 +2898,16 @@ fn read_file(path: &Path, metadata: &fs::Metadata) -> Option<AppSettings> {
             } else {
                 settings.remove("badge");
             }
+        }
+        if let Some(compose) = settings
+            .get_mut("compose")
+            .and_then(serde_json::Value::as_object_mut)
+            && compose
+                .get("quoteOriginal")
+                .is_some_and(|value| !value.is_boolean())
+        {
+            // A bad value must not reject the whole file. Missing means quote.
+            compose.remove("quoteOriginal");
         }
         if let Some(now) = settings.get_mut("now") {
             if now.is_object() {

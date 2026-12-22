@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { lunarCaption, lunarDateLine } from './calendar'
 import { formatSyncCountdown, nextSubscriptionSync } from './calendar-sync-time'
 import { EventDialog, SubscribeDialog } from './schedule-dialogs'
+import { openScheduleAlarm } from './schedule-alarm'
 
 type CalendarMode = 'day' | 'week' | 'month'
 
@@ -219,6 +220,21 @@ export function CalendarPage({ client, accountIds, weekStartsOn = 'sunday' }: {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
         <h1 className="text-3xl font-semibold tracking-tight text-balance">{periodTitle}</h1>
         <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => {
+            const start = new Date()
+            openScheduleAlarm([{
+              id: 'calendar-reminder-test',
+              title: t('calendarAlarmSampleTitle'),
+              kind: 'event',
+              startAt: start.toISOString(),
+              endAt: new Date(start.getTime() + 3_600_000).toISOString(),
+              allDay: false,
+              location: t('calendarAlarmSampleLocation'),
+              notes: t('calendarAlarmSampleNotes'),
+              url: null,
+            }])
+            void client.testCalendarReminder()
+          }} className="rounded-full bg-muted/70 px-3 py-1 text-sm text-foreground">{t('calendarReminderTest')}</button>
           <div className="flex rounded-full bg-muted/70 p-1" role="tablist" aria-label={t('calendarView')}>
             {modes.map(([item, label]) => (
               <button key={item} type="button" role="tab" aria-selected={mode === item} onClick={() => setMode(item)} className={cn('rounded-full px-3 py-1 text-sm text-muted-foreground', mode === item && 'bg-background text-foreground shadow-sm')}>{label}</button>

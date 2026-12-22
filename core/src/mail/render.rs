@@ -8,11 +8,13 @@ use std::fmt;
 
 use mail_parser::{Message, MessageParser, MessagePart, MimeHeaders, PartType};
 
+mod attachment_preview;
 mod blocked_image;
 mod css;
 mod html;
 mod image_layout;
 mod images;
+mod pdf_viewer;
 mod plain;
 mod quotes;
 
@@ -21,6 +23,10 @@ pub(crate) use html::sanitize as sanitize_document;
 pub(crate) use html::structure_outline;
 pub use quotes::fold_quotes;
 
+pub use attachment_preview::{
+    AttachmentPreviewKind, MAX_HTML_PREVIEW_BYTES, MAX_PDF_PREVIEW_BYTES, MAX_TEXT_PREVIEW_BYTES,
+    PreparedAttachmentPreview, PreviewReject, prepare_attachment_preview,
+};
 pub use html::{
     ResourceBinding, bind_numbered_resources, bind_resources, bind_resources_with_prefix,
     is_allowed_link, prepare_autosize_html, remote_images,

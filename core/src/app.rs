@@ -304,6 +304,7 @@ impl LettaiCore {
             .map(|snap| snap.settings)
             .unwrap_or_default();
         service.set_default_route(initial_settings.network.route.clone());
+        schedule_reminders::reconcile_quit_file(path, service.storage());
         let readers = Arc::new(crate::accounts::ReadServicePool::open(
             path,
             &service,
@@ -479,6 +480,24 @@ impl LettaiCore {
             mark_read_on_archive_or_delete,
             unread_counts_main_list_only,
         })
+    }
+
+    /// The settings this core reads. Hosts replace the store with
+    /// [`Self::attach_settings_store`].
+    pub(crate) fn settings_store(&self) -> Arc<SettingsStore> {
+        self.settings
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Quote the original under a new reply. A settings read that fails quotes,
+    /// so a reply never silently loses the original.
+    fn quote_original_on_reply(&self) -> bool {
+        self.settings_store()
+            .get()
+            .map(|snapshot| snapshot.settings.compose.quote_original)
+            .unwrap_or(true)
     }
 
     /// Binds the host's canonical `SettingsStore` so E2EE sync shares its
@@ -2070,8 +2089,11 @@ impl LettaiCore {
             None => Vec::new(),
         };
         let headers = crate::drafts::compose::parse_headers(&raw, message_id);
+        let quote_original = self.quote_original_on_reply();
         // A forward carries the original files over (sending.md section 16.8).
-        // Only this first creation prefills; a replay returned above adds nothing.
+        // A reply that quotes the original keeps only the pictures in that
+        // text, not the listed attachments. Only this first creation prefills;
+        // a replay returned above adds nothing.
         let forwarded = match request.kind {
             crate::DraftKind::Forward => {
                 let blobs = self.accounts()?.body_blobs();
@@ -2086,6 +2108,13 @@ impl LettaiCore {
                 )?);
                 files
             }
+            crate::DraftKind::Reply | crate::DraftKind::ReplyAll if quote_original => {
+                let blobs = self.accounts()?.body_blobs();
+                let address = account_address.clone();
+                crate::drafts::attachments::forwarded_inline_files(&raw, &blobs, || {
+                    crate::smtp::message::new_content_id(&address)
+                })?
+            }
             _ => Vec::new(),
         };
         let (draft, truncated) = self.accounts()?.create_draft_from_source(
@@ -2099,6 +2128,7 @@ impl LettaiCore {
             locale,
             origin,
             intro_html,
+            quote_original,
         )?;
         self.announce_draft(&draft, DraftChange::Created);
         Ok((draft, truncated))
@@ -2243,6 +2273,14 @@ impl LettaiCore {
     ) -> Result<crate::schedules::ScheduleWindow, AppError> {
         let mut accounts = self.accounts()?;
         accounts.schedule_window(range)
+    }
+
+    /// Reminders still ahead, for the system to deliver if LettAi then quits.
+    pub fn upcoming_calendar_reminders(
+        &self,
+    ) -> Result<Vec<crate::schedules::QuitCalendarReminder>, AppError> {
+        let guard = self.accounts()?;
+        schedule_reminders::upcoming_for_quit(guard.storage())
     }
 
     pub fn save_schedule_event(

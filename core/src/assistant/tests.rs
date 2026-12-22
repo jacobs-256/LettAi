@@ -3892,6 +3892,62 @@ async fn reasoning_streams_as_stretches_and_goes_back_after_a_tool_call() {
 }
 
 #[tokio::test]
+async fn thinking_tags_in_the_answer_are_shown_as_reasoning_and_not_sent_back() {
+    let fx = Fx::new().await;
+    fx.model(vec![
+        vec![
+            oa_think("protocol"),
+            oa_text("<thinking>先看附件"),
+            oa_text("</thinking>只有这一张。"),
+            oa_finish("stop"),
+            done(),
+        ],
+        say("ok"),
+    ]);
+    let snapshot = fx.chat_and_wait("附件呢").await;
+    assert_eq!(snapshot.state, RunState::Completed);
+    assert_eq!(snapshot.text, "只有这一张。");
+    assert!(
+        !snapshot.text.contains("thinking") && !snapshot.text.contains("先看附件"),
+        "{}",
+        snapshot.text
+    );
+    let shown: Vec<&str> = snapshot
+        .reasoning
+        .iter()
+        .map(|thought| thought.text.as_str())
+        .collect();
+    assert_eq!(shown, ["protocol", "先看附件"]);
+
+    let id = snapshot.conversation_id.clone().unwrap();
+    let next = fx
+        .assistant
+        .start(chat_request(Some(&id), "thanks"))
+        .await
+        .unwrap();
+    fx.finished(&next.run_id).await;
+    let assistant = &fx.request(1)["messages"][2];
+    assert_eq!(assistant["content"], "只有这一张。");
+    assert_eq!(assistant["reasoning_content"], "protocol");
+    assert!(assistant.get("reasoning").is_none(), "{assistant}");
+
+    fx.idle(&id).await;
+    let turns = fx.turns(&id).await;
+    let ChatTurn::Assistant {
+        text, reasoning, ..
+    } = &turns[1]
+    else {
+        panic!("{turns:?}");
+    };
+    assert_eq!(text, "只有这一张。");
+    let saved: Vec<&str> = reasoning
+        .iter()
+        .map(|thought| thought.text.as_str())
+        .collect();
+    assert_eq!(saved, ["protocol", "先看附件"]);
+}
+
+#[tokio::test]
 async fn reasoning_from_another_model_is_not_sent() {
     let fx = Fx::new().await;
     fx.model(vec![think_then_say("hmm", "one"), say("two")]);

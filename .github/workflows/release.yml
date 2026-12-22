@@ -90,9 +90,11 @@ jobs:
           # macOS 26 and later give apps the current window frame and traffic
           # lights only when they are built with SDK 26 or later; the default
           # Xcode on these images provides it, and a later step checks it.
-          # Current releases ship only these two installers.
-          - { name: macos-arm64, os: macos-26 }
-          - { name: windows-x64, os: windows-2025 }
+          # Intel macOS is cross-compiled on the same Apple silicon image, so it
+          # is signed with SDK 26. GitHub's Intel runners do not provide that SDK.
+          - { name: macos-arm64, os: macos-26, target: aarch64-apple-darwin, arch: arm64 }
+          - { name: macos-x64, os: macos-26, target: x86_64-apple-darwin, arch: x86_64 }
+          - { name: windows-x64, os: windows-2025, target: "", arch: "" }
     runs-on: ${{ matrix.os }}
     # The updater signing key lives in this environment's secrets; a fork or a
     # pull request never reaches it.
@@ -111,6 +113,10 @@ jobs:
       # Swatinem/rust-cache keys on a deterministic rustc -vV.
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          # The two macOS jobs share a host triple. Keep their target
+          # directories from overwriting one cache entry.
+          key: ${{ matrix.name }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
@@ -133,6 +139,17 @@ jobs:
           umask 077
           printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
           test -s "$RUNNER_TEMP/AuthKey.p8"
+      - name: Add the Rust target
+        if: matrix.target != ''
+        run: rustup target add ${{ matrix.target }}
+      - name: Locate the bundle directory
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            echo "BUNDLE_ROOT=target/${{ matrix.target }}/release/bundle" >> "$GITHUB_ENV"
+          else
+            echo "BUNDLE_ROOT=target/release/bundle" >> "$GITHUB_ENV"
+          fi
       - name: Build macOS installers
         if: runner.os == 'macOS'
         env:
@@ -142,7 +159,7 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
-        run: bun run tauri build
+        run: bun scripts/tauri.mjs build --target ${{ matrix.target }}
       - run: bun run tauri build
         if: runner.os == 'Windows'
       # The NSIS stub is always x86; the app and the MCP sidecar it installs must
@@ -161,7 +178,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          app=$(find target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
+          app=$(find "$BUNDLE_ROOT/macos" -maxdepth 1 -name '*.app' | head -n 1)
           test -n "$app"
           bash scripts/check-macos-sdk.sh "$app"
       # Tauri notarizes and staples the .app, then packs it into a .dmg that it
@@ -174,7 +191,7 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
         run: |
-          dmg=$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
+          dmg=$(find "$BUNDLE_ROOT/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)
           test -n "$dmg"
           xcrun notarytool submit "$dmg" \
             --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" \
@@ -195,8 +212,8 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          app=$(find target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
-          dmg=$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
+          app=$(find "$BUNDLE_ROOT/macos" -maxdepth 1 -name '*.app' | head -n 1)
+          dmg=$(find "$BUNDLE_ROOT/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)
           test -n "$app"
           test -n "$dmg"
           fail() { echo "::error::$1"; exit 1; }
@@ -214,6 +231,12 @@ jobs:
           sidecar=$(find "$app/Contents/MacOS" -maxdepth 1 -name 'lettai-mcp*' -type f | head -n 1)
           test -n "$sidecar" || fail "The MCP sidecar is missing from the app."
           codesign --verify --strict --verbose=2 "$sidecar" || fail "The MCP sidecar signature does not verify."
+          expected="${{ matrix.arch }}"
+          for binary in "$app/Contents/MacOS/"* "$sidecar"; do
+            [ -f "$binary" ] && [ -x "$binary" ] || continue
+            got=$(lipo -archs "$binary")
+            [ "$got" = "$expected" ] || fail "$binary is $got, not $expected."
+          done
           codesign --verify --strict --verbose=2 "$dmg" || fail "The disk image signature does not verify."
           spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg" || fail "Gatekeeper rejects the disk image."
           xcrun stapler validate "$app" || fail "The app has no stapled notarization ticket."
@@ -222,7 +245,7 @@ jobs:
         shell: bash
         run: |
           mkdir dist-release
-          find target/release/bundle -type f \
+          find "$BUNDLE_ROOT" -type f \
             \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.app.tar.gz' -o -name '*.sig' \) \
             -exec cp -v {} dist-release/ \;
           # Name every asset after the operating system it installs on, so a

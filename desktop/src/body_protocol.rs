@@ -199,6 +199,14 @@ struct Confirmation {
     url: String,
 }
 
+#[derive(Clone)]
+struct AttachmentPreviewGrant {
+    email_id: String,
+    attachment_id: String,
+    kind: render::AttachmentPreviewKind,
+    expires_at: Instant,
+}
+
 pub(crate) struct BodyProtocol {
     numbered_links: bool,
     appearance: Mutex<AppearanceSettings>,
@@ -207,6 +215,7 @@ pub(crate) struct BodyProtocol {
     detect_action_items: Mutex<bool>,
     documents: Mutex<HashMap<String, Document>>,
     confirmations: Mutex<HashMap<String, Confirmation>>,
+    previews: Mutex<HashMap<String, AttachmentPreviewGrant>>,
 }
 
 impl Default for BodyProtocol {
@@ -228,6 +237,13 @@ pub(crate) struct BodyLinks {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PreparedBody {
     pub document_token: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PreparedAttachmentPreview {
+    pub document_token: String,
+    pub kind: render::AttachmentPreviewKind,
 }
 
 #[derive(Serialize)]
@@ -371,10 +387,27 @@ enum Route {
         index: usize,
         token: String,
     },
+    /// One received attachment, served as sanitized HTML/text or a sniffed PDF.
+    /// The token authorizes only this attachment of this message.
+    AttachmentPreview {
+        id: String,
+        attachment_id: String,
+        token: String,
+        dark: bool,
+    },
 }
 
 fn missing() -> AppError {
     AppError::new(ErrorCode::NotFound)
+}
+
+fn valid_preview_attachment_id(email_id: &str, attachment_id: &str) -> bool {
+    attachment_id
+        .strip_prefix(email_id)
+        .and_then(|rest| rest.strip_prefix(':'))
+        .is_some_and(|index| {
+            !index.is_empty() && index.len() <= 6 && index.bytes().all(|byte| byte.is_ascii_digit())
+        })
 }
 
 fn decode_segment(value: &str) -> Option<String> {
@@ -424,11 +457,14 @@ fn parse_route(value: &str) -> Option<(Route, String)> {
     if Uuid::parse_str(&token).ok()?.to_string() != token {
         return None;
     }
-    // Only a document may carry presentation hints; they grant no capabilities.
-    let is_document = segments.first().map(String::as_str) == Some("document");
+    // Only a document or an attachment preview may carry presentation hints.
+    // They grant no capabilities. A preview accepts `scheme=dark` only.
+    let head = segments.first().map(String::as_str);
+    let is_document = head == Some("document");
+    let is_attachment = head == Some("attachment");
     let (dark, autosize, bilingual) = {
         let mut rest = pairs.get(1..).unwrap_or(&[]);
-        if !rest.is_empty() && !is_document {
+        if !rest.is_empty() && !is_document && !is_attachment {
             return None;
         }
         let dark = match rest.first() {
@@ -511,6 +547,21 @@ fn parse_route(value: &str) -> Option<(Route, String)> {
                 }
             }
         }
+        "attachment" if segments.len() == 3 => {
+            if autosize || bilingual.is_some() {
+                return None;
+            }
+            let attachment_id = segments[2].clone();
+            if !valid_preview_attachment_id(id, &attachment_id) {
+                return None;
+            }
+            Route::AttachmentPreview {
+                id: id.clone(),
+                attachment_id,
+                token,
+                dark,
+            }
+        }
         _ => return None,
     };
     Some((route, BODY_ORIGIN.into()))
@@ -556,6 +607,58 @@ fn response(
     builder.body(bytes).expect("fixed response headers")
 }
 
+/// Sanitized HTML or escaped text. No scripts, and images may only be `data:`.
+fn preview_html_response(bytes: Vec<u8>, app_origin: &str) -> Response<Vec<u8>> {
+    let csp = format!(
+        "default-src 'none'; sandbox; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors {app_origin}"
+    );
+    Response::builder()
+        .status(StatusCode::OK)
+        .header("Content-Type", "text/html; charset=utf-8")
+        .header("Content-Security-Policy", csp)
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Referrer-Policy", "no-referrer")
+        .header("Cache-Control", "no-store")
+        .body(bytes)
+        .expect("fixed response headers")
+}
+
+/// A packed HTML page. Its unpacker has to run, so scripts are allowed, but
+/// only inline and `blob:` ones. There is no network, no same origin, and no
+/// way to navigate the app.
+fn preview_page_response(bytes: Vec<u8>, app_origin: &str) -> Response<Vec<u8>> {
+    let csp = format!(
+        "default-src 'none'; sandbox allow-scripts; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline' blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; frame-src blob:; connect-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors {app_origin}"
+    );
+    Response::builder()
+        .status(StatusCode::OK)
+        .header("Content-Type", "text/html; charset=utf-8")
+        .header("Content-Security-Policy", csp)
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Referrer-Policy", "no-referrer")
+        .header("Cache-Control", "no-store")
+        .body(bytes)
+        .expect("fixed response headers")
+}
+
+/// A sniffed PDF, drawn by our PDF.js page. The system viewer stays blank in
+/// this sandboxed frame. `allow-scripts` runs only that library; PDF JavaScript
+/// is left off, and the frame is not same-origin with the app.
+fn preview_pdf_response(bytes: Vec<u8>, app_origin: &str) -> Response<Vec<u8>> {
+    let csp = format!(
+        "default-src 'none'; sandbox allow-scripts; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src blob:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors {app_origin}"
+    );
+    Response::builder()
+        .status(StatusCode::OK)
+        .header("Content-Type", "text/html; charset=utf-8")
+        .header("Content-Security-Policy", csp)
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Referrer-Policy", "no-referrer")
+        .header("Cache-Control", "no-store")
+        .body(bytes)
+        .expect("fixed response headers")
+}
+
 impl BodyProtocol {
     fn new(numbered_links: bool) -> Self {
         Self {
@@ -565,6 +668,7 @@ impl BodyProtocol {
             detect_action_items: Mutex::new(true),
             documents: Mutex::new(HashMap::new()),
             confirmations: Mutex::new(HashMap::new()),
+            previews: Mutex::new(HashMap::new()),
         }
     }
     fn issue(
@@ -861,6 +965,81 @@ impl BodyProtocol {
             .map_err(|_| missing())?
             .retain(|_, confirmation| confirmation.document.token != token);
         Ok(())
+    }
+
+    /// Authorizes one attachment preview after the core has classified it.
+    /// The bytes are read again when the frame loads, so a replaced message
+    /// cannot be served under the old token's kind.
+    pub(crate) async fn prepare_attachment_preview(
+        &self,
+        core: &LettaiCore,
+        email_id: String,
+        attachment_id: String,
+    ) -> Result<PreparedAttachmentPreview, AppError> {
+        if !valid_preview_attachment_id(&email_id, &attachment_id) {
+            return Err(missing());
+        }
+        let kind = core
+            .attachment_preview(email_id.clone(), attachment_id.clone())
+            .await?
+            .kind();
+        let mut previews = self.previews.lock().map_err(|_| missing())?;
+        let now = Instant::now();
+        prune_body_tokens(
+            &mut previews,
+            MAX_DOCUMENTS,
+            now,
+            |preview| preview.expires_at,
+            |_| {},
+        );
+        let token = Uuid::new_v4().to_string();
+        previews.insert(
+            token.clone(),
+            AttachmentPreviewGrant {
+                email_id,
+                attachment_id,
+                kind,
+                expires_at: now + BODY_TOKEN_LIFETIME,
+            },
+        );
+        Ok(PreparedAttachmentPreview {
+            document_token: token,
+            kind,
+        })
+    }
+
+    pub(crate) fn release_attachment_preview(
+        &self,
+        email_id: &str,
+        token: &str,
+    ) -> Result<(), AppError> {
+        let mut previews = self.previews.lock().map_err(|_| missing())?;
+        if let Some(preview) = previews.get(token)
+            && preview.email_id != email_id
+        {
+            return Err(missing());
+        }
+        previews.remove(token);
+        Ok(())
+    }
+
+    fn resolve_preview(
+        &self,
+        email_id: &str,
+        attachment_id: &str,
+        token: &str,
+    ) -> Result<AttachmentPreviewGrant, AppError> {
+        self.previews
+            .lock()
+            .map_err(|_| missing())?
+            .get(token)
+            .filter(|preview| {
+                preview.email_id == email_id
+                    && preview.attachment_id == attachment_id
+                    && Instant::now() < preview.expires_at
+            })
+            .cloned()
+            .ok_or_else(missing)
     }
 
     fn resolve(&self, id: &str, token: &str) -> Result<Document, AppError> {
@@ -1172,6 +1351,37 @@ impl BodyProtocol {
                     ),
                     Some(ProtocolEvent::Link(event)),
                 ))
+            }
+            Route::AttachmentPreview {
+                id,
+                attachment_id,
+                token,
+                dark,
+            } => {
+                let grant = self.resolve_preview(&id, &attachment_id, &token)?;
+                let preview = core.attachment_preview(id, attachment_id).await?;
+                if preview.kind() != grant.kind
+                    || self
+                        .resolve_preview(&grant.email_id, &grant.attachment_id, &token)
+                        .is_err()
+                {
+                    return Err(missing());
+                }
+                let response = match preview.kind() {
+                    render::AttachmentPreviewKind::Pdf => {
+                        let html = preview.html_document(false).unwrap_or_default();
+                        preview_pdf_response(html.into_bytes(), app_origin)
+                    }
+                    render::AttachmentPreviewKind::Html | render::AttachmentPreviewKind::Text => {
+                        let html = preview.html_document(dark).unwrap_or_default();
+                        preview_html_response(html.into_bytes(), app_origin)
+                    }
+                    render::AttachmentPreviewKind::Page => {
+                        let html = preview.html_document(false).unwrap_or_default();
+                        preview_page_response(html.into_bytes(), app_origin)
+                    }
+                };
+                Ok((response, None))
             }
             Route::Action { id, index, token } => {
                 if self.numbered_links {

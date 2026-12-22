@@ -16,6 +16,7 @@ import { releaseAssetName } from "./release-assets.mjs";
 /** The Tauri manifest key and the published bundle it selects. */
 export const PLATFORMS = [
   { key: "darwin-aarch64", platform: "macos-arm64", extension: ".app.tar.gz" },
+  { key: "darwin-x86_64", platform: "macos-x64", extension: ".app.tar.gz" },
   { key: "windows-x86_64", platform: "windows-x64", extension: "-setup.exe" },
 ];
 

@@ -8,14 +8,24 @@ fn main() {
         // Adds the foreground-presentation callback to the notification
         // delegate mac-notification-sys installs; see the file's header.
         let source = "src/notifications/foreground.m";
+        let schedule = "src/notifications/schedule.m";
+        let sound = "src/notifications/sound.m";
         println!("cargo:rerun-if-changed={source}");
+        println!("cargo:rerun-if-changed={schedule}");
+        println!("cargo:rerun-if-changed={sound}");
         cc::Build::new()
             .file(source)
+            .file(schedule)
             // The whole backend is deprecated by macOS but still the one the
             // dependency uses; LettAi only adds a callback to its delegate.
             .flag("-Wno-deprecated-declarations")
             .compile("lettai_foreground");
+        cc::Build::new()
+            .file(sound)
+            .flag("-fobjc-arc")
+            .compile("lettai_sound");
         println!("cargo:rustc-link-lib=framework=Foundation");
+        println!("cargo:rustc-link-lib=framework=AppKit");
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let source = "src/trackpad/contacts.c";
@@ -145,6 +155,8 @@ fn main() {
             "attachments_save",
             "attachments_reveal",
             "attachments_preview_image",
+            "attachments_prepare_preview",
+            "attachments_release_preview",
             "emails_preview_body_image",
             "avatars_get",
             "image_cache_clear",
@@ -212,6 +224,9 @@ fn main() {
             "settings_list_system_fonts",
             "settings_pick_download_directory",
             "settings_clear_download_directory",
+            "calendar_alarm_start",
+            "calendar_alarm_stop",
+            "calendar_reminder_test",
             "notifications_test",
             "notifications_preview_sound",
             "window_get_chrome",

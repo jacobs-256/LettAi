@@ -251,6 +251,13 @@ export type BodyImageSource =
   | { kind: 'partIndex'; index: number }
   | { kind: 'remote'; index: number }
 
+export type AttachmentPreviewKind = 'html' | 'pdf' | 'text' | 'page'
+
+export type PreparedAttachmentPreview = {
+  documentToken: string
+  kind: AttachmentPreviewKind
+}
+
 export type AttachmentSaveOutcome =
   | {
       status: 'saved'
@@ -514,6 +521,10 @@ export interface LettaiClient {
   revealSavedAttachment(token: string): Promise<void>
   /** Main window. Validated static raster preview (JPEG/PNG) of an image attachment for the lightbox. */
   attachmentImagePreview?(emailId: string, attachmentId: string): Promise<ArrayBuffer>
+  /** Main window or web session. Token for an isolated HTML, PDF, or text preview. The bytes are not returned here. */
+  prepareAttachmentPreview?(emailId: string, attachmentId: string): Promise<PreparedAttachmentPreview>
+  /** Drops one preview token. Safe to call after the dialog closes. */
+  releaseAttachmentPreview?(emailId: string, documentToken: string): Promise<void>
   /** Main window. Validated raster image bound to an active body document token for the lightbox. */
   bodyImagePreview?(request: { emailId: string; documentToken: string; source: BodyImageSource }): Promise<ArrayBuffer>
   /** Deletes cached avatars, site icons and downloaded message images. */
@@ -665,6 +676,12 @@ export interface LettaiClient {
   onSettingsChanged(listener: (change: { revision: number }) => void): Promise<() => void>
   /** Shows a sample notification with the saved notification settings. */
   testNotification(): Promise<void>
+  /** Shows a sample calendar reminder, with a sound, so the alarm can be checked. */
+  testCalendarReminder(): Promise<void>
+  /** Loops the telephone ring until `stopCalendarAlarm`. */
+  startCalendarAlarm(): Promise<void>
+  /** Stops the telephone ring started for the in-app calendar reminder. */
+  stopCalendarAlarm(): Promise<void>
   /** Plays one of LettAi's own notification sounds; the system sound and none play nothing. */
   previewSound(sound: NotificationSound): Promise<void>
   /** Hears clicks on new-mail notifications: one message, or a whole account's arrivals. */
@@ -1059,6 +1076,10 @@ export function createDesktopClient(): LettaiClient {
     saveAttachment: (emailId, attachmentId, options) =>
       call<AttachmentSaveOutcome>('attachments_save', options?.prompt ? { emailId, attachmentId, prompt: true } : { emailId, attachmentId }),
     revealSavedAttachment: (token) => call<void>('attachments_reveal', { token }),
+    prepareAttachmentPreview: (emailId, attachmentId) =>
+      call<PreparedAttachmentPreview>('attachments_prepare_preview', { emailId, attachmentId }),
+    releaseAttachmentPreview: (emailId, documentToken) =>
+      call<void>('attachments_release_preview', { emailId, documentToken }),
     async attachmentImagePreview(emailId, attachmentId) {
       if (!available) throw new LettaiClientError({ code: 'hostUnavailable', message: '请在 LettAi 桌面应用中管理账号。', field: null })
       try {
@@ -1117,6 +1138,9 @@ export function createDesktopClient(): LettaiClient {
     getDefaultMailClient: () => call<DefaultMailClientSnapshot>('default_mail_get'),
     setDefaultMailClient: () => call<DefaultMailClientSnapshot>('default_mail_set'),
     testNotification: () => call<void>('notifications_test'),
+    testCalendarReminder: () => call<void>('calendar_reminder_test'),
+    startCalendarAlarm: () => call<void>('calendar_alarm_start'),
+    stopCalendarAlarm: () => call<void>('calendar_alarm_stop'),
     previewSound: (sound) => call<void>('notifications_preview_sound', { sound }),
     onNotificationOpen(listener, onReady) {
       if (!available) { onReady?.(); return () => undefined }

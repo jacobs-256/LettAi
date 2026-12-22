@@ -129,6 +129,14 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(emails_download_attachment),
         )
         .route(
+            "/api/v1/emails/{id}/attachments/{attachment_id}/preview",
+            post(emails_prepare_attachment_preview),
+        )
+        .route(
+            "/api/v1/emails/{id}/attachments/preview/release",
+            post(emails_release_attachment_preview),
+        )
+        .route(
             "/api/v1/emails/{id}/openpgp/attachments/{index}/download",
             get(emails_download_decrypted_attachment),
         )
@@ -1479,6 +1487,47 @@ async fn emails_release_body(
             Err(r) => return r,
         };
     match runtime.body_store.release(&email_id, &req.document_token) {
+        Ok(()) => api_ok(Value::Null),
+        Err(err) => api_err(StatusCode::NOT_FOUND, err),
+    }
+}
+
+async fn emails_prepare_attachment_preview(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    AxumPath((email_id, attachment_id)): AxumPath<(String, String)>,
+) -> Response {
+    let (_session, runtime) =
+        match require_authenticated_runtime(&state, &Method::POST, &headers).await {
+            Ok(pair) => pair,
+            Err(response) => return response,
+        };
+    match runtime
+        .body_store
+        .prepare_attachment_preview(&runtime.core, email_id, attachment_id)
+        .await
+    {
+        Ok(prepared) => api_ok(prepared),
+        Err(err) if err.code == ErrorCode::NotFound => api_err(StatusCode::NOT_FOUND, err),
+        Err(err) => api_err(StatusCode::BAD_REQUEST, err),
+    }
+}
+
+async fn emails_release_attachment_preview(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    AxumPath(email_id): AxumPath<String>,
+    Json(req): Json<ReleaseBodyBody>,
+) -> Response {
+    let (_session, runtime) =
+        match require_authenticated_runtime(&state, &Method::POST, &headers).await {
+            Ok(pair) => pair,
+            Err(response) => return response,
+        };
+    match runtime
+        .body_store
+        .release_attachment_preview(&email_id, &req.document_token)
+    {
         Ok(()) => api_ok(Value::Null),
         Err(err) => api_err(StatusCode::NOT_FOUND, err),
     }

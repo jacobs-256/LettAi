@@ -39,6 +39,7 @@ export function NotificationsPane({ client, onManageMutedSenders }: {
     sparkle: t('settings:soundSparkle'),
     knock: t('settings:soundKnock'),
     chord: t('settings:soundChord'),
+    ringtone: t('settings:soundRingtone'),
     none: t('settings:soundNone'),
   }
   const settings = useSettings(client)
@@ -111,7 +112,7 @@ export function NotificationsPane({ client, onManageMutedSenders }: {
             onCheckedChange={(trayFlash) => update.mutate({ trayFlash })} />
         </SettingsRow>
       )}
-      <SettingsRow label={t('settings:sound')} htmlFor="notifications.sound">
+      <SettingsRow label={t('settings:sound')} description={t('settings:calendarSoundHint')} htmlFor="notifications.sound">
         {supports('systemNotification') && OWN_SOUNDS.includes(notifications.sound) && (
           <Button variant="ghost" size="icon-sm" aria-label={t('settings:previewSound')} disabled={off}
             onClick={() => void client.previewSound(notifications.sound).catch(() => undefined)}>
@@ -126,7 +127,7 @@ export function NotificationsPane({ client, onManageMutedSenders }: {
             if (supports('systemNotification') && OWN_SOUNDS.includes(sound)) void client.previewSound(sound).catch(() => undefined)
           }}>
           <SelectTrigger id="notifications.sound" className="w-32"><SelectValue /></SelectTrigger>
-          <SelectContent>{Object.entries(SOUNDS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+          <SelectContent>{Object.entries(SOUNDS).filter(([value]) => value !== 'ringtone').map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
         </Select>
       </SettingsRow>
       {/* The browser raises no notification of its own, so there is nothing to sample. */}

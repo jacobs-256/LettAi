@@ -1113,7 +1113,7 @@ export type MailboxLabel = "name" | "bar" | "icon";
 
 export type NotificationScope = "all" | "mainList" | "priorityOnly";
 
-export type NotificationSound = "system" | "chime" | "ding" | "droplet" | "bubble" | "marimba" | "sparkle" | "knock" | "chord" | "none";
+export type NotificationSound = "system" | "chime" | "ding" | "droplet" | "bubble" | "marimba" | "sparkle" | "knock" | "chord" | "ringtone" | "none";
 
 export type NotificationSettings = { enabled: boolean,
 /**
@@ -1183,7 +1183,14 @@ undoSendSeconds: number,
  * Where new mail, replies and continued drafts open. Files written
  * before the setting existed open a composer window.
  */
-openMode: ComposeOpenMode, };
+openMode: ComposeOpenMode,
+/**
+ * Quote the original under a reply or reply-all. Forwarding always
+ * includes it. Files written before the setting existed quote, which is
+ * also what other mail apps do. A non-boolean in a hand-edited file is
+ * dropped before this default applies.
+ */
+quoteOriginal: boolean, };
 
 export type McpSettings = {
 /**
@@ -1526,7 +1533,15 @@ export type ScheduleDueItem = { id: string, title: string,
 /**
  * `event` or `task`.
  */
-kind: string, };
+kind: string,
+/**
+ * RFC 3339. Empty when this reminder has no stored start.
+ */
+startAt: string,
+/**
+ * RFC 3339, exclusive. Empty when unknown.
+ */
+endAt: string, allDay: boolean, location: string | null, notes: string | null, url: string | null, };
 
 export type ScheduleDue = { count: number, items: Array<ScheduleDueItem>, };
 

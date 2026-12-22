@@ -6,6 +6,7 @@ import { MissingPlatforms, PLATFORMS, buildManifest, notesForUpdater, updaterNot
 
 const assets = [
   "LettAi_0.2.0_macos-arm64.app.tar.gz",
+  "LettAi_0.2.0_macos-x64.app.tar.gz",
   "LettAi_0.2.0_windows-x64-setup.exe",
 ];
 const all = assets.flatMap((name) => [name, `${name}.sig`]);
@@ -31,13 +32,14 @@ describe("latest.json", () => {
       signature: "signature of LettAi_0.2.0_macos-arm64.app.tar.gz.sig",
       url: "https://github.com/jacobs-256/LettAi/releases/download/v0.2.0/LettAi_0.2.0_macos-arm64.app.tar.gz",
     });
+    expect(built.platforms["darwin-x86_64"].url).toEndWith("LettAi_0.2.0_macos-x64.app.tar.gz");
     expect(built.platforms["windows-x86_64"].url).toEndWith("LettAi_0.2.0_windows-x64-setup.exe");
-    expect(built.platforms["darwin-x86_64"]).toBeUndefined();
   });
 
   test("fails, naming what is missing, when a platform has no bundle or signature", () => {
     const cases = [
       [all.filter((name) => !name.includes("macos-arm64")), ["darwin-aarch64"]],
+      [all.filter((name) => !name.includes("macos-x64")), ["darwin-x86_64"]],
       [all.filter((name) => name !== "LettAi_0.2.0_windows-x64-setup.exe.sig"), ["windows-x86_64"]],
       [[], PLATFORMS.map((platform) => platform.key)],
     ];
@@ -57,11 +59,10 @@ describe("latest.json", () => {
     const built = manifest([
       ...all,
       "LettAi_0.2.0_macos-arm64.dmg",
-      "LettAi_0.2.0_macos-x64.app.tar.gz",
-      "LettAi_0.2.0_macos-x64.app.tar.gz.sig",
+      "LettAi_0.2.0_macos-x64.dmg",
       "SHA256SUMS.txt",
     ]);
-    expect(Object.keys(built.platforms).sort()).toEqual(["darwin-aarch64", "windows-x86_64"]);
+    expect(Object.keys(built.platforms).sort()).toEqual(["darwin-aarch64", "darwin-x86_64", "windows-x86_64"]);
     expect(built.platforms["darwin-aarch64"].url).toEndWith(".app.tar.gz");
   });
 

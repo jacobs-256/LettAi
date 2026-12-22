@@ -620,6 +620,16 @@ export function createHttpClient(): LettaiClient {
       return { status: 'downloaded' }
     },
     revealSavedAttachment: async () => undefined,
+    prepareAttachmentPreview: (emailId, attachmentId) =>
+      requestJson<{ documentToken: string; kind: 'html' | 'pdf' | 'text' | 'page' }>(
+        `/api/v1/emails/${encodeURIComponent(emailId)}/attachments/${encodeURIComponent(attachmentId)}/preview`,
+        { method: 'POST' },
+      ),
+    releaseAttachmentPreview: (emailId, documentToken) =>
+      requestJson<void>(`/api/v1/emails/${encodeURIComponent(emailId)}/attachments/preview/release`, {
+        method: 'POST',
+        body: JSON.stringify({ documentToken }),
+      }),
 
     // --- SSE Resync & Isolated Body Sandbox ---
     onResync: (listener) => sse.subscribe<unknown>(HOST_EVENTS.resync, () => listener()),
@@ -698,6 +708,9 @@ export function createHttpClient(): LettaiClient {
     // The browser shows no notifications of its own, so both fail rather than
     // let the settings pane report a sample that was never delivered.
     testNotification: () => unsupportedInWeb<void>(),
+    testCalendarReminder: () => unsupportedInWeb<void>(),
+    startCalendarAlarm: () => unsupportedInWeb<void>(),
+    stopCalendarAlarm: () => unsupportedInWeb<void>(),
     previewSound: () => unsupportedInWeb<void>(),
     onNotificationOpen: (_listener: (request: NotificationOpen) => void, onReady?: () => void) => {
       onReady?.()

@@ -35,6 +35,7 @@ mod runs;
 mod summary;
 #[cfg(test)]
 mod tests;
+mod think_tags;
 mod types;
 mod view;
 

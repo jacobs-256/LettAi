@@ -61,6 +61,52 @@ function fileExtension(filename: string | null | undefined): string {
   return trimmed.slice(dot + 1).toLowerCase()
 }
 
+/** Matches `MAX_HTML_PREVIEW_BYTES` in the core preview classifier. */
+export const HTML_PREVIEW_LIMIT = 4 * 1024 * 1024
+/** Matches `MAX_TEXT_PREVIEW_BYTES`. */
+export const TEXT_PREVIEW_LIMIT = 1024 * 1024
+/** Matches `MAX_PDF_PREVIEW_BYTES`. */
+export const PDF_PREVIEW_LIMIT = 32 * 1024 * 1024
+
+const HTML_PREVIEW_EXTENSIONS = new Set(['html', 'htm', 'xhtml'])
+const TEXT_PREVIEW_EXTENSIONS = new Set([
+  'txt', 'md', 'markdown', 'json', 'yaml', 'yml', 'toml', 'xml', 'css',
+  'js', 'jsx', 'ts', 'tsx', 'rs', 'py', 'go', 'java', 'c', 'cpp', 'h', 'sh', 'sql', 'log', 'csv', 'tsv', 'ics',
+])
+const TEXT_PREVIEW_MIMES = new Set([
+  'application/json', 'application/xml', 'application/javascript', 'application/ecmascript',
+  'application/csv', 'application/yaml', 'application/toml', 'text/calendar',
+])
+
+export type DocumentPreviewKind = 'html' | 'pdf' | 'text'
+
+function mediaType(mime: string | null | undefined): string {
+  return (mime || '').split(';')[0]?.trim().toLowerCase() ?? ''
+}
+
+/**
+ * Files the reading pane can open itself. Images stay on the lightbox.
+ * The server still sniffs the bytes; this only decides whether to offer the button.
+ */
+export function documentPreviewKind(
+  attachment: Pick<AttachmentSummary, 'filename' | 'mimeType'>,
+): DocumentPreviewKind | null {
+  if (isPreviewableImageAttachment(attachment)) return null
+  const mime = mediaType(attachment.mimeType)
+  const ext = fileExtension(attachment.filename)
+  if (ext === 'eml' || mime === 'message/rfc822' || mime.startsWith('image/')) return null
+  if (ext === 'pdf' || mime === 'application/pdf') return 'pdf'
+  if (HTML_PREVIEW_EXTENSIONS.has(ext) || mime === 'text/html' || mime === 'application/xhtml+xml') return 'html'
+  if (TEXT_PREVIEW_EXTENSIONS.has(ext) || mime.startsWith('text/') || TEXT_PREVIEW_MIMES.has(mime)) return 'text'
+  return null
+}
+
+export function documentPreviewLimit(kind: DocumentPreviewKind): number {
+  if (kind === 'pdf') return PDF_PREVIEW_LIMIT
+  if (kind === 'html') return HTML_PREVIEW_LIMIT
+  return TEXT_PREVIEW_LIMIT
+}
+
 export function isPreviewableImageAttachment(attachment: Pick<AttachmentSummary, 'filename' | 'mimeType'>): boolean {
   const mime = (attachment.mimeType || '').trim().toLowerCase()
   const ext = fileExtension(attachment.filename)

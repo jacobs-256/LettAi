@@ -330,6 +330,14 @@ pub struct ScheduleDueItem {
     pub title: String,
     /// `event` or `task`.
     pub kind: String,
+    /// RFC 3339. Empty when this reminder has no stored start.
+    pub start_at: String,
+    /// RFC 3339, exclusive. Empty when unknown.
+    pub end_at: String,
+    pub all_day: bool,
+    pub location: Option<String>,
+    pub notes: Option<String>,
+    pub url: Option<String>,
 }
 
 /// One or more calendar reminders that became due together.

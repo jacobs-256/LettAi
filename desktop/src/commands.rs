@@ -1242,6 +1242,56 @@ pub(crate) async fn attachments_preview_image(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PrepareAttachmentPreviewArgs {
+    email_id: String,
+    attachment_id: String,
+}
+
+/// Issues a short-lived token for one HTML, PDF, or text attachment. The bytes
+/// are served later by the isolated body protocol, never through this command.
+#[tauri::command]
+pub(crate) async fn attachments_prepare_preview(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    protocol: State<'_, std::sync::Arc<crate::body_protocol::BodyProtocol>>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ApiResult<crate::body_protocol::PreparedAttachmentPreview>, ()> {
+    let args = authorize(&window, "attachments_prepare_preview")
+        .and_then(|_| parse::<PrepareAttachmentPreviewArgs>(request.body()));
+    let result = async {
+        let args = args?;
+        protocol
+            .prepare_attachment_preview(&state.core()?, args.email_id, args.attachment_id)
+            .await
+    }
+    .await;
+    Ok(respond(result))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReleaseAttachmentPreviewArgs {
+    email_id: String,
+    document_token: String,
+}
+
+#[tauri::command]
+pub(crate) async fn attachments_release_preview(
+    window: WebviewWindow,
+    protocol: State<'_, std::sync::Arc<crate::body_protocol::BodyProtocol>>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ApiResult<()>, ()> {
+    Ok(respond(
+        authorize(&window, "attachments_release_preview")
+            .and_then(|_| parse::<ReleaseAttachmentPreviewArgs>(request.body()))
+            .and_then(|args| {
+                protocol.release_attachment_preview(&args.email_id, &args.document_token)
+            }),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BodyImagePreviewArgs {
     email_id: String,
     document_token: String,
@@ -1819,6 +1869,54 @@ mod tests {
             assert!(parse::<LinkOpenArgs>(&InvokeBody::Json(body)).is_err());
         }
     }
+}
+
+/// Starts the repeating telephone ring for the in-app calendar reminder.
+#[tauri::command]
+pub(crate) async fn calendar_alarm_start(
+    window: WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ApiResult<()>, ()> {
+    let args =
+        authorize(&window, "calendar_alarm_start").and_then(|_| parse::<EmptyArgs>(request.body()));
+    Ok(respond(args.map(|_| {
+        crate::notifications::start_calendar_alarm();
+    })))
+}
+
+/// Stops the repeating telephone ring for the in-app calendar reminder.
+#[tauri::command]
+pub(crate) async fn calendar_alarm_stop(
+    window: WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ApiResult<()>, ()> {
+    let args =
+        authorize(&window, "calendar_alarm_stop").and_then(|_| parse::<EmptyArgs>(request.body()));
+    Ok(respond(args.map(|_| {
+        crate::notifications::stop_calendar_alarm();
+    })))
+}
+
+/// Shows a sample calendar reminder with a sound, for checking the alarm.
+#[tauri::command]
+pub(crate) async fn calendar_reminder_test(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ApiResult<()>, ()> {
+    let args = authorize(&window, "calendar_reminder_test")
+        .and_then(|_| parse::<EmptyArgs>(request.body()));
+    Ok(respond(match args {
+        Ok(_) => state.settings(|store| store.get()).await.map(|snapshot| {
+            crate::notifications::test_calendar(
+                &app,
+                &snapshot.settings.notifications,
+                snapshot.effective_locale,
+            )
+        }),
+        Err(error) => Err(error),
+    }))
 }
 
 /// Shows a sample notification with the saved settings, so the user can see
