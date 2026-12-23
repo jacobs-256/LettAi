@@ -308,7 +308,8 @@ jobs:
               --pub-date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
               --release-notes release-body.md \
               --out release-assets/latest.json
-            bun <<'EOF'
+            # `bun` with no file prints help and exits 0. `-` is what runs the script on stdin.
+            bun - <<'EOF'
           import { createHash } from "node:crypto";
           import { readdirSync, readFileSync, writeFileSync } from "node:fs";
           const names = readdirSync("release-assets").filter((name) => name !== "SHA256SUMS.txt").sort();
@@ -319,7 +320,7 @@ jobs:
           writeFileSync("release-assets/SHA256SUMS.txt", `${lines.join("\n")}\n`);
           EOF
             gh release upload "$TAG" release-assets/latest.json release-assets/SHA256SUMS.txt --clobber
-            if bun <<'EOF'
+            if bun - <<'EOF'
           import { execFileSync } from "node:child_process";
           import { readFileSync } from "node:fs";
           import { PLATFORMS } from "./scripts/updater-manifest.mjs";
