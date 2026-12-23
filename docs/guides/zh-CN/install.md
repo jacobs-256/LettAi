@@ -9,7 +9,7 @@ description: 在 macOS 或 Windows 上安装 LettAi，并保持版本最新。
 
 ### macOS
 
-- 当前发布的 macOS 安装包适用于 **Apple 芯片（M 系列）**。不确定怎么选？点屏幕左上角的苹果菜单 → **关于本机**，看“芯片”一栏。Intel 芯片的 Mac 不在当前版本的支持范围内。
+- Apple 芯片（M 系列）用 `macos-arm64`，Intel 芯片用 `macos-x64`。不确定怎么选？点屏幕左上角的苹果菜单 → **关于本机**，看“芯片”一栏。
 - 安装包已通过 Apple 公证，下载后可以直接打开。
 - 如果你在 Apple 芯片的 Mac 上使用 [Homebrew](https://brew.sh/)，也可以在终端运行 `brew install --cask lettai` 安装。
 

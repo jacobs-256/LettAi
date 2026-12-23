@@ -103,11 +103,12 @@ Published builds are on the [Releases](https://github.com/jacobs-256/LettAi/rele
 | Platform | File |
 | --- | --- |
 | macOS (Apple silicon) | `LettAi_<version>_macos-arm64.dmg` |
+| macOS (Intel) | `LettAi_<version>_macos-x64.dmg` |
 | Windows (x64) | `LettAi_<version>_windows-x64-setup.exe` |
 
-Current releases include only these two installers. Intel Macs, Windows on ARM, and Linux are not published.
+Current releases include these three installers. Windows on ARM and Linux are not published.
 
-The macOS build is signed with a Developer ID and notarized, so it opens normally after download. The Windows build is not code-signed yet, so Windows may block the first launch; the install notes in each release explain how to open it. Both builds can update themselves from within the app.
+The macOS builds are signed with a Developer ID and notarized, so they open normally after download. The Windows build is not code-signed yet, so Windows may block the first launch; the install notes in each release explain how to open it. These builds can update themselves from within the app.
 
 ### Homebrew (macOS)
 
