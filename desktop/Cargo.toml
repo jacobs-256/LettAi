@@ -52,7 +52,7 @@ keyring = { version = "3.6.3", features = ["apple-native"] }
 # notification without buttons is reported.
 mac-notification-sys = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSEvent", "NSWindow", "NSResponder", "NSWorkspace", "objc2-core-foundation", "block2"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSEvent", "NSPasteboard", "NSWindow", "NSResponder", "NSWorkspace", "objc2-core-foundation", "block2"] }
 objc2-event-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "EKCalendar", "EKCalendarItem", "EKEvent", "EKEventStore", "EKObject", "EKReminder", "EKTypes"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSBundle", "NSCalendar", "NSDate", "NSError", "NSNotification", "NSOperation", "NSPredicate", "NSProcessInfo", "NSString", "NSURL", "NSUserDefaults"] }
 security-framework = "3"
@@ -90,5 +90,6 @@ custom-protocol = ["tauri/custom-protocol"]
 [lints.rust]
 # Keep unsafe code local to reviewed native API boundaries: macOS EventKit,
 # the macOS / Windows trackpad observers, and the macOS fullscreen style-mask
-# read used before hiding a backgrounded window.
+# read used before hiding a backgrounded window. Pasteboard image reads use
+# the safe NSString wrappers, not raw pointers.
 unsafe_code = "deny"

@@ -260,6 +260,7 @@ HTML、原始 MIME、凭证及文件路径不经 IPC 返回。
 | `inline_images_add { request: { draftId, expectedRevision } }` | 宿主打开只列 PNG / JPEG / GIF / WebP / AVIF / BMP / ICO 的系统对话框（可多选），取消返回 `null`；成功返回 `{ draft, inserted: InlineImage[] }`，`InlineImage { attachmentId, contentId, fileName }` 按选择顺序排列，前端据此在光标处插入 `cid:` 图片。整批在一个事务内写入，任一文件不合格则整批不存 |
 | `inline_images_add_bytes` | 粘贴用。请求体为一张图片的原始字节；请求头 `x-lettai-draft-id`、`x-lettai-expected-revision`（十进制）、`x-lettai-file-name`（百分号编码的 UTF-8）。返回同上（`inserted` 只有一项）；缺少或无效请求头、JSON 请求体返回 `validation`（字段 `request`） |
 | `inline_image_preview { draftId, attachmentId }` | 只读，直接返回原始字节响应（不走 `ApiResult` 包装）：核心校验后的原生格式预览图，失败时以序列化的 `AppError` 拒绝，找不到或不是内嵌图片为 `notFound` |
+| `clipboard_local_images` | 无参数。main 与 composer 都可调用，不点名草稿。宿主读当前剪贴板里的 HTML，返回 `{ index, fileName, bytesBase64 }[]`：`data:` 图片，以及本地页面同一目录下、文件头像图片的文件。页面不传路径。远程页面里的本地路径不读，`http(s)` 不下载。没有图片时返回空数组。非 macOS 返回空数组 |
 
 - 接受 PNG（含 APNG）、JPEG、GIF、WebP、AVIF、BMP、ICO（按文件头判断），其余格式（如 SVG、TIFF）、单边超过 32,768 像素或总像素超过 3,600 万以及结构损坏返回 `unsupportedImage`；修订号、锁定与超限沿用 `conflict`、`draftLocked`、`attachmentTooLarge` / `tooManyAttachments`。
 - `DraftAttachmentSummary` 增加 `inline: boolean` 与 `contentId: string | null`（内嵌图片的 Content-ID，不带尖括号；普通附件为 `false` / `null`）；附件栏只列 `inline: false` 的项，合计大小仍包含内嵌图片。

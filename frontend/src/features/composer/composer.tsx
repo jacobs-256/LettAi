@@ -49,6 +49,7 @@ import { extractSignatureBlock } from './draft-html'
 import { draftMentionsAttachment, foldsReplyQuote } from './reply-quote'
 import { AttachmentBar } from './attachment-bar'
 import type { MailBodyEditorHandle } from './mail-body-editor'
+import { readClipboardLocalImages } from './clipboard-images'
 import { DraftUnsavedError, fieldsAreBlank, useDraftEditor, type SaveStatus } from './use-draft-editor'
 import { ScheduleSendMenu } from './schedule-send-menu'
 import { TemplateMenu } from './template-menu'
@@ -347,6 +348,20 @@ export function Composer({ client, draftId, accounts, onSubjectChange, onSent, o
     }),
     [addInlineImageBytes, runAttachment],
   )
+  // HTML from a copied page leaves placeholders. Local pictures replace them; the rest become alt text.
+  const pasteHtmlImages = useCallback(() => void runAttachment(async () => {
+    const slots = await readClipboardLocalImages()
+    try {
+      for (const slot of slots) {
+        const bytes = new Uint8Array(slot.bytes.byteLength)
+        bytes.set(slot.bytes)
+        const file = new File([bytes], slot.fileName)
+        bodyRef.current?.replacePasteImage(slot.index, await addInlineImageBytes(file))
+      }
+    } finally {
+      bodyRef.current?.clearPasteImageMarkers()
+    }
+  }), [addInlineImageBytes, runAttachment])
   const loadPreview = useCallback((attachmentId: string) => client.inlineImagePreview(draftId, attachmentId), [client, draftId])
 
   const regularAttachments = editor.attachments.filter((item) => !item.inline).length
@@ -704,6 +719,7 @@ export function Composer({ client, draftId, accounts, onSubjectChange, onSent, o
           inlineImages={{ attachments: editor.attachments, loadPreview }}
           onInsertImage={insertPicked}
           onPasteImages={pasteImages}
+          onPasteHtmlImages={pasteHtmlImages}
           foldReplyQuote={foldsReplyQuote(editor.kind)}
           ai={{ client, draftId, kind: editor.kind, onAskAi }}
         />

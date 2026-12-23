@@ -394,6 +394,8 @@ const BOTH: &[&str] = &[
     "inline_images_add",
     "inline_images_add_bytes",
     "inline_image_preview",
+    // Pictures named by HTML the user just copied. The page sends no path.
+    "clipboard_local_images",
     "identities_list",
     "signatures_list",
     "drafts_apply_signature",
@@ -880,6 +882,7 @@ mod tests {
             ("attachments_policy", true, true),
             ("inline_images_add", true, true),
             ("inline_images_add_bytes", true, true),
+            ("clipboard_local_images", true, true),
             ("inline_image_preview", true, true),
             ("identities_list", true, true),
             ("identities_save", true, false),

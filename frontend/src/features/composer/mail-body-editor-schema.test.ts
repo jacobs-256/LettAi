@@ -154,11 +154,25 @@ describe('heading, alignment and palette mail schema', () => {
     expect(editor.getHTML()).toBe('<h2>Title</h2>')
   })
 
-  it('strips external CSS and forged palette attributes on paste while retaining valid supported alignment', () => {
+  it('maps webpage CSS onto the mail palette and still drops raw styles and unsupported values', () => {
     const editor = engine()
-    editor.view.pasteHTML('<h2 data-align="center" style="color:red;text-align:right" class="bad">Title</h2><p data-align="right"><span data-color="red" data-font="serif" data-size="20" style="color:blue;font-family:Georgia;font-size:20px">Red</span><mark data-highlight="yellow">Yellow</mark></p><p data-align="justify" align="right">No alignment</p><div data-align="center">Container</div><blockquote data-align="right"><p>Quote</p></blockquote><p data-color="purple" data-highlight="blue" data-align="left">No attributes</p>', new Event('paste') as ClipboardEvent)
-    expect(editor.getHTML()).toBe('<h2 data-align="center">Title</h2><p data-align="right">RedYellow</p><p>No alignment</p><p>Container</p><blockquote><p>Quote</p></blockquote><p>No attributes</p>')
-    expect(editor.getHTML()).not.toMatch(/style=|class=|data-color=|data-highlight=|data-font=|data-size=|<span|<mark/)
+    editor.view.pasteHTML('<h2 data-align="center" style="color:red;text-align:right" class="bad">Title</h2><p data-align="right"><span data-color="red" data-font="serif" data-size="20" style="color:blue;font-family:Georgia;font-size:20px">Red</span><mark data-highlight="yellow">Yellow</mark></p><p data-align="justify" align="right">Aligned</p><div data-align="center">Container</div><blockquote data-align="right"><p>Quote</p></blockquote><p data-color="purple" data-highlight="blue" data-align="left">Marked</p><p style="color:#111827;background-color:#ffffff">Body</p>', new Event('paste') as ClipboardEvent)
+    expect(editor.getHTML()).toBe('<h2 data-align="right"><span data-color="red">Title</span></h2><p data-align="right"><span data-color="blue"><span data-font="georgia"><span data-size="20">Red</span></span></span><mark data-highlight="yellow">Yellow</mark></p><p data-align="right">Aligned</p><p data-align="center">Container</p><blockquote><p>Quote</p></blockquote><p><span data-color="purple"><mark data-highlight="blue">Marked</mark></span></p><p>Body</p>')
+    expect(editor.getHTML()).not.toMatch(/style=|class=|onclick=/)
+  })
+
+  it('keeps paragraph breaks and emphasis when a webpage uses divs and inline CSS', () => {
+    const editor = engine()
+    editor.view.pasteHTML('<div>第一段</div><div><span style="color:#0d9488;font-weight:600">邮件翻译</span>：正文</div><h4 style="text-align:center">小节</h4><p style="font-size:18px;font-family:Georgia, serif">大字</p><div style="background-color:#bbf7d0">已读</div><span style="color:#0000ff">蓝</span>', new Event('paste') as ClipboardEvent)
+    expect(editor.getHTML()).toBe('<p>第一段</p><p><strong><span data-color="green">邮件翻译</span></strong>：正文</p><h3 data-align="center">小节</h3><p><span data-font="georgia"><span data-size="18">大字</span></span></p><p><mark data-highlight="green">已读</mark></p><p><span data-color="blue">蓝</span></p>')
+    expect(editor.getHTML()).not.toMatch(/style=|class=/)
+  })
+
+  it('keeps a webpage gap as a blank line and does not keep a remote picture address', () => {
+    const editor = engine()
+    editor.view.pasteHTML('<p style="margin:18px 0 0">各位同事：</p><p style="margin:12px 0 0">正文</p><p style="margin:22px 0 8px">标题</p><p style="margin:0">下一段</p><p style="margin:6px 0 0">说明</p><p><img src="https://tracker.invalid/a.png" alt="远程"><img src="cid:keep@x.test" alt="本机"></p>', new Event('paste') as ClipboardEvent)
+    expect(editor.getHTML()).toBe('<p></p><p>各位同事：</p><p></p><p>正文</p><p></p><p>标题</p><p></p><p>下一段</p><p>说明</p><p><img src="cid:lettai-paste-1@paste.local" alt="远程"><img src="cid:keep@x.test" alt="本机"></p>')
+    expect(editor.getHTML()).not.toContain('tracker')
   })
 
   it('round-trips every safe font family and discrete font size without inline styles', () => {

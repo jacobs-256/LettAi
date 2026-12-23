@@ -81,7 +81,7 @@ describe('template variables', () => {
 
   it('keeps a copied chip a chip, and only for known variables', () => {
     const pasted = filterClipboardHtml('<p><span data-lettai-var="recipientName" data-fallback="各位" style="color:red" onclick="x()">x</span><span data-lettai-var="evil">y</span></p>')
-    expect(pasted).toBe('<p><span data-lettai-var="recipientName" data-fallback="各位">x</span><span>y</span></p>')
+    expect(pasted).toBe('<p><span data-lettai-var="recipientName" data-fallback="各位" data-color="red">x</span><span>y</span></p>')
   })
 
   it('tells the AI rewrite a range holds a variable', () => {

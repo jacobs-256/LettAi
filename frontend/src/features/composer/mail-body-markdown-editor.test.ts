@@ -118,7 +118,9 @@ describe('official Tiptap Markdown integration', () => {
     expect(editor.getHTML()).toContain('<h1>标题</h1>')
     expect(editor.getText()).toContain('颜色')
     expect(editor.getText()).toContain('高亮')
-    expect(editor.getHTML()).not.toMatch(/<img|<script|<span|<mark|data-color=|data-highlight=|style=/)
+    expect(editor.getHTML()).toContain('<span data-color="red">颜色</span>')
+    expect(editor.getHTML()).toContain('<mark data-highlight="yellow">高亮</mark>')
+    expect(editor.getHTML()).not.toMatch(/<img|<script|style=/)
   })
 
   it('parses Markdown inline code, attribute-free fenced code blocks and dividers on paste', () => {
@@ -149,7 +151,9 @@ describe('official Tiptap Markdown integration', () => {
   it('prioritizes clipboard HTML and applies the existing sanitizer', () => {
     const editor = engine()
     paste(editor, '# Markdown', '<p><em>HTML</em><img src="https://example.com/image.png"><script>secret</script></p>')
-    expect(editor.getHTML()).toBe('<p><em>HTML</em></p>')
+    expect(editor.getHTML()).toBe('<p><em>HTML</em><img src="cid:lettai-paste-1@paste.local"></p>')
+    expect(editor.getHTML()).not.toContain('example.com')
+    expect(editor.getHTML()).not.toContain('secret')
   })
 
   it('supports Shift paste without converting Markdown or automatically linking its source', () => {

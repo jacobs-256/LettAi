@@ -26,11 +26,16 @@ describe('inline image node', () => {
     expect(editor.getHTML()).toBe('<p>a<img src="cid:one@x.test" alt="Logo" width="40" height="20"></p>')
   })
 
-  it('drops pasted HTML images that are not cid references', () => {
+  it('keeps pasted pictures as placeholders and never as remote or data sources', () => {
     const editor = new Editor({ ...mailEditorOptions(), content: '<p></p>' })
     editors.push(editor)
-    editor.view.pasteHTML('<p>x<img src="https://tracker.invalid/p.png"><img src="data:image/png;base64,AAAA"></p>', new Event('paste') as ClipboardEvent)
-    expect(editor.getHTML()).not.toContain('<img')
+    editor.view.pasteHTML('<p>x<img src="https://tracker.invalid/p.png" alt="远程"><img src="data:image/png;base64,AAAA"></p>', new Event('paste') as ClipboardEvent)
+    const html = editor.getHTML()
+    expect(html).toContain('cid:lettai-paste-1@paste.local')
+    expect(html).toContain('cid:lettai-paste-2@paste.local')
+    expect(html).toContain('alt="远程"')
+    expect(html).not.toContain('tracker')
+    expect(html).not.toContain('base64')
   })
 })
 
@@ -111,6 +116,32 @@ describe('inline image view', () => {
     onPasteImages.mockClear()
     paste([new File(['x'], 'a.txt', { type: 'text/plain' })])
     expect(onPasteImages).not.toHaveBeenCalled()
+  })
+
+  it('places a pasted HTML picture where it was, and turns the rest into alt text', async () => {
+    const onPasteHtmlImages = vi.fn()
+    const { editorRef, onChange } = renderEditor({ onPasteHtmlImages })
+    const body = screen.getByRole('textbox', { name: '正文' })
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        files: [],
+        types: ['text/html'],
+        getData: (type: string) => type === 'text/html' ? '<p style="margin:18px 0 0">各位同事：</p><p><img src="file:///tmp/a.png" alt="图"><img src="https://tracker.invalid/b.png" alt="远程"></p>' : '',
+      },
+    })
+    await act(async () => { body.dispatchEvent(event) })
+    expect(onPasteHtmlImages).toHaveBeenCalledTimes(1)
+    expect(String(onChange.mock.lastCall?.[0])).toContain('<p></p><p>各位同事：</p>')
+    expect(String(onChange.mock.lastCall?.[0])).toContain('cid:lettai-paste-1@paste.local')
+    expect(String(onChange.mock.lastCall?.[0])).not.toContain('tracker')
+    act(() => editorRef.current?.replacePasteImage(1, [{ attachmentId: 'att-1', contentId: 'a@x.test', fileName: 'a.png' }]))
+    expect(String(onChange.mock.lastCall?.[0])).toContain('cid:a@x.test')
+    act(() => editorRef.current?.clearPasteImageMarkers())
+    const html = String(onChange.mock.lastCall?.[0])
+    expect(html).toContain('cid:a@x.test')
+    expect(html).toContain('远程')
+    expect(html).not.toContain('paste.local')
   })
 
   it('shows the toolbar button only when wired, disabled when read-only, and inserts nodes at the cursor in order', async () => {

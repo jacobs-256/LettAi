@@ -13,7 +13,7 @@ import type { DraftAttachmentSummary, InlineImage } from '@/generated/accounts'
 import { reportFailureTo } from '@/lib/report-failure'
 import { ComposeAi, type ComposeAiProps } from './ai/compose-ai-layer'
 import { InlineImageController } from './inline-image'
-import { mailEditorOptions } from './mail-body-editor-schema'
+import { mailEditorOptions, pasteImageIndex } from './mail-body-editor-schema'
 import { MailFormatToolbar, type MailFormatToolbarHandle } from './mail-format-toolbar'
 import { expandReplyQuote, ReplyQuoteFold, replyQuoteFoldKey } from './reply-quote-fold'
 import { hasFilledMarks, type ActiveVariable, type VariableHost } from './template-variable-node'
@@ -31,6 +31,10 @@ export type MailBodyEditorHandle = {
   setSelection: (selection: MailBodySelection) => void
   /** Inserts the images at `at` (a document position) or the cursor, in order, and leaves the cursor after the last one. */
   insertInlineImages: (images: readonly InlineImage[], at?: number) => void
+  /** Replaces the pasted-picture placeholder `index` with the stored image. */
+  replacePasteImage: (index: number, images: readonly InlineImage[]) => void
+  /** Turns leftover pasted-picture placeholders into their alt text. */
+  clearPasteImageMarkers: () => void
   /** The drop target under a viewport point, or `null` when the point is not over the editable body. */
   dropTargetAt: (point: { x: number; y: number }) => MailBodyDropTarget | null
   /** Selects the first template variable still waiting for a value and opens its fill-in box. */
@@ -49,6 +53,8 @@ type MailBodyEditorProps = {
   onInsertImage?: () => void
   /** Image files found on the clipboard; the host stores them and inserts the nodes. */
   onPasteImages?: (files: File[]) => void
+  /** HTML paste left picture placeholders. The host stores what it can and the editor swaps them in. */
+  onPasteHtmlImages?: () => void
   /** Fold the quoted original of a reply (display only); read when the editor starts. */
   foldReplyQuote?: boolean
   /** Writing help (ai-chat-ui.md 5.3); absent where the host offers none. */
@@ -56,13 +62,15 @@ type MailBodyEditorProps = {
 }
 
 /** A host-independent editor. Draft revisions, saving and sending live outside. */
-export default function MailBodyEditor({ value, onChange, readOnly = false, editorRef, inlineImages, onInsertImage, onPasteImages, foldReplyQuote = false, ai }: MailBodyEditorProps) {
+export default function MailBodyEditor({ value, onChange, readOnly = false, editorRef, inlineImages, onInsertImage, onPasteImages, onPasteHtmlImages, foldReplyQuote = false, ai }: MailBodyEditorProps) {
   const { i18n } = useTranslation('composer')
   const [aiSlot, setAiSlot] = useState<HTMLDivElement | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const toolbarRef = useRef<MailFormatToolbarHandle>(null)
   const pasteImages = useRef(onPasteImages)
+  const pasteHtmlImages = useRef(onPasteHtmlImages)
   useEffect(() => { pasteImages.current = onPasteImages }, [onPasteImages])
+  useEffect(() => { pasteHtmlImages.current = onPasteHtmlImages }, [onPasteHtmlImages])
   const [images] = useState(() => new InlineImageController())
   if (inlineImages) images.setLoader(inlineImages.loadPreview)
   // Synchronous so the first paint already knows which images exist.
@@ -88,11 +96,17 @@ export default function MailBodyEditor({ value, onChange, readOnly = false, edit
     editorProps: {
       ...options.editorProps,
       handlePaste(view, event) {
+        if (!view.editable) return false
         const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
-        if (!view.editable || files.length === 0 || !pasteImages.current) return false
-        event.preventDefault()
-        pasteImages.current(files)
-        return true
+        const html = event.clipboardData?.getData('text/html') ?? ''
+        // A screenshot is only files. A copied page is HTML, and its pictures are placed where they were.
+        if (files.length > 0 && !html.trim() && pasteImages.current) {
+          event.preventDefault()
+          pasteImages.current(files)
+          return true
+        }
+        if (/<img[\s/>]/i.test(html) && pasteHtmlImages.current) queueMicrotask(() => pasteHtmlImages.current?.())
+        return false
       },
       handleKeyDown(view, event) {
         if (event.isComposing || !view.editable) return false
@@ -147,6 +161,38 @@ export default function MailBodyEditor({ value, onChange, readOnly = false, edit
       // Saving in between may have changed the document; a position past its end goes to the end.
       if (at === undefined) editor.chain().focus().insertContent(nodes).run()
       else editor.chain().focus().insertContentAt(Math.max(0, Math.min(at, editor.state.doc.content.size)), nodes).run()
+    },
+    replacePasteImage: (index, inserted) => {
+      if (!editor || editor.isDestroyed || !editor.isEditable || inserted.length === 0) return
+      const image = inserted[0]
+      const found = { pos: -1 }
+      editor.state.doc.descendants((node, pos) => {
+        if (found.pos >= 0 || node.type.name !== 'inlineImage') return
+        if (pasteImageIndex(String(node.attrs.cid)) === index) found.pos = pos
+      })
+      if (found.pos < 0) return
+      const node = editor.state.doc.nodeAt(found.pos)
+      if (!node) return
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(found.pos, undefined, {
+        ...node.attrs,
+        cid: image.contentId,
+        alt: node.attrs.alt || image.fileName,
+      }))
+    },
+    clearPasteImageMarkers: () => {
+      if (!editor || editor.isDestroyed || !editor.isEditable) return
+      const ranges: { from: number, to: number, alt: string }[] = []
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name !== 'inlineImage' || pasteImageIndex(String(node.attrs.cid)) === null) return
+        ranges.push({ from: pos, to: pos + node.nodeSize, alt: String(node.attrs.alt ?? '') })
+      })
+      if (ranges.length === 0) return
+      const tr = editor.state.tr
+      for (const range of ranges.reverse()) {
+        const text = range.alt.trim()
+        tr.replaceWith(range.from, range.to, text ? editor.schema.text(text) : [])
+      }
+      editor.view.dispatch(tr)
     },
     focusPendingVariable: () => {
       if (!editor || editor.isDestroyed || !editor.isEditable) return false

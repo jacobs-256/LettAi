@@ -46,10 +46,10 @@ describe('mail editor schema and clipboard', () => {
     const editor = engine()
     editor.view.pasteHTML('<h1>Heading</h1><p style="color:red;font-weight:bold" onclick="alert(1)">Plain <b class="bad">bold</b><i>italic</i><u>underlined</u><del>deleted</del><img src="https://tracker.invalid" onerror="alert(1)"></p><script>secret()</script><style>body{display:none}</style><svg><text>SVG</text></svg><iframe>iframe</iframe><ol start="3" class="bad"><li>third</li></ol><p><a href="javascript:alert(1)">bad</a> <a href="https://example.com" target="_blank" rel="opener" title="bad">safe</a></p>', new Event('paste') as ClipboardEvent)
     const html = editor.getHTML()
-    expect(html).toContain('<h1>Heading</h1><p>Plain <strong>bold</strong><em>italic</em><u>underlined</u><s>deleted</s></p>')
+    expect(html).toContain('<h1>Heading</h1><p><strong><span data-color="red">Plain bold</span><em><span data-color="red">italic</span></em><u><span data-color="red">underlined</span></u><s><span data-color="red">deleted</span></s><span data-color="red"><img src="cid:lettai-paste-1@paste.local"></span></strong></p>')
     expect(html).toContain('<ol start="3"><li><p>third</p></li></ol>')
     expect(html).toContain('<a href="https://example.com">safe</a>')
-    expect(html).not.toMatch(/style=|onclick=|class=|target=|rel=|title=|javascript:|img|secret|SVG|iframe/)
+    expect(html).not.toMatch(/style=|onclick=|class=|target=|rel=|title=|javascript:|tracker|onerror|secret|SVG|iframe/)
     expect(Object.keys(editor.schema.nodes).sort()).toEqual(['blockquote', 'bulletList', 'codeBlock', 'doc', 'hardBreak', 'heading', 'horizontalRule', 'inlineImage', 'listItem', 'orderedList', 'paragraph', 'signatureBlock', 'sourceSignatureBlock', 'templateVariable', 'text'].sort())
   })
 

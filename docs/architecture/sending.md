@@ -533,7 +533,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 - 文字色：`span`，属性 `data-color`；高亮：`mark`，属性 `data-highlight`。两者可以叠加，也可以和粗体等格式叠加。
 - 邮件里：`span` 转为 `style="color:…"`；`mark` 转为 `style="background-color:…;color:inherit"`（`color:inherit` 避免部分客户端把 `mark` 的文字变成黑色）。
 - 纯文本生成忽略颜色和高亮。
-- 粘贴：外部内容里的颜色和背景色**全部丢弃**，不尝试映射到色板。用户需要颜色时自己用工具栏设置。
+- 粘贴：网页和文档里的文字色、背景色会就近收进色板（近黑、近白和认不出的颜色仍丢弃），再写成 `data-color` / `data-highlight`。原始 `style` 不进入编辑器。回复和转发引用的原邮件颜色仍然不保留。
 - 回复与转发：原邮件里的颜色同样不保留。
 - "清除格式"同时清除颜色、高亮和对齐，不清除标题（标题是块类型，用"正文"按钮恢复）。
 
@@ -549,7 +549,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 ### 安全与数据
 
 - 核心白名单在第 14 节基础上增加：`h1`、`h2`、`h3`、`span`、`mark`；属性只增加 `p`/`h1`/`h2`/`h3` 的 `data-align`（`center`、`right`）、`span` 的 `data-color`（8 个名字）、`mark` 的 `data-highlight`（5 个名字）。`span` 和 `mark` 没有合法属性时去掉标签保留文字。
-- 前端粘贴过滤与编辑器结构同步：只放行上述属性和取值，其他一律删除，`style` 属性仍然永远不进入编辑器。
+- 前端粘贴过滤与编辑器结构同步：常见的粗斜体、下划线、删除线、对齐、颜色、高亮、字体和字号先收成上述属性和标签，认不出的值删除。`style` 属性仍然永远不进入编辑器。只用 `div` 包住的段落会收成普通段落，`h4`–`h6` 收成 `h3`。段落的上边距或下边距达到 8px 时，收成一段空行（编辑器段落本身没有外边距）；更小的间距保持紧挨。行高仍用写信区自己的行高，不把网页的 `line-height` 写进正文。
 - 不需要新迁移：仍存于 `drafts.body_html`。旧草稿和已入队的发送项不受影响。
 - 写信窗口的 CSP 不变，不加 `'unsafe-inline'`。
 
@@ -558,7 +558,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 ### 富文本扩展：字体、字号与统一工具栏（已实现）
 
 - **跨平台邮件安全字体与离散字号**：沿用 `style-src 'self'` 约束，不在编辑器里使用内联 `style` 属性，而是用固定枚举 `data-font`（8 组跨平台字体栈：`sans`、`serif`、`kai`、`mono`、`arial`、`georgia`、`times`、`verdana`）和 `data-size`（7 档固定像素：`12`、`14`、`16`、`18`、`20`、`24`、`28`）落在 `<span>` 上；默认字体与默认字号不写属性。
-- **核心白名单与发信投影**：`core/src/drafts/body.rs` 只放行白名单内的 `data-font` / `data-size` 值，其他值与粘贴/引用来源的字体样式一律丢弃；发出邮件（`Mode::Email`）时展开为跨平台 fallback `font-family` 和 `font-size:Npx` 内联样式，同一 `<span>` 叠加文字颜色、字体、字号时按 `;` 拼接所有声明。纯文本生成忽略字体与字号。
+- **核心白名单与发信投影**：`core/src/drafts/body.rs` 只放行白名单内的 `data-font` / `data-size` 值，其他值一律丢弃。粘贴时先把认得的 `font-family` / `font-size` 收进这两档枚举；引用原邮件时的字体样式不保留。发出邮件（`Mode::Email`）时展开为跨平台 fallback `font-family` 和 `font-size:Npx` 内联样式，同一 `<span>` 叠加文字颜色、字体、字号时按 `;` 拼接所有声明。纯文本生成忽略字体与字号。
 - **统一共享工具栏**：写信区（`MailBodyEditor`）、模板编辑与可视化签名（`RichFragmentEditor`）共用 `MailFormatToolbar`。写信与模板使用完整的格式工具（段落样式、字体、字号、强调、颜色与高亮、链接、图片、对齐、列表与缩进、引用、行内代码 / 代码块、分隔线、清除格式、撤销 / 重做），可视化签名保留精简组合（含字体、字号、强调、文字颜色、链接、图片、对齐、清除格式、撤销 / 重做）。混合选区显示“多种字体 / 多种字号”且菜单内不打勾；空光标切换与“清除格式”均正确维护 `storedMarks`；窄容器下按四档容器宽度依次收起至“更多格式”。
 - **分隔线、代码与缩进**：白名单新增无属性 `<hr>`、`<code>`、`<pre>`（`MailCodeBlock` 不输出 `class="language-..."`，也不占用写信区的 `Mod+Alt+C` 抄送快捷键）；行内代码支持 `Mod+E` 与反引号输入规则，代码块支持围栏输入规则与三次回车 / 方向下键退出；普通段落与标题（`p`、`h1`–`h3`，不含 `<li>` 内段落）沿用 `style-src 'self'` 约束，以离散 `data-indent="1".."6"` 表示 1–6 级块级缩进（发信 `Mode::Email` 展开为 `margin:0 0 0 {2*n}em`，回复/转发引用与纯文本均忽略，`清除格式` 与转为列表时自动清除），支持工具栏缩进按钮、`Mod+]` / `Mod+[` 与缩进段首 `Backspace` 退格减缩进；`Tab` / `Shift+Tab` 保持仅在列表项内触发嵌套与提升，不困住普通段落的键盘焦点切换。发信时由核心输出固定内联样式（`<hr>` 细灰横线、行内 `<code>` 与 `<pre>` 浅灰等宽样式，`<pre>` 内的 `<code>` 不重复叠底色），纯文本将 `<hr>` 输出为 `---`、保留 `<pre>` 缩进与换行。
 
@@ -736,7 +736,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 #### 16.11.4 插入
 
 - **工具栏**：编辑器工具栏加一个图片 `IconButton`（带 Tooltip）。宿主打开只列图片类型的原生选择框，读字节交给核心，路径不出宿主；成功后返回新插入图片的附件 ID、Content-ID 和文件名，前端把图片节点插在光标处。
-- **粘贴**：剪贴板里的图片文件（截图、从网页复制的图片）走 `inline_images_add_bytes`，请求体是原始字节，草稿 ID、修订号和文件名放在请求头里。一次粘贴多张时逐张调用。粘贴的 HTML 里的 `<img>`（远程地址或 `data:`）照旧去掉。
+- **粘贴**：剪贴板里的图片文件（截图）走 `inline_images_add_bytes`，请求体是原始字节，草稿 ID、修订号和文件名放在请求头里。一次粘贴多张时逐张调用。从网页复制的 HTML 里，`<img>` 先留成占位；宿主读剪贴板自己的 HTML（页面不传路径），把其中的 `data:` 图片和该页同一目录下的本地图片读进来，再走 `inline_images_add_bytes` 换到原来的位置。`http(s)` 图片不下载。读不到的图片只留下替代文字。远程网页里的 `file:` 地址不读。
 - **格式**：先按文件头嗅探，接受 PNG（含 APNG）、JPEG、GIF、WebP、AVIF、BMP、ICO，`Content-Type` 以嗅探结果为准，不看扩展名；再用 `mail::render::images::validate_upload` 校验容器结构与尺寸边界（单边不超过 32,768 像素、总像素不超过 3,600 万，并自动裁剪 JPEG/PNG/GIF/WebP 尾部多余字节）。声明类型必须与字节一致。被拒的图片（如 SVG、TIFF、损坏文件或超尺寸）报 `unsupportedImage`，界面提示改用普通附件添加。SVG 可以带脚本，不作为外发内嵌图片放行。
 - 插入走 `begin_change` 的修订号 CAS 与 `DraftLocked` 规则，与普通附件相同；前端沿用 `mutateAttachments` 的串行与修订号推进方式。
 - 内嵌图片计入 16.4 的合计字节数与数量上限（只算会发出去的，见 16.11.8）。
@@ -744,7 +744,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 
 #### 16.11.5 编辑器里的显示
 
-- 编辑器 schema 增加图片节点，属性为 `cid`、`alt`、`width`、`height`；`parseHTML` 只匹配 `img[src^="cid:"]`，其他图片在进入编辑器前就被丢弃。
+- 编辑器 schema 增加图片节点，属性为 `cid`、`alt`、`width`、`height`；`parseHTML` 只匹配 `img[src^="cid:"]`。粘贴进来的其他图片先换成 `cid:lettai-paste-N@paste.local` 占位，宿主存好后换成真正的 Content-ID；存不上的占位改回替代文字。这个占位不是合法 Content-ID，核心保存时会丢掉。
 - 编辑器不直接渲染 `cid:`。NodeView 调 `inline_image_preview` 取预览字节（`tauri::ipc::Response` 原始字节），生成 `blob:` URL 显示；按附件 ID 在窗口内缓存，节点卸载和窗口关闭时 `revokeObjectURL`。
 - 预览字节一律是 `validate_upload` 校验后的规范输出（保留原生图片格式与动画），webview 不解码未经核心检查的字节。
 - 写信窗口与主窗口共用的应用 CSP 在 `img-src` 加 `blob:`。`blob:` 地址只能由本页脚本生成；阅读区正文 iframe 有自己的 CSP，不受影响。
@@ -930,7 +930,7 @@ IMAP 写入有单独的持久化状态。暂时失败会退避重试，每次重
 - 发送：第二次点击入队后收起写信区，阅读区回到之前的内容；发送结果的提示与撤销不变。
 - 主窗口隐藏到后台不影响内嵌写信区。明确退出应用时，内嵌写信区与写信窗口一样先保存，失败则取消退出并保留编辑器（见[后台运行设计](desktop-lifecycle.md)）。
 - 主窗口的单键快捷键在写信区内输入时不触发；`Cmd/Ctrl+Enter` 只在焦点位于写信区内时作用于它。
-- 权限取舍：内嵌写信区与主窗口共用 IPC 权限，没有写信窗口那样按窗口最小授权；写信区不渲染邮件正文，正文仍只在隔离 iframe 中显示，所以不扩大不可信内容的权限。为此主窗口获得写信窗口原有的入队与附件命令（`outbox_queue_send`、`attachments_add` / `attachments_remove` / `attachments_policy`、`inline_images_add` / `inline_images_add_bytes` / `inline_image_preview`，可用于任意草稿），核心 `Caller::MainWindow` 可以入队；另加只读的 `composer_focus` 与报告内嵌草稿的 `composer_set_inline`（见下）。以后的 Web 宿主不能开系统窗口，只能使用主窗口内写信。
+- 权限取舍：内嵌写信区与主窗口共用 IPC 权限，没有写信窗口那样按窗口最小授权；写信区不渲染邮件正文，正文仍只在隔离 iframe 中显示，所以不扩大不可信内容的权限。为此主窗口获得写信窗口原有的入队与附件命令（`outbox_queue_send`、`attachments_add` / `attachments_remove` / `attachments_policy`、`inline_images_add` / `inline_images_add_bytes` / `inline_image_preview` / `clipboard_local_images`，可用于任意草稿），核心 `Caller::MainWindow` 可以入队；另加只读的 `composer_focus` 与报告内嵌草稿的 `composer_set_inline`（见下）。以后的 Web 宿主不能开系统窗口，只能使用主窗口内写信。
 
 **已实现（前端 `features/outbox/use-inline-composer.ts`、`inline-composer.tsx`、`use-compose.ts`，主窗口工作台接入；只有自动测试，三平台实机未验证）：**
 

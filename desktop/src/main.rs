@@ -8,6 +8,7 @@ mod auto_copy;
 mod autostart;
 mod badge;
 mod body_protocol;
+mod clipboard_images;
 mod commands;
 mod compose;
 mod compose_assist;
@@ -607,6 +608,7 @@ fn main() {
             compose_files::attachments_policy,
             compose_files::inline_images_add,
             compose_files::inline_images_add_bytes,
+            clipboard_images::clipboard_local_images,
             compose_files::inline_image_preview,
             identities::identities_list,
             identities::identities_save,

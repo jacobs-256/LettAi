@@ -247,6 +247,7 @@ fn main() {
             "attachments_policy",
             "inline_images_add",
             "inline_images_add_bytes",
+            "clipboard_local_images",
             "inline_image_preview",
             "identities_list",
             "identities_save",
