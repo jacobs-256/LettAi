@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
-import { afterEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import { resetGaveUp } from '@/features/mail/preview-gave-up'
 import { testViewport } from './viewport'
@@ -9,8 +9,18 @@ import { testViewport } from './viewport'
 // keep Testing Library's findBy/waitFor headroom aligned with vitest's 15 s testTimeout.
 configure({ asyncUtilTimeout: 5000 })
 
+// dnd-kit appends its screen-reader status region on the next animation frame.
+// In the shared jsdom that can land after the component unmounts, so a later
+// file's getByRole('status') sees a region that no longer belongs to a test.
+function removeDndKitLiveRegions() {
+  for (const node of document.querySelectorAll('[id^="dnd-kit-announcement"], [id^="dnd-kit-description"]')) node.remove()
+}
+
+beforeEach(removeDndKitLiveRegions)
+
 afterEach(async () => {
   cleanup()
+  removeDndKitLiveRegions()
   resetGaveUp()
   localStorage.clear()
   sessionStorage.clear()

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { render, screen } from '@/test/render'
+import { render, screen, within } from '@/test/render'
 import type { ConfirmationRequest } from '@/generated/accounts'
 import { ConfirmCard } from './confirm-card'
 
@@ -68,12 +68,13 @@ describe('ConfirmCard', () => {
   it('folds to one line once answered', () => {
     const { rerender } = render(<ConfirmCard request={SEND} status="waiting" onRespond={vi.fn()} />)
     rerender(<ConfirmCard request={SEND} status="approved" onRespond={vi.fn()} />)
-    expect(screen.getByRole('status')).toHaveTextContent('已同意 · 发送已排队')
+    const card = screen.getByRole('group', { name: '发送这封邮件？' })
+    expect(within(card).getByRole('status')).toHaveTextContent('已同意 · 发送已排队')
     // The details are still in the page for the fold to animate, but unreachable.
     expect(screen.getByRole('button', { name: '取消', hidden: true }).closest('[inert]')).not.toBeNull()
     rerender(<ConfirmCard request={SEND} status="denied" onRespond={vi.fn()} />)
-    expect(screen.getByRole('status')).toHaveTextContent('已取消')
+    expect(within(card).getByRole('status')).toHaveTextContent('已取消')
     rerender(<ConfirmCard request={SEND} status="closed" onRespond={vi.fn()} />)
-    expect(screen.getByRole('status')).toHaveTextContent('已取消')
+    expect(within(card).getByRole('status')).toHaveTextContent('已取消')
   })
 })
