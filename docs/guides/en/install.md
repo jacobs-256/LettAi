@@ -9,7 +9,7 @@ Choose the installer for your computer on the [download page](/en/download/), th
 
 ### macOS
 
-- Apple silicon (M series) uses `macos-arm64`. An Intel Mac uses `macos-x64`. Click the Apple menu in the top-left corner → **About This Mac**, and check **Chip**.
+- The published macOS installer is for **Apple silicon (M series)**. Click the Apple menu in the top-left corner → **About This Mac**, and check **Chip**. An Intel Mac is not supported by the current release.
 - The macOS build is notarized by Apple and opens normally after download.
 - If you use [Homebrew](https://brew.sh/) on Apple silicon, you can also install LettAi from a terminal with `brew install --cask lettai`.
 

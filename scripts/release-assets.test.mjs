@@ -100,9 +100,8 @@ describe("renameAssets", () => {
       files,
       readSignature: (name) => `sig: ${name}`,
     });
-    expect(Object.keys(manifest.platforms).sort()).toEqual(["darwin-aarch64", "darwin-x86_64", "windows-x86_64"]);
+    expect(Object.keys(manifest.platforms).sort()).toEqual(["darwin-aarch64", "windows-x86_64"]);
     expect(manifest.platforms["darwin-aarch64"].url).toEndWith("LettAi_0.1.0-alpha.4_macos-arm64.app.tar.gz");
-    expect(manifest.platforms["darwin-x86_64"].url).toEndWith("LettAi_0.1.0-alpha.4_macos-x64.app.tar.gz");
     expect(manifest.platforms["windows-x86_64"].url).toEndWith("LettAi_0.1.0-alpha.4_windows-x64-setup.exe");
   });
 
