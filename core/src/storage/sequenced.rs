@@ -11,9 +11,9 @@
 //! order the local import and body paths use: a crash then leaves an
 //! unreferenced blob for startup GC, never a message row without its bytes.
 //!
-//! Nothing calls this yet outside its tests: the POP3 round that does (T8)
-//! arrives with `RETR` in the next slice.
-#![allow(dead_code)]
+//! POP3 writes through [`Storage::store_sequenced_batch_in`] so the message and
+//! its ledger row share one transaction. [`Storage::store_sequenced_message_batch`]
+//! opens that transaction itself; tests use it when they are not already inside one.
 
 use rusqlite::{OptionalExtension, params};
 
@@ -76,6 +76,10 @@ impl Storage {
     ///
     /// The whole batch shares one transaction: a message that cannot be stored
     /// leaves the folder exactly as it was.
+    ///
+    /// Production POP3 calls [`Self::store_sequenced_batch_in`] instead, because
+    /// the ledger row has to commit in the same transaction.
+    #[cfg(test)]
     pub(crate) fn store_sequenced_message_batch(
         &mut self,
         account_id: &str,

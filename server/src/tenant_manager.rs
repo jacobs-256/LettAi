@@ -704,7 +704,6 @@ fn serialize_core_event(event: &CoreEvent) -> Option<(&'static str, Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
 
     #[test]
     fn path_traversal_and_non_uuid_user_ids_are_rejected() {
@@ -754,7 +753,4 @@ mod tests {
 
         mgr.shutdown_all().await;
     }
-
-    #[allow(dead_code)]
-    fn _assert_path_ref(_p: &Path) {}
 }

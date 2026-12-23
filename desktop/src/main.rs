@@ -586,7 +586,6 @@ fn main() {
             commands::settings_clear_download_directory,
             commands::calendar_alarm_start,
             commands::calendar_alarm_stop,
-            commands::calendar_reminder_test,
             commands::notifications_test,
             commands::notifications_preview_sound,
             commands::window_get_chrome,

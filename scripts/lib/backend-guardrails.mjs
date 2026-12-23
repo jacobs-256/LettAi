@@ -58,7 +58,6 @@ export const FORBIDDEN_DESKTOP_ONLY_RPC_COMMANDS = new Set([
   "mcp_diagnose",
   "calendar_alarm_start",
   "calendar_alarm_stop",
-  "calendar_reminder_test",
   "notifications_test",
   "notifications_preview_sound",
   "settings_pick_download_directory",

@@ -404,7 +404,6 @@
   "calendarWeek": "周",
   "calendarMonth": "月",
   "calendarToday": "今天",
-  "calendarReminderTest": "Test",
   "calendarPeriodPrevious": "上一段",
   "calendarPeriodNext": "下一段",
   "calendarReceived": "收件",
@@ -786,9 +785,6 @@
   "scheduleAlarmAllDay": "全天",
   "scheduleAlarmLocation": "地点：{{location}}",
   "scheduleAlarmClose": "关闭提醒",
-  "calendarAlarmSampleTitle": "周会",
-  "calendarAlarmSampleLocation": "会议室",
-  "calendarAlarmSampleNotes": "讨论本周安排",
   "openCalendar": "打开日历",
   "accountMenu": {
     "label": "{{label}} 的邮箱菜单",

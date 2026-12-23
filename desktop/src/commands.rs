@@ -1897,28 +1897,6 @@ pub(crate) async fn calendar_alarm_stop(
     })))
 }
 
-/// Shows a sample calendar reminder with a sound, for checking the alarm.
-#[tauri::command]
-pub(crate) async fn calendar_reminder_test(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
-    state: State<'_, DesktopState>,
-    request: tauri::ipc::Request<'_>,
-) -> Result<ApiResult<()>, ()> {
-    let args = authorize(&window, "calendar_reminder_test")
-        .and_then(|_| parse::<EmptyArgs>(request.body()));
-    Ok(respond(match args {
-        Ok(_) => state.settings(|store| store.get()).await.map(|snapshot| {
-            crate::notifications::test_calendar(
-                &app,
-                &snapshot.settings.notifications,
-                snapshot.effective_locale,
-            )
-        }),
-        Err(error) => Err(error),
-    }))
-}
-
 /// Shows a sample notification with the saved settings, so the user can see
 /// (and the system can ask for permission to show) what new mail will look like.
 #[tauri::command]

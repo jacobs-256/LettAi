@@ -427,7 +427,6 @@
   "calendarWeek": "Week",
   "calendarMonth": "Month",
   "calendarToday": "Today",
-  "calendarReminderTest": "Test",
   "calendarPeriodPrevious": "Previous period",
   "calendarPeriodNext": "Next period",
   "calendarReceived": "Received",
@@ -836,9 +835,6 @@
   "scheduleAlarmAllDay": "All day",
   "scheduleAlarmLocation": "Location: {{location}}",
   "scheduleAlarmClose": "Close reminder",
-  "calendarAlarmSampleTitle": "Weekly meeting",
-  "calendarAlarmSampleLocation": "Meeting room",
-  "calendarAlarmSampleNotes": "Talk through this week's plan",
   "openCalendar": "Open calendar",
   "accountMenu": {
     "label": "{{label}} account menu",

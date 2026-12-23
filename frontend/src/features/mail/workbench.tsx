@@ -39,7 +39,6 @@ import { AccountsDialog, type AccountsTarget } from '@/features/accounts/account
 import { MailProfileDialog } from '@/features/accounts/mail-profile-dialog'
 import { AddAccountDialog } from '@/features/accounts/add-account-dialog'
 import { ScheduleAlarm } from '@/features/now/schedule-alarm'
-import { subscribeScheduleAlarm } from '@/features/now/schedule-alarm-bus'
 import { sortAccountsForDisplay } from '@/features/accounts/account-order'
 import { canSend } from '@/features/accounts/account-status'
 import { useDebouncedLayoutSave, useSettings, useUpdateAppearance, useUpdateMailSettings, useUpdateProfiles } from '@/features/settings/settings-queries'
@@ -1255,7 +1254,6 @@ export function Workbench({ client }: { client: LettaiClient }) {
     })
   })
   useEffect(() => client.onScheduleDue((due) => { showScheduleAlarm(due.items) }), [client])
-  useEffect(() => subscribeScheduleAlarm((items) => { showScheduleAlarm(items) }), [])
 
   // Dismiss the awakened pending-reminder cue once the user actively views the
   // email in the visible reader pane, while keeping its Today sort position.

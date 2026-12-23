@@ -708,7 +708,6 @@ export function createHttpClient(): LettaiClient {
     // The browser shows no notifications of its own, so both fail rather than
     // let the settings pane report a sample that was never delivered.
     testNotification: () => unsupportedInWeb<void>(),
-    testCalendarReminder: () => unsupportedInWeb<void>(),
     startCalendarAlarm: () => unsupportedInWeb<void>(),
     stopCalendarAlarm: () => unsupportedInWeb<void>(),
     previewSound: () => unsupportedInWeb<void>(),

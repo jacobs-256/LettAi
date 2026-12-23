@@ -1159,7 +1159,6 @@ type ConversationsChanged = { conversationId: string | null; change: "saved" | "
 | LettaiClient 方法 | Tauri 命令与参数 | 结果 |
 | --- | --- | --- |
 | `testNotification()` | `notifications_test`，无参数 | 按已保存的设置发送一条示例通知（忽略“前台时不通知”） |
-| `testCalendarReminder()` | `calendar_reminder_test`，无参数 | 发送一条示例日程提醒，提示音与新邮件相同 |
 | `startCalendarAlarm()` | `calendar_alarm_start`，无参数 | 循环播放电话铃声，直到 `stopCalendarAlarm` |
 | `stopCalendarAlarm()` | `calendar_alarm_stop`，无参数 | 停止电话铃声 |
 | `previewSound(sound)` | `notifications_preview_sound`，`{ sound }` | 播放 LettAi 自带音效；`system` 与 `none` 不播放 |

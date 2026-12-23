@@ -399,7 +399,6 @@ export function testClient(rows: Account[] = [], startup: StartupStatus = { stat
     }),
     onSettingsChanged: vi.fn<LettaiClient['onSettingsChanged']>().mockImplementation(async () => () => undefined),
     testNotification: vi.fn<LettaiClient['testNotification']>().mockResolvedValue(undefined),
-    testCalendarReminder: vi.fn<LettaiClient['testCalendarReminder']>().mockResolvedValue(undefined),
     startCalendarAlarm: vi.fn<LettaiClient['startCalendarAlarm']>().mockResolvedValue(undefined),
     stopCalendarAlarm: vi.fn<LettaiClient['stopCalendarAlarm']>().mockResolvedValue(undefined),
     previewSound: vi.fn<LettaiClient['previewSound']>().mockResolvedValue(undefined),

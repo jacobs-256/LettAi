@@ -439,10 +439,7 @@ impl Session {
 
     /// `DELE`. The server only acts on it when the session ends with `QUIT`;
     /// the caller must not treat a successful reply as a deletion.
-    ///
-    /// The round that issues it arrives with the server-delete policy; the
-    /// ledger's `delete_issued` state is what this call produces.
-    #[allow(dead_code)]
+    /// `delete_due` records `delete_issued` only after this reply succeeds.
     pub(crate) async fn delete(&mut self, number: u32) -> Result<(), Pop3Error> {
         let reply = self.command(&format!("DELE {number}")).await?;
         if reply.ok {

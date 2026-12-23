@@ -602,26 +602,6 @@ pub(crate) fn send_result(
     });
 }
 
-/// A sample calendar reminder, including a sound while the window is in front.
-pub(crate) fn test_calendar(
-    app: &AppHandle,
-    settings: &NotificationSettings,
-    locale: SupportedLocale,
-) {
-    let due = ScheduleDue {
-        count: 1,
-        items: vec![schedule_due_item(
-            "calendar-reminder-test".into(),
-            "Test".into(),
-            "event".into(),
-        )],
-    };
-    let Some(shown) = plan_schedule_due_localized(&due, settings, locale) else {
-        return;
-    };
-    show(app, shown);
-}
-
 /// A sample notification under the current settings, ignoring whether the
 /// window is in front: the user is looking at the settings when asking.
 pub(crate) fn test(app: &AppHandle, settings: &NotificationSettings, locale: SupportedLocale) {

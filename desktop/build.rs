@@ -226,7 +226,6 @@ fn main() {
             "settings_clear_download_directory",
             "calendar_alarm_start",
             "calendar_alarm_stop",
-            "calendar_reminder_test",
             "notifications_test",
             "notifications_preview_sound",
             "window_get_chrome",

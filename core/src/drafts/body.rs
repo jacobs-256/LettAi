@@ -892,8 +892,11 @@ pub(crate) struct Quoted {
 }
 
 /// Reading HTML stores links in a trusted, separate table. Restore only those
-/// indexed links before the independent composer sanitizer runs.
-pub(crate) fn quote_cached_source(
+/// indexed links before the independent composer sanitizer runs. Replies and
+/// forwards both go through `quote_cached_source_for_forward`; this path is
+/// what the quote tests call when the original's pictures stay behind.
+#[cfg(test)]
+fn quote_cached_source(
     html: Option<&str>,
     links: &[String],
     text: &str,

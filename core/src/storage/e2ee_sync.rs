@@ -9,10 +9,7 @@ use uuid::Uuid;
 use super::{Storage, encode, proxy_endpoint};
 use crate::accounts::backend::MailBackend;
 use crate::accounts::model::{Snapshot, TrustEndpoint};
-use crate::accounts::types::{
-    ConnectionConfig, EwsConnectionConfig, LeaveOnServerPolicy, MailConnection, Pop3Connection,
-    ProxyKind, RouteConfig, TlsMode,
-};
+use crate::accounts::types::{ConnectionConfig, MailConnection, ProxyKind, RouteConfig, TlsMode};
 use crate::auth::GrantBinding;
 use crate::e2ee_sync::hlc::HlcTimestamp;
 use crate::e2ee_sync::model::{
@@ -2343,7 +2340,3 @@ impl Storage {
         Ok((needing_oauth, needing_security))
     }
 }
-
-/// Expose `LeaveOnServerPolicy` import check (keeps unused warnings away if needed).
-#[allow(dead_code)]
-fn _keep_types(_: (EwsConnectionConfig, LeaveOnServerPolicy, Pop3Connection)) {}

@@ -2971,7 +2971,6 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
     openCalendarPrivacySettings: async () => undefined,
     // A browser has no notification center or sound device to drive.
     testNotification: async () => undefined,
-    testCalendarReminder: async () => undefined,
     startCalendarAlarm: async () => undefined,
     stopCalendarAlarm: async () => undefined,
     previewSound: async () => undefined,
