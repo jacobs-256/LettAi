@@ -45,7 +45,7 @@
   }
   ```
 
-  文件名由 `scripts/release-assets.mjs` 统一改为 `LettAi_<版本>_<平台><扩展名>`，平台取发布矩阵的名字，`.sig` 跟随同名。当前清单只要求 `darwin-aarch64`（`_macos-arm64.app.tar.gz`）、`darwin-x86_64`（`_macos-x64.app.tar.gz`）和 `windows-x86_64`（`_windows-x64-setup.exe`）。这三个更新包和签名都必须齐全。
+  文件名由 `scripts/release-assets.mjs` 统一改为 `LettAi_<版本>_<平台><扩展名>`，平台取发布矩阵的名字，`.sig` 跟随同名。清单收录已经附在该 Release 上、且安装包和签名都齐全的平台：`darwin-aarch64`（`_macos-arm64.app.tar.gz`）、`darwin-x86_64`（`_macos-x64.app.tar.gz`）和 `windows-x86_64`（`_windows-x64-setup.exe`）。还在编译或没有分到机器的平台先不写入，所以不会把用户指到一个还不存在的文件；该平台随后成功时会重写清单并把它加进去。只有一半文件（有包没有签名，或相反）会让这次刷新失败。
 - 更新说明取自 `notes`：一次请求同时拿到版本与说明，不访问 GitHub API。`notes` 是上传时复制的该 Release 正文，所以应用里看到的就是 GitHub Release 页面上的说明。上传之后再改网页上的正文，要重跑发版工作流才会写进新的 `latest.json`。正文为空时，`notes` 为空，对话框显示没有说明。
 
 ## 5. 网络路径

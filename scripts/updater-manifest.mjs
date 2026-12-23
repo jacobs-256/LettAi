@@ -59,16 +59,22 @@ export function notesForUpdater(changelog, version) {
 
 /**
  * `files` are asset names that will sit next to `latest.json`. `readSignature`
- * returns a `.sig` file's text. Throws `MissingPlatforms` for anything absent.
+ * returns a `.sig` file's text. Throws `MissingPlatforms` when a shipped
+ * platform is absent. `allowPartial` omits a platform that has neither file yet,
+ * so one finished installer can be published while another is still building.
+ * A bundle without its signature is still an error.
  */
-export function buildManifest({ version, notes, pubDate, baseUrl, files, readSignature }) {
+export function buildManifest({ version, notes, pubDate, baseUrl, files, readSignature, allowPartial = false }) {
   const present = new Set(files);
   const platforms = {};
   const missing = [];
   for (const { key, platform, extension } of PLATFORMS) {
     const asset = releaseAssetName(version, platform, extension);
     const signatureFile = `${asset}.sig`;
-    if (!present.has(asset) || !present.has(signatureFile)) {
+    const hasAsset = present.has(asset);
+    const hasSignature = present.has(signatureFile);
+    if (!hasAsset && !hasSignature && allowPartial) continue;
+    if (!hasAsset || !hasSignature) {
       missing.push(key);
       continue;
     }
@@ -83,6 +89,7 @@ export function buildManifest({ version, notes, pubDate, baseUrl, files, readSig
     };
   }
   if (missing.length > 0) throw new MissingPlatforms(missing);
+  if (Object.keys(platforms).length === 0) throw new MissingPlatforms(PLATFORMS.map((platform) => platform.key));
   return { version, notes: notes ?? "", pub_date: pubDate, platforms };
 }
 
@@ -100,7 +107,7 @@ if (import.meta.main) {
     const notesFile = argument("notes");
     const releaseNotesFile = argument("release-notes");
     if (!version || !baseUrl || !argument("dir")) {
-      throw new Error("用法：--version <版本> --dir <目录> --base-url <下载地址前缀> [--pub-date <ISO 时间>] [--release-notes <GitHub Release 正文>] [--notes <更新日志>] [--out <输出文件>]");
+      throw new Error("用法：--version <版本> --dir <目录> --base-url <下载地址前缀> [--allow-partial] [--pub-date <ISO 时间>] [--release-notes <GitHub Release 正文>] [--notes <更新日志>] [--out <输出文件>]");
     }
     const noteText = updaterNotes({
       releaseBody: releaseNotesFile ? readFileSync(resolve(releaseNotesFile), "utf8") : "",
@@ -114,6 +121,7 @@ if (import.meta.main) {
       baseUrl,
       files: readdirSync(directory),
       readSignature: (name) => readFileSync(resolve(directory, name), "utf8"),
+      allowPartial: process.argv.includes("--allow-partial"),
     });
     writeFileSync(resolve(argument("out") ?? resolve(directory, "latest.json")), `${JSON.stringify(manifest, null, 2)}\n`);
     console.log(`latest.json: ${version}, ${Object.keys(manifest.platforms).length} platforms`);

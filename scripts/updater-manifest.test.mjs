@@ -55,6 +55,13 @@ describe("latest.json", () => {
     }
   });
 
+  test("a partial manifest keeps finished platforms and still rejects a bundle without its signature", () => {
+    const arm = all.filter((name) => name.includes("macos-arm64"));
+    const built = manifest(arm, { allowPartial: true });
+    expect(Object.keys(built.platforms)).toEqual(["darwin-aarch64"]);
+    expect(() => manifest(arm.filter((name) => !name.endsWith(".sig")), { allowPartial: true })).toThrow(MissingPlatforms);
+  });
+
   test("ignores installers that are not an updater bundle", () => {
     const built = manifest([
       ...all,

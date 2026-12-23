@@ -1,11 +1,14 @@
 name: Release
 
-# Pushing a `vX.Y.Z[-alpha|beta|rc.N]` tag builds the installers and uploads them
-# onto the GitHub Release for that tag. A person creates and publishes that
+# Pushing a `vX.Y.Z[-alpha|beta|rc.N]` tag builds the installers and uploads each
+# one as soon as that platform succeeds. A person creates and publishes that
 # Release first. The workflow never creates, deletes, or edits it, and it does
-# replace files that are already attached. A normal published Release is what
-# ships to the in-app updater: the app reads the Latest release's `latest.json`.
-# Tick "Pre-release" to publish without pushing the update.
+# replace files that are already attached. A platform still queued or failed does
+# not block the others. `latest.json` lists only platforms whose installer and
+# signature are already attached, and each upload rewrites it to add the new one.
+# A normal published Release is what ships to the in-app updater: the app reads
+# the Latest release's `latest.json`. Tick "Pre-release" to publish without
+# pushing the update.
 # "Run workflow" (workflow_dispatch) builds the same installers from any branch and
 # keeps them as run artifacts only. It does not upload to a Release.
 # Steps for maintainers: docs/development/release.md
@@ -83,8 +86,11 @@ jobs:
   build:
     name: Build (${{ matrix.name }})
     needs: verify
+    permissions:
+      contents: write
     strategy:
-      fail-fast: true
+      # One platform failing or waiting on a runner must not cancel the others.
+      fail-fast: false
       matrix:
         include:
           # macOS 26 and later give apps the current window frame and traffic
@@ -265,49 +271,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Only on a tag, and only after every platform built. The Release itself is
-  # created by a person; this job only attaches the built files.
-  release:
-    name: Upload release
-    needs: [verify, build]
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
-      VERSION: ${{ needs.verify.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: bundle-*
-          merge-multiple: true
-          path: dist
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - name: Updater manifest (latest.json)
-        run: |
-          # The dialog shows this Release's own notes, not a changelog extract.
-          gh release view "$TAG" --json body --jq .body > release-body.md
-          bun scripts/updater-manifest.mjs \
-            --version "$VERSION" \
-            --dir dist \
-            --base-url "https://github.com/$GH_REPO/releases/download/$TAG" \
-            --pub-date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --release-notes release-body.md \
-            --out dist/latest.json
-          cat dist/latest.json
-      - name: Checksums
-        run: |
-          cd dist
-          sha256sum -- * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-      - name: Upload to the existing release
+      # Upload this platform now. Do not wait for the rest of the matrix: a
+      # runner that never arrives must not hold the installers that already built.
+      - name: Upload this platform to the release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.verify.outputs.version }}
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" >/dev/null 2>&1; then
@@ -316,4 +289,61 @@ jobs:
           fi
           # Replace files from an earlier run. Do not change the title, notes,
           # draft state, or Pre-release mark the maintainer already chose.
-          gh release upload "$TAG" dist/* --clobber
+          gh release upload "$TAG" dist-release/* --clobber
+          # Rewrite latest.json from every installer already on the release, so
+          # this platform is added without dropping one that finished earlier.
+          # Another job may upload while this snapshot is taken; retry until the
+          # manifest names every complete platform currently attached.
+          for attempt in 1 2 3 4 5; do
+            rm -rf release-assets
+            mkdir release-assets
+            gh release download "$TAG" --dir release-assets --clobber
+            rm -f release-assets/latest.json release-assets/SHA256SUMS.txt
+            gh release view "$TAG" --json body --jq .body > release-body.md
+            bun scripts/updater-manifest.mjs \
+              --allow-partial \
+              --version "$VERSION" \
+              --dir release-assets \
+              --base-url "https://github.com/$GH_REPO/releases/download/$TAG" \
+              --pub-date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --release-notes release-body.md \
+              --out release-assets/latest.json
+            bun <<'EOF'
+          import { createHash } from "node:crypto";
+          import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+          const names = readdirSync("release-assets").filter((name) => name !== "SHA256SUMS.txt").sort();
+          const lines = names.map((name) => {
+            const hash = createHash("sha256").update(readFileSync(`release-assets/${name}`)).digest("hex");
+            return `${hash}  ${name}`;
+          });
+          writeFileSync("release-assets/SHA256SUMS.txt", `${lines.join("\n")}\n`);
+          EOF
+            gh release upload "$TAG" release-assets/latest.json release-assets/SHA256SUMS.txt --clobber
+            if bun <<'EOF'
+          import { execFileSync } from "node:child_process";
+          import { readFileSync } from "node:fs";
+          import { PLATFORMS } from "./scripts/updater-manifest.mjs";
+          import { releaseAssetName } from "./scripts/release-assets.mjs";
+          const version = process.env.VERSION;
+          const manifest = JSON.parse(readFileSync("release-assets/latest.json", "utf8"));
+          const listed = JSON.parse(execFileSync("gh", ["release", "view", process.env.TAG, "--json", "assets"], { encoding: "utf8" }));
+          const names = new Set(listed.assets.map((asset) => asset.name));
+          const missing = [];
+          for (const { key, platform, extension } of PLATFORMS) {
+            const asset = releaseAssetName(version, platform, extension);
+            if (!names.has(asset) || !names.has(`${asset}.sig`)) continue;
+            if (!manifest.platforms[key]) missing.push(key);
+          }
+          if (missing.length > 0) {
+            console.error(`manifest is missing ${missing.join(", ")}`);
+            process.exit(1);
+          }
+          EOF
+            then
+              exit 0
+            fi
+            echo "Release gained another platform during upload; refreshing the manifest ($attempt)."
+            sleep $((attempt * 3))
+          done
+          echo "::error::latest.json still omits a platform that is already attached."
+          exit 1

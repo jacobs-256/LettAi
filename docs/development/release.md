@@ -69,7 +69,7 @@
    git push origin vX.Y.Z
    ```
 7. **先建 Release**：在仓库 `Releases` 页用这个标签新建并发布。正文自己写。**发布前决定要不要勾 Pre-release**：不勾就是推送给所有用户，见第 4 节。工作流不会替你创建，也不会改这个选择。
-8. **等待构建**：推标签触发 `Release` 工作流（Actions 页）。依次是校验版本、macOS Apple Silicon、macOS Intel 与 Windows x64 三份安装包。全部成功后生成 `latest.json` 和 `SHA256SUMS.txt`，并把安装包、签名和这两份文件上传到该标签已有的 Release。同名文件会被这次构建替换。Release 还不存在时，这一步失败而不会新建。
+8. **等待构建**：推标签触发 `Release` 工作流（Actions 页）。校验版本之后，macOS Apple Silicon、macOS Intel 与 Windows x64 各自编译。每一份成功就立刻上传到该标签已有的 Release，并按当时已经附上的安装包重写 `latest.json` 和 `SHA256SUMS.txt`。某一份还在排队或失败，不会挡住其他份。同名文件会被这次构建替换。Release 还不存在时，上传失败而不会新建。
 9. **验证**：从该 Release 下载安装包，核对文件名中的版本号、`SHA256SUMS.txt`、更新包 / 签名和 `latest.json`，并走安装、登录、同步、阅读、发信与本次变更的冒烟。未验证的平台或场景须在发布说明中明确；检查范围见上面的发布前检查。
 10. **观察更新**：已装带更新器版本的用户在启动约 5 秒后检查，之后每 1 小时检查，间隔从上次自动检查完成后计算。当前默认开启自动更新，发现版本后先后台下载，完成才提醒重启；关闭自动更新的用户只收到版本提示。用旧版分别验证自动与手动下载、说明与进度、立即重启、正常退出安装和数据保留，记录对应客户端版本与平台。客户端只认已发布且未勾 Pre-release 的 Release 上的 `latest.json`。
 
@@ -89,8 +89,8 @@ CI 的变更检测把 PR 分成三类：只改文档（含用户指南）、发�
 
 - **触发**：推送 `v*` 标签；或在 Actions 页手动 `Run workflow`（只构建、产物留在该次运行里 7 天，不创建 Release，用来调试工作流）。
 - **verify**：标签必须等于仓库版本（`v` + `package.json` 的 `version`）。不检查发行说明。标签指向的提交必须是 `main` 的祖先，且该提交在 `main` 上的 `CI result` 必须已经通过（发版提交在 `main` 上的判定规则见上文“发版 PR 的 CI”）。版本后缀不设置 GitHub 的 Pre-release 标记。
-- **build**：macOS arm64、macOS x64（都在 `macos-26`）与 Windows x64（`windows-2025`），都在 GitHub 的 `release` 环境里运行。macOS 任务执行 `bun scripts/tauri.mjs build --target <triple>`，产物在 `target/<triple>/release/bundle`；Windows 执行 `bun run tauri build`，产物在 `target/release/bundle`。生成 `.dmg` 和 `-setup.exe`，并在 `bundle.createUpdaterArtifacts` 打开时额外生成可自更新的包（macOS `.app.tar.gz`、Windows NSIS `-setup.exe`）与各自的 `.sig`。macOS 包必须用 SDK 26 或更新版本构建：macOS 26 起，用旧 SDK 构建的应用会进入兼容模式，红绿灯的大小和位置与标题栏布局不符。构建后由 `scripts/check-macos-sdk.sh` 用 `otool` 检查 `.app` 内每个可执行文件的 SDK 版本；未知或低于 26 均失败；并用 `lipo -archs` 确认主程序和 MCP sidecar 分别是 `arm64` 或 `x86_64`，避免交叉编译打出另一套架构。本地开发构建使用本机的 Xcode 或命令行工具，版本可能与 CI 不同。Windows 构建后由 `scripts/check-windows-binaries.mjs` 读取主程序与 MCP sidecar 的 PE 头，确认 CPU 类型是 x64（`0x8664`；NSIS 安装程序外壳本身始终是 x86，不在检查范围）。收集时统一改为 `LettAi_<版本>_<平台><扩展名>`，例如 `LettAi_<版本>_macos-arm64.app.tar.gz`、`LettAi_<版本>_macos-x64.dmg` 与 `LettAi_<版本>_windows-x64-setup.exe`。任一平台失败即整体失败。
-- **upload**：仅标签触发，三份安装包都成功后，用 `scripts/updater-manifest.mjs` 生成 `latest.json`（缺 `darwin-aarch64`、`darwin-x86_64` 或 `windows-x86_64` 就直接失败，不发出不完整的清单）。其中的更新说明直接复制该 Release 的正文；正文为空时，`latest.json` 不带说明。再生成 `SHA256SUMS.txt`，然后用 `gh release upload --clobber` 把这些文件上传到该标签已有的 Release。没有这个 Release 就失败。
+- **build**：macOS arm64、macOS x64（都在 `macos-26`）与 Windows x64（`windows-2025`），都在 GitHub 的 `release` 环境里运行。macOS 任务执行 `bun scripts/tauri.mjs build --target <triple>`，产物在 `target/<triple>/release/bundle`；Windows 执行 `bun run tauri build`，产物在 `target/release/bundle`。生成 `.dmg` 和 `-setup.exe`，并在 `bundle.createUpdaterArtifacts` 打开时额外生成可自更新的包（macOS `.app.tar.gz`、Windows NSIS `-setup.exe`）与各自的 `.sig`。macOS 包必须用 SDK 26 或更新版本构建：macOS 26 起，用旧 SDK 构建的应用会进入兼容模式，红绿灯的大小和位置与标题栏布局不符。构建后由 `scripts/check-macos-sdk.sh` 用 `otool` 检查 `.app` 内每个可执行文件的 SDK 版本；未知或低于 26 均失败；并用 `lipo -archs` 确认主程序和 MCP sidecar 分别是 `arm64` 或 `x86_64`，避免交叉编译打出另一套架构。本地开发构建使用本机的 Xcode 或命令行工具，版本可能与 CI 不同。Windows 构建后由 `scripts/check-windows-binaries.mjs` 读取主程序与 MCP sidecar 的 PE 头，确认 CPU 类型是 x64（`0x8664`；NSIS 安装程序外壳本身始终是 x86，不在检查范围）。收集时统一改为 `LettAi_<版本>_<平台><扩展名>`，例如 `LettAi_<版本>_macos-arm64.app.tar.gz`、`LettAi_<版本>_macos-x64.dmg` 与 `LettAi_<版本>_windows-x64-setup.exe`。一个平台失败不会取消其他平台。
+- **upload**：仅标签触发，而且就在该平台自己的构建任务里。安装包和签名先上传；再用当时 Release 上已经有的安装包生成 `latest.json`（还没编完的平台先不写进去，避免把用户指到一个不存在的文件；后完成的任务会把自己补进清单）。更新说明直接复制该 Release 的正文；正文为空时，`latest.json` 不带说明。`SHA256SUMS.txt` 覆盖这次看到的全部附件。没有这个 Release 就失败，不新建。
 
 在 main 上手动触发 Release 工作流，核对三份安装包及签名产物后再打标签。`release` 环境只允许 main 和 `v*` 标签。
 
