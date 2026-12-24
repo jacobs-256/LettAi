@@ -3,7 +3,7 @@ import type { ScheduleEvent } from '@/lib/schedule-types'
 import { cn } from '@/lib/utils'
 import { TODAY_SCHEDULE_LIMIT, scheduleWhen } from './today-events'
 
-/** Today's events beside the greeting. Hidden calendars are already filtered out. */
+/** Today's events beside the inbox, the same height as that block. Hidden calendars are already filtered out. */
 export function TodaySchedule({ events, now, language, onOpen }: {
   events: ScheduleEvent[]
   now: number
@@ -14,7 +14,7 @@ export function TodaySchedule({ events, now, language, onOpen }: {
   const more = events.length - shown.length
   const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   return (
-    <section aria-label={t('now:todaySchedule')} data-slot="now-today-schedule" className="flex min-w-0 flex-col gap-1 xl:w-80">
+    <section aria-label={t('now:todaySchedule')} data-slot="now-today-schedule" className="flex h-full min-w-0 flex-col gap-1 rounded-2xl bg-muted/50 p-4 sm:p-5">
       <h2 className="px-1 text-xs font-medium text-muted-foreground">{t('now:todaySchedule')}</h2>
       <ul className="flex flex-col">
         {shown.map((event) => {

@@ -27,6 +27,7 @@ export const activityModule: NowModule = {
   hideable: true,
   fromOverview: true,
   title: () => t('now:recent'),
+  compact: true,
   score: (context) => (lookBackFits(context) ? 230 : 100),
   signature: ({ activity, tagWeek }) => [
     activity ? [...activity.days.map((day) => day.received), activity.sentLastWeek, activity.sentPreviousWeek, activity.today.received, activity.today.unread].join('|') : '',

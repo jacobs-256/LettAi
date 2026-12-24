@@ -222,10 +222,8 @@ function DigestReading({
   )
 }
 
-const PAGE_MS = 3_000
-
-/** One Now card per subject. A single subject stays put; several take turns. */
-function digestPages(digest: PeriodDigest) {
+/** Subjects shown on the Now page, at most three across one row. */
+function digestTopics(digest: PeriodDigest) {
   const sections = digest.sections.length > 0
     ? digest.sections
     : [{ heading: '', body: digest.body, mails: digest.mails }]
@@ -259,59 +257,27 @@ export function LatestDigest({
 }
 
 function LatestDigestCard({ digest, language, onOpen, className }: { digest: PeriodDigest; language: string; onOpen: () => void; className?: string }) {
-  const pages = digestPages(digest)
-  const [index, setIndex] = useState(0)
-  const [paused, setPaused] = useState(false)
-  const [seenId, setSeenId] = useState(digest.id)
-  if (seenId !== digest.id) {
-    setSeenId(digest.id)
-    setIndex(0)
-  } else if (pages.length > 0 && index >= pages.length) {
-    setIndex(0)
-  }
-  const page = pages.length === 0 ? 0 : index % pages.length
-  useEffect(() => {
-    if (paused || pages.length < 2) return
-    const timer = setInterval(() => setIndex((current) => (current + 1) % pages.length), PAGE_MS)
-    return () => clearInterval(timer)
-  }, [paused, pages.length, digest.id])
+  const topics = digestTopics(digest).slice(0, 3)
   return (
-    <section
-      aria-label={t('mail:digestView')}
-      className={className}
-      onPointerEnter={() => setPaused(true)}
-      onPointerLeave={() => setPaused(false)}
-    >
+    <section aria-label={t('mail:digestView')} className={className}>
       <div className="flex items-baseline justify-between gap-3 px-3">
         <h2 className="text-xs font-medium text-muted-foreground">{t('mail:digestView')}</h2>
         <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={onOpen}>{t('mail:digestOpenAll')}</button>
       </div>
-      <button type="button" onClick={onOpen} className="mt-2 block w-full overflow-hidden rounded-xl px-3 py-2 text-left hover:bg-foreground/5">
+      <button type="button" onClick={onOpen} className="mt-2 block w-full rounded-2xl bg-muted/50 px-4 py-4 text-left hover:bg-muted/70">
         <span className="block text-sm font-medium">{digest.title}</span>
         <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
           {t(CADENCE_LABEL[digest.cadence])}
           <span aria-hidden> · </span>
           {rangeText(digest, language)}
         </span>
-        {pages.length > 0 && (
-          <span className="mt-2 block overflow-hidden rounded-lg bg-muted/40 px-2.5 py-2">
-            <span
-              className="flex transition-transform duration-500 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none"
-              style={{ transform: `translateX(-${page * 100}%)` }}
-            >
-              {pages.map((item, dot) => (
-                <span key={`${item.heading}-${dot}`} className="w-full shrink-0" aria-hidden={dot === page ? undefined : true}>
-                  {item.heading && <span className="block truncate text-sm font-medium text-foreground">{item.heading}</span>}
-                  {item.body && <span className="mt-0.5 line-clamp-2 block text-sm leading-6 text-muted-foreground">{item.body}</span>}
-                </span>
-              ))}
-            </span>
-          </span>
-        )}
-        {pages.length > 1 && (
-          <span className="mt-2 flex items-center justify-center gap-1" aria-hidden>
-            {pages.map((item, dot) => (
-              <span key={`${item.heading}-${dot}`} className={cn('size-1 rounded-full', dot === page ? 'bg-foreground/70' : 'bg-foreground/25')} />
+        {topics.length > 0 && (
+          <span className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-3">
+            {topics.map((item) => (
+              <span key={item.heading || item.body} className="min-w-0">
+                {item.heading && <span className="block truncate text-sm font-medium text-foreground">{item.heading}</span>}
+                {item.body && <span className="mt-0.5 line-clamp-2 block text-sm leading-6 text-muted-foreground">{item.body}</span>}
+              </span>
             ))}
           </span>
         )}

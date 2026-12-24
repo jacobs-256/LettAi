@@ -7,7 +7,7 @@ Once your mailboxes are added, LettAi syncs your recent mail and brings everythi
 
 ## Start with Now
 
-**Now**, at the top of the sidebar, gives you a quick overview of your day: anything that needs attention, local drafts, verification codes from the last 15 minutes, new mail and recent activity. When today has events, they sit beside the greeting; choose one to open Calendar. This week's tagged mail sits in the same recent-activity card, as a pie chart with a count; click a slice or a row to open that tag. That week runs Sunday through Saturday, the same as Calendar. Everything on this page is worked out on your computer and never sent anywhere.
+**Now**, at the top of the sidebar, gives you a quick overview of your day: anything that needs attention, local drafts, verification codes from the last 15 minutes, new mail and recent activity. Recent activity and this week's tags sit side by side under the greeting, at the same height; click a slice or a row to open that tag. When today has events, they sit beside the inbox; choose one to open Calendar. That week runs Sunday through Saturday, the same as Calendar. Everything on this page is worked out on your computer and never sent anywhere.
 
 - Click any item to jump straight to that email or draft; hover over an unread row to star, mark read or archive in place, or use the per-account unread pills to jump directly into an account's inbox. When Focused Inbox is enabled, unread rows prioritize main-list mail alongside clickable **Notifications** and **Newsletters** unread pills.
 - Click **···** at the right of a section's title to **Hide for today** (it comes back automatically when there is something new) or **Don't show again**.
@@ -20,7 +20,7 @@ Once your mailboxes are added, LettAi syncs your recent mail and brings everythi
 
 ## Summaries
 
-**Summaries** appears just below Calendar in the sidebar after you turn on automatic summaries under **Settings → Integrations → AI → Assistant**. A short version of the latest one appears at the bottom of **Now**, after the other blocks. When it has several subjects, it moves to the next one every 3 seconds, and pauses while the pointer is over it. Turning that off hides the item and the summary on Now. Choose a period on the left to read it. Different projects, tasks, or times are separate blocks: the heading is stronger than the note, and each related message is its own row, with the subject, sender, and why it was included kept apart. Choose a message to open it.
+**Summaries** appears just below Calendar in the sidebar after you turn on automatic summaries under **Settings → Integrations → AI → Assistant**. The latest one appears at the bottom of **Now**, across the full width, with up to three subjects side by side. Turning that off hides the item and the summary on Now. Choose a period on the left to read it. Different projects, tasks, or times are separate blocks: the heading is stronger than the note, and each related message is its own row, with the subject, sender, and why it was included kept apart. Choose a message to open it.
 
 ## Unified inbox and account folders
 

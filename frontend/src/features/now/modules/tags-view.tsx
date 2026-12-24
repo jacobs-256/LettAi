@@ -1,5 +1,6 @@
 import { t } from '@/i18n'
 import type { OverviewTagCount } from '@/generated/accounts'
+import { cn } from '@/lib/utils'
 
 const FALLBACK = '#94a3b8'
 
@@ -35,14 +36,15 @@ function pieSlices(tags: OverviewTagCount[]) {
 }
 
 /** A pie of the week's tagged mail, largest first from the top. The name is untrusted text. */
-export function TagWeekView({ tags, onOpenTag }: {
+export function TagWeekView({ tags, onOpenTag, pieClassName = 'size-16' }: {
   tags: OverviewTagCount[]
   onOpenTag: (tagId: string) => void
+  pieClassName?: string
 }) {
   const slices = pieSlices(tags)
   return (
     <div className="flex min-w-0 items-start gap-3">
-      <svg viewBox="0 0 100 100" className="size-16 shrink-0" aria-hidden>
+      <svg viewBox="0 0 100 100" className={cn(pieClassName, 'shrink-0')} aria-hidden>
         {slices.map(({ tag, start, end, color }) => {
           const path = wedge(start, end)
           return path

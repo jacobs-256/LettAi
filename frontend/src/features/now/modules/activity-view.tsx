@@ -38,8 +38,9 @@ function Metric({ label, value, mode, delta }: {
 }
 
 /**
- * Counts across the top, the week chart beside the tags, then the sentences.
- * The tags share the chart's row so a short list does not float over an empty gap.
+ * The first row: this week's counts and chart on the left, the tag pie on the
+ * right, both the same height. Either side fills the row when the other is empty.
+ * The comparison sentences stay available to assistive tech; the numbers already show them.
  */
 export function ActivityView({ activity, tags, now, weekStartsOn, language, mode, contactAccountId, onOpenContact, onOpenTag }: {
   activity?: OverviewActivity
@@ -53,19 +54,24 @@ export function ActivityView({ activity, tags, now, weekStartsOn, language, mode
   onOpenContact: NowRenderEnv['actions']['onOpenContact']
   onOpenTag: (tagId: string) => void
 }) {
+  const split = activity !== undefined && tags.length > 0
   return (
-    <div data-slot="now-activity-card" className="flex flex-col gap-4 rounded-2xl bg-muted/50 p-4 sm:p-5">
-      {activity && <Metrics activity={activity} mode={mode} />}
-      <div className={cn('grid grid-cols-1 items-center gap-x-8 gap-y-3', activity && tags.length > 0 && 'lg:grid-cols-[minmax(0,1fr)_15rem]')}>
-        {activity && <ActivityChart days={thisWeekChart(activity.days, now, weekStartsOn)} now={now} language={language} mode={mode} />}
-        {tags.length > 0 && (
-          <div role="group" aria-label={t('now:tagWeek')} className="flex min-w-0 flex-col gap-1.5">
-            <p className="px-1.5 text-xs font-medium text-muted-foreground">{t('now:tagWeek')}</p>
-            <TagWeekView tags={tags} onOpenTag={onOpenTag} />
+    <div className={cn('grid h-full grid-cols-1 items-stretch gap-8', split && 'xl:grid-cols-12')}>
+      {activity && (
+        <div data-slot="now-activity-card" className={cn('flex h-full flex-col gap-4 rounded-2xl bg-muted/50 p-4 sm:p-5', split && 'xl:col-span-8')}>
+          <Metrics activity={activity} mode={mode} />
+          <ActivityChart days={thisWeekChart(activity.days, now, weekStartsOn)} now={now} language={language} mode={mode} />
+          <Lines activity={activity} contactAccountId={contactAccountId} onOpenContact={onOpenContact} />
+        </div>
+      )}
+      {tags.length > 0 && (
+        <div role="group" aria-label={t('now:tagWeek')} className={cn('flex h-full min-w-0 flex-col gap-3 rounded-2xl bg-muted/50 p-4 sm:p-5', split && 'xl:col-span-4')}>
+          <p className="text-xs font-medium text-muted-foreground">{t('now:tagWeek')}</p>
+          <div className="flex flex-1 items-center">
+            <TagWeekView tags={tags} onOpenTag={onOpenTag} pieClassName="size-28" />
           </div>
-        )}
-      </div>
-      {activity && <Lines activity={activity} contactAccountId={contactAccountId} onOpenContact={onOpenContact} />}
+        </div>
+      )}
     </div>
   )
 }
@@ -100,7 +106,7 @@ function Lines({ activity, contactAccountId, onOpenContact }: {
   const { today } = activity
   return (
     <div data-slot="now-activity-lines" className="flex flex-col gap-2 text-sm text-muted-foreground">
-      <p className="flex flex-wrap gap-x-4 gap-y-1">
+      <p className="sr-only">
         <span>{t(`now:receivedWeek.${received.kind}`, { count: activity.receivedLastWeek, diff: 'diff' in received ? received.diff : 0 })}</span>
         {showSent && <span>{t(`now:sentWeek.${sent.kind}`, { count: activity.sentLastWeek, diff: 'diff' in sent ? sent.diff : 0 })}</span>}
         <span>

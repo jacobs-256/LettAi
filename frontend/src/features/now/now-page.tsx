@@ -68,11 +68,15 @@ const PREFERRED_SPAN: Record<NowModuleId, number> = {
 
 const SPAN_CLASS: Record<number, string> = {
   6: 'xl:col-span-6',
+  8: 'xl:col-span-8',
   12: 'xl:col-span-12',
 }
 
-/** Packs modules into full-width rows, stretching a short last row so nothing sits in a hole. */
-function moduleSpans(modules: NowModule[]): Map<NowModuleId, string> {
+/**
+ * Packs modules into full-width rows, stretching a short last row so nothing sits in a hole.
+ * When today's schedule sits beside the inbox, that pair is its own row: inbox takes 8, the schedule the rest.
+ */
+function moduleSpans(modules: NowModule[], inboxWithSchedule = false): Map<NowModuleId, string> {
   const placed: { id: NowModuleId; span: number }[] = []
   let row: { id: NowModuleId; span: number }[] = []
   let used = 0
@@ -85,6 +89,13 @@ function moduleSpans(modules: NowModule[]): Map<NowModuleId, string> {
     used = 0
   }
   for (const module of modules) {
+    if (inboxWithSchedule && module.id === 'inbox') {
+      if (used > 0) flush()
+      row.push({ id: module.id, span: 8 })
+      used = 12
+      flush()
+      continue
+    }
     const span = PREFERRED_SPAN[module.id]
     if (used > 0 && used + span > 12) flush()
     row.push({ id: module.id, span })
@@ -362,7 +373,8 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
   // Activity sits under the greeting at full width, outside the paired rows.
   const activity = visibleModules.find((module) => module.id === ANCHORED_ID)
   const layoutModules = visibleModules.filter((module) => module.id !== ANCHORED_ID)
-  const spans = moduleSpans(layoutModules)
+  const scheduleBesideInbox = todayEvents.length > 0 && layoutModules.some((module) => module.id === 'inbox')
+  const spans = moduleSpans(layoutModules, scheduleBesideInbox)
   const blocks: ReactNode[] = []
   let errorRendered = false
   const renderModule = (module: NowModule, className: string | undefined) => {
@@ -388,8 +400,23 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
       </ModuleSection>,
     )
   }
+  const pushSchedule = (className: string) => {
+    blocks.push(
+      <div key="today-schedule" {...motionProps(mode, next(), className)}>
+        <TodaySchedule events={todayEvents} now={now.getTime()} language={language} onOpen={() => onSelectMailbox({ kind: 'calendar' })} />
+      </div>,
+    )
+  }
   if (activity) renderModule(activity, 'xl:col-span-12')
-  for (const module of layoutModules) renderModule(module, spans.get(module.id))
+  for (const module of layoutModules) {
+    if (scheduleBesideInbox && module.id === 'inbox') {
+      renderModule(module, cn(spans.get(module.id), 'h-full'))
+      pushSchedule('h-full xl:col-span-4')
+      continue
+    }
+    renderModule(module, spans.get(module.id))
+  }
+  if (todayEvents.length > 0 && !scheduleBesideInbox) pushSchedule('xl:col-span-12')
   if (overviewReported && !errorRendered) {
     blocks.push(
       <div key="overview-error" {...motionProps(mode, next(), 'px-3 xl:col-span-12')}>
@@ -428,19 +455,14 @@ export function NowPage({ client, accounts, accountIds, folders, syncStates, dra
         <div className="flex min-h-full flex-col px-5 sm:px-10">
           <div aria-hidden className="h-10 shrink-0 sm:h-14" />
           {shown && (
-            <div data-slot="now-content" className="grid w-full shrink-0 grid-cols-1 items-start gap-x-8 gap-y-8 xl:grid-cols-12">
+            <div data-slot="now-content" className="grid w-full shrink-0 grid-cols-1 items-stretch gap-x-8 gap-y-8 xl:grid-cols-12">
               <header className="flex flex-col gap-4 px-3 xl:col-span-12 xl:flex-row xl:items-end xl:justify-between">
                 <div {...motionProps(mode, 0, 'min-w-0 max-w-3xl flex-1')}>
                   <p className="text-sm text-muted-foreground">{date}</p>
                   <h1 className="mt-1 text-3xl font-semibold tracking-tight text-balance"><GreetingIcon segment={segment} mode={mode} />{greeting}</h1>
                   <SummaryLine client={client} preset={data ? summaryLine(now, context) : null} summary={summary} mode={mode} />
                 </div>
-                {todayEvents.length > 0 ? (
-                  <div className="flex min-w-0 flex-col gap-3 xl:items-end">
-                    {quietBadge}
-                    <TodaySchedule events={todayEvents} now={now.getTime()} language={language} onOpen={() => onSelectMailbox({ kind: 'calendar' })} />
-                  </div>
-                ) : quietBadge}
+                {quietBadge}
               </header>
 
               {blocks}

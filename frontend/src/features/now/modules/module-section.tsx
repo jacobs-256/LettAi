@@ -47,14 +47,14 @@ export function ModuleSection({ title, mode, index, menu, compact = false, class
   const id = useId()
   if (compact) {
     return (
-      <section aria-label={title} {...motionProps(mode, index, cn('group/module relative flex flex-col gap-2', className))}>
+      <section aria-label={title} {...motionProps(mode, index, cn('group/module relative flex h-full flex-col gap-2', className))}>
         {children}
         {menu && <div className="absolute top-0 right-1 flex h-6 items-center"><MoreMenu title={title} menu={menu} /></div>}
       </section>
     )
   }
   return (
-    <section aria-labelledby={id} {...motionProps(mode, index, cn('group/module flex flex-col gap-2', className))}>
+    <section aria-labelledby={id} {...motionProps(mode, index, cn('group/module flex h-full flex-col gap-2', className))}>
       <div className="flex items-center justify-between gap-2 pr-1">
         <h2 id={id} className="px-3 text-xs font-medium text-muted-foreground">{title}</h2>
         {menu && <MoreMenu title={title} menu={menu} />}

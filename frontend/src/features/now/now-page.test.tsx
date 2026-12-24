@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@/test/render'
+import { act, cleanup, render, screen, waitFor, within } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account, CodeCandidate, EmailPage, EmailSummary, Folder, MailOverview, OutboxItem, OverviewActivity, OverviewCode, VerificationCodeStatus } from '@/generated/accounts'
@@ -134,8 +134,7 @@ describe('Now page', () => {
     expect(client.getMailOverview).toHaveBeenCalledWith({ since: start.toISOString(), dayStarts: dayStarts(new Date()) })
   })
 
-  it('pages the latest summary and pauses while the pointer is over it', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  it('shows the latest summary topics together and opens the full list', async () => {
     const mail = { emailId: 'm1', accountId: account.id, subject: '内部周知', sender: 'jacobs', note: '暂不对外' }
     const { onSelectMailbox, onOpenEmail } = setup({
       prepare: (client) => {
@@ -165,25 +164,14 @@ describe('Now page', () => {
     })
     await loaded()
     expect(await screen.findByRole('heading', { level: 2, name: '总结' })).toBeInTheDocument()
-    const shown = (text: string) => screen.getByText(text).closest('[aria-hidden="true"]')
-    expect(shown('3220锁证书泄漏')).toBeNull()
-    expect(shown('产品安排')).not.toBeNull()
-    const card = screen.getByRole('region', { name: '总结' })
-    fireEvent.pointerEnter(card)
-    act(() => { vi.advanceTimersByTime(3_000) })
-    expect(shown('3220锁证书泄漏')).toBeNull()
-    expect(shown('产品安排')).not.toBeNull()
-    fireEvent.pointerLeave(card)
-    act(() => { vi.advanceTimersByTime(3_000) })
-    expect(shown('产品安排')).toBeNull()
-    expect(shown('3220锁证书泄漏')).not.toBeNull()
+    expect(screen.getByText('3220锁证书泄漏')).toBeInTheDocument()
+    expect(screen.getByText('产品安排')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '全部总结' }))
     expect(onSelectMailbox).toHaveBeenCalledWith({ kind: 'digest' })
     expect(onOpenEmail).not.toHaveBeenCalled()
-    vi.useRealTimers()
   })
 
-  it('shows today\'s events beside the greeting and opens the calendar', async () => {
+  it('shows today\'s events beside the inbox and opens the calendar', async () => {
     const start = new Date()
     start.setHours(15, 0, 0, 0)
     const { client, onSelectMailbox } = setup({
