@@ -354,6 +354,7 @@ fn create_main_window_attempt(
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     crate::trackpad::attach(&window);
     watch_state(&window);
+    pin_translucent_canvas(&window);
     crate::compose::watch_close(&window);
     crate::lifecycle::mark_main_created(app);
     crate::badge::refresh(app);
@@ -461,6 +462,47 @@ fn watch_page_load(app: &AppHandle, visible: bool, attempt: u32, boot: &Arc<Page
     });
 }
 
+/// window-vibrancy's tag for the effect view it inserts behind the webview.
+#[cfg(any(target_os = "macos", test))]
+const VIBRANCY_VIEW_TAG: isize = 91_376_254;
+/// `NSVisualEffectStateActive`. Kept as a number so the lock can be tested
+/// without linking AppKit.
+#[cfg(any(target_os = "macos", test))]
+const VIBRANCY_ACTIVE_STATE: isize = 1;
+
+/// The emphasized Menu material is a different color from the resting one.
+/// Reading mail makes the message iframe the first responder, and AppKit then
+/// emphasizes the vibrancy view. Keep ours resting.
+#[cfg(any(target_os = "macos", test))]
+fn locked_vibrancy_emphasized(tag: isize, requested: bool) -> bool {
+    if tag == VIBRANCY_VIEW_TAG {
+        false
+    } else {
+        requested
+    }
+}
+
+/// Same view, same reason: never go back to following the key window.
+#[cfg(any(target_os = "macos", test))]
+fn locked_vibrancy_state(tag: isize, requested: isize) -> isize {
+    if tag == VIBRANCY_VIEW_TAG {
+        VIBRANCY_ACTIVE_STATE
+    } else {
+        requested
+    }
+}
+
+/// Holds the translucent canvas still after the window exists. AppKit turns the
+/// Menu material's emphasized look on when the mail iframe becomes first
+/// responder, and WebKit copies that iframe's white or black page color behind
+/// the whole transparent webview. Both show through the sidebar.
+pub(crate) fn pin_translucent_canvas(window: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    macos_canvas::pin(window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
 /// Menu material held in the active appearance. The inactive appearance is a
 /// different gray, and the canvas is translucent, so following the key window
 /// repaints the sidebar.
@@ -490,11 +532,13 @@ pub(crate) fn style_builder<'a, R: tauri::Runtime, M: Manager<R>>(
         .allow_link_preview(false)
         // The system menu material behind a transparent webview; the frontend
         // draws the canvas translucent and keeps the islands opaque.
-        // The material stays active. Following the key window crossfades the
-        // menu material between near-white and gray, and reading mail focuses
-        // an isolated iframe often enough to make the sidebar flash those two.
-        // A clear page backing (not the default white) keeps that same flash
-        // from showing through the translucent canvas while the iframe composites.
+        // The material stays active and not emphasized. Following the key window
+        // crossfades Menu between near-white and gray; the emphasized look is a
+        // second pair, and reading mail makes the isolated iframe first
+        // responder often enough to flash the sidebar between them. A clear
+        // page backing (not the iframe's white or black) keeps that color from
+        // showing through the translucent canvas. `pin_translucent_canvas`
+        // holds both, because AppKit and WebKit set them again later.
         .transparent(true)
         .background_color(tauri::utils::config::Color(0, 0, 0, 0))
         .effects(macos_window_effects());
@@ -762,6 +806,372 @@ mod linux {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod macos_canvas {
+    use std::ffi::CStr;
+    use std::sync::OnceLock;
+
+    use objc2::msg_send;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Method, Sel};
+    use objc2::sel;
+    use objc2_app_kit::{NSColor, NSView, NSVisualEffectState, NSVisualEffectView, NSWindow};
+    use objc2_foundation::{NSNumber, NSString};
+    use tauri::WebviewWindow;
+
+    use super::{VIBRANCY_VIEW_TAG, locked_vibrancy_emphasized, locked_vibrancy_state};
+
+    type SetBool = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, bool);
+    type SetInt = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, isize);
+    type SetColor = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject);
+
+    static EMPHASIZED: OnceLock<SetBool> = OnceLock::new();
+    static STATE: OnceLock<SetInt> = OnceLock::new();
+    static UNDER_PAGE: OnceLock<SetColor> = OnceLock::new();
+    static DRAWS_BACKGROUND: OnceLock<SetBool> = OnceLock::new();
+    static SCROLL_COLOR: OnceLock<SetColor> = OnceLock::new();
+    static SCROLL_DRAWS: OnceLock<SetBool> = OnceLock::new();
+    static CLIP_COLOR: OnceLock<SetColor> = OnceLock::new();
+    static CLIP_DRAWS: OnceLock<SetBool> = OnceLock::new();
+    static WK_SCROLL_COLOR: OnceLock<SetColor> = OnceLock::new();
+    static WK_SCROLL_DRAWS: OnceLock<SetBool> = OnceLock::new();
+
+    pub(super) fn pin(window: &WebviewWindow) {
+        install();
+        let Ok(ptr) = window.ns_window() else {
+            return;
+        };
+        if ptr.is_null() {
+            return;
+        }
+        // SAFETY: the pointer is the window's live NSWindow. Window creation,
+        // which is the only caller, runs on the main thread.
+        let ns_window: &NSWindow = unsafe { &*ptr.cast() };
+        let Some(content) = ns_window.contentView() else {
+            return;
+        };
+        if let Some(found) = content.viewWithTag(VIBRANCY_VIEW_TAG) {
+            // SAFETY: window-vibrancy inserts an NSVisualEffectView subclass
+            // under this tag. The cast stays inside that class.
+            let effect: &NSVisualEffectView = unsafe { &*Retained::as_ptr(&found).cast() };
+            effect.setEmphasized(false);
+            effect.setState(NSVisualEffectState::Active);
+        }
+        clear_webview_background(&content);
+    }
+
+    fn clear_webview_background(view: &NSView) {
+        let name = view.class().name().to_bytes();
+        if name == b"WKWebView" {
+            let no = NSNumber::numberWithBool(false);
+            let key = NSString::from_str("drawsBackground");
+            let clear = NSColor::clearColor();
+            // SAFETY: KVC key Apple's web view already uses for a transparent
+            // window. The under-page setter is macOS 12+, so it is skipped when
+            // this system does not have it. Both stay clear so an iframe cannot
+            // paint its page color behind the sidebar.
+            unsafe {
+                let _: () = msg_send![view, setValue: &*no, forKey: &*key];
+                if responds(view, sel!(setUnderPageBackgroundColor:)) {
+                    let _: () = msg_send![view, setUnderPageBackgroundColor: &*clear];
+                }
+            }
+        }
+        if name == b"NSScrollView"
+            || name == b"NSClipView"
+            || name.ends_with(b"ScrollView")
+            || name.ends_with(b"ClipView")
+        {
+            let clear = NSColor::clearColor();
+            unsafe {
+                if responds(view, sel!(setDrawsBackground:)) {
+                    let _: () = msg_send![view, setDrawsBackground: false];
+                }
+                if responds(view, sel!(setBackgroundColor:)) {
+                    let _: () = msg_send![view, setBackgroundColor: &*clear];
+                }
+            }
+        }
+        let subviews = view.subviews();
+        for index in 0..subviews.count() {
+            clear_webview_background(&subviews.objectAtIndex(index));
+        }
+    }
+
+    fn install() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            swizzle_bool(
+                c"NSVisualEffectView",
+                sel!(setEmphasized:),
+                set_emphasized,
+                &EMPHASIZED,
+            );
+            swizzle_int(c"NSVisualEffectView", sel!(setState:), set_state, &STATE);
+            // Only a method WKWebView itself declares. Swizzling an inherited
+            // one would change every view of the superclass.
+            swizzle_owned_color(
+                c"WKWebView",
+                sel!(setUnderPageBackgroundColor:),
+                set_under_page,
+                &UNDER_PAGE,
+            );
+            swizzle_owned_bool(
+                c"WKWebView",
+                sel!(_setDrawsBackground:),
+                set_draws_background,
+                &DRAWS_BACKGROUND,
+            );
+            swizzle_owned_color(
+                c"NSScrollView",
+                sel!(setBackgroundColor:),
+                set_scroll_color,
+                &SCROLL_COLOR,
+            );
+            swizzle_owned_bool(
+                c"NSScrollView",
+                sel!(setDrawsBackground:),
+                set_scroll_draws,
+                &SCROLL_DRAWS,
+            );
+            swizzle_owned_color(
+                c"NSClipView",
+                sel!(setBackgroundColor:),
+                set_clip_color,
+                &CLIP_COLOR,
+            );
+            swizzle_owned_bool(
+                c"NSClipView",
+                sel!(setDrawsBackground:),
+                set_clip_draws,
+                &CLIP_DRAWS,
+            );
+            swizzle_owned_color(
+                c"WKScrollView",
+                sel!(setBackgroundColor:),
+                set_wk_scroll_color,
+                &WK_SCROLL_COLOR,
+            );
+            swizzle_owned_bool(
+                c"WKScrollView",
+                sel!(setDrawsBackground:),
+                set_wk_scroll_draws,
+                &WK_SCROLL_DRAWS,
+            );
+        });
+    }
+
+    fn swizzle_bool(
+        class_name: &CStr,
+        selector: Sel,
+        imp: SetBool,
+        slot: &'static OnceLock<SetBool>,
+    ) {
+        if let Some(previous) = replace(class_name, selector, imp_from(imp)) {
+            let _ = slot.set(unsafe { std::mem::transmute::<Imp, SetBool>(previous) });
+        }
+    }
+
+    fn swizzle_int(class_name: &CStr, selector: Sel, imp: SetInt, slot: &'static OnceLock<SetInt>) {
+        if let Some(previous) = replace(class_name, selector, imp_from(imp)) {
+            let _ = slot.set(unsafe { std::mem::transmute::<Imp, SetInt>(previous) });
+        }
+    }
+
+    /// A subclass that only inherits the method must not be swizzled again,
+    /// or the wrapper would call itself.
+    fn swizzle_owned_color(
+        class_name: &CStr,
+        selector: Sel,
+        imp: SetColor,
+        slot: &'static OnceLock<SetColor>,
+    ) {
+        let Some(class) = AnyClass::get(class_name) else {
+            return;
+        };
+        let Some(method) = owned_method(class, selector) else {
+            return;
+        };
+        let previous = unsafe { method.set_implementation(imp_from(imp)) };
+        let _ = slot.set(unsafe { std::mem::transmute::<Imp, SetColor>(previous) });
+    }
+
+    fn swizzle_owned_bool(
+        class_name: &CStr,
+        selector: Sel,
+        imp: SetBool,
+        slot: &'static OnceLock<SetBool>,
+    ) {
+        let Some(class) = AnyClass::get(class_name) else {
+            return;
+        };
+        let Some(method) = owned_method(class, selector) else {
+            return;
+        };
+        let previous = unsafe { method.set_implementation(imp_from(imp)) };
+        let _ = slot.set(unsafe { std::mem::transmute::<Imp, SetBool>(previous) });
+    }
+
+    /// `Imp` is an untyped function pointer. These replacements have the
+    /// method's real signature, so the bits are copied rather than cast.
+    fn imp_from<F>(imp: F) -> Imp {
+        const {
+            assert!(std::mem::size_of::<F>() == std::mem::size_of::<Imp>());
+        }
+        unsafe { std::mem::transmute_copy(&imp) }
+    }
+
+    fn replace(class_name: &CStr, selector: Sel, imp: Imp) -> Option<Imp> {
+        let class = AnyClass::get(class_name)?;
+        let method = class.instance_method(selector)?;
+        // SAFETY: the replacement has the method's real signature and calls
+        // the previous IMP. It only forces a value; it does not change the
+        // argument's nullability.
+        Some(unsafe { method.set_implementation(imp) })
+    }
+
+    fn owned_method<'a>(class: &'a AnyClass, selector: Sel) -> Option<&'a Method> {
+        let method = class.instance_method(selector)?;
+        if let Some(parent) = class.superclass()
+            && let Some(inherited) = parent.instance_method(selector)
+            && same_imp(method.implementation(), inherited.implementation())
+        {
+            return None;
+        }
+        Some(method)
+    }
+
+    fn same_imp(left: Imp, right: Imp) -> bool {
+        std::ptr::fn_addr_eq(left, right)
+    }
+
+    fn responds(view: &NSView, selector: Sel) -> bool {
+        unsafe { msg_send![view, respondsToSelector: selector] }
+    }
+
+    fn view_tag(view: *mut AnyObject) -> isize {
+        if view.is_null() {
+            return 0;
+        }
+        unsafe { msg_send![&*view, tag] }
+    }
+
+    fn inside_webview(view: *mut AnyObject) -> bool {
+        let mut current = view;
+        for _ in 0..12 {
+            if current.is_null() {
+                return false;
+            }
+            if unsafe { &*current }.class().name().to_bytes() == b"WKWebView" {
+                return true;
+            }
+            current = unsafe { msg_send![current, superview] };
+        }
+        false
+    }
+
+    /// Keeps the clear color alive for the caller. Dropping it before the
+    /// original setter returns would free the pointer on the way in.
+    fn webview_color(
+        view: *mut AnyObject,
+        color: *mut AnyObject,
+    ) -> (Option<Retained<NSColor>>, *mut AnyObject) {
+        if inside_webview(view) {
+            let clear = NSColor::clearColor();
+            let ptr = Retained::as_ptr(&clear) as *mut AnyObject;
+            (Some(clear), ptr)
+        } else {
+            (None, color)
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_emphasized(this: *mut AnyObject, cmd: Sel, emphasized: bool) {
+        let emphasized = locked_vibrancy_emphasized(view_tag(this), emphasized);
+        if let Some(original) = EMPHASIZED.get() {
+            unsafe { original(this, cmd, emphasized) };
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_state(this: *mut AnyObject, cmd: Sel, state: isize) {
+        let state = locked_vibrancy_state(view_tag(this), state);
+        if let Some(original) = STATE.get() {
+            unsafe { original(this, cmd, state) };
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_under_page(
+        this: *mut AnyObject,
+        cmd: Sel,
+        _color: *mut AnyObject,
+    ) {
+        let clear = NSColor::clearColor();
+        if let Some(original) = UNDER_PAGE.get() {
+            unsafe { original(this, cmd, Retained::as_ptr(&clear) as *mut AnyObject) };
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_draws_background(this: *mut AnyObject, cmd: Sel, _draws: bool) {
+        if let Some(original) = DRAWS_BACKGROUND.get() {
+            unsafe { original(this, cmd, false) };
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_scroll_color(
+        this: *mut AnyObject,
+        cmd: Sel,
+        color: *mut AnyObject,
+    ) {
+        let (_keep, color) = webview_color(this, color);
+        if let Some(original) = SCROLL_COLOR.get() {
+            unsafe { original(this, cmd, color) };
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_scroll_draws(this: *mut AnyObject, cmd: Sel, draws: bool) {
+        let draws = if inside_webview(this) { false } else { draws };
+        if let Some(original) = SCROLL_DRAWS.get() {
+            unsafe { original(this, cmd, draws) };
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_clip_color(
+        this: *mut AnyObject,
+        cmd: Sel,
+        color: *mut AnyObject,
+    ) {
+        let (_keep, color) = webview_color(this, color);
+        if let Some(original) = CLIP_COLOR.get() {
+            unsafe { original(this, cmd, color) };
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_clip_draws(this: *mut AnyObject, cmd: Sel, draws: bool) {
+        let draws = if inside_webview(this) { false } else { draws };
+        if let Some(original) = CLIP_DRAWS.get() {
+            unsafe { original(this, cmd, draws) };
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_wk_scroll_color(
+        this: *mut AnyObject,
+        cmd: Sel,
+        color: *mut AnyObject,
+    ) {
+        let (_keep, color) = webview_color(this, color);
+        if let Some(original) = WK_SCROLL_COLOR.get() {
+            unsafe { original(this, cmd, color) };
+        }
+    }
+
+    unsafe extern "C-unwind" fn set_wk_scroll_draws(this: *mut AnyObject, cmd: Sel, draws: bool) {
+        let draws = if inside_webview(this) { false } else { draws };
+        if let Some(original) = WK_SCROLL_DRAWS.get() {
+            unsafe { original(this, cmd, draws) };
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// The inactive menu material is gray and the active one is near-white.
@@ -776,6 +1186,24 @@ mod tests {
             super::macos_window_effects().state,
             Some(EffectState::Active)
         );
+    }
+
+    #[test]
+    fn the_sidebar_material_ignores_emphasis_and_stays_active() {
+        assert!(!super::locked_vibrancy_emphasized(
+            super::VIBRANCY_VIEW_TAG,
+            true
+        ));
+        assert!(!super::locked_vibrancy_emphasized(
+            super::VIBRANCY_VIEW_TAG,
+            false
+        ));
+        assert!(super::locked_vibrancy_emphasized(0, true));
+        assert_eq!(
+            super::locked_vibrancy_state(super::VIBRANCY_VIEW_TAG, 0),
+            super::VIBRANCY_ACTIVE_STATE
+        );
+        assert_eq!(super::locked_vibrancy_state(0, 2), 2);
     }
 
     #[test]

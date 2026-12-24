@@ -324,7 +324,7 @@ macOS 使用系统菜单栏，Windows 在标题栏最小化按钮左侧固定一
 
 第一阶段刻意不做毛玻璃，只改结构。现在的做法：
 
-- 窗口级材质只在 macOS 配置：`desktop/src/window_chrome.rs` 的 `style_builder` 让窗口透明并套用系统 `Menu` 材质（NSVisualEffectView，固定为激活态，不随窗口是否为键窗口在近白和灰色之间切换；读信时隔离正文会反复成为第一响应者，跟随激活态会让侧栏闪这两色。网页底色为全透明，避免默认白底在半透明画布上闪一下。换成 `Sidebar` 更淡，`HudWindow` 恒为深色不适用），因此需要 `macos-private-api` 特性与 `tauri.conf.json` 的 `macOSPrivateApi`（该特性不适用于 Mac App Store 分发）。Windows（Mica / Acrylic）与 Linux 没有实现，保持不透明画布。
+- 窗口级材质只在 macOS 配置：`desktop/src/window_chrome.rs` 的 `style_builder` 让窗口透明并套用系统 `Menu` 材质（NSVisualEffectView。激活态固定为 Active，强调态固定为关闭：前者否则随窗口是否为键窗口在近白和灰色之间切换，后者随第一响应者变化，读信时隔离正文成为第一响应者就会让侧栏再闪一次。网页根节点保持透明，webview 的底色也钉为透明，避免正文文档的白或黑被当成整窗底色从侧栏透出来。换成 `Sidebar` 更淡，`HudWindow` 恒为深色不适用），因此需要 `macos-private-api` 特性与 `tauri.conf.json` 的 `macOSPrivateApi`（该特性不适用于 Mac App Store 分发）。Windows（Mica / Acrylic）与 Linux 没有实现，保持不透明画布。
 - `window_get_chrome` 返回 `translucent`，标题栏据此给 `<html>` 加 `data-translucent`；`index.css` 在该属性下把 `.app-canvas` 的 `--sidebar` 等变量改成半透明，所以画布色仍只在这几个变量里。浏览器预览没有窗口材质，`translucent` 恒为 false。
 - 系统材质跟随窗口自己的明暗，所以应用主题变化时前端调用 `window_set_theme`（`system` / `light` / `dark`），让窗口与页面一致；固定主题下同样半透明。
 - 没有使用 CSS `backdrop-filter`：它只能模糊页面内部，不能替代窗口级材质。

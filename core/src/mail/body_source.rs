@@ -17,8 +17,10 @@ use crate::{
 pub const BODY_TOKEN_LIFETIME: Duration = Duration::from_secs(30 * 60);
 
 /// Inverts the whole page, then inverts images back so photos keep their colors.
-/// The canvas color is the inverse of the app's near-black background.
-pub const DARK_BODY_CSS: &str = "html{background:#e8e8e8;filter:invert(1) hue-rotate(180deg)}img{filter:invert(1) hue-rotate(180deg)}";
+/// The root stays transparent. An opaque `html` background is what WKWebView
+/// copies behind the whole window, and that color shows through the translucent
+/// sidebar. The parent card is already the near-black this used to invert to.
+pub const DARK_BODY_CSS: &str = "html{color-scheme:dark;background:transparent!important;filter:invert(1) hue-rotate(180deg)}img{filter:invert(1) hue-rotate(180deg)}";
 
 /// Returns [`DARK_BODY_CSS`] when `dark_mode` is enabled, or an empty string in light mode.
 pub const fn body_dark_css(dark_mode: bool) -> &'static str {

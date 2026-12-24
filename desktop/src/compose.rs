@@ -626,6 +626,7 @@ fn open_composer(
     };
     let window = builder.build()?;
     window_chrome::watch_state(&window);
+    window_chrome::pin_translucent_canvas(&window);
     watch_close(&window);
     window.show()?;
     #[cfg(target_os = "macos")]

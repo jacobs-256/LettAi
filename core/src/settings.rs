@@ -2193,6 +2193,8 @@ const BLOCKED_IMAGE_CSS: &str = concat!(
 
 /// Base style for the message document: only what the message itself does not
 /// specify. Family names were validated by `normalized`, so quoting is safe.
+/// `html` stays transparent. A white root is sampled as the webview's page
+/// color and flashes through the translucent sidebar while a message loads.
 pub fn mail_body_css(appearance: &AppearanceSettings) -> String {
     let families: Vec<&str> = appearance
         .mail_font
@@ -2229,7 +2231,7 @@ pub fn mail_body_css(appearance: &AppearanceSettings) -> String {
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "#2563eb".to_owned());
     format!(
-        "html{{background:white;color:black;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}}body{{margin:0;{font};font-size:{size}px;line-height:1.5}}.lettai-page{{box-sizing:border-box;min-height:100vh;padding:16px;overflow-wrap:break-word}}.lettai-body{{box-sizing:border-box;min-height:100vh;margin:-16px;padding:16px}}img{{max-width:100%;height:auto}}img.lettai-zoomable{{cursor:zoom-in}}.lettai-detected-action{{color:inherit;text-decoration:underline dashed 1.5px;text-decoration-color:{accent};text-underline-offset:3px;background-color:color-mix(in srgb,{accent} 7%,transparent);padding:0 2px;border-radius:3px;cursor:pointer}}.lettai-detected-action:hover,.lettai-detected-action:focus-visible{{text-decoration-style:solid;background-color:color-mix(in srgb,{accent} 15%,transparent);outline:none}}.lettai-tr{{display:block;margin:0.35em 0 0.2em}}.lettai-tr--quote{{border-left:2px solid color-mix(in srgb,{accent} 55%,transparent);padding-left:8px}}.lettai-tr--dashed{{text-decoration:underline dashed 1px;text-decoration-color:color-mix(in srgb,{accent} 45%,currentColor 15%);text-underline-offset:3px}}.lettai-tr--dashed a{{text-decoration:underline solid}}.lettai-tr--tint{{background-color:color-mix(in srgb,{accent} 7%,transparent);border-radius:4px;padding:3px 8px}}.lettai-tr--plain{{opacity:0.86}}{QUOTE_FOLD_CSS}{BLOCKED_IMAGE_CSS}"
+        "html{{background:transparent!important;color-scheme:light;color:black;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}}body{{margin:0;{font};font-size:{size}px;line-height:1.5}}.lettai-page{{box-sizing:border-box;min-height:100vh;padding:16px;overflow-wrap:break-word}}.lettai-body{{box-sizing:border-box;min-height:100vh;margin:-16px;padding:16px}}img{{max-width:100%;height:auto}}img.lettai-zoomable{{cursor:zoom-in}}.lettai-detected-action{{color:inherit;text-decoration:underline dashed 1.5px;text-decoration-color:{accent};text-underline-offset:3px;background-color:color-mix(in srgb,{accent} 7%,transparent);padding:0 2px;border-radius:3px;cursor:pointer}}.lettai-detected-action:hover,.lettai-detected-action:focus-visible{{text-decoration-style:solid;background-color:color-mix(in srgb,{accent} 15%,transparent);outline:none}}.lettai-tr{{display:block;margin:0.35em 0 0.2em}}.lettai-tr--quote{{border-left:2px solid color-mix(in srgb,{accent} 55%,transparent);padding-left:8px}}.lettai-tr--dashed{{text-decoration:underline dashed 1px;text-decoration-color:color-mix(in srgb,{accent} 45%,currentColor 15%);text-underline-offset:3px}}.lettai-tr--dashed a{{text-decoration:underline solid}}.lettai-tr--tint{{background-color:color-mix(in srgb,{accent} 7%,transparent);border-radius:4px;padding:3px 8px}}.lettai-tr--plain{{opacity:0.86}}{QUOTE_FOLD_CSS}{BLOCKED_IMAGE_CSS}"
     )
 }
 
