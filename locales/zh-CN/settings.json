@@ -253,6 +253,17 @@
     "year3": "3 年",
     "all": "所有"
   },
+  "autoCleanup": "自动清理",
+  "autoCleanupDescription": "LettAi 打开期间，每天永久删除这些文件夹里收到时间早于所选期限的邮件，并同步到服务器，不能撤销。选手动则不自动清理。",
+  "autoCleanupJunk": "垃圾邮件",
+  "autoCleanupTrash": "已删除邮件",
+  "autoCleanupOption": {
+    "day1": "1 天",
+    "day3": "3 天",
+    "week1": "1 周",
+    "month1": "1 个月",
+    "manual": "手动"
+  },
   "localFoldersDescription": "本机文件夹只保存在这台设备上，不连接服务器，也不受服务器同步影响。",
   "localFoldersEmpty": "还没有本地文件夹。新建后会出现在侧栏的「本地文件夹」分组。",
   "localFoldersReadFailed": "读取本地文件夹失败",

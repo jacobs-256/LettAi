@@ -21,6 +21,14 @@ pub(crate) const MAX_DELETION_BATCH: usize = 500;
 /// Emptying Junk or Trash may cover a whole folder, far past one selection.
 const MAX_FOLDER_EMPTY: usize = 100_000;
 
+/// Aged Junk or Trash mail scheduled for permanent deletion.
+#[derive(Debug, Default)]
+pub(crate) struct AgedCleanup {
+    pub(crate) count: u32,
+    pub(crate) account_ids: Vec<String>,
+    pub(crate) email_ids: Vec<String>,
+}
+
 /// A folder empty: nothing was waiting when `deletion` is `None`.
 #[derive(Debug)]
 pub(crate) struct FolderEmptySchedule {
@@ -123,6 +131,7 @@ impl Storage {
             confirmed_permanent,
             partial,
             false,
+            false,
             now,
             delay,
             MAX_DELETION_BATCH,
@@ -184,6 +193,7 @@ impl Storage {
             confirmed_permanent,
             false,
             mark_read_on_trash,
+            false,
             now,
             delay,
             MAX_FOLDER_EMPTY,
@@ -195,9 +205,81 @@ impl Storage {
         })
     }
 
+    /// Permanently deletes Junk or Trash mail received before `received_before`.
+    /// Junk is expunged, not moved into Trash. Other roles are refused. One run
+    /// takes at most [`MAX_FOLDER_EMPTY`] messages; a later run continues.
+    pub(crate) fn schedule_aged_cleanup(
+        &mut self,
+        role: &str,
+        received_before: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<AgedCleanup, AppError> {
+        if role != "junk" && role != "trash" {
+            return Err(AppError::validation("role"));
+        }
+        let before = timestamp(received_before);
+        let ids: Vec<String> = {
+            let mut query = self.db.prepare(
+                "SELECT m.id
+                 FROM messages m
+                 JOIN accounts a ON a.id = m.account_id AND a.mailbox_source_id = m.mailbox_source_id
+                 JOIN folders f ON f.id = m.folder_id AND f.account_id = m.account_id
+                      AND f.mailbox_source_id = m.mailbox_source_id
+                 WHERE f.role = ?1 AND f.selectable = 1 AND m.remote_state = 'present'
+                   AND m.received_at < ?2
+                   AND NOT EXISTS (SELECT 1 FROM message_deletions d WHERE d.message_id = m.id)
+                   AND NOT EXISTS (SELECT 1 FROM message_moves v WHERE v.message_id = m.id)
+                 ORDER BY m.received_at, m.id
+                 LIMIT ?3",
+            )?;
+            query
+                .query_map(params![role, before, MAX_FOLDER_EMPTY as i64], |row| {
+                    row.get(0)
+                })?
+                .collect::<Result<Vec<String>, _>>()?
+        };
+        let mut report = AgedCleanup::default();
+        for chunk in ids.chunks(MAX_DELETION_BATCH) {
+            let scheduled = match self.schedule_deletion_with_mark_read(
+                chunk,
+                true,
+                true,
+                false,
+                true,
+                now,
+                Duration::zero(),
+                MAX_DELETION_BATCH,
+            ) {
+                Ok(scheduled) => scheduled,
+                Err(error) if error.code == ErrorCode::NotFound => continue,
+                Err(error) => return Err(error),
+            };
+            let kept = chunk.len().saturating_sub(scheduled.skipped_ids.len());
+            report.count = report
+                .count
+                .saturating_add(u32::try_from(kept).unwrap_or(u32::MAX));
+            for account_id in scheduled.account_ids {
+                if !report.account_ids.contains(&account_id) {
+                    report.account_ids.push(account_id);
+                }
+            }
+            for id in chunk {
+                if scheduled.skipped_ids.iter().any(|skipped| skipped == id) {
+                    continue;
+                }
+                if report.email_ids.len() >= 500 {
+                    break;
+                }
+                report.email_ids.push(id.clone());
+            }
+        }
+        Ok(report)
+    }
+
     /// Like [`Self::schedule_deletion_with`]; when `mark_read_on_trash` is true,
     /// non-permanent deletions (moves to Trash) mark unread messages as read in
     /// the same transaction so Trash and the server both receive them read.
+    /// `force_permanent` expunges even when the account has a Trash folder.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn schedule_deletion_with_mark_read(
         &mut self,
@@ -205,6 +287,7 @@ impl Storage {
         confirmed_permanent: bool,
         partial: bool,
         mark_read_on_trash: bool,
+        force_permanent: bool,
         now: DateTime<Utc>,
         delay: Duration,
         max: usize,
@@ -284,7 +367,7 @@ impl Storage {
             let needs_server = supports_server_delete
                 && origin == crate::mail::FolderOrigin::Remote
                 && sync_link == crate::mail::SyncLinkState::Linked;
-            let trash: Option<String> = if role == "trash" {
+            let trash: Option<String> = if force_permanent || role == "trash" {
                 None
             } else if needs_server {
                 tx.prepare_cached(

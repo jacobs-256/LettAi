@@ -33,7 +33,7 @@ export function useMailStateChanges(client: LettaiClient) {
     if (change.kind === 'senderRule') {
       void queryClient.invalidateQueries({ queryKey: contactKeys.senderRules() })
     }
-    if (change.kind === 'localRetention') {
+    if (change.kind === 'localRetention' || change.kind === 'folderCleanup') {
       void queryClient.invalidateQueries({ queryKey: mailKeys.storageUsage() })
     }
 

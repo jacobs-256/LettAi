@@ -124,6 +124,9 @@ pub enum MailStateChangeKind {
     /// Cached mail was removed from this device because it was older than the
     /// local retention cutoff. The server copy is unchanged and there is no undo.
     LocalRetention,
+    /// Junk or Trash mail older than the automatic cleanup period was scheduled
+    /// for permanent deletion, including on the server. There is no undo.
+    FolderCleanup,
 }
 
 /// Local change hints. Email IDs are bounded to 500; invalidate the account's

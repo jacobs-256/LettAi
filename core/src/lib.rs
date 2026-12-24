@@ -166,7 +166,7 @@ pub use send::types::*;
 pub use settings::{
     ActionItemSettings, AiConsent, AppSettings, AppearanceSettings, AssistantMode,
     AssistantSendMode, AssistantSettings, AttachmentDisplay, BadgeSettings, CloseBehavior,
-    ComposeOpenMode, ComposeSettings, DefaultNetworkRoute, GeneralSettings,
+    ComposeOpenMode, ComposeSettings, DefaultNetworkRoute, FolderAutoCleanup, GeneralSettings,
     INTERFACE_FONT_SIZE_DEFAULT, INTERFACE_FONT_SIZE_MAX, INTERFACE_FONT_SIZE_MIN, LayoutSettings,
     LayoutSettingsPatch, ListDensity, LocalRetention, MAIL_FONT_SIZE_DEFAULT, MAIL_FONT_SIZE_MAX,
     MAIL_FONT_SIZE_MIN, MAX_MUTED_SENDERS, MailProfile, MailSettings, MailTheme, MailboxLabel,

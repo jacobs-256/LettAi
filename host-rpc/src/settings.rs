@@ -89,6 +89,7 @@ pub async fn apply_settings_patch<C: HostRpcContext>(
                     core.set_auto_download(auto_bodies, auto_attachments, revision)?;
                 let _ = core.set_sync_window(window);
                 let _ = core.set_local_retention(retention);
+                let _ = core.sweep_folder_auto_cleanup();
                 Ok(auto_started)
             })
             .await

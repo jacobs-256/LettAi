@@ -21,13 +21,14 @@ import { loadMailTree } from '@/features/mail/mail-tree'
 import { exportLocalFolder, importIntoLocalFolder } from '@/features/mail/local-folder-actions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatSize } from '@/features/mail/format'
-import type { Account, Folder, LocalRetention } from '@/generated/accounts'
+import type { Account, Folder, FolderAutoCleanup, LocalRetention } from '@/generated/accounts'
 import type { LettaiClient } from '@/lib/lettai-client'
 import { mailKeys } from '@/lib/query-client'
 import { SettingsGroup, SettingsLoadError, SettingsPage, SettingsRow, SettingsSaveError } from './settings-layout'
 import { useSettings, useUpdateMailSettings } from './settings-queries'
 
 const LOCAL_RETENTIONS = ['week1', 'month1', 'month3', 'month6', 'year1', 'year3', 'all'] as const satisfies readonly LocalRetention[]
+const AUTO_CLEANUPS = ['day1', 'day3', 'week1', 'month1', 'manual'] as const satisfies readonly FolderAutoCleanup[]
 
 type Listed = { folder: Folder; depth: number }
 
@@ -37,6 +38,8 @@ function StorageSection({ client, accounts }: { client: LettaiClient; accounts: 
   const updateMail = useUpdateMailSettings(client)
   const usage = useQuery({ queryKey: mailKeys.storageUsage(), queryFn: () => client.mailStorageUsage() })
   const retention = settings.data?.settings.mail.localRetention ?? 'all'
+  const junkCleanup = settings.data?.settings.mail.junkAutoCleanup ?? 'week1'
+  const trashCleanup = settings.data?.settings.mail.trashAutoCleanup ?? 'week1'
   const bytesByAccount = new Map(usage.data?.accounts.map((row) => [row.accountId, row.bytes]) ?? [])
   const rows = accounts
     .map((account) => ({ account, bytes: bytesByAccount.get(account.id) ?? 0 }))
@@ -102,7 +105,54 @@ function StorageSection({ client, accounts }: { client: LettaiClient; accounts: 
         </SettingsRow>
         <SettingsSaveError update={updateMail} fields={['localRetention']} />
       </SettingsGroup>
+      <SettingsGroup title={t('settings:autoCleanup')} description={t('settings:autoCleanupDescription')}>
+        <AutoCleanupRow
+          id="mail.junkAutoCleanup"
+          label={t('settings:autoCleanupJunk')}
+          value={junkCleanup}
+          disabled={!settings.data || updateMail.isPending}
+          onChange={(value) => updateMail.mutate({ junkAutoCleanup: value })}
+        />
+        <AutoCleanupRow
+          id="mail.trashAutoCleanup"
+          label={t('settings:autoCleanupTrash')}
+          value={trashCleanup}
+          disabled={!settings.data || updateMail.isPending}
+          onChange={(value) => updateMail.mutate({ trashAutoCleanup: value })}
+        />
+        <SettingsSaveError update={updateMail} fields={['junkAutoCleanup', 'trashAutoCleanup']} />
+      </SettingsGroup>
     </>
+  )
+}
+
+function AutoCleanupRow({ id, label, value, disabled, onChange }: {
+  id: string
+  label: string
+  value: FolderAutoCleanup
+  disabled: boolean
+  onChange: (value: FolderAutoCleanup) => void
+}) {
+  return (
+    <SettingsRow label={label} htmlFor={id}>
+      <Select
+        value={value}
+        items={Object.fromEntries(AUTO_CLEANUPS.map((option) => [option, t(`settings:autoCleanupOption.${option}`)]))}
+        disabled={disabled}
+        onValueChange={(next) => {
+          if (next) onChange(next as FolderAutoCleanup)
+        }}
+      >
+        <SelectTrigger id={id} aria-label={label} className="w-36">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {AUTO_CLEANUPS.map((option) => (
+            <SelectItem key={option} value={option}>{t(`settings:autoCleanupOption.${option}`)}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </SettingsRow>
   )
 }
 

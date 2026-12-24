@@ -862,7 +862,7 @@ fn snapshot_serializes_as_camel_case_for_the_frontend() {
                 "ai": { "connections": [], "defaultModel": null, "translationModel": null, "route": { "kind": "inherit" } },
                 "general": { "language": "system", "autoUpdate": true, "updateSource": "github", "closeBehavior": "ask", "releaseUiInBackground": false, "showMenuBarIcon": true, "hideDockInBackground": false, "silentStart": false, "singleKeyShortcuts": true, "startupView": "now", "downloadDirectory": null, "askDownloadLocation": true },
                 "network": { "route": { "kind": "system" } },
-                "mail": { "autoDownloadBodies": false, "autoDownloadAttachments": false, "autoCopyVerificationCodes": false, "trashVerificationMailAfterCopy": false, "syncWindow": "days30", "localRetention": "all", "detectActionItems": true, "swipeLeft": "archive", "swipeRight": "read", "autoMarkAsRead": true, "markReadOnArchiveOrDelete": false, "focusedInbox": true, "unreadCountsMainListOnly": false },
+                "mail": { "autoDownloadBodies": false, "autoDownloadAttachments": false, "autoCopyVerificationCodes": false, "trashVerificationMailAfterCopy": false, "syncWindow": "days30", "localRetention": "all", "junkAutoCleanup": "week1", "trashAutoCleanup": "week1", "detectActionItems": true, "swipeLeft": "archive", "swipeRight": "read", "autoMarkAsRead": true, "markReadOnArchiveOrDelete": false, "focusedInbox": true, "unreadCountsMainListOnly": false },
                 "appearance": {
                     "theme": "system",
                     "accentColor": "",
@@ -4272,6 +4272,56 @@ fn network_settings_validate_repair_and_migrate_legacy_service_routes() {
         .unwrap();
     assert!(!repaired.recovered);
     assert_eq!(repaired.settings.network.route, DefaultNetworkRoute::System);
+}
+
+#[test]
+fn folder_auto_cleanup_defaults_to_a_week_and_rejects_unknown_values() {
+    use crate::settings::FolderAutoCleanup;
+    use chrono::TimeZone;
+    assert_eq!(
+        MailSettings::default().junk_auto_cleanup,
+        FolderAutoCleanup::Week1
+    );
+    assert_eq!(
+        MailSettings::default().trash_auto_cleanup,
+        FolderAutoCleanup::Week1
+    );
+    let missing: MailSettings = serde_json::from_str("{}").unwrap();
+    assert_eq!(missing.junk_auto_cleanup, FolderAutoCleanup::Week1);
+    let invalid: MailSettings = serde_json::from_str(r#"{"junkAutoCleanup":"forever"}"#).unwrap();
+    assert_eq!(invalid.junk_auto_cleanup, FolderAutoCleanup::Invalid);
+    let mut settings = AppSettings::default();
+    settings.mail.trash_auto_cleanup = FolderAutoCleanup::Invalid;
+    assert!(settings.normalized().is_err());
+    let now = chrono::Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap();
+    assert_eq!(
+        FolderAutoCleanup::Week1.cutoff(now),
+        Some(chrono::Utc.with_ymd_and_hms(2026, 6, 8, 12, 0, 0).unwrap())
+    );
+    assert_eq!(FolderAutoCleanup::Manual.cutoff(now), None);
+
+    let directory = TempDir::new().unwrap();
+    fs::write(
+        directory.path().join(SETTINGS_FILE_NAME),
+        serde_json::json!({
+            "version": 1,
+            "settings": { "mail": { "junkAutoCleanup": "forever", "trashAutoCleanup": "manual" } }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let loaded = SettingsStore::open(directory.path())
+        .unwrap()
+        .get()
+        .unwrap();
+    assert_eq!(
+        loaded.settings.mail.junk_auto_cleanup,
+        FolderAutoCleanup::Week1
+    );
+    assert_eq!(
+        loaded.settings.mail.trash_auto_cleanup,
+        FolderAutoCleanup::Manual
+    );
 }
 
 #[test]

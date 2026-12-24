@@ -625,3 +625,76 @@ fn emptying_junk_hides_every_message_and_emptying_trash_is_permanent() {
     assert_eq!(rejected.code, ErrorCode::Validation);
     assert_eq!(visible(&f, FolderRole::Inbox).len(), 3);
 }
+
+#[test]
+fn aged_cleanup_expunges_old_junk_and_trash_and_leaves_the_rest() {
+    let mut f = setup(true);
+    f.service
+        .store_folders(
+            &f.account_id,
+            &f.inbox.mailbox_source_id,
+            &[
+                folder("INBOX", FolderRole::Inbox, 2),
+                folder("Trash", FolderRole::Trash, 0),
+                folder("Junk", FolderRole::Junk, 1),
+            ],
+        )
+        .unwrap();
+    let junk_id: String =
+        f.db.query_row(
+            "SELECT id FROM folders WHERE remote_name = 'Junk'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let junk = SyncTarget {
+        folder_id: junk_id,
+        ..f.inbox.clone()
+    };
+    f.service
+        .ensure_generation(&junk, "2026-09-18")
+        .unwrap()
+        .unwrap();
+    f.service
+        .store_message_batch(&junk, &[record(20, false), record(21, true)], 21)
+        .unwrap()
+        .unwrap();
+    f.db.execute(
+        "UPDATE messages SET received_at = '2026-01-01T00:00:00.000Z' WHERE uid = 20 OR uid = 1",
+        [],
+    )
+    .unwrap();
+    f.db.execute(
+        "UPDATE messages SET received_at = '2026-10-30T00:00:00.000Z' WHERE uid = 21 OR uid = 8",
+        [],
+    )
+    .unwrap();
+    let cutoff = Utc.with_ymd_and_hms(2026, 10, 24, 0, 0, 0).unwrap();
+    let junked = f
+        .service
+        .schedule_aged_cleanup("junk", cutoff, now())
+        .unwrap();
+    assert_eq!(junked.count, 1);
+    let trashed = f
+        .service
+        .schedule_aged_cleanup("trash", cutoff, now())
+        .unwrap();
+    assert_eq!(trashed.count, 0);
+    let old_junk = id(&f, &junk, 20);
+    let row: (i64, Option<String>) =
+        f.db.query_row(
+            "SELECT permanent, target_folder_id FROM message_deletions WHERE message_id = ?1",
+            [&old_junk],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(row, (1, None));
+    assert!(visible(&f, FolderRole::Junk).contains(&"Subject 21".to_owned()));
+    assert!(visible(&f, FolderRole::Trash).contains(&"Subject 8".to_owned()));
+    assert_eq!(visible(&f, FolderRole::Inbox).len(), 3);
+    let refused = f
+        .service
+        .schedule_aged_cleanup("inbox", cutoff, now())
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Validation);
+}

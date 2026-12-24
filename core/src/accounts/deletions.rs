@@ -5,7 +5,7 @@ use chrono::{DateTime, Duration, Utc};
 use super::AccountService;
 use crate::error::AppError;
 use crate::storage::deletions::{
-    FolderEmptySchedule, LocalDeletionReport, MAX_DELETION_BATCH, PendingDeletion,
+    AgedCleanup, FolderEmptySchedule, LocalDeletionReport, MAX_DELETION_BATCH, PendingDeletion,
     ScheduledDeletion,
 };
 
@@ -48,10 +48,21 @@ impl AccountService {
             confirmed_permanent,
             partial,
             mark_read_on_trash,
+            false,
             now,
             delay,
             MAX_DELETION_BATCH,
         )
+    }
+
+    pub(crate) fn schedule_aged_cleanup(
+        &mut self,
+        role: &str,
+        received_before: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<AgedCleanup, AppError> {
+        self.storage
+            .schedule_aged_cleanup(role, received_before, now)
     }
 
     pub(crate) fn schedule_folder_empty(

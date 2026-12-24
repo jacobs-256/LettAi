@@ -561,6 +561,7 @@ impl Storage {
                         false,
                         true,
                         false,
+                        false,
                         Utc::now(),
                         Duration::zero(),
                         super::deletions::MAX_DELETION_BATCH,

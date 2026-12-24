@@ -254,6 +254,17 @@
     "year3": "3 years",
     "all": "Everything"
   },
+  "autoCleanup": "Automatic cleanup",
+  "autoCleanupDescription": "While LettAi is open, mail in these folders that was received before the chosen period is permanently deleted every day, including on the server. This cannot be undone. Manual leaves that folder alone.",
+  "autoCleanupJunk": "Junk",
+  "autoCleanupTrash": "Trash",
+  "autoCleanupOption": {
+    "day1": "1 day",
+    "day3": "3 days",
+    "week1": "1 week",
+    "month1": "1 month",
+    "manual": "Manual"
+  },
   "localFoldersDescription": "Local folders stay on this device: they never touch a server and are not affected by server sync.",
   "localFoldersEmpty": "No local folders yet. A new one shows up under Local folders in the sidebar.",
   "localFoldersReadFailed": "Could not read local folders",

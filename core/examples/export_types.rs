@@ -156,6 +156,7 @@ fn main() {
         AccountBackfillTask,
         SyncWindow,
         LocalRetention,
+        FolderAutoCleanup,
         ThemeMode,
         MailTheme,
         WeekStartsOn,

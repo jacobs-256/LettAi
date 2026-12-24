@@ -1645,6 +1645,57 @@ impl LocalRetention {
     }
 }
 
+/// How long mail may stay in Junk or Trash before it is deleted for good.
+/// `Manual` never deletes on its own. The age is the message's received time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum FolderAutoCleanup {
+    Day1,
+    Day3,
+    #[default]
+    Week1,
+    Month1,
+    Manual,
+    /// Retained until validation or sanitization runs.
+    #[doc(hidden)]
+    #[ts(skip)]
+    #[serde(skip_serializing)]
+    Invalid,
+}
+
+impl FolderAutoCleanup {
+    fn days(self) -> Option<i64> {
+        match self {
+            Self::Day1 => Some(1),
+            Self::Day3 => Some(3),
+            Self::Week1 => Some(7),
+            Self::Month1 => Some(30),
+            Self::Manual | Self::Invalid => None,
+        }
+    }
+
+    /// Messages received strictly before this instant are old enough to remove.
+    pub fn cutoff(
+        self,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.days().map(|days| now - chrono::Duration::days(days))
+    }
+}
+
+impl<'de> Deserialize<'de> for FolderAutoCleanup {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match serde_json::Value::deserialize(deserializer)? {
+            serde_json::Value::String(value) if value == "day1" => Self::Day1,
+            serde_json::Value::String(value) if value == "day3" => Self::Day3,
+            serde_json::Value::String(value) if value == "week1" => Self::Week1,
+            serde_json::Value::String(value) if value == "month1" => Self::Month1,
+            serde_json::Value::String(value) if value == "manual" => Self::Manual,
+            _ => Self::Invalid,
+        })
+    }
+}
+
 impl<'de> Deserialize<'de> for LocalRetention {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(match serde_json::Value::deserialize(deserializer)? {
@@ -1693,6 +1744,10 @@ pub struct MailSettings {
     /// How long mailbox mail downloaded from a server stays on this device.
     /// Local folders, imports and the only remaining copy of a message are kept.
     pub local_retention: LocalRetention,
+    /// Permanently delete Junk mail older than this. `manual` leaves it alone.
+    pub junk_auto_cleanup: FolderAutoCleanup,
+    /// Permanently delete Trash mail older than this. `manual` leaves it alone.
+    pub trash_auto_cleanup: FolderAutoCleanup,
     /// Highlight detected dates and high-signal action phrases in the reader body.
     pub detect_action_items: bool,
     /// Action for a left swipe on a message in the mail list. Defaults to archive.
@@ -1731,6 +1786,8 @@ impl Default for MailSettings {
             trash_verification_mail_after_copy: false,
             sync_window: SyncWindow::default(),
             local_retention: LocalRetention::default(),
+            junk_auto_cleanup: FolderAutoCleanup::default(),
+            trash_auto_cleanup: FolderAutoCleanup::default(),
             detect_action_items: true,
             swipe_left: SwipeAction::Archive,
             swipe_right: SwipeAction::Read,
@@ -1888,6 +1945,12 @@ impl AppSettings {
         if self.mail.local_retention == LocalRetention::Invalid {
             return Err(AppError::validation("mail.localRetention"));
         }
+        if self.mail.junk_auto_cleanup == FolderAutoCleanup::Invalid {
+            return Err(AppError::validation("mail.junkAutoCleanup"));
+        }
+        if self.mail.trash_auto_cleanup == FolderAutoCleanup::Invalid {
+            return Err(AppError::validation("mail.trashAutoCleanup"));
+        }
         let appearance = self.appearance;
         if !(INTERFACE_FONT_SIZE_MIN..=INTERFACE_FONT_SIZE_MAX)
             .contains(&appearance.interface_font_size)
@@ -2019,6 +2082,14 @@ impl AppSettings {
                 local_retention: match self.mail.local_retention {
                     LocalRetention::Invalid => LocalRetention::All,
                     retention => retention,
+                },
+                junk_auto_cleanup: match self.mail.junk_auto_cleanup {
+                    FolderAutoCleanup::Invalid => FolderAutoCleanup::Week1,
+                    value => value,
+                },
+                trash_auto_cleanup: match self.mail.trash_auto_cleanup {
+                    FolderAutoCleanup::Invalid => FolderAutoCleanup::Week1,
+                    value => value,
                 },
                 ..self.mail
             }
@@ -2868,6 +2939,16 @@ fn read_file(path: &Path, metadata: &fs::Metadata) -> Option<AppSettings> {
                     )
                 }) {
                     mail.remove("localRetention");
+                }
+                for key in ["junkAutoCleanup", "trashAutoCleanup"] {
+                    if mail.get(key).is_some_and(|value| {
+                        matches!(
+                            serde_json::from_value::<FolderAutoCleanup>(value.clone()),
+                            Ok(FolderAutoCleanup::Invalid) | Err(_)
+                        )
+                    }) {
+                        mail.remove(key);
+                    }
                 }
             } else {
                 settings.remove("mail");

@@ -992,6 +992,8 @@ export type SyncWindow = "days30" | "days90" | "year1" | "all";
 
 export type LocalRetention = "week1" | "month1" | "month3" | "month6" | "year1" | "year3" | "all";
 
+export type FolderAutoCleanup = "day1" | "day3" | "week1" | "month1" | "manual";
+
 export type ThemeMode = "system" | "light" | "dark";
 
 export type MailTheme = "follow" | "light";
@@ -1326,6 +1328,14 @@ syncWindow: SyncWindow,
  */
 localRetention: LocalRetention,
 /**
+ * Permanently delete Junk mail older than this. `manual` leaves it alone.
+ */
+junkAutoCleanup: FolderAutoCleanup,
+/**
+ * Permanently delete Trash mail older than this. `manual` leaves it alone.
+ */
+trashAutoCleanup: FolderAutoCleanup,
+/**
  * Highlight detected dates and high-signal action phrases in the reader body.
  */
 detectActionItems: boolean,
@@ -1411,7 +1421,7 @@ localOnlyStars: number, };
 
 export type MailChangeSource = "user" | "mcp" | "ai";
 
-export type MailStateChangeKind = "flags" | "archive" | "unarchive" | "undoArchive" | "snooze" | "unsnooze" | "undoSnooze" | "snoozeAwakened" | "senderRule" | "tags" | "localRetention";
+export type MailStateChangeKind = "flags" | "archive" | "unarchive" | "undoArchive" | "snooze" | "unsnooze" | "undoSnooze" | "snoozeAwakened" | "senderRule" | "tags" | "localRetention" | "folderCleanup";
 
 export type MailStateChanged = { accountIds: Array<string>, emailIds: Array<string>, source: MailChangeSource, kind: MailStateChangeKind, changedCount: number,
 /**

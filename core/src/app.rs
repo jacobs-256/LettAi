@@ -211,6 +211,7 @@ struct Closing {
     service: std::sync::Weak<Mutex<AccountService>>,
     search_backfill: tokio::task::AbortHandle,
     rethread_backfill: tokio::task::AbortHandle,
+    folder_cleanup: tokio::task::AbortHandle,
     sync: Arc<SyncManager>,
     pop3: Arc<crate::sync::pop3::Pop3Manager>,
     outbox: Arc<OutboxManager>,
@@ -239,9 +240,14 @@ impl Closing {
 
 impl Drop for Closing {
     fn drop(&mut self) {
-        let mut stopped = vec![self.search_backfill.clone(), self.rethread_backfill.clone()];
+        let mut stopped = vec![
+            self.search_backfill.clone(),
+            self.rethread_backfill.clone(),
+            self.folder_cleanup.clone(),
+        ];
         self.search_backfill.abort();
         self.rethread_backfill.abort();
+        self.folder_cleanup.abort();
         stopped.extend(self.sync.shutdown());
         stopped.extend(self.pop3.shutdown());
         stopped.extend(self.outbox.shutdown());
@@ -266,6 +272,79 @@ impl Drop for Closing {
             pause();
         }
     }
+}
+
+/// Permanently deletes Junk and Trash mail received before the configured age.
+/// A failure here must not stop the app from opening.
+fn sweep_folder_auto_cleanup(
+    service: &Arc<Mutex<AccountService>>,
+    settings: &Arc<std::sync::RwLock<Arc<SettingsStore>>>,
+    sync: &Arc<SyncManager>,
+    pop3: &Arc<crate::sync::pop3::Pop3Manager>,
+    events: &Events,
+) -> Result<(), AppError> {
+    let mail = settings
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get()?
+        .settings
+        .mail;
+    let now = chrono::Utc::now();
+    let reports = {
+        let mut service = crate::accounts::lock_service(service);
+        let mut reports = Vec::new();
+        for (role, policy) in [
+            ("junk", mail.junk_auto_cleanup),
+            ("trash", mail.trash_auto_cleanup),
+        ] {
+            let Some(cutoff) = policy.cutoff(now) else {
+                continue;
+            };
+            reports.push(service.schedule_aged_cleanup(role, cutoff, now)?);
+        }
+        reports
+    };
+    let mut account_ids = Vec::new();
+    let mut email_ids = Vec::new();
+    let mut count = 0u32;
+    for report in reports {
+        count = count.saturating_add(report.count);
+        for account_id in report.account_ids {
+            if !account_ids.contains(&account_id) {
+                account_ids.push(account_id);
+            }
+        }
+        for email_id in report.email_ids {
+            if email_ids.len() >= 500 {
+                break;
+            }
+            email_ids.push(email_id);
+        }
+    }
+    if count == 0 {
+        return Ok(());
+    }
+    {
+        let service = crate::accounts::lock_service(service);
+        for account_id in &account_ids {
+            if service.account_backend(account_id).ok()
+                == Some(crate::accounts::backend::MailBackend::Pop3)
+            {
+                pop3.start(account_id);
+            } else {
+                sync.changes_waiting(account_id);
+            }
+        }
+    }
+    events.emit(&CoreEvent::MailStateChanged(MailStateChanged {
+        account_ids,
+        email_ids,
+        source: MailChangeSource::User,
+        kind: MailStateChangeKind::FolderCleanup,
+        changed_count: count,
+        undo_token: None,
+    }));
+    Ok(())
 }
 
 impl LettaiCore {
@@ -439,12 +518,37 @@ impl LettaiCore {
                 }
             }),
         );
+        let _ = sweep_folder_auto_cleanup(&service, &shared_settings, &sync, &pop3, &events);
+        let folder_cleanup = {
+            let service = service.clone();
+            let settings = shared_settings.clone();
+            let sync = sync.clone();
+            let pop3 = pop3.clone();
+            let events = events.clone();
+            runtime
+                .spawn(async move {
+                    loop {
+                        tokio::time::sleep(std::time::Duration::from_secs(24 * 60 * 60)).await;
+                        let service = service.clone();
+                        let settings = settings.clone();
+                        let sync = sync.clone();
+                        let pop3 = pop3.clone();
+                        let events = events.clone();
+                        let _ = tokio::task::spawn_blocking(move || {
+                            sweep_folder_auto_cleanup(&service, &settings, &sync, &pop3, &events)
+                        })
+                        .await;
+                    }
+                })
+                .abort_handle()
+        };
         Ok(Self {
             _closing: Arc::new(Closing {
                 service: Arc::downgrade(&service),
                 readers: Arc::downgrade(&readers),
                 search_backfill,
                 rethread_backfill,
+                folder_cleanup,
                 sync: sync.clone(),
                 pop3: pop3.clone(),
                 outbox: outbox.clone(),
@@ -2957,6 +3061,18 @@ impl LettaiCore {
         }
         self.events.emit(&CoreEvent::Backfill(tasks.clone()));
         Ok(tasks)
+    }
+
+    /// Deletes Junk and Trash mail that is older than the automatic cleanup
+    /// settings. Manual leaves that folder alone. Safe to call again.
+    pub fn sweep_folder_auto_cleanup(&self) -> Result<(), AppError> {
+        sweep_folder_auto_cleanup(
+            &self.service,
+            &self.settings,
+            &self.sync,
+            &self.pop3,
+            &self.events,
+        )
     }
 
     /// Applies how long mailbox mail stays on this device, removes what is now
