@@ -66,17 +66,29 @@ function DigestSections({
     : [{ heading: '', body: digest.body, mails: digest.mails }]
   const split = sections.length > 1
   const Heading = heading
-  return <>
-    {sections.map((section, index) => (
-      <section key={`${section.heading}-${index}`} className={split ? 'mt-10' : 'mt-6'}>
-        {split && section.heading.trim() && <Heading className="text-base font-semibold">{section.heading}</Heading>}
-        {section.body.trim() && (
-          <p className={cn('text-sm leading-7 whitespace-pre-wrap text-foreground/90 select-text', split && section.heading.trim() && 'mt-2')}>{section.body}</p>
-        )}
-        <RelatedMails mails={section.mails} onOpenEmail={onOpenEmail} />
-      </section>
-    ))}
-  </>
+  return (
+    <div className={cn('flex flex-col', split ? 'mt-10 gap-10' : 'mt-6')}>
+      {sections.map((section, index) => {
+        const title = section.heading.trim()
+        return (
+          <section key={`${section.heading}-${index}`} className={cn(split && 'flex gap-3')}>
+            {split && (
+              <span className="mt-1 w-5 shrink-0 text-right text-xs font-medium tabular-nums text-muted-foreground" aria-hidden>
+                {index + 1}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              {split && title && <Heading className="text-lg font-semibold tracking-tight">{title}</Heading>}
+              {section.body.trim() && (
+                <p className={cn('text-sm leading-7 whitespace-pre-wrap text-foreground/80 select-text', split && title && 'mt-1.5')}>{section.body}</p>
+              )}
+              <RelatedMails mails={section.mails} onOpenEmail={onOpenEmail} />
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
 }
 
 function RelatedMails({
@@ -91,7 +103,7 @@ function RelatedMails({
   return (
     <div className="mt-5">
       <h3 className="text-xs font-medium text-muted-foreground">{t('mail:digestRelated')}</h3>
-      <ul className="mt-2 flex flex-col gap-0.5 rounded-xl bg-muted/40 p-1">
+      <ul className="mt-2 flex flex-col gap-2">
         {mails.map((mail) => {
           const subject = mail.subject.trim() || t('mail:digestNoSubject')
           const note = mail.note.trim()
@@ -100,17 +112,15 @@ function RelatedMails({
             <li key={mail.emailId}>
               <button
                 type="button"
-                className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-background"
+                className="flex w-full items-start gap-2.5 rounded-xl bg-muted/40 px-3 py-2.5 text-left hover:bg-muted/70"
                 aria-label={t('mail:digestOpenMessage', { subject })}
                 onClick={() => onOpenEmail({ id: mail.emailId, accountId: mail.accountId })}
               >
                 <HugeiconsIcon icon={Mail01Icon} className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    <span className="truncate text-sm font-medium">{subject}</span>
-                    {sender && <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">{sender}</span>}
-                  </span>
-                  {note && <span className="mt-0.5 line-clamp-2 text-xs leading-5 text-muted-foreground">{note}</span>}
+                  <span className="block text-sm font-medium leading-5">{subject}</span>
+                  {sender && <span className="mt-0.5 block truncate text-xs text-muted-foreground">{sender}</span>}
+                  {note && <span className="mt-1 block text-sm leading-6 text-foreground/70">{note}</span>}
                 </span>
               </button>
             </li>

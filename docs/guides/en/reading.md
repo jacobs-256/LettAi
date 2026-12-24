@@ -20,7 +20,7 @@ Once your mailboxes are added, LettAi syncs your recent mail and brings everythi
 
 ## Summaries
 
-**Summaries** appears just below Calendar in the sidebar after you turn on automatic summaries under **Settings → Integrations → AI → Assistant**. A short version of the latest one appears at the bottom of **Now**, after the other blocks. When it has several subjects, it moves to the next one every 3 seconds, and pauses while the pointer is over it. Turning that off hides the item and the summary on Now. Choose a period on the left to read it. Different projects, tasks, or times are shown as separate blocks, with their related messages underneath. Choose a message to open it.
+**Summaries** appears just below Calendar in the sidebar after you turn on automatic summaries under **Settings → Integrations → AI → Assistant**. A short version of the latest one appears at the bottom of **Now**, after the other blocks. When it has several subjects, it moves to the next one every 3 seconds, and pauses while the pointer is over it. Turning that off hides the item and the summary on Now. Choose a period on the left to read it. Different projects, tasks, or times are separate blocks: the heading is stronger than the note, and each related message is its own row, with the subject, sender, and why it was included kept apart. Choose a message to open it.
 
 ## Unified inbox and account folders
 
