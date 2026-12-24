@@ -354,10 +354,15 @@ fn malformed_routes_cannot_create_an_authorized_resource() {
 
 #[test]
 fn frame_ancestors_are_this_builds_application_origins() {
-    let origins: Vec<_> = FRAME_ANCESTORS.split(' ').collect();
-    let mut expected = vec!["tauri://localhost", "http://tauri.localhost"];
+    let origins: Vec<_> = frame_ancestors().split(' ').map(str::to_owned).collect();
+    let mut expected = vec![
+        "tauri://localhost".to_owned(),
+        "http://tauri.localhost".to_owned(),
+    ];
     if cfg!(debug_assertions) {
-        expected.push("http://localhost:5173");
+        let port = crate::dev_origin::development_port();
+        expected.push(format!("http://127.0.0.1:{port}"));
+        expected.push(format!("http://localhost:{port}"));
     }
     assert_eq!(origins, expected);
 }

@@ -41,14 +41,21 @@ pub(crate) const BODY_ORIGIN: &str = if cfg!(target_os = "windows") {
 };
 
 /// Pages allowed to embed body resources: this build's own app origins. Fixed
-/// rather than read from the embedding window per request, because a failed or
-/// unexpected lookup turned into `frame-ancestors 'none'` and WebView2 replaced
-/// the body with a "refused to connect" error page.
-pub(crate) const FRAME_ANCESTORS: &str = if cfg!(debug_assertions) {
-    "tauri://localhost http://tauri.localhost http://localhost:5173"
-} else {
-    "tauri://localhost http://tauri.localhost"
-};
+/// for the process rather than read from the embedding window per request,
+/// because a failed or unexpected lookup turned into `frame-ancestors 'none'`
+/// and WebView2 replaced the body with a "refused to connect" error page.
+/// Debug builds add only the dev-server port chosen at startup.
+pub(crate) fn frame_ancestors() -> &'static str {
+    static ORIGINS: OnceLock<String> = OnceLock::new();
+    ORIGINS.get_or_init(|| {
+        let mut origins = String::from("tauri://localhost http://tauri.localhost");
+        if cfg!(debug_assertions) {
+            let port = crate::dev_origin::development_port();
+            origins.push_str(&format!(" http://127.0.0.1:{port} http://localhost:{port}"));
+        }
+        origins
+    })
+}
 
 pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     use tauri::{Emitter, EventTarget, Manager};
@@ -58,7 +65,7 @@ pub(crate) fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<ta
             let app = context.app_handle().clone();
             let label = context.webview_label().to_owned();
             let protocol = app.state::<Arc<BodyProtocol>>().inner().clone();
-            let origin = FRAME_ANCESTORS;
+            let origin = frame_ancestors();
             let reply_app = app.clone();
             tauri::async_runtime::spawn(async move {
                 // The work runs as its own task so that a panic in it still

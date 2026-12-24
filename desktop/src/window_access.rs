@@ -91,11 +91,16 @@ pub(crate) fn url_allowed(url: &tauri::Url) -> bool {
         (url.scheme(), url.host_str(), url.port()),
         ("tauri", Some("localhost"), None) | ("http" | "https", Some("tauri.localhost"), None)
     );
-    let development = cfg!(debug_assertions)
+    bundled || dev_page_allowed(url, crate::dev_origin::development_port())
+}
+
+/// Debug builds may call from this process's dev server only, on either
+/// loopback name. Any other port stays closed.
+fn dev_page_allowed(url: &tauri::Url, port: u16) -> bool {
+    cfg!(debug_assertions)
         && url.scheme() == "http"
-        && url.host_str() == Some("localhost")
-        && url.port() == Some(5173);
-    bundled || development
+        && matches!(url.host_str(), Some("localhost" | "127.0.0.1"))
+        && url.port() == Some(port)
 }
 
 /// Commands only the main window may call.
@@ -623,7 +628,9 @@ mod tests {
             for bad in [
                 "https://example.com",
                 "http://localhost:5174",
+                "http://127.0.0.1:5174",
                 "https://localhost:5173",
+                "https://127.0.0.1:5173",
                 "http://tauri.localhost:9000",
                 "http://user:pw@tauri.localhost",
                 "lettai-body://localhost/document/example",
@@ -638,6 +645,15 @@ mod tests {
                 check(label, &url("http://localhost:5173"), "settings_get", None).is_ok(),
                 cfg!(debug_assertions)
             );
+            assert_eq!(
+                check(label, &url("http://127.0.0.1:5173"), "settings_get", None).is_ok(),
+                cfg!(debug_assertions)
+            );
+            assert_eq!(
+                dev_page_allowed(&url("http://127.0.0.1:5174"), 5174),
+                cfg!(debug_assertions)
+            );
+            assert!(!dev_page_allowed(&url("http://127.0.0.1:5173"), 5174));
         }
         assert!(check("mail-body", &url("tauri://localhost"), "settings_get", None).is_err());
     }

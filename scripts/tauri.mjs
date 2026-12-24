@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { chooseDevPort, DEV_PORT_ENV, devServerArguments, devServerUrl } from "./dev-port.mjs";
 import { ensureSigningIdentity, installDevelopmentApp, signDevelopmentBinary } from "./macos-dev-signing.mjs";
 
 const entry = fileURLToPath(import.meta.url);
@@ -86,7 +87,7 @@ export function runCommand(executable, args, options = {}) {
   });
 }
 
-export function main(args = process.argv.slice(2)) {
+export async function main(args = process.argv.slice(2)) {
   if (args[0] === "--sign-development") {
     if (process.platform !== "darwin" || !args[1]) throw new Error("The signing runner requires a macOS development executable.");
     const binary = developmentBinary(args[1]);
@@ -97,18 +98,27 @@ export function main(args = process.argv.slice(2)) {
   let cliArgs = args;
   if (args[0] === "dev") {
     cliArgs = developmentArgs(args.slice(1));
-    if (process.platform === "darwin" && !isInformationRequest(args.slice(1))) {
-      validateRunnerEnvironment();
-      ensureSigningIdentity();
+    if (!isInformationRequest(args.slice(1))) {
+      if (process.platform === "darwin") {
+        validateRunnerEnvironment();
+        ensureSigningIdentity();
+      }
+      // Vite, Tauri's devUrl, and the debug origin check all read this one port.
+      const port = await chooseDevPort();
+      process.env[DEV_PORT_ENV] = String(port);
+      cliArgs = devServerArguments(cliArgs, port);
+      console.log(`Dev server: ${devServerUrl(port)}`);
     }
   }
   // Load the repository config first so explicit CLI overrides take precedence.
+  // The dev URL is appended after those overrides, so a busy 5173 cannot leave
+  // the shell pointed at a different project's server.
   runCommand(process.execPath, cliArgs.length ? [cli, cliArgs[0], "--config", config, ...cliArgs.slice(1)] : [cli, "--help"]);
 }
 
 if (import.meta.main) {
   try {
-    main();
+    await main();
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

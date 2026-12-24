@@ -4,7 +4,7 @@
   "identifier": "app.lettai.desktop",
   "build": {
     "beforeDevCommand": "bun scripts/mcp-sidecar.mjs --debug && bun run --cwd frontend dev",
-    "devUrl": "http://localhost:5173",
+    "devUrl": "http://127.0.0.1:5173",
     "beforeBuildCommand": "bun scripts/mcp-sidecar.mjs --release && bun run --cwd frontend build",
     "frontendDist": "../frontend/dist"
   },

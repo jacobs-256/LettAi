@@ -142,7 +142,7 @@ HTML、原始 MIME、凭证及文件路径不经 IPC 返回。
 
 下载使用独立的账号路由连接、EXAMINE 和 UID BODY.PEEK[]，不改变服务端已读状态。同一邮件共享 flight，每账号正文串行，账号之间无全局限额。已缓存正文只读本地数据；失败通常以 bodyState=failed 的成功详情返回，前端不能仅靠 Promise rejection 判断失败。邮件不可见时返回 notFound，存储不可写时返回受控错误，不假称已保存失败状态。
 
-每次 HTML 阅读先 prepare，随后用 `new URL(convertFileSrc('', 'lettai-body'))` 设置 pathname `/document/<emailId>` 和 token 查询参数。带静态脚本哈希白名单的 opaque sandbox iframe（`sandbox="allow-scripts"`，无 `allow-same-origin`）只访问该文档；协议 GET 不创建或重绑令牌。离开本次阅读时调用 release，删除令牌、待处理链接授权并释放远程图片内存；迟到的 prepare 结果同样释放，重复 release 无副作用。WebView 在 iframe 中显示自身错误页时同样触发 `load`，所以正文 iframe 首次 `load` 后前端调用 `bodyDelivered` 核对文档是否真的返回：未返回时释放旧令牌、重新 prepare 一次；再次未返回则以居中提示替换 iframe，提供重试。协议响应的 `frame-ancestors` 固定为本构建的应用来源（`tauri://localhost`、`http://tauri.localhost`，调试构建另含 `http://localhost:5173`），不随请求读取窗口地址。令牌有效期 30 分钟、最多 128 个，作为清理后备，各自独立；来源、revision、目录、UIDVALIDITY、present 和净化版本变化会令旧绑定失效。桌面保存账号连接成功后还会主动撤销该账号的文档和待处理链接授权，并取消旧阅读的排队/网络图片请求。
+每次 HTML 阅读先 prepare，随后用 `new URL(convertFileSrc('', 'lettai-body'))` 设置 pathname `/document/<emailId>` 和 token 查询参数。带静态脚本哈希白名单的 opaque sandbox iframe（`sandbox="allow-scripts"`，无 `allow-same-origin`）只访问该文档；协议 GET 不创建或重绑令牌。离开本次阅读时调用 release，删除令牌、待处理链接授权并释放远程图片内存；迟到的 prepare 结果同样释放，重复 release 无副作用。WebView 在 iframe 中显示自身错误页时同样触发 `load`，所以正文 iframe 首次 `load` 后前端调用 `bodyDelivered` 核对文档是否真的返回：未返回时释放旧令牌、重新 prepare 一次；再次未返回则以居中提示替换 iframe，提供重试。协议响应的 `frame-ancestors` 固定为本构建的应用来源（`tauri://localhost`、`http://tauri.localhost`，调试构建另含本次进程启动时选定的开发服务（`http://127.0.0.1:<端口>` 与 `http://localhost:<端口>`，默认 5173；端口被占用时开发脚本改用下一个空闲端口）），不随请求读取窗口地址。令牌有效期 30 分钟、最多 128 个，作为清理后备，各自独立；来源、revision、目录、UIDVALIDITY、present 和净化版本变化会令旧绑定失效。桌面保存账号连接成功后还会主动撤销该账号的文档和待处理链接授权，并取消旧阅读的排队/网络图片请求。
 
 **引用折叠**：邮件（非草稿）的 HTML 文档在提供时，会把回复末尾的被引用邮件折叠到原生 `<details class="lettai-quote">` 中，`<summary>` 为宿主按界面语言生成的“显示引用内容 / Show quoted text”；该处理只在显示时进行，在资源绑定之前完成，不改写缓存的净化结果，回复 / 转发草稿与草稿预览不受影响。识别为尽力而为，无法识别、转发邮件、插入式回复或整封都是引用时原样显示（规则见 `docs/architecture/mail-sync.md`）。接口、令牌、CSP 与链接拦截均无变化。
 
@@ -227,7 +227,7 @@ HTML、原始 MIME、凭证及文件路径不经 IPC 返回。
 | `app_menu_focus_window { label }` | 显示、还原并聚焦指定的受信窗口。 |
 | `app_menu_main_action { id }` | 仅接受设置、关于、更新、账号、指南、快捷键、三个主题、新建邮件及退出的固定动作。跨窗口转发须等主窗口订阅完成并报告 ready，提前调用返回 `coreNotReady`。退出直接进入现有的草稿保存流程。 |
 
-窗口分两类：`main` 与 `composer-<uuid>`（后缀必须是小写连字符格式的 UUID，`composer-x`、大写、无连字符、带花括号都被拒绝）。每个命令先过 Tauri capability（`capabilities/main.json`、`capabilities/composer.json`），再过宿主侧的 `window_access` 白名单；两者页面来源检查一样严格（打包内页面或调试构建的 `localhost:5173`，URL 不得带用户名或密码，路径与查询不限）。任何拒绝都是同一个脱敏的 `validation`（字段 `caller`）。传给核心的主体由窗口类别决定，请求里没有任何主体字段：main 为 `Caller::MainWindow`，composer 为 `Caller::Composer`。
+窗口分两类：`main` 与 `composer-<uuid>`（后缀必须是小写连字符格式的 UUID，`composer-x`、大写、无连字符、带花括号都被拒绝）。每个命令先过 Tauri capability（`capabilities/main.json`、`capabilities/composer.json`），再过宿主侧的 `window_access` 白名单；两者页面来源检查一样严格（打包内页面或调试构建的本次开发服务（`127.0.0.1` 或 `localhost` 上的所选端口，默认 5173），URL 不得带用户名或密码，路径与查询不限）。任何拒绝都是同一个脱敏的 `validation`（字段 `caller`）。传给核心的主体由窗口类别决定，请求里没有任何主体字段：main 为 `Caller::MainWindow`，composer 为 `Caller::Composer`。
 
 | 命令 | main | composer | 说明 |
 | --- | --- | --- | --- |

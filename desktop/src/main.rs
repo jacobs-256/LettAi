@@ -14,6 +14,7 @@ mod compose;
 mod compose_assist;
 mod compose_files;
 mod default_mail;
+mod dev_origin;
 mod diagnostics;
 mod eventkit;
 mod fonts;
