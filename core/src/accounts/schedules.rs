@@ -274,9 +274,10 @@ impl AccountService {
             return Err(AppError::new(ErrorCode::SyncNetwork));
         }
         let parsed = parse_ics_feed(ics);
+        let expanded = crate::schedules::expand_simple_yearly(&parsed.events);
         let mut events = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        for item in &parsed.events {
+        for item in &expanded {
             let Some((start_at, end_at, all_day)) = feed_bounds(item) else {
                 continue;
             };

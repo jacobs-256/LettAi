@@ -3,7 +3,7 @@
 
 use std::net::IpAddr;
 
-use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use url::Url;
@@ -613,6 +613,7 @@ fn parse_http(raw: &[u8]) -> Option<HttpText> {
     let mut location = None;
     let mut length = None;
     let mut chunked = false;
+    let mut encoding = String::new();
     for line in lines {
         let (name, value) = line.split_once(':')?;
         if name.eq_ignore_ascii_case("location") {
@@ -623,6 +624,8 @@ fn parse_http(raw: &[u8]) -> Option<HttpText> {
             && value.to_ascii_lowercase().contains("chunked")
         {
             chunked = true;
+        } else if name.eq_ignore_ascii_case("content-encoding") {
+            encoding = value.trim().to_ascii_lowercase();
         }
     }
     let body_bytes = &raw[split + 4..];
@@ -633,14 +636,130 @@ fn parse_http(raw: &[u8]) -> Option<HttpText> {
     } else {
         body_bytes.to_vec()
     };
-    if body_bytes.len() > MAX_FEED_BYTES {
-        return None;
-    }
+    let body_bytes = decode_feed_body(&body_bytes, &encoding)?;
     Some(HttpText {
         status,
         location,
         body: String::from_utf8_lossy(&body_bytes).into_owned(),
     })
+}
+
+/// Apple's public holiday calendars answer with `Content-Encoding: gzip`.
+/// The limit applies to the calendar text, not the compressed bytes.
+fn decode_feed_body(bytes: &[u8], encoding: &str) -> Option<Vec<u8>> {
+    let encoding = encoding.split(',').next()?.trim();
+    match encoding {
+        "" | "identity" => bounded_copy(bytes),
+        "gzip" | "x-gzip" => inflate_limited(flate2::read::GzDecoder::new(bytes)).ok(),
+        "deflate" => match inflate_limited(flate2::read::ZlibDecoder::new(bytes)) {
+            Ok(decoded) => Some(decoded),
+            Err(InflateError::TooLarge) => None,
+            Err(InflateError::Invalid) => {
+                inflate_limited(flate2::read::DeflateDecoder::new(bytes)).ok()
+            }
+        },
+        _ => None,
+    }
+}
+
+enum InflateError {
+    TooLarge,
+    Invalid,
+}
+
+fn bounded_copy(bytes: &[u8]) -> Option<Vec<u8>> {
+    if bytes.len() > MAX_FEED_BYTES {
+        return None;
+    }
+    Some(bytes.to_vec())
+}
+
+fn inflate_limited(mut reader: impl std::io::Read) -> Result<Vec<u8>, InflateError> {
+    let mut out = Vec::new();
+    let mut buf = [0u8; 8 * 1024];
+    loop {
+        let read = reader.read(&mut buf).map_err(|_| InflateError::Invalid)?;
+        if read == 0 {
+            return Ok(out);
+        }
+        if out.len() + read > MAX_FEED_BYTES {
+            return Err(InflateError::TooLarge);
+        }
+        out.extend_from_slice(&buf[..read]);
+    }
+}
+
+/// Repeats an all-day `FREQ=YEARLY;COUNT=n` event. Anything else is left as the
+/// single instance the feed wrote down. Each later year gets its own id.
+pub(crate) fn expand_simple_yearly(events: &[DetectedActionItem]) -> Vec<DetectedActionItem> {
+    const MAX_STORED: usize = 8_000;
+    const MAX_COUNT: usize = 30;
+    let mut out = Vec::with_capacity(events.len());
+    for item in events {
+        let Some(dates) = simple_yearly_dates(item, MAX_COUNT) else {
+            out.push(item.clone());
+            if out.len() >= MAX_STORED {
+                break;
+            }
+            continue;
+        };
+        let span = inclusive_span_days(item);
+        for (index, date) in dates.into_iter().enumerate() {
+            let mut copy = item.clone();
+            if index > 0 {
+                copy.id = format!("{id}#{date}", id = item.id);
+            }
+            copy.start_at = Some(date.format("%Y-%m-%d").to_string());
+            copy.end_at = span.and_then(|days| {
+                date.checked_add_signed(Duration::days(days))
+                    .map(|end| end.format("%Y-%m-%d").to_string())
+            });
+            copy.rrule = None;
+            out.push(copy);
+            if out.len() >= MAX_STORED {
+                return out;
+            }
+        }
+    }
+    out
+}
+
+/// `FREQ=YEARLY` plus `COUNT`, and `INTERVAL` only when it is 1. Other parts
+/// (a month list, a weekday, `UNTIL`) are not guessed.
+fn simple_yearly_dates(item: &DetectedActionItem, max_count: usize) -> Option<Vec<NaiveDate>> {
+    if !item.all_day {
+        return None;
+    }
+    let rule = item.rrule.as_deref()?;
+    let mut yearly = false;
+    let mut count = None;
+    for part in rule.split(';') {
+        let (key, value) = part.split_once('=')?;
+        match key {
+            "FREQ" if value == "YEARLY" => yearly = true,
+            "COUNT" => count = value.parse::<usize>().ok().filter(|count| *count > 0),
+            "INTERVAL" if value == "1" => {}
+            _ => return None,
+        }
+    }
+    if !yearly {
+        return None;
+    }
+    let count = count?.min(max_count);
+    let start = NaiveDate::parse_from_str(item.start_at.as_deref()?, "%Y-%m-%d").ok()?;
+    let mut dates = Vec::with_capacity(count);
+    for offset in 0..count {
+        let date = start.with_year(start.year() + offset as i32)?;
+        dates.push(date);
+    }
+    Some(dates)
+}
+
+fn inclusive_span_days(item: &DetectedActionItem) -> Option<i64> {
+    let start = NaiveDate::parse_from_str(item.start_at.as_deref()?, "%Y-%m-%d").ok()?;
+    let end = NaiveDate::parse_from_str(item.end_at.as_deref()?, "%Y-%m-%d").ok()?;
+    let days = (end - start).num_days();
+    (days >= 0).then_some(days)
 }
 
 fn decode_chunks(mut bytes: &[u8]) -> Option<Vec<u8>> {
@@ -747,5 +866,91 @@ mod tests {
         assert_eq!(handed.len(), 1);
         assert_eq!(handed[0].id, "soon");
         assert_eq!(handed[0].at_unix, (now + Duration::hours(2)).timestamp());
+    }
+
+    fn gzip(plain: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(plain).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn a_gzip_chunked_calendar_is_read_as_text() {
+        let plain = b"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:\xe5\x85\x83\xe6\x97\xa6\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let compressed = gzip(plain);
+        let mut raw =
+            b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n"
+                .to_vec();
+        raw.extend(format!("{:x}\r\n", compressed.len()).into_bytes());
+        raw.extend_from_slice(&compressed);
+        raw.extend_from_slice(b"\r\n0\r\n\r\n");
+        let parsed = parse_http(&raw).unwrap();
+        assert_eq!(parsed.status, 200);
+        assert!(parsed.body.contains("BEGIN:VCALENDAR"));
+        assert!(parsed.body.contains("元旦"));
+    }
+
+    #[test]
+    fn an_uncompressed_calendar_is_unchanged() {
+        let raw = b"HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\nBEGIN:VCALENDAR";
+        let parsed = parse_http(raw).unwrap();
+        assert_eq!(parsed.body, "BEGIN:VCALENDAR");
+    }
+
+    #[test]
+    fn a_yearly_count_becomes_one_all_day_event_per_year() {
+        use crate::mail::action_items::{ActionItemKind, ActionItemSource, ActionItemStatus};
+        let item = DetectedActionItem {
+            id: "new-year".into(),
+            kind: ActionItemKind::Event,
+            source: ActionItemSource::Ics,
+            status: ActionItemStatus::Pending,
+            title: "元旦".into(),
+            start_at: Some("2025-01-01".into()),
+            end_at: None,
+            all_day: true,
+            rrule: Some("FREQ=YEARLY;COUNT=5".into()),
+            cancelled: false,
+            location: None,
+            url: None,
+            notes: None,
+            matched_text: None,
+        };
+        let expanded = expand_simple_yearly(&[item]);
+        assert_eq!(expanded.len(), 5);
+        assert_eq!(expanded[0].id, "new-year");
+        assert_eq!(expanded[0].start_at.as_deref(), Some("2025-01-01"));
+        assert_eq!(expanded[4].id, "new-year#2029-01-01");
+        assert_eq!(expanded[4].start_at.as_deref(), Some("2029-01-01"));
+        assert!(expanded.iter().all(|item| item.rrule.is_none()));
+    }
+
+    #[test]
+    fn a_rule_with_a_weekday_is_not_guessed() {
+        use crate::mail::action_items::{ActionItemKind, ActionItemSource, ActionItemStatus};
+        let item = DetectedActionItem {
+            id: "weekly".into(),
+            kind: ActionItemKind::Event,
+            source: ActionItemSource::Ics,
+            status: ActionItemStatus::Pending,
+            title: "例会".into(),
+            start_at: Some("2026-01-01".into()),
+            end_at: None,
+            all_day: true,
+            rrule: Some("FREQ=YEARLY;BYDAY=MO;COUNT=5".into()),
+            cancelled: false,
+            location: None,
+            url: None,
+            notes: None,
+            matched_text: None,
+        };
+        let expanded = expand_simple_yearly(&[item]);
+        assert_eq!(expanded.len(), 1);
+        assert_eq!(expanded[0].start_at.as_deref(), Some("2026-01-01"));
+        assert_eq!(
+            expanded[0].rrule.as_deref(),
+            Some("FREQ=YEARLY;BYDAY=MO;COUNT=5")
+        );
     }
 }
