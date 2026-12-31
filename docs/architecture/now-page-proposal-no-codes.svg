@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1080" width="1280" height="1080">
+  <defs>
+    <pattern id="lines" width="72" height="72" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <line x1="0" y1="0" x2="0" y2="72" stroke="#e6d7bf" stroke-width="0.7" opacity="0.55"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfaf7" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#fbfaf7" stop-opacity="0.78"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="1080" fill="#fbfaf7"/>
+  <rect width="1280" height="1080" fill="url(#lines)"/>
+  <rect width="1280" height="1080" fill="url(#fade)"/>
+
+  <text x="48" y="48" fill="#8d8d8d" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="14">12月24日 星期四</text>
+  <text x="78" y="92" fill="#1c1c1c" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="30" font-weight="650">下午好，Jacobs</text>
+  <text x="48" y="124" fill="#6f6f6f" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="14">✦  这周聊得最勤的是蒋继伟，来回已经 4 封了。</text>
+
+  <!-- no codes: the remaining drafts row spans the full width, same height, no hole -->
+  <g font-family="PingFang SC, Hiragino Sans GB, sans-serif">
+    <rect x="48" y="156" width="1184" height="88" rx="18" fill="#f3f2ef"/>
+    <text x="72" y="190" fill="#8a8a8a" font-size="13">草稿</text>
+    <text x="72" y="218" fill="#1c1c1c" font-size="16" font-weight="650">2 封还没写完</text>
+    <text x="220" y="218" fill="#8a8a8a" font-size="13">开放接口的回复 · 昨晚</text>
+  </g>
+
+  <g font-family="PingFang SC, Hiragino Sans GB, sans-serif">
+    <rect x="48" y="260" width="742" height="248" rx="18" fill="#f3f2ef"/>
+    <text x="72" y="292" fill="#8a8a8a" font-size="13">收件箱</text>
+    <g font-size="13">
+      <rect x="140" y="274" width="72" height="24" rx="12" fill="#fff"/>
+      <text x="176" y="291" text-anchor="middle" fill="#3a3a3a">新  4</text>
+      <rect x="220" y="274" width="84" height="24" rx="12" fill="#fff"/>
+      <text x="262" y="291" text-anchor="middle" fill="#3a3a3a">未读  12</text>
+      <rect x="312" y="274" width="88" height="24" rx="12" fill="#fff"/>
+      <text x="356" y="291" text-anchor="middle" fill="#3a3a3a">星标  1</text>
+    </g>
+    <g font-size="14" fill="#1c1c1c">
+      <text x="72" y="340" font-weight="650">蒋继伟</text>
+      <text x="160" y="340">关于开放接口的个人账号</text>
+      <text x="760" y="340" text-anchor="end" fill="#8a8a8a" font-size="12">14:20</text>
+      <text x="72" y="380" font-weight="650">招商银行</text>
+      <text x="172" y="380">人民币账户支出提醒</text>
+      <text x="760" y="380" text-anchor="end" fill="#8a8a8a" font-size="12">11:05</text>
+      <text x="72" y="420" font-weight="650">gilbert.liu</text>
+      <text x="180" y="420">CES 2027 展位确认</text>
+      <text x="760" y="420" text-anchor="end" fill="#8a8a8a" font-size="12">昨天</text>
+      <text x="72" y="460" font-weight="650">felix.fu</text>
+      <text x="160" y="460">Home Assistant 接入问题</text>
+      <text x="760" y="460" text-anchor="end" fill="#8a8a8a" font-size="12">昨天</text>
+    </g>
+    <text x="72" y="488" fill="#8a8a8a" font-size="13">查看全部 12 封未读</text>
+  </g>
+
+  <g font-family="PingFang SC, Hiragino Sans GB, sans-serif">
+    <rect x="810" y="260" width="422" height="248" rx="18" fill="#f3f2ef"/>
+    <text x="834" y="292" fill="#8a8a8a" font-size="13">今天</text>
+    <circle cx="842" cy="332" r="3.5" fill="#c8c8c8"/>
+    <text x="858" y="336" fill="#9a9a9a" font-size="14">10:00  站会</text>
+    <circle cx="842" cy="372" r="3.5" fill="#2f6fed"/>
+    <text x="858" y="376" fill="#1c1c1c" font-size="14" font-weight="650">15:00  和蒋继伟通话</text>
+    <circle cx="842" cy="412" r="3.5" fill="#8a8a8a"/>
+    <text x="858" y="416" fill="#1c1c1c" font-size="14">16:30  开放接口评审</text>
+    <circle cx="842" cy="452" r="3.5" fill="#8a8a8a"/>
+    <text x="858" y="456" fill="#1c1c1c" font-size="14">18:00  写周报</text>
+  </g>
+
+  <g font-family="PingFang SC, Hiragino Sans GB, sans-serif">
+    <rect x="48" y="524" width="742" height="280" rx="18" fill="#f3f2ef"/>
+    <text x="76" y="556" fill="#8a8a8a" font-size="13">本周收件</text>
+    <text x="176" y="556" fill="#8a8a8a" font-size="13">本周发出</text>
+    <text x="286" y="556" fill="#8a8a8a" font-size="13">今日收件</text>
+    <text x="76" y="594" fill="#1c1c1c" font-size="32" font-weight="680">56</text>
+    <text x="176" y="594" fill="#1c1c1c" font-size="32" font-weight="680">3</text>
+    <rect x="206" y="572" width="28" height="18" rx="9" fill="#e7f6ec"/>
+    <text x="220" y="585" text-anchor="middle" fill="#1f8a4c" font-size="11">+3</text>
+    <text x="286" y="594" fill="#1c1c1c" font-size="32" font-weight="680">15</text>
+    <g fill="#d0d0d0">
+      <rect x="86" y="690" width="64" height="10" rx="3"/>
+      <rect x="166" y="658" width="64" height="42" rx="3"/>
+      <rect x="246" y="634" width="64" height="66" rx="3"/>
+      <rect x="326" y="626" width="64" height="74" rx="3"/>
+    </g>
+    <rect x="406" y="610" width="64" height="90" rx="3" fill="#2f6fed"/>
+    <line x1="486" y1="700" x2="690" y2="700" stroke="#d5d5d5" stroke-width="1.5"/>
+    <text x="96" y="724" fill="#9a9a9a" font-size="12">周日</text>
+    <text x="668" y="724" fill="#9a9a9a" font-size="12">周六</text>
+    <text x="76" y="768" fill="#8a8a8a" font-size="13">往来最多</text>
+    <circle cx="168" cy="764" r="11" fill="#1f8a4c"/>
+    <text x="168" y="768" text-anchor="middle" fill="#fff" font-size="11">蒋</text>
+    <text x="186" y="769" fill="#3a3a3a" font-size="13">蒋继伟</text>
+    <circle cx="268" cy="764" r="11" fill="#8a6232"/>
+    <text x="268" y="768" text-anchor="middle" fill="#fff" font-size="11">G</text>
+    <text x="286" y="769" fill="#3a3a3a" font-size="13">gilbert.liu</text>
+    <circle cx="392" cy="764" r="11" fill="#7a3e8a"/>
+    <text x="392" y="768" text-anchor="middle" fill="#fff" font-size="11">F</text>
+    <text x="410" y="769" fill="#3a3a3a" font-size="13">felix.fu</text>
+  </g>
+
+  <g font-family="PingFang SC, Hiragino Sans GB, sans-serif">
+    <rect x="810" y="524" width="422" height="132" rx="18" fill="#f3f2ef"/>
+    <text x="834" y="552" fill="#8a8a8a" font-size="13">本周的标签</text>
+    <g transform="translate(900 602) rotate(-90)">
+      <circle r="28" fill="none" stroke="#2f6fed" stroke-width="14" stroke-dasharray="97 186"/>
+      <circle r="28" fill="none" stroke="#e5484d" stroke-width="14" stroke-dasharray="48.5 186" stroke-dashoffset="-97"/>
+      <circle r="28" fill="none" stroke="#2c2c2c" stroke-width="14" stroke-dasharray="40.5 186" stroke-dashoffset="-145.5"/>
+    </g>
+    <circle cx="980" cy="568" r="4" fill="#2f6fed"/>
+    <text x="994" y="572" fill="#2a2a2a" font-size="13">待处理  12</text>
+    <circle cx="980" cy="592" r="4" fill="#e5484d"/>
+    <text x="994" y="596" fill="#2a2a2a" font-size="13">日程关注  6</text>
+    <circle cx="980" cy="616" r="4" fill="#2c2c2c"/>
+    <text x="994" y="620" fill="#2a2a2a" font-size="13">广告邮件  5</text>
+  </g>
+
+  <g font-family="PingFang SC, Hiragino Sans GB, sans-serif">
+    <rect x="810" y="672" width="422" height="280" rx="18" fill="#f3f2ef"/>
+    <text x="834" y="704" fill="#8a8a8a" font-size="13">总结</text>
+    <text x="1168" y="704" text-anchor="end" fill="#8a8a8a" font-size="13">全部总结</text>
+    <text x="834" y="738" fill="#1c1c1c" font-size="16" font-weight="650">本周资金进出、客户问题与商务跟进</text>
+    <text x="834" y="760" fill="#8a8a8a" font-size="12">每周 · 12月14日 – 12月21日</text>
+    <text x="834" y="798" fill="#1c1c1c" font-size="14" font-weight="650">招行付款</text>
+    <text x="834" y="820" fill="#6d6d6d" font-size="13">两笔大额支出，余额降至约 22.7 万元。</text>
+    <text x="834" y="858" fill="#1c1c1c" font-size="14" font-weight="650">客户问题</text>
+    <text x="834" y="880" fill="#6d6d6d" font-size="13">有用户申请个人账号的开放接口。</text>
+    <text x="834" y="918" fill="#1c1c1c" font-size="14" font-weight="650">商务跟进</text>
+    <text x="834" y="940" fill="#6d6d6d" font-size="13">多家机构继续跟进 CES 2027。</text>
+  </g>
+
+  <g>
+    <rect x="48" y="992" width="1184" height="52" rx="26" fill="#fff" stroke="#e6e6e6"/>
+    <text x="72" y="1023" fill="#b0b0b0" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="15">问问你的邮件</text>
+    <circle cx="1190" cy="1018" r="16" fill="#dedede"/>
+    <path d="M1190 1026v-14m0 0l-5 5m5-5l5 5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

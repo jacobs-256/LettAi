@@ -26,6 +26,7 @@ mod compose;
 mod confirm;
 mod conversations;
 mod email_summary;
+mod header_analysis;
 mod history;
 mod mail_text;
 mod period_digest;
@@ -62,12 +63,12 @@ use runs::Runs;
 use summary::SummaryCache;
 pub use types::{
     AssistantEvent, AssistantEventKind, AssistantPurpose, CachedEmailActionItems,
-    CachedEmailSummary, ChatContext, ChatTurn, ChatTurnConfirmation, ChatTurnReasoning,
-    ChatTurnTool, ComposeAssistState, ComposeTask, ConfirmAction, ConfirmAttachment,
-    ConfirmDraftChange, ConfirmOutcome, ConfirmWarning, ConfirmationDetails, ConfirmationRequest,
-    ConversationChange, ConversationDetail, ConversationList, ConversationSummary,
-    ConversationsChanged, DEFAULT_CONVERSATION_PAGE, FinishedReason, FlagRestore,
-    MAX_COMPOSE_INSTRUCTION_CHARS, MAX_COMPOSE_TEXT_CHARS, MAX_CONTEXT_EMAILS,
+    CachedEmailSummary, CachedHeaderAnalysis, ChatContext, ChatTurn, ChatTurnConfirmation,
+    ChatTurnReasoning, ChatTurnTool, ComposeAssistState, ComposeTask, ConfirmAction,
+    ConfirmAttachment, ConfirmDraftChange, ConfirmOutcome, ConfirmWarning, ConfirmationDetails,
+    ConfirmationRequest, ConversationChange, ConversationDetail, ConversationList,
+    ConversationSummary, ConversationsChanged, DEFAULT_CONVERSATION_PAGE, FinishedReason,
+    FlagRestore, MAX_COMPOSE_INSTRUCTION_CHARS, MAX_COMPOSE_TEXT_CHARS, MAX_CONTEXT_EMAILS,
     MAX_CONVERSATION_PAGE, MAX_MESSAGE_CHARS, Occasion, OrganizeChange, PendingConfirmation,
     RewriteStyle, RunKind, RunKindTag, RunReasoning, RunSnapshot, RunState, StartRun, TagRestore,
     ToolActivity, ToolActivitySummary, ToolStatus, ToolUndo, TurnState,
@@ -290,7 +291,7 @@ impl Assistant {
                 }
                 Some(message.to_owned())
             }
-            RunKind::EmailSummary { email_id, .. } => {
+            RunKind::EmailSummary { email_id, .. } | RunKind::HeaderAnalysis { email_id, .. } => {
                 if !email_summary::valid_id(email_id) {
                     return Err(AppError::validation("emailId"));
                 }
@@ -312,6 +313,7 @@ impl Assistant {
             RunKind::NowSummary { .. } => RunKindTag::NowSummary,
             RunKind::Chat { .. } => RunKindTag::Chat,
             RunKind::EmailSummary { .. } => RunKindTag::EmailSummary,
+            RunKind::HeaderAnalysis { .. } => RunKindTag::HeaderAnalysis,
             RunKind::ComposeAssist { .. } => RunKindTag::ComposeAssist,
             RunKind::ExtractActionItems { .. } => RunKindTag::ExtractActionItems,
         };
@@ -323,6 +325,7 @@ impl Assistant {
             RunKindTag::Chat => AssistantPurpose::Chat,
             RunKindTag::NowSummary
             | RunKindTag::EmailSummary
+            | RunKindTag::HeaderAnalysis
             | RunKindTag::ComposeAssist
             | RunKindTag::ExtractActionItems => AssistantPurpose::Summary,
         };
@@ -335,6 +338,7 @@ impl Assistant {
                     } => conversation_id.clone(),
                     RunKind::NowSummary { .. }
                     | RunKind::EmailSummary { .. }
+                    | RunKind::HeaderAnalysis { .. }
                     | RunKind::ComposeAssist { .. }
                     | RunKind::ExtractActionItems { .. } => None,
                 };
@@ -364,6 +368,10 @@ impl Assistant {
                 fresh,
             } => {
                 self.start_email_summary(*ready, &email_id, style, language, fresh.unwrap_or(false))
+                    .await
+            }
+            RunKind::HeaderAnalysis { email_id, fresh } => {
+                self.start_header_analysis(*ready, &email_id, fresh.unwrap_or(false))
                     .await
             }
             RunKind::ComposeAssist { draft_id, task } => {
@@ -693,6 +701,54 @@ impl Assistant {
         inner.runs.snapshot(&run_id)
     }
 
+    /// One model call about the cached header block. A saved explanation for
+    /// the same header text is returned at once. `fresh` asks again and
+    /// replaces it. An explanation cut off by the output cap is not saved.
+    async fn start_header_analysis(
+        &self,
+        ready: Ready,
+        email_id: &str,
+        fresh: bool,
+    ) -> Result<RunSnapshot, AppError> {
+        let inner = &self.inner;
+        let source = header_analysis::read(inner, &ready.settings, email_id).await?;
+        if !fresh {
+            let (key_id, sha) = (source.message_id.clone(), source.sha256.clone());
+            let cached = inner
+                .with_store(move |service| {
+                    service.header_analysis_get(
+                        &key_id,
+                        &sha,
+                        prompt::HEADER_ANALYSIS_PROMPT_VERSION,
+                    )
+                })
+                .await?;
+            if let Some(found) = cached {
+                return Ok(inner.runs.create_completed(
+                    RunKindTag::HeaderAnalysis,
+                    found.text,
+                    found.created_at,
+                ));
+            }
+        }
+        let system = prompt::header_analysis_system(ready.locale);
+        let run_id = inner
+            .runs
+            .create(RunKindTag::HeaderAnalysis, None, RunState::Running)?;
+        let task = tokio::spawn(agent::header_analysis(
+            inner.clone(),
+            run_id.clone(),
+            system,
+            source.input,
+            agent::HeaderAnalysisKeep {
+                message_id: source.message_id,
+                sha256: source.sha256,
+            },
+        ));
+        inner.runs.set_abort(&run_id, task.abort_handle());
+        inner.runs.snapshot(&run_id)
+    }
+
     async fn start_extract_action_items(
         &self,
         ready: Ready,
@@ -834,6 +890,41 @@ impl Assistant {
                 text: found.text,
                 created_at: found.created_at,
             })
+        }))
+    }
+
+    /// The explanation kept for a message whose header block has not changed
+    /// since; `None` when there is none. Reads only local data, so no consent
+    /// is needed, but the assistant must be on and the message in its accounts.
+    ///
+    /// Errors: `AssistantDisabled`, `Validation` (`emailId`), `NotFound` (gone
+    /// or outside the assistant's accounts), `BodyNotCached`.
+    pub async fn header_analysis(
+        &self,
+        email_id: &str,
+    ) -> Result<Option<CachedHeaderAnalysis>, AppError> {
+        if !email_summary::valid_id(email_id) {
+            return Err(AppError::validation("emailId"));
+        }
+        let inner = &self.inner;
+        let settings = inner.settings.get()?.settings.assistant;
+        if !settings.enabled {
+            return Err(AppError::new(ErrorCode::AssistantDisabled));
+        }
+        let source = header_analysis::read(inner, &settings, email_id).await?;
+        let (message_id, sha) = (source.message_id, source.sha256);
+        let found = inner
+            .with_store(move |service| {
+                service.header_analysis_get(
+                    &message_id,
+                    &sha,
+                    prompt::HEADER_ANALYSIS_PROMPT_VERSION,
+                )
+            })
+            .await?;
+        Ok(found.map(|found| CachedHeaderAnalysis {
+            text: found.text,
+            created_at: found.created_at,
         }))
     }
 

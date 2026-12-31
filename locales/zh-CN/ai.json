@@ -3,7 +3,7 @@
   "generatedAt": "由 AI 生成 · 生成于 {{time}}",
   "cancel": "取消",
   "consentTitle": "把邮件内容发送给{{service}}？",
-  "consentBody": "助手会读取邮件的主题、发件人和正文文字，并发送给这个服务。附件内容和图片不会发送。",
+  "consentBody": "助手会读取邮件的主题、发件人和正文文字，并发送给这个服务。你让它说明邮件头时，也会发送这封邮件的邮件头。附件内容和图片不会发送。",
   "consentConfirm": "同意",
   "history": {
     "title": "历史对话",
@@ -30,9 +30,11 @@
     "resize": "调整 AI 助手宽度",
     "empty": "可以问这封邮件，也可以让我搜索、整理邮件或起草回复。",
     "placeholderEmail": "问问这封邮件",
+    "placeholderConversation": "问问这组对话",
     "placeholderEmails": "问问选中的邮件",
     "placeholderDraft": "问问这份草稿",
     "selected_other": "已选 {{count}} 封邮件",
+    "conversation": "{{subject}} · {{count}} 封",
     "dropView": "不带上这项",
     "capsuleHints": {
       "mail": {
@@ -44,6 +46,11 @@
         "keyPoints": "提炼这封邮件的核心要点",
         "todo": "看看有什么待办或截止日期",
         "reply": "让 AI 帮你起草一封回复"
+      },
+      "conversation": {
+        "story": "梳理这段往来",
+        "positions": "双方各自要什么",
+        "reply": "起草下一封回复"
       },
       "emails": {
         "summarize": "总结这几封邮件的重点",
@@ -238,6 +245,13 @@
       "today": "总结一下今天收到的邮件",
       "attachments": "找出本周收到的带附件的邮件",
       "starred": "列出标了星但还没读的邮件"
+    },
+    "conversation": {
+      "timeline": "按时间梳理这组对话",
+      "open": "目前还没解决的问题是什么？",
+      "reply": "帮我起草下一封回复",
+      "positions": "双方各自的立场是什么？",
+      "deadline": "这组对话里有截止日期吗？"
     },
     "email": {
       "summarize": "总结这封邮件",

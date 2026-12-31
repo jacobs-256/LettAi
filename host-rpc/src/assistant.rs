@@ -165,6 +165,13 @@ pub(crate) async fn dispatch<C: HostRpcContext>(
             }
             .await,
         ),
+        "assistant_header_analysis" => Some(
+            async {
+                let args: EmailIdArgs = parse_args(payload)?;
+                to_json(ctx.assistant()?.header_analysis(&args.email_id).await?)
+            }
+            .await,
+        ),
         "assistant_clear_email_summaries" => Some(
             async {
                 let _: EmptyArgs = parse_args(payload)?;

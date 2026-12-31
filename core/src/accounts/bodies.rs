@@ -1,6 +1,6 @@
 //! Internal body persistence operations. No HTML or blob reference is an IPC DTO.
 use crate::{
-    AppError,
+    AppError, ErrorCode,
     mail::{BodyFailureCode, render::Rendered},
     storage::{
         bodies::{BlobStore, BodyIdentity, CachedBody, StoredBlob},
@@ -158,6 +158,27 @@ impl AccountService {
         identity: &BodyIdentity,
     ) -> Result<Option<CachedBody>, AppError> {
         self.storage.body_cache(identity)
+    }
+
+    /// Header text from the cached raw message. Never downloads and never writes.
+    pub(crate) fn message_headers(
+        &self,
+        id: &str,
+    ) -> Result<crate::mail::MessageHeaders, AppError> {
+        validate_email_id(id)?;
+        let identity = self.storage.body_identity(id)?;
+        let Some(blob) = self.storage.body_raw(&identity)? else {
+            return Err(AppError::new(ErrorCode::BodyNotCached));
+        };
+        let prefix = self
+            .storage
+            .blobs
+            .read_header_prefix(&blob, crate::mail::headers::HEADER_READ_LIMIT)
+            .ok_or_else(|| AppError::new(ErrorCode::BodyNotCached))?;
+        let entire = prefix.len() as u64 >= blob.size;
+        Ok(crate::mail::headers::format_message_headers(
+            &prefix, entire,
+        ))
     }
 
     #[cfg(any(test, feature = "test-support"))]

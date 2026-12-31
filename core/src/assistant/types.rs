@@ -118,6 +118,19 @@ pub enum RunKind {
         #[ts(optional)]
         fresh: Option<bool>,
     },
+    /// A plain-language explanation of one message's cached header block.
+    /// The core reads the headers itself, within the assistant's accounts.
+    /// The body is not sent. An explanation already made for the same header
+    /// block is answered from the local cache as `completed` at once, unless
+    /// `fresh`.
+    HeaderAnalysis {
+        email_id: String,
+        /// Skip the saved explanation and ask the model again; the new one
+        /// replaces it.
+        #[serde(default)]
+        #[ts(optional)]
+        fresh: Option<bool>,
+    },
     /// Writing help in the composer (`docs/architecture/ai-chat-ui.md`
     /// section 5.3): one model call without tools about one draft. The core
     /// reads the draft and the email it answers itself; `task` carries the
@@ -220,6 +233,17 @@ pub struct CachedEmailSummary {
     pub created_at: String,
 }
 
+/// A header explanation kept on this device for a message whose header block
+/// has not changed since.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedHeaderAnalysis {
+    /// Untrusted model output; shown as Markdown without raw HTML.
+    pub text: String,
+    /// RFC 3339 UTC with milliseconds.
+    pub created_at: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CachedEmailActionItems {
@@ -241,6 +265,17 @@ pub struct CachedEmailActionItems {
 pub enum ChatContext {
     /// The email open in the reader.
     Email { email_id: String },
+    /// The conversation open in the reader. `email_ids` is the thread, oldest
+    /// first, 1 to [`MAX_CONTEXT_EMAILS`], and includes `email_id` (the message
+    /// selected in that conversation).
+    Conversation {
+        email_id: String,
+        email_ids: Vec<String>,
+        /// The local copy may be missing older messages.
+        #[serde(default)]
+        #[ts(optional)]
+        possibly_incomplete: Option<bool>,
+    },
     /// Emails selected in the list, 1 to [`MAX_CONTEXT_EMAILS`].
     Emails { email_ids: Vec<String> },
     /// The draft being written or previewed.
@@ -290,6 +325,7 @@ pub enum RunKindTag {
     NowSummary,
     Chat,
     EmailSummary,
+    HeaderAnalysis,
     ComposeAssist,
     ExtractActionItems,
 }

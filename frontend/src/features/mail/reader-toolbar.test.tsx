@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { EmailSummary } from '@/generated/accounts'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { ReaderToolbar } from './reader-toolbar'
 import type { EmailSummaryState } from './summary/use-email-summary'
 import type { EmailTranslation } from './translation/use-email-translation'
@@ -246,5 +247,47 @@ describe('ReaderToolbar responsive overflow', () => {
       </TooltipProvider>,
     )
     expect(screen.queryByRole('button', { name: '更多操作' })).not.toBeInTheDocument()
+  })
+
+  it('shows the cached header block from the more menu, including for a local copy', async () => {
+    const user = userEvent.setup()
+    const getMessageHeaders = vi.fn<LettaiClient['getMessageHeaders']>().mockResolvedValue({
+      text: 'From: alice@example.com\nAuthentication-Results: mx.example.com; dkim=pass',
+      truncated: true,
+    })
+    const client = { getMessageHeaders } as unknown as LettaiClient
+    const { unmount } = render(
+      <TooltipProvider>
+        <ReaderToolbar
+          summary={sampleSummary()}
+          onClose={vi.fn()}
+          onFlag={vi.fn()}
+          onRespond={vi.fn()}
+          client={client}
+          report={vi.fn()}
+        />
+      </TooltipProvider>,
+    )
+
+    await user.click(screen.getByRole('button', { name: '更多操作' }))
+    await user.click(await screen.findByRole('menuitem', { name: '查看邮件头' }))
+    expect(await screen.findByRole('dialog', { name: '邮件头' })).toHaveTextContent('dkim=pass')
+    expect(screen.getByText('邮件头过长，这里只显示开头部分。')).toBeInTheDocument()
+    expect(getMessageHeaders).toHaveBeenCalledWith('msg-1')
+    unmount()
+
+    render(
+      <TooltipProvider>
+        <ReaderToolbar
+          summary={sampleSummary({ localOnly: true })}
+          onClose={vi.fn()}
+          onFlag={vi.fn()}
+          onRespond={vi.fn()}
+          client={client}
+          report={vi.fn()}
+        />
+      </TooltipProvider>,
+    )
+    expect(screen.getByRole('button', { name: '更多操作' })).toBeInTheDocument()
   })
 })

@@ -312,6 +312,8 @@ frontend/src/features/startup/
 
 `0086_calendar_reminders.sql` 为 `calendar_events` 增加 `reminded_at`。有具体时间的日程或待办到了开始或截止时间会通知一次；全天的在当天本地时间上午 9 点通知。改了开始时间或全天标记后清空，好让新时间再通知。刷新订阅时，开始时间和全天标记没变的条目保留这个标记。超过 12 小时未查看的只补上标记、不再通知。不进入端到端同步。
 
+`0087_message_header_analyses.sql` 新建 `message_header_analyses`，保存内置助手对一封邮件的邮件头说明。主键为 `message_id`，外键引用 `messages(id)` 并随邮件级联删除。每行记录 `source_sha256`（实际发送给模型的邮件头文本哈希）与 `prompt_version`，两者任一与当前不一致就视为过期，不需要清理迁移。消息被标为 `deleted` 时，触发器 `message_header_analyses_clear_deleted` 删掉对应说明，因此软删除不会把说明留到以后的清理。不改已有表与数据。设置页清除摘要时一并删除。不进入端到端同步。
+
 ### 本机保留跳过的邮件
 
 `0082_local_retention_skips.sql` 新建 `local_retention_skips`，记下这台设备按「存储与清理」的保留时间主动不留下的服务器邮件 UID。它不表示服务器删除了这封邮件。放宽保留时间时删掉重新落入窗口的记录，同步可以再下载。同时给可清理的已关联缓存邮件加 `messages(received_at)` 部分索引。这些记录不进入端到端同步。

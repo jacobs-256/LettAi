@@ -25,6 +25,7 @@ import type {
   BodyDownloadProgress,
   CachedEmailActionItems,
   CachedEmailSummary,
+  CachedHeaderAnalysis,
   PeriodDigestList,
   ComposeAssistState,
   ComposeTask,
@@ -368,6 +369,7 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
     schedulesSetVisible: (id: string, visible: boolean) => call<void>('schedules_set_visible', { request: { id, visible } }),
     schedulesSetSync: (minutes: number) => call<void>('schedules_set_sync', { request: { minutes } }),
     getEmail: (emailId: string) => call<EmailDetail>('emails_get', { emailId }),
+    getMessageHeaders: (emailId: string) => call<{ text: string; truncated: boolean }>('emails_get_headers', { emailId }),
     getConversation: (emailId: string) => call<ConversationPage>('emails_get_conversation', { emailId }),
     fetchBody: (emailId: string, options?: { force?: boolean }) =>
       call<EmailDetail>('emails_fetch_body', options?.force ? { emailId, force: true } : { emailId }),
@@ -667,6 +669,8 @@ export function createCoreRpcMethods({ call, subscribe }: RpcTransport) {
     assistantClearConversations: () => call<void>('assistant_clear_conversations'),
     assistantEmailSummary: (emailId: string) =>
       call<CachedEmailSummary | null>('assistant_email_summary', { emailId }),
+    assistantHeaderAnalysis: (emailId: string) =>
+      call<CachedHeaderAnalysis | null>('assistant_header_analysis', { emailId }),
     assistantEmailActionItems: (emailId: string, timeZone?: string) =>
       call<CachedEmailActionItems | null>(
         'assistant_email_action_items',

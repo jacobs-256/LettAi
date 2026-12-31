@@ -880,7 +880,7 @@
   "assistantSummarySendersDescription": "Mail from these addresses is always summarized when you open it. Add them from the summary panel in the reader.",
   "assistantSummarySenderRemove": "Remove {{address}}",
   "assistantSummaryCache": "Email summaries",
-  "assistantSummaryCacheDescription": "Summaries are kept on this computer, so reopening an email shows its summary at once.",
+  "assistantSummaryCacheDescription": "Summaries and header explanations are kept on this computer and shown again when you reopen them. Deleting or cleaning up a message removes them too.",
   "assistantSummaryCacheClear": "Clear summaries",
   "assistantSummaryCacheCleared_one": "Cleared {{count}} summary",
   "assistantSummaryCacheCleared_other": "Cleared {{count}} summaries",

@@ -1219,15 +1219,58 @@ pub(crate) async fn compose(inner: Arc<Inner>, run_id: String, system: String, i
         inner: inner.clone(),
         run_id: run_id.clone(),
     };
-    let outcome = compose_turn(&inner, &run_id, &system, input).await;
+    let (outcome, _) = compose_turn(&inner, &run_id, &system, input).await;
     report(&inner, &run_id, outcome);
 }
 
-async fn compose_turn(inner: &Arc<Inner>, run_id: &str, system: &str, input: String) -> Outcome {
+/// What a finished header explanation is filed under. The answer itself is
+/// the model text; this only says which message and header block it belongs to.
+pub(crate) struct HeaderAnalysisKeep {
+    pub message_id: String,
+    pub sha256: String,
+}
+
+/// One header explanation. The model call is the same one-shot writer as
+/// compose. A complete answer is kept; one cut off by the output cap is not.
+pub(crate) async fn header_analysis(
+    inner: Arc<Inner>,
+    run_id: String,
+    system: String,
+    input: String,
+    keep: HeaderAnalysisKeep,
+) {
+    let _end = EndGuard {
+        inner: inner.clone(),
+        run_id: run_id.clone(),
+    };
+    let (outcome, answer) = compose_turn(&inner, &run_id, &system, input).await;
+    if matches!(outcome, Outcome::Finished(FinishedReason::Stop)) && !answer.is_empty() {
+        let HeaderAnalysisKeep { message_id, sha256 } = keep;
+        // Keeping it is a convenience: a failed write still shows the text.
+        let _ = inner
+            .with_store(move |service| {
+                service.header_analysis_put(
+                    &message_id,
+                    &sha256,
+                    super::prompt::HEADER_ANALYSIS_PROMPT_VERSION,
+                    &answer,
+                )
+            })
+            .await;
+    }
+    report(&inner, &run_id, outcome);
+}
+
+async fn compose_turn(
+    inner: &Arc<Inner>,
+    run_id: &str,
+    system: &str,
+    input: String,
+) -> (Outcome, String) {
     let ready = match inner.gate(AssistantPurpose::Summary).await {
         Ok(Gate::Ready(ready)) => ready,
-        Ok(Gate::NeedsConsent) => return Outcome::NeedsConsent,
-        Err(error) => return Outcome::Failed(error.code),
+        Ok(Gate::NeedsConsent) => return (Outcome::NeedsConsent, String::new()),
+        Err(error) => return (Outcome::Failed(error.code), String::new()),
     };
     let messages = [ChatMessage::User(input)];
     let max_output = ready
@@ -1246,16 +1289,17 @@ async fn compose_turn(inner: &Arc<Inner>, run_id: &str, system: &str, input: Str
     .await
     {
         Ok(turn) => turn,
-        Err(code) => return Outcome::Failed(code),
+        Err(code) => return (Outcome::Failed(code), String::new()),
     };
-    if turn.text.trim().is_empty() {
-        return Outcome::Failed(ErrorCode::AiInvalidResponse);
+    let answer = turn.text.trim().to_owned();
+    if answer.is_empty() {
+        return (Outcome::Failed(ErrorCode::AiInvalidResponse), String::new());
     }
-    // Cut off by the cap: shown with a warning, the user decides.
+    // Cut off by the cap: shown with a warning, the user decides. Not kept.
     if turn.reason == Some(FinishReason::Length) {
-        return Outcome::Finished(FinishedReason::Length);
+        return (Outcome::Finished(FinishedReason::Length), answer);
     }
-    Outcome::Finished(FinishedReason::Stop)
+    (Outcome::Finished(FinishedReason::Stop), answer)
 }
 
 #[cfg(test)]

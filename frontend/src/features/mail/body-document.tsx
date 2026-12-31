@@ -32,6 +32,7 @@ import { ImageFailures } from './image-failures'
 import { ImageDetailsSlot } from './image-status'
 import { ImageLightbox, type LightboxImageItem } from './image-lightbox'
 import { BodyLinkMenu, type ActiveBodyLinkMenu } from './body-link-menu'
+import { MailBodyShield } from './mail-body-shield'
 import {
   AUTOSIZE_TIMEOUT_MS,
   FALLBACK_AUTO_HEIGHT,
@@ -823,6 +824,7 @@ export function BodySession({ client, emailId, allowImages = false, hasRemoteIma
     ) : effectiveAutoHeight ? (
       <div
         ref={containerRef}
+        data-mail-body-frame=""
         className={cn('relative w-full', !autoHeightReady && 'overflow-hidden')}
         style={!autoHeightReady ? { height: `${autoHeightPx}px` } : undefined}
       >
@@ -853,21 +855,25 @@ export function BodySession({ client, emailId, allowImages = false, hasRemoteIma
           className={cn('block w-full border-0', surface)}
           onLoad={handleFrameLoad}
         />
+        <MailBodyShield />
       </div>
     ) : (
-      <iframe
-        ref={iframeRef}
-        key={documentToken}
-        title={title ?? t('mail:htmlBody')}
-        sandbox={bodySandbox()}
-        referrerPolicy="no-referrer"
-        src={bodyDocumentUrl(emailId, documentToken, { dark, autoSize: false, bilingualStyle })}
-        className={cn(
-          fallbackCapped ? 'block h-[min(65vh,520px)] w-full border-0' : 'min-h-0 w-full flex-1 border-0',
-          surface,
-        )}
-        onLoad={handleFrameLoad}
-      />
+      <div
+        data-mail-body-frame=""
+        className={cn('relative min-h-0 w-full', fallbackCapped ? 'h-[min(65vh,520px)]' : 'flex-1')}
+      >
+        <iframe
+          ref={iframeRef}
+          key={documentToken}
+          title={title ?? t('mail:htmlBody')}
+          sandbox={bodySandbox()}
+          referrerPolicy="no-referrer"
+          src={bodyDocumentUrl(emailId, documentToken, { dark, autoSize: false, bilingualStyle })}
+          className={cn('size-full border-0', surface)}
+          onLoad={handleFrameLoad}
+        />
+        <MailBodyShield />
+      </div>
     )}
   </div>
 }

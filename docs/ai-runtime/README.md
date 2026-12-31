@@ -83,6 +83,8 @@ awaitingConsent → running ⇄ awaitingConfirmation
 
 邮件摘要缓存在本机数据库（`message_summaries`，迁移 `0035`，实现见 `core/src/storage/summaries.rs`），主键为（邮件、篇幅、语言）；只在 `source_sha256`（主题、发件人、接收时间与正文文字的哈希）与 `prompt_version`（`EMAIL_SUMMARY_PROMPT_VERSION`）都未变时有效，随邮件一起删除。命中且不是重新生成时直接返回已完成的快照，不请求模型也不需要同意；`fresh` 时跳过缓存并替换。因输出上限（`length`）被截断的摘要展示但不保存；写缓存失败被忽略。界面打开邮件时还可以用 `assistant_email_summary` 取该邮件最新保存的一条摘要（不需要同意）。缓存里是模型对邮件内容的转述，与邮件缓存同样不加密，设置里可以一键清除。
 
+邮件头说明缓存在本机数据库（`message_header_analyses`，迁移 `0087`，实现见 `core/src/storage/header_analyses.rs`），一封邮件一行。只在 `source_sha256`（实际发送的邮件头文本哈希）与 `prompt_version`（`HEADER_ANALYSIS_PROMPT_VERSION`）都未变时有效。命中且不是重新说明时直接返回已完成的快照，不请求模型；`fresh` 时跳过缓存并替换。因输出上限（`length`）被截断的说明展示但不保存；写缓存失败被忽略。界面打开邮件头时用 `assistant_header_analysis` 取已保存的说明（不需要同意）。消息行删除时级联删除；消息被标为已删除时由触发器删除，所以删除和之后的清理都不会留下说明。清除摘要时一并删除。说明与邮件缓存同样不加密，不进入端到端同步。
+
 ## 5. 同意与数据披露
 
 - **同意**：复用翻译已有的 `AiConsent`（绑定连接 id 与规范化的服务地址；换模型、换密钥不需重新同意，换连接或地址需要）。首次使用助手时运行停在 `awaitingConsent`，由 core 强制；在设置里可以撤销。

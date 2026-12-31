@@ -17,6 +17,7 @@ desktop_rpc_commands!(
     assistant_delete_conversation,
     assistant_clear_conversations,
     assistant_email_summary,
+    assistant_header_analysis,
     assistant_clear_email_summaries,
     assistant_list_period_digests,
 );

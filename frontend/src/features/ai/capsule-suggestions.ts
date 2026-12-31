@@ -36,6 +36,13 @@ function pool(type: ChatContext['type'] | 'none', facts: SuggestionFacts): Candi
       { key: 'explain', text: () => t('ai:suggest.email.explain') },
       { key: 'moreFrom', needs: 'sender', text: () => t('ai:suggest.email.moreFrom', { name: sender }) },
     ]
+    case 'conversation': return [
+      { key: 'timeline', text: () => t('ai:suggest.conversation.timeline') },
+      { key: 'open', text: () => t('ai:suggest.conversation.open') },
+      { key: 'reply', text: () => t('ai:suggest.conversation.reply') },
+      { key: 'positions', text: () => t('ai:suggest.conversation.positions') },
+      { key: 'deadline', text: () => t('ai:suggest.conversation.deadline') },
+    ]
     case 'emails': return [
       { key: 'summarize', text: () => t('ai:suggest.emails.summarize', { count: facts.count ?? 0 }) },
       { key: 'needReply', text: () => t('ai:suggest.emails.needReply') },

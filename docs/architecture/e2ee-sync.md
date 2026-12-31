@@ -40,7 +40,7 @@
 
 下列数据**永远不进入**同步载荷与 `.lettaibak`：
 
-1. **邮件协议缓存与派生数据**：`messages`、`message_bodies`、`message_parts`、`folders`、`folder_sync_cursors`、`ews_items`、`ews_folder_state`、`pop3_uidl_state`、`search_docs`、`search_index_state`、`contact_aggregations`、`message_translations`、`message_summaries`、`message_action_extractions`、`import_batches`、`blob_retirements`。
+1. **邮件协议缓存与派生数据**：`messages`、`message_bodies`、`message_parts`、`folders`、`folder_sync_cursors`、`ews_items`、`ews_folder_state`、`pop3_uidl_state`、`search_docs`、`search_index_state`、`contact_aggregations`、`message_translations`、`message_summaries`、`message_header_analyses`、`message_action_extractions`、`import_batches`、`blob_retirements`。
 2. **未完成副作用队列**：`outbox`（**严禁跨机同步，防止重复发信或破坏 `unknown` 状态**）、`flag_changes`、`message_deletions`、`message_moves`、`create_requests`、`account_removals`、`credential_journal`、`secret_gc`。
 3. **本机宿主与机器绑定状态**：
    - `settings.layout`（侧栏/列表/助手宽度）、窗口位置与尺寸、开机自启动、托盘/关闭行为、本地通知与角标开关；

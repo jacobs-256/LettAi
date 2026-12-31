@@ -27,6 +27,7 @@ import type {
   AssistantPurpose,
   CachedEmailActionItems,
   CachedEmailSummary,
+  CachedHeaderAnalysis,
   DetectedActionItem,
   ComposeAssistState,
   ComposeTask,
@@ -597,6 +598,11 @@ export interface LettaiClient {
   /** Reads the macOS calendar into the single local source. Other systems return `unsupported`. */
   schedulesImportMacos(): Promise<NativeAddOutcome>
   getEmail(emailId: string): Promise<EmailDetail>
+  /**
+   * The original header block of a message whose body is already on this device.
+   * Never downloads. `truncated` means the header section was longer than the read limit.
+   */
+  getMessageHeaders(emailId: string): Promise<MessageHeaders>
   /** The locally known messages of the email's conversation, oldest first. */
   getConversation(emailId: string): Promise<ConversationPage>
   fetchBody(emailId: string, options?: { force?: boolean }): Promise<EmailDetail>
@@ -892,6 +898,12 @@ export interface LettaiClient {
    * is not downloaded, `notFound` outside the assistant's accounts, `assistantDisabled` when it is off.
    */
   assistantEmailSummary(emailId: string): Promise<CachedEmailSummary | null>
+  /**
+   * The explanation kept on this device for a message whose headers have not changed since; `null` when
+   * there is none. Local data only, no consent needed. `bodyNotCached` when the message is not downloaded,
+   * `notFound` outside the assistant's accounts, `assistantDisabled` when it is off.
+   */
+  assistantHeaderAnalysis(emailId: string): Promise<CachedHeaderAnalysis | null>
   /** Cached L2 AI-extracted action items for `emailId` merged with user states; `null` when absent or stale. */
   assistantEmailActionItems(emailId: string, timeZone?: string): Promise<CachedEmailActionItems | null>
   /** Deletes every kept email summary; resolves with how many there were. */
@@ -996,6 +1008,8 @@ export type FileDragEvent = {
 }
 export type AddDroppedRequest = { draftId: string; expectedRevision: number; dropId: string; placement: 'attachment' | 'inline' }
 export type DroppedFilesAdded = { draft: Draft; inserted: InlineImage[]; attachedInstead: number }
+
+export type MessageHeaders = { text: string; truncated: boolean }
 
 export type NotificationOpen = { accountId: string; emailId: string | null; outboxId?: string | null; calendar?: boolean }
 

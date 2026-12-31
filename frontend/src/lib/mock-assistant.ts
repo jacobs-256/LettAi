@@ -3,6 +3,7 @@ import type {
   AssistantEvent,
   AssistantEventKind,
   CachedEmailSummary,
+  CachedHeaderAnalysis,
   Draft,
   OutboxItem,
   RunSnapshot,
@@ -51,6 +52,8 @@ export function createMockAssistant(deps: MockAssistantDeps) {
   let consent: AiConsent | null = null
   /** Summaries kept per email, newest last, like the core's local cache. */
   const summaries = new Map<string, CachedEmailSummary[]>()
+  /** One header explanation per email, replaced when explained again. */
+  const headerAnalyses = new Map<string, CachedHeaderAnalysis>()
   const zh = () => deps.locale() === 'zh-CN'
   const sleep = () => new Promise<void>((resolve) => setTimeout(resolve, deps.stepMs))
 
@@ -296,6 +299,26 @@ export function createMockAssistant(deps: MockAssistantDeps) {
         void say(run, composeText(kind.task)).then(() => finish(run)).catch(() => { emit(run, { type: 'failed', code: 'internal' }); emit(run, { type: 'state', state: 'failed' }) })
         return structuredClone(run.snap)
       }
+      if (kind.type === 'headerAnalysis') {
+        if (!kind.emailId || !deps.email?.(kind.emailId)) throw failure(kind.emailId ? 'notFound' : 'validation', kind.emailId ? null : 'emailId')
+        const cached = kind.fresh ? undefined : headerAnalyses.get(kind.emailId)
+        if (cached) {
+          const run = create(tag, 'running', null)
+          run.snap = { ...run.snap, state: 'completed', text: cached.text, finishedReason: 'stop', completedAt: cached.createdAt, toolsAvailable: false }
+          return structuredClone(run.snap)
+        }
+        const emailId = kind.emailId
+        const run = create(tag, 'running', null)
+        const text = zh()
+          ? '这封邮件送到了你的邮箱。邮件头里能看到的投递和认证信息会写在这里。'
+          : 'This message was delivered to your mailbox. What the headers show about the path and authentication is described here.'
+        void say(run, text).then(() => {
+          if (!alive(run)) return
+          headerAnalyses.set(emailId, { text, createdAt: new Date().toISOString() })
+          finish(run)
+        }).catch(() => { emit(run, { type: 'failed', code: 'internal' }); emit(run, { type: 'state', state: 'failed' }) })
+        return structuredClone(run.snap)
+      }
       if (kind.type === 'emailSummary') {
         const defaults = deps.summaryDefaults?.() ?? { style: 'brief' as const, language: zh() ? 'zh-Hans' : 'en' }
         const style = kind.style ?? defaults.style
@@ -334,9 +357,15 @@ export function createMockAssistant(deps: MockAssistantDeps) {
       const kept = summaries.get(emailId)
       return kept?.length ? structuredClone(kept[kept.length - 1]) : null
     },
+    async headerAnalysis(emailId: string): Promise<CachedHeaderAnalysis | null> {
+      if (!deps.email?.(emailId)) throw failure('notFound')
+      const kept = headerAnalyses.get(emailId)
+      return kept ? structuredClone(kept) : null
+    },
     async clearEmailSummaries(): Promise<number> {
-      const count = [...summaries.values()].reduce((sum, items) => sum + items.length, 0)
+      const count = [...summaries.values()].reduce((sum, items) => sum + items.length, 0) + headerAnalyses.size
       summaries.clear()
+      headerAnalyses.clear()
       return count
     },
     async grantConsent() { consent = deps.binding?.() ?? MOCK_CONSENT; return structuredClone(consent) },

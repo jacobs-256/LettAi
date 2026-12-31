@@ -18,15 +18,15 @@ import { IconButton } from '@/components/icon-button'
 import { Delayed } from '@/components/ui/delayed'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
-import type { Account, Folder, MailRule, SaveMailRuleRequest } from '@/generated/accounts'
+import type { MailRule, SaveMailRuleRequest } from '@/generated/accounts'
+import { loadMailTree } from '@/features/mail/mail-tree'
 import { t } from '@/i18n'
 import type { LettaiClient } from '@/lib/lettai-client'
+import { mailKeys } from '@/lib/query-client'
 import { SettingsGroup, SettingsLoadError, SettingsPage } from './settings-layout'
 import { RuleDialog } from './rule-dialog'
 
 const rulesKey = ['settings', 'mail-rules'] as const
-
-type LoadedRules = { rules: MailRule[]; accounts: Account[]; folders: Folder[] }
 
 const fieldLabels = {
   from: 'rulesFieldFrom',
@@ -59,28 +59,31 @@ const actionLabels = {
 export function RulesPane({ client }: { client: LettaiClient }) {
   useTranslation('settings')
   const queryClient = useQueryClient()
-  const loaded = useQuery({
-    queryKey: rulesKey,
-    queryFn: async (): Promise<LoadedRules> => {
-      const [rules, accounts] = await Promise.all([client.listMailRules(), client.listAccounts()])
-      const folders = (await Promise.all(accounts.map((account) => client.listFolders(account.id)))).flat()
-      return { rules, accounts, folders }
-    },
-  })
+  const loaded = useQuery({ queryKey: rulesKey, queryFn: () => client.listMailRules() })
+  // The same folder list as the sidebar. A private copy would stay frozen
+  // (queries never expire on their own), so a folder created after this page
+  // was opened would be missing from Move and Copy.
+  const tree = useQuery({ queryKey: mailKeys.tree(), queryFn: () => loadMailTree(client) })
   const [editing, setEditing] = useState<MailRule | null | undefined>(undefined)
   const [removing, setRemoving] = useState<MailRule | null>(null)
   const [applying, setApplying] = useState<MailRule | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const setRules = (next: MailRule[] | ((current: MailRule[]) => MailRule[])) => {
-    queryClient.setQueryData<LoadedRules>(rulesKey, (current) => (
-      current ? { ...current, rules: typeof next === 'function' ? next(current.rules) : next } : current
+    queryClient.setQueryData<MailRule[]>(rulesKey, (current) => (
+      current ? (typeof next === 'function' ? next(current) : next) : current
     ))
   }
 
-  if (!loaded.data) {
-    if (loaded.isError) {
-      return <SettingsLoadError message={t('settings:rulesReadFailed')} error={loaded.error} onRetry={() => void loaded.refetch()} />
+  if (!loaded.data || !tree.data) {
+    if (loaded.isError || tree.isError) {
+      return (
+        <SettingsLoadError
+          message={t('settings:rulesReadFailed')}
+          error={loaded.error ?? tree.error}
+          onRetry={() => { void loaded.refetch(); void tree.refetch() }}
+        />
+      )
     }
     return (
       <Delayed>
@@ -89,7 +92,8 @@ export function RulesPane({ client }: { client: LettaiClient }) {
     )
   }
 
-  const { rules, accounts, folders } = loaded.data
+  const rules = loaded.data
+  const { accounts, folders } = tree.data
   const folderNames = new Map(folders.map((folder) => [folder.id, folder.name]))
 
   const conditionSummary = (rule: MailRule) => rule.conditions.map((condition) => (

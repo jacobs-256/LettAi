@@ -47,6 +47,7 @@ pub(crate) mod messages;
 mod migrations;
 pub(crate) use migrations::with_durable_synchronous_mut;
 pub(crate) mod auto_tags;
+pub(crate) mod header_analyses;
 pub(crate) mod moves;
 pub(crate) mod openpgp;
 pub(crate) mod outbox;

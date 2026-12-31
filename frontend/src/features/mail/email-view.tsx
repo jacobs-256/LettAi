@@ -330,6 +330,7 @@ export function EmailView({
             aiSummary={aiSummary}
             actionItems={externalActionItems !== undefined ? (externalActionItems ?? undefined) : (actionItems ?? undefined)}
             lightPreview={lightPreview}
+            client={client}
             onRefetchBody={
               onRefetchBody && displaySummary && !displaySummary.localOnly &&
               (!accounts || canRefetchEmailBody(displaySummary, accounts, folders ?? []))

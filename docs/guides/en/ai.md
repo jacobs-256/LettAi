@@ -25,7 +25,7 @@ Connect a local model service such as **Ollama** or **LM Studio**. No key is req
 
 With the assistant turned on, you can chat with it to find, organize or draft replies:
 
-- **Where to open it**: type directly in the box at the bottom of **Now**, or click the assistant button at the bottom right of any mail page (`Cmd/Ctrl + J`) to open the side panel. An open email has its own conversation; switching emails or opening Now never mixes them.
+- **Where to open it**: type directly in the box at the bottom of **Now**, or click the assistant button at the bottom right of any mail page (`Cmd/Ctrl + J`) to open the side panel. An open email has its own conversation; switching emails or opening Now never mixes them. In **Conversation** view, the question includes every message of that thread already on this computer (not only the one you have selected), and the chat stays with the thread while you move between its messages.
 - **Quick suggested questions**: hover over the bottom-right assistant button to see three suggested questions tailored to what is on screen (your list, open email, selection or draft). Click one to ask right away — suggestions are built locally and send nothing until you click.
 - **What you can ask**: try "Which emails need a reply today?", "Turn these meeting emails into a to-do list", or "Draft a polite decline to Alex". Emails and drafts the assistant mentions appear as cards you can click to open.
 - **Edit and retry**: hover over any chat message to copy it, edit your own message in place, regenerate the last reply, or continue a reply that was stopped.

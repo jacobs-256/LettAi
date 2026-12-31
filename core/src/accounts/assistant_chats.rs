@@ -58,4 +58,25 @@ impl AccountService {
     pub(crate) fn summary_delete_all(&mut self) -> Result<u64, AppError> {
         self.storage.summary_delete_all()
     }
+
+    pub(crate) fn header_analysis_put(
+        &mut self,
+        message_id: &str,
+        source_sha256: &str,
+        prompt_version: u32,
+        text: &str,
+    ) -> Result<String, AppError> {
+        self.storage
+            .header_analysis_put(message_id, source_sha256, prompt_version, text)
+    }
+
+    pub(crate) fn header_analysis_get(
+        &self,
+        message_id: &str,
+        source_sha256: &str,
+        prompt_version: u32,
+    ) -> Result<Option<crate::storage::header_analyses::StoredHeaderAnalysis>, AppError> {
+        self.storage
+            .header_analysis_get(message_id, source_sha256, prompt_version)
+    }
 }

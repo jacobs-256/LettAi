@@ -263,6 +263,7 @@ export function MailReaderPane({
               actionItems={actionItems ?? undefined}
               threadControls={isThreadView || holdThreadChrome ? (threadControls ?? undefined) : undefined}
               lightPreview={lightPreview}
+              client={client}
               onRefetchBody={canRefetchActive ? activeBody.onRefetch : undefined}
               refetchingBody={activeBody.refetching}
               pinnedRight={pinnedRight}

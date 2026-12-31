@@ -568,6 +568,12 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         required_tables: &["calendar_events"],
         sql: include_str!("migrations/0086_calendar_reminders.sql"),
     },
+    Migration {
+        version: 87,
+        description: "cached message header explanations",
+        required_tables: &["message_header_analyses"],
+        sql: include_str!("migrations/0087_message_header_analyses.sql"),
+    },
 ];
 
 pub(crate) fn checksum(sql: &str) -> String {
@@ -1997,6 +2003,62 @@ mod tests {
         assert_eq!(
             db.query_row("SELECT count(*) FROM message_summaries", [], |row| row
                 .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn message_header_analyses_follow_the_message_when_it_is_deleted_or_cleaned_up() {
+        let (_directory, mut db) = open_db();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        apply(&mut db, &manifest_up_to(34)).unwrap();
+        db.execute_batch(
+            "INSERT INTO accounts(id, revision, display_name, email_address, mailbox_source_id, created_at, updated_at)
+             VALUES ('a', 1, 'Work', 'work@example.invalid', 'source', 't', 't');
+             INSERT INTO folders(id, account_id, mailbox_source_id, remote_name, name, role, selectable,
+               attributes, unread_count, total_count, synced_at)
+             VALUES ('f', 'a', 'source', 'INBOX', 'Inbox', 'inbox', 1, '[]', 0, 2, 't');
+             INSERT INTO messages(id, account_id, mailbox_source_id, folder_id, uid_validity, uid,
+               message_id_header, subject, from_address, to_addresses, cc_addresses, reply_to_addresses,
+               received_at, is_read, is_flagged, flags, has_attachment, remote_state, updated_at)
+             VALUES ('m', 'a', 'source', 'f', 7, 42, 'x@example.invalid', 'Hi', 'a@example.invalid',
+               '[]', '[]', '[]', 't', 1, 1, '[]', 0, 'present', 't'),
+               ('n', 'a', 'source', 'f', 7, 43, 'y@example.invalid', 'Yo', 'b@example.invalid',
+               '[]', '[]', '[]', 't', 1, 0, '[]', 0, 'present', 't');",
+        )
+        .unwrap();
+        apply(&mut db, MIGRATIONS).unwrap();
+        let insert = |message: &str| {
+            db.execute(
+                "INSERT INTO message_header_analyses(message_id, source_sha256, prompt_version, text, created_at)
+                 VALUES (?1, 'h', 1, 'Path.', 't')",
+                [message],
+            )
+        };
+        insert("m").unwrap();
+        insert("n").unwrap();
+        assert!(insert("missing").is_err());
+        db.execute(
+            "UPDATE messages SET remote_state = 'deleted' WHERE id = 'n'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            db.query_row(
+                "SELECT count(*) FROM message_header_analyses WHERE message_id = 'n'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0
+        );
+        db.execute("DELETE FROM messages WHERE id = 'm'", [])
+            .unwrap();
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM message_header_analyses", [], |row| {
+                row.get::<_, i64>(0)
+            },)
                 .unwrap(),
             0
         );

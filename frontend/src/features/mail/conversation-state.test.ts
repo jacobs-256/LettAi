@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EmailSummary } from '@/generated/accounts'
-import { displayOrder, initialScrollTarget, neighborAfterRemoval } from './conversation-state'
+import { displayOrder, initialScrollTarget, neighborAfterRemoval, threadContextIds } from './conversation-state'
 
 function email(id: string, overrides: Partial<EmailSummary> = {}): EmailSummary {
   return {
@@ -77,5 +77,24 @@ describe('neighborAfterRemoval', () => {
 
   it('has no neighbor when the removed message is unknown and nothing else survived', () => {
     expect(neighborAfterRemoval(messages, 'gone', () => true, 'oldestFirst')).toBeNull()
+  })
+})
+
+describe('threadContextIds', () => {
+  const ids = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `e${index}` }))
+
+  it('keeps a short thread in order and drops a repeated id', () => {
+    expect(threadContextIds([{ id: 'a' }, { id: 'a' }, { id: 'b' }], 'b')).toEqual(['a', 'b'])
+  })
+
+  it('keeps the focused message and the history just before it when the thread is long', () => {
+    const kept = threadContextIds(ids(30), 'e25')
+    expect(kept).toHaveLength(20)
+    expect(kept[0]).toBe('e6')
+    expect(kept.at(-1)).toBe('e25')
+    const early = threadContextIds(ids(30), 'e2')
+    expect(early[0]).toBe('e0')
+    expect(early).toContain('e2')
+    expect(early.at(-1)).toBe('e19')
   })
 })

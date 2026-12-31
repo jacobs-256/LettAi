@@ -2079,6 +2079,26 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
       if (!email) throw notFound()
       return readerDetail(email)
     },
+    async getMessageHeaders(emailId) {
+      const email = emails.find((row) => row.summary.id === emailId)
+      if (!email) throw notFound()
+      if (email.summary.bodyState !== 'ready') {
+        throw new LettaiClientError({ code: 'bodyNotCached', message: '', field: null })
+      }
+      const from = email.summary.from
+      const fromLine = from.name ? `${from.name} <${from.address}>` : from.address
+      const to = email.to.map((item) => item.name ? `${item.name} <${item.address}>` : item.address).join(', ')
+      return {
+        text: [
+          `From: ${fromLine}`,
+          `To: ${to}`,
+          `Subject: ${email.summary.subject}`,
+          `Date: ${email.summary.receivedAt}`,
+          `Message-ID: <${email.summary.id}@mock.invalid>`,
+        ].join('\n'),
+        truncated: false,
+      }
+    },
     async getConversation(emailId): Promise<ConversationPage> {
       const email = emails.find((row) => row.summary.id === emailId)
       if (!email) throw notFound()
@@ -3540,6 +3560,7 @@ export function createMockClient(options: MockClientOptions = {}): LettaiClient 
     assistantDeleteConversation: (conversationId) => history.remove(conversationId),
     assistantClearConversations: () => history.clear(),
     assistantEmailSummary: (emailId) => assistant.emailSummary(emailId),
+    assistantHeaderAnalysis: (emailId) => assistant.headerAnalysis(emailId),
     assistantEmailActionItems: async () => null,
     assistantClearEmailSummaries: () => assistant.clearEmailSummaries(),
     periodDigestsList: async () => ({ items: [] }),

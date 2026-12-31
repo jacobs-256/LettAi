@@ -71,8 +71,8 @@ pub use app::{
 pub use app::{DiscoverEwsSettings, EwsDiscoveryStatus, EwsSettingsDiscovery};
 pub use assistant::{
     Assistant, AssistantEvent, AssistantEventKind, AssistantPurpose, CachedEmailActionItems,
-    CachedEmailSummary, ChatContext, ComposeAssistState, ComposeTask, ConfirmAction,
-    ConfirmAttachment, ConfirmDraftChange, ConfirmWarning, ConfirmationDetails,
+    CachedEmailSummary, CachedHeaderAnalysis, ChatContext, ComposeAssistState, ComposeTask,
+    ConfirmAction, ConfirmAttachment, ConfirmDraftChange, ConfirmWarning, ConfirmationDetails,
     ConfirmationRequest, FinishedReason, FlagRestore, Occasion, OrganizeChange,
     PendingConfirmation, PeriodDigest, PeriodDigestList, PeriodDigestMail, PeriodDigestSection,
     RewriteStyle, RunKind, RunKindTag, RunReasoning, RunSnapshot, RunState, StartRun, TagRestore,

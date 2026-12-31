@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { TranslationComparisonStyle } from '@/generated/accounts'
 import { bodyAutoSizeEnabled } from '@/lib/host'
+import { cn } from '@/lib/utils'
 import { FALLBACK_AUTO_HEIGHT, registerBodyHeightListener } from './body-height'
+import { MailBodyShield } from './mail-body-shield'
 
 // Synthetic browser-only preview. This module is eliminated from production
 // and is never a fallback for desktop mail or protocol failures.
@@ -66,15 +68,21 @@ export default function DevelopmentBody({ translated = false, bilingualStyle, au
 
   return <div className={autoHeight ? 'flex flex-col gap-2' : 'flex min-h-0 flex-1 flex-col gap-2'}>
     <p className="text-xs text-muted-foreground">开发预览 · 合成 HTML 样本{translated ? '（译文）' : ''}</p>
-    <iframe
-      ref={iframeRef}
-      title={translated ? '开发预览 HTML 正文（译文）' : '开发预览 HTML 正文'}
-      sandbox={effectiveAutoHeight ? 'allow-scripts' : ''}
-      referrerPolicy="no-referrer"
-      scrolling={effectiveAutoHeight ? 'no' : undefined}
-      style={effectiveAutoHeight ? { height: `${height}px` } : undefined}
-      className={effectiveAutoHeight ? 'block w-full border-0 bg-white' : autoHeight ? 'block h-[min(65vh,520px)] w-full border-0 bg-white' : 'min-h-0 w-full flex-1 border-0 bg-white'}
-      srcDoc={sampleDocument(translated, effectiveAutoHeight, bilingualStyle)}
-    />
+    <div
+      data-mail-body-frame=""
+      className={cn('relative', effectiveAutoHeight ? 'w-full' : autoHeight ? 'h-[min(65vh,520px)] w-full' : 'min-h-0 w-full flex-1')}
+    >
+      <iframe
+        ref={iframeRef}
+        title={translated ? '开发预览 HTML 正文（译文）' : '开发预览 HTML 正文'}
+        sandbox={effectiveAutoHeight ? 'allow-scripts' : ''}
+        referrerPolicy="no-referrer"
+        scrolling={effectiveAutoHeight ? 'no' : undefined}
+        style={effectiveAutoHeight ? { height: `${height}px` } : undefined}
+        className={effectiveAutoHeight ? 'block w-full border-0 bg-white' : 'size-full border-0 bg-white'}
+        srcDoc={sampleDocument(translated, effectiveAutoHeight, bilingualStyle)}
+      />
+      <MailBodyShield />
+    </div>
   </div>
 }

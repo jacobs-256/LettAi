@@ -28,16 +28,31 @@ export type AssistantView = {
   context: ChatContext
   /** A short name for it: a subject, or "3 selected emails". */
   label: string
+  /**
+   * The email the chat stays with, when that is not the context's own id.
+   * A thread uses the message it was opened from, so selecting another card
+   * does not swap the conversation.
+   */
+  scopeEmailId?: string
+}
+
+/** The open email a chat belongs to, if this view has one. */
+function assistantEmailScope(view: AssistantView | null): string | null {
+  if (!view) return null
+  if (view.scopeEmailId) return view.scopeEmailId
+  if (view.context.type === 'email' || view.context.type === 'conversation') return view.context.emailId
+  return null
 }
 
 /** Same view, same key: a dismissed view stays dismissed until the screen shows something else. */
 const viewKey = (view: AssistantView | null) => (view ? JSON.stringify(view.context) : '')
 
-const VIEW_ICON = { email: Mail01Icon, emails: CheckListIcon, draft: MailEdit01Icon } as const
+const VIEW_ICON = { email: Mail01Icon, conversation: Mail01Icon, emails: CheckListIcon, draft: MailEdit01Icon } as const
 
 function placeholder(view: AssistantView | null) {
   switch (view?.context.type) {
     case 'email': return t('ai:island.placeholderEmail')
+    case 'conversation': return t('ai:island.placeholderConversation')
     case 'emails': return t('ai:island.placeholderEmails')
     case 'draft': return t('ai:island.placeholderDraft')
     default: return t('ai:chat.placeholder')
@@ -50,6 +65,8 @@ function capsulePlaceholders(view: AssistantView | null): string[] {
   switch (view?.context.type) {
     case 'email':
       return [base, t('ai:island.capsuleHints.email.keyPoints'), t('ai:island.capsuleHints.email.todo'), t('ai:island.capsuleHints.email.reply')]
+    case 'conversation':
+      return [base, t('ai:island.capsuleHints.conversation.story'), t('ai:island.capsuleHints.conversation.positions'), t('ai:island.capsuleHints.conversation.reply')]
     case 'emails':
       return [base, t('ai:island.capsuleHints.emails.summarize'), t('ai:island.capsuleHints.emails.needReply'), t('ai:island.capsuleHints.emails.todos')]
     case 'draft':
@@ -339,7 +356,7 @@ function AssistantIslandView({ client, chat, service, view, width, overlay, onWi
   const activeView = view && key !== dismissed ? view : null
   // One thread per open email, applied before paint so the island never flashes another mail's
   // conversation. Closing the island (or leaving the email) puts the shared thread back.
-  const emailScope = view?.context.type === 'email' ? view.context.emailId : null
+  const emailScope = assistantEmailScope(view)
   const adoptScope = chat.adoptScope
   useLayoutEffect(() => {
     adoptScope(emailScope)

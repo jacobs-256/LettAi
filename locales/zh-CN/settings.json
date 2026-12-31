@@ -873,7 +873,7 @@
   "assistantSummarySendersDescription": "来自这些地址的邮件打开后总会生成摘要。在阅读区的摘要面板里添加。",
   "assistantSummarySenderRemove": "移除 {{address}}",
   "assistantSummaryCache": "邮件摘要",
-  "assistantSummaryCacheDescription": "生成的摘要保存在这台电脑上，再次打开同一封邮件时直接显示。",
+  "assistantSummaryCacheDescription": "生成的摘要和邮件头说明保存在这台电脑上，再次打开时直接显示。删除或清理邮件时一并去掉。",
   "assistantSummaryCacheClear": "清除摘要",
   "assistantSummaryCacheCleared_other": "已清除 {{count}} 条摘要",
   "nowAmbientGroup": "背景",

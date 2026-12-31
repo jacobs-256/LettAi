@@ -407,6 +407,7 @@ fn main() {
         Occasion,
         RunKindTag,
         CachedEmailSummary,
+        CachedHeaderAnalysis,
         PeriodDigestMail,
         PeriodDigestSection,
         PeriodDigest,

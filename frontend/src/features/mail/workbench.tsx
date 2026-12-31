@@ -22,7 +22,7 @@ import { CommandPalette } from './command-palette'
 import { MailSearch } from './mail-search'
 import { localDateFromKey, resolveDateSearch, type MailSearchQuery } from './date-search'
 import { useLocalDate } from './use-local-date'
-import { neighborAfterRemoval, type SavedThreadUiState, type ThreadMode } from './conversation-state'
+import { neighborAfterRemoval, threadContextIds, type SavedThreadUiState, type ThreadMode } from './conversation-state'
 import { useBodyDownloadQueue } from './body-download-queue'
 import { RemoveLocalCopyDialog } from './email-view'
 import { MailReaderPane } from './mail-reader-pane'
@@ -2217,7 +2217,27 @@ export function Workbench({ client }: { client: LettaiClient }) {
 
   // What the next message to the assistant is about: the draft being written, the emails picked in
   // the list, the draft previewed, or the email open in the reader (ai-chat-ui.md 5.1).
+  // In conversation mode the whole local thread goes along, oldest first, while the chat stays
+  // with the message the thread was opened from.
   const draftSubject = (id: string) => drafts.data?.find((draft) => draft.id === id)?.subject.trim() || t('mail:noSubject')
+  const openSubject = () => {
+    const loaded = body.email?.summary.id === opened?.id ? body.email?.summary.subject : openedFallbackSummary?.subject
+    return loaded?.trim() || t('mail:noSubject')
+  }
+  const threadAssistant = (emailId: string): AssistantView => {
+    const ids = threadMode === 'thread' && threaded && threadPage ? threadContextIds(threadPage.messages, emailId) : []
+    if (ids.length < 2 || !threadPage) return { context: { type: 'email', emailId }, label: openSubject() }
+    return {
+      context: {
+        type: 'conversation',
+        emailId,
+        emailIds: ids,
+        ...(threadPage.possiblyIncomplete ? { possiblyIncomplete: true } : {}),
+      },
+      label: t('ai:island.conversation', { subject: openSubject(), count: ids.length }),
+      scopeEmailId: threadSession?.anchorId ?? emailId,
+    }
+  }
   const assistantView: AssistantView | null = inlineShown && inline.current
     ? { context: { type: 'draft', draftId: inline.current.draftId }, label: draftSubject(inline.current.draftId) }
     : selecting && selection.items.length > 0
@@ -2225,13 +2245,13 @@ export function Workbench({ client }: { client: LettaiClient }) {
       : activeMailbox.kind === 'drafts'
         ? selectedDraft ? { context: { type: 'draft', draftId: selectedDraft }, label: draftSubject(selectedDraft) } : null
         : mailView && opened && !readerHidden
-          ? { context: { type: 'email', emailId: opened.id }, label: body.email?.summary.subject.trim() || t('mail:noSubject') }
+          ? threadAssistant(opened.id)
           : null
   // The inline composer has its own AI button and the capsule would cover its attachments, so it steps aside.
   const capsuleShown = assistant.usable && !nowPage && !assistantShown && layoutReady && !inlineShown
   // What the capsule's suggestions may name: the sender of the open email, else of the newest unread one listed.
   const capsuleFacts = {
-    sender: assistantView?.context.type === 'email'
+    sender: assistantView?.context.type === 'email' || assistantView?.context.type === 'conversation'
       ? (body.email ? body.email.summary.from.name || body.email.summary.from.address : null)
       : (() => { const unread = emails.find((email) => !email.isRead); return unread ? unread.from.name || unread.from.address : null })(),
     count: selection.items.length,

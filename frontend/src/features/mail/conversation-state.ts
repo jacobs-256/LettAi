@@ -14,6 +14,30 @@ export const DEFAULT_UNREAD_EXPAND_LIMIT = 5
 /** Minimum contiguous hidden collapsed rows before folding them into a single pill. */
 const MIN_FOLDED_RUN = 3
 
+/** How many messages of a thread one assistant message may name. Matches `MAX_CONTEXT_EMAILS`. */
+export const THREAD_CONTEXT_LIMIT = 20
+
+/**
+ * Ids to send with the next assistant message while the reader shows a thread.
+ * Oldest first. The focused message is always kept. A longer thread keeps the
+ * messages just before it, then any that follow, so the recent history stays.
+ */
+export function threadContextIds(messages: { id: string }[], focusedId: string, limit = THREAD_CONTEXT_LIMIT): string[] {
+  const ordered: string[] = []
+  const seen = new Set<string>()
+  for (const message of messages) {
+    if (!message.id || seen.has(message.id)) continue
+    seen.add(message.id)
+    ordered.push(message.id)
+  }
+  if (focusedId && !seen.has(focusedId)) ordered.push(focusedId)
+  if (ordered.length <= limit) return ordered
+  const index = Math.max(0, ordered.indexOf(focusedId))
+  let start = Math.max(0, index - (limit - 1))
+  if (start + limit > ordered.length) start = Math.max(0, ordered.length - limit)
+  return ordered.slice(start, start + limit)
+}
+
 /** Ephemeral UI state preserved across multi-select entry/exit for one conversation session. */
 export type SavedThreadUiState = {
   expandedIds: string[]

@@ -1709,6 +1709,12 @@ impl LettaiCore {
         Ok(read.finish())
     }
 
+    /// The cached message's original header block. Read-only and offline: an
+    /// uncached body is `BodyNotCached`, and the text is not written to logs.
+    pub fn message_headers(&self, email_id: &str) -> Result<crate::mail::MessageHeaders, AppError> {
+        self.read_accounts()?.message_headers(email_id)
+    }
+
     /// The locally known messages of the email's conversation, oldest first.
     pub fn mail_conversation(&self, email_id: &str) -> Result<ConversationPage, AppError> {
         self.read_accounts()?.mail_conversation(email_id)

@@ -78,6 +78,7 @@ desktop_rpc_commands!(
     mail_storage_usage,
     emails_get,
     emails_get_conversation,
+    emails_get_headers,
     emails_fetch_body,
     emails_request_previews,
     emails_set_flag,

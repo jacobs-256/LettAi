@@ -80,7 +80,9 @@ describe('isolated body, inline links and image policy', () => {
     await frame()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(client.prepareBody).toHaveBeenCalledTimes(2)
-    expect(screen.getByTitle('邮件 HTML 正文')).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=token-1')
+    const iframe = screen.getByTitle('邮件 HTML 正文')
+    expect(iframe).toHaveAttribute('src', 'lettai-body://localhost/document/one?token=token-1')
+    expect(iframe.parentElement).toHaveAttribute('data-mail-body-frame')
   })
 
   it('cancels a scheduled prepareBody auto-retry when unmounted before the delay elapses', async () => {

@@ -11,6 +11,7 @@ pub mod calendar;
 pub mod category;
 pub(crate) mod compatibility;
 pub mod filename;
+pub mod headers;
 pub(crate) mod mbox;
 pub mod preview;
 pub mod render;
@@ -26,6 +27,7 @@ pub use body_source::{
 pub use category::{
     ArchiveInboxCategoryRequest, CategoryGroup, CategoryUnreadCounts, MailCategory,
 };
+pub use headers::MessageHeaders;
 pub use rules::{
     MailRule, MailRuleRun, RuleAction, RuleCondition, RuleField, RuleMailbox, RuleMatch,
     RuleOperator, SaveMailRuleRequest,

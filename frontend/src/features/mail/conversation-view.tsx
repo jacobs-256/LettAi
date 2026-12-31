@@ -13,6 +13,7 @@ import {
   MailReplyAll01Icon,
   MoreHorizontalIcon,
   RefreshIcon,
+  SourceCodeIcon,
   StarIcon,
 } from '@hugeicons/core-free-icons'
 import type { MoveMenu } from './email-menu-actions'
@@ -74,6 +75,7 @@ import { BlockedBannerSlot } from './blocked-sender-banner'
 import { isSenderBlockedSafe } from './use-sender-rules'
 import { displayName, formatListTime, formatScheduledTime, threadSubject } from './format'
 import { ImageDetailsSlot } from './image-status'
+import { MessageHeadersDialog } from './message-headers-dialog'
 import { ReaderToolbar, type ReaderToolbarThreadControls } from './reader-toolbar'
 import { SnoozePopover } from './snooze-picker'
 import { SenderAvatar } from './sender-avatar'
@@ -621,6 +623,7 @@ export function ConversationView({
           actionItems={actionItems ?? undefined}
           threadControls={threadControls}
           lightPreview={lightPreview}
+          client={client}
           onRefetchBody={
             activeBody.onRefetch && activeSummary && !activeSummary.localOnly &&
             (!accounts || canRefetchEmailBody(activeSummary, accounts, folders))
@@ -939,6 +942,7 @@ function ExpandedCard({
   const report = reportFailureTo(client)
   const articleRef = useRef<HTMLElement | null>(null)
   const [imageDetailsSlot, setImageDetailsSlot] = useState<HTMLSpanElement | null>(null)
+  const [headersOpen, setHeadersOpen] = useState(false)
   const [bodyMounted, setBodyMounted] = useState(() => isActive || typeof IntersectionObserver !== 'function')
   const [inViewport, setInViewport] = useState(() => isActive || typeof IntersectionObserver !== 'function')
   const initialCachedHeight = getCachedBodyHeight(client, bodyHeightCacheKey(message.id))
@@ -1165,6 +1169,11 @@ function ExpandedCard({
                   </>
                 )}
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setHeadersOpen(true)}>
+                  <HugeiconsIcon icon={SourceCodeIcon} />
+                  {t('mail:viewHeaders')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 {localOnly ? (
                   onRequestRemoveLocal && (
                     <DropdownMenuItem variant="destructive" onClick={onRequestRemoveLocal}>
@@ -1185,6 +1194,13 @@ function ExpandedCard({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <MessageHeadersDialog
+              client={client}
+              emailId={summary.id}
+              accountId={summary.accountId}
+              open={headersOpen}
+              onOpenChange={setHeadersOpen}
+            />
           </>
         )}
       />

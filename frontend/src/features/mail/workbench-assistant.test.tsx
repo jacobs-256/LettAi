@@ -116,6 +116,26 @@ describe('the assistant beside the mail', () => {
     expect((await client.getSettings()).settings.layout.readingMode).toBe('split')
   })
 
+  it('sends every message of the open thread, not only the selected one', async () => {
+    const client = await withAssistant()
+    const start = vi.spyOn(client, 'assistantStart')
+    render(withTitleBar(<Workbench client={client} />))
+    const [row] = await screen.findAllByRole('button', { name: /十二月团建地点/ })
+    await userEvent.click(row!)
+    await screen.findByRole('tab', { name: '对话' })
+    await userEvent.click(await capsule())
+    const aside = await island()
+    expect(within(aside).getByText(/· \d+ 封/)).toBeInTheDocument()
+    await userEvent.type(within(aside).getByRole('textbox'), '这段怎么了{Enter}')
+    await waitFor(() => expect(start).toHaveBeenCalled())
+    const kind = start.mock.calls.at(-1)![0].kind
+    expect(kind).toMatchObject({ type: 'chat', message: '这段怎么了', context: { type: 'conversation' } })
+    if (kind.type !== 'chat' || kind.context?.type !== 'conversation') throw new Error('expected a conversation')
+    expect(kind.context.emailIds.length).toBeGreaterThan(1)
+    expect(kind.context.emailIds).toContain(kind.context.emailId)
+    expect(kind.scopeEmailId).toBeTruthy()
+  }, 15000)
+
   it('sends what is on screen with the message, unless that is dropped', async () => {
     const client = await withAssistant()
     const start = vi.spyOn(client, 'assistantStart')

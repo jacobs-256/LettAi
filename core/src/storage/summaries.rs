@@ -138,7 +138,8 @@ impl Storage {
         let removed_actions = self
             .db
             .execute("DELETE FROM message_action_extractions", [])?;
-        Ok((removed + removed_actions) as u64)
+        let removed_headers = self.db.execute("DELETE FROM message_header_analyses", [])?;
+        Ok((removed + removed_actions + removed_headers) as u64)
     }
 }
 

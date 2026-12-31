@@ -2770,9 +2770,18 @@ scopeEmailId?: string, } | { "type": "emailSummary", emailId: string, style?: Su
  * Skip the cached summary and ask the model again; the new one
  * replaces it.
  */
+fresh?: boolean, } | { "type": "headerAnalysis", emailId: string,
+/**
+ * Skip the saved explanation and ask the model again; the new one
+ * replaces it.
+ */
 fresh?: boolean, } | { "type": "composeAssist", draftId: string, task: ComposeTask, } | { "type": "extractActionItems", emailId: string, timeZone?: string, fresh?: boolean, };
 
-export type ChatContext = { "type": "email", emailId: string, } | { "type": "emails", emailIds: Array<string>, } | { "type": "draft", draftId: string, };
+export type ChatContext = { "type": "email", emailId: string, } | { "type": "conversation", emailId: string, emailIds: Array<string>,
+/**
+ * The local copy may be missing older messages.
+ */
+possiblyIncomplete?: boolean, } | { "type": "emails", emailIds: Array<string>, } | { "type": "draft", draftId: string, };
 
 export type ComposeTask = { "type": "draft", instruction: string, language?: string, } | { "type": "rewrite", text: string, style: RewriteStyle, } | { "type": "proofread", text: string, };
 
@@ -2794,13 +2803,23 @@ service: string, };
 
 export type Occasion = "newYear" | "springFestival" | "lantern" | "dragonBoat" | "qixi" | "midAutumn" | "xiaohan" | "dahan" | "lichun" | "yushui" | "jingzhe" | "chunfen" | "qingming" | "guyu" | "lixia" | "xiaoman" | "mangzhong" | "xiazhi" | "xiaoshu" | "dashu" | "liqiu" | "chushu" | "bailu" | "qiufen" | "hanlu" | "shuangjiang" | "lidong" | "xiaoxue" | "daxue" | "dongzhi";
 
-export type RunKindTag = "nowSummary" | "chat" | "emailSummary" | "composeAssist" | "extractActionItems";
+export type RunKindTag = "nowSummary" | "chat" | "emailSummary" | "headerAnalysis" | "composeAssist" | "extractActionItems";
 
 export type CachedEmailSummary = { style: SummaryStyle,
 /**
  * A translation target code, or `original` for the email's own language.
  */
 language: string,
+/**
+ * Untrusted model output; shown as Markdown without raw HTML.
+ */
+text: string,
+/**
+ * RFC 3339 UTC with milliseconds.
+ */
+createdAt: string, };
+
+export type CachedHeaderAnalysis = {
 /**
  * Untrusted model output; shown as Markdown without raw HTML.
  */

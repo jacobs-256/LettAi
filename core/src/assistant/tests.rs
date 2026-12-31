@@ -2041,6 +2041,170 @@ async fn an_email_summary_follows_the_saved_style_and_language_by_default() {
 }
 
 #[tokio::test]
+async fn a_header_explanation_sends_only_the_cached_headers() {
+    let fx = Fx::new().await;
+    let email = fx.emails[0].clone();
+    fx.model(vec![say("From the mail server to you.")]);
+    let started = fx
+        .assistant
+        .start(StartRun {
+            kind: RunKind::HeaderAnalysis {
+                email_id: email.clone(),
+                fresh: None,
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(started.kind, RunKindTag::HeaderAnalysis);
+    let snapshot = fx.finished(&started.run_id).await;
+    assert_eq!(snapshot.state, RunState::Completed);
+    assert_eq!(snapshot.text, "From the mail server to you.");
+    assert!(!snapshot.tools_available);
+    let request = fx.request(0);
+    assert!(request.get("tools").is_none(), "no tools: {request}");
+    let system = request["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("untrusted data") && system.contains("投递路径"));
+    let user = request["messages"][1]["content"].as_str().unwrap();
+    assert!(user.starts_with("<headers>\n") && user.ends_with("\n</headers>"));
+    assert!(user.contains("Content-Type: text/plain"));
+    assert!(!user.contains("hello world"), "{user}");
+    let kept = fx.assistant.header_analysis(&email).await.unwrap().unwrap();
+    assert_eq!(kept.text, "From the mail server to you.");
+    let again = fx
+        .assistant
+        .start(StartRun {
+            kind: RunKind::HeaderAnalysis {
+                email_id: email.clone(),
+                fresh: Some(false),
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(again.state, RunState::Completed);
+    assert_eq!(again.text, kept.text);
+    assert_eq!(fx.requests(), 1, "a saved explanation does not ask again");
+
+    fx.configure(|assistant| assistant.excluded_accounts = vec![fx.account.clone()]);
+    let hidden = fx
+        .assistant
+        .start(StartRun {
+            kind: RunKind::HeaderAnalysis {
+                email_id: email.clone(),
+                fresh: None,
+            },
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(hidden.code, ErrorCode::NotFound);
+    assert_eq!(
+        fx.assistant.header_analysis(&email).await.unwrap_err().code,
+        ErrorCode::NotFound
+    );
+    assert_eq!(fx.requests(), 1);
+}
+
+#[tokio::test]
+async fn a_header_explanation_is_kept_until_the_headers_or_the_message_change() {
+    let fx = Fx::new().await;
+    let email = fx.emails[0].clone();
+    fx.model(vec![say("First look.")]);
+    let started = fx
+        .assistant
+        .start(StartRun {
+            kind: RunKind::HeaderAnalysis {
+                email_id: email.clone(),
+                fresh: None,
+            },
+        })
+        .await
+        .unwrap();
+    fx.finished(&started.run_id).await;
+
+    fx.db
+        .execute(
+            "UPDATE message_header_analyses SET source_sha256 = 'stale' WHERE message_id = ?1",
+            [&email],
+        )
+        .unwrap();
+    fx.model(vec![say("After a new header block.")]);
+    let refreshed = fx
+        .assistant
+        .start(StartRun {
+            kind: RunKind::HeaderAnalysis {
+                email_id: email.clone(),
+                fresh: None,
+            },
+        })
+        .await
+        .unwrap();
+    let snapshot = fx.finished(&refreshed.run_id).await;
+    assert_eq!(snapshot.text, "After a new header block.");
+    assert_eq!(fx.requests(), 2);
+
+    fx.db
+        .execute(
+            "UPDATE message_header_analyses SET prompt_version = 0 WHERE message_id = ?1",
+            [&email],
+        )
+        .unwrap();
+    fx.model(vec![say("After a new prompt.")]);
+    let reprompted = fx
+        .assistant
+        .start(StartRun {
+            kind: RunKind::HeaderAnalysis {
+                email_id: email.clone(),
+                fresh: None,
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        fx.finished(&reprompted.run_id).await.text,
+        "After a new prompt."
+    );
+    assert_eq!(fx.requests(), 3);
+
+    fx.model(vec![vec![oa_text("Cut"), oa_finish("length"), done()]]);
+    let cut = fx
+        .assistant
+        .start(StartRun {
+            kind: RunKind::HeaderAnalysis {
+                email_id: email.clone(),
+                fresh: Some(true),
+            },
+        })
+        .await
+        .unwrap();
+    let cut = fx.finished(&cut.run_id).await;
+    assert_eq!(cut.finished_reason, Some(FinishedReason::Length));
+    assert_eq!(
+        fx.assistant
+            .header_analysis(&email)
+            .await
+            .unwrap()
+            .unwrap()
+            .text,
+        "After a new prompt."
+    );
+
+    fx.db
+        .execute("DELETE FROM messages WHERE id = ?1", [&email])
+        .unwrap();
+    assert_eq!(
+        fx.db
+            .query_row("SELECT count(*) FROM message_header_analyses", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        fx.assistant.header_analysis(&email).await.unwrap_err().code,
+        ErrorCode::NotFound
+    );
+}
+
+#[tokio::test]
 async fn an_email_outside_the_assistant_is_not_summarized_and_nothing_is_sent() {
     let fx = Fx::new().await;
     fx.configure(|a| a.excluded_accounts = vec![fx.account.clone()]);
@@ -4128,6 +4292,53 @@ async fn the_open_email_reaches_the_model_as_untrusted_view_data_and_links_its_a
         .collect::<Result<_, _>>()
         .unwrap();
     assert_eq!(linked, std::slice::from_ref(&fx.account));
+}
+
+#[tokio::test]
+async fn a_conversation_view_includes_every_message_oldest_first() {
+    let fx = Fx::new().await;
+    fx.model(vec![say("The whole thread.")]);
+    let started = fx
+        .assistant
+        .start(chat_about(
+            "what happened in this conversation",
+            crate::ChatContext::Conversation {
+                email_id: fx.emails[1].clone(),
+                email_ids: vec![
+                    fx.emails[0].clone(),
+                    fx.emails[1].clone(),
+                    fx.emails[0].clone(),
+                ],
+                possibly_incomplete: Some(true),
+            },
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        fx.finished(&started.run_id).await.state,
+        RunState::Completed
+    );
+    let system = system_of(&fx.request(0));
+    assert!(
+        system.contains("the conversation open in the reader"),
+        "{system}"
+    );
+    assert!(
+        system.contains("oldest first") && system.contains("Older messages may be missing"),
+        "{system}"
+    );
+    let first = system.find("hello world").expect("the earlier message");
+    let second = system.find("second mail").expect("the later message");
+    assert!(first < second, "{system}");
+    let open = system
+        .find("open: the message selected")
+        .expect("the selected mark");
+    assert!(open > first && open < second, "{system}");
+    assert_eq!(
+        system.matches(&fx.emails[0]).count(),
+        1,
+        "a repeated id is read once"
+    );
 }
 
 #[tokio::test]

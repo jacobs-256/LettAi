@@ -22,6 +22,7 @@ import {
   Moon02Icon,
   MoreHorizontalIcon,
   RefreshIcon,
+  SourceCodeIcon,
   SortByDown02Icon,
   SortByUp02Icon,
   StarIcon,
@@ -32,6 +33,7 @@ import {
   UnfoldMoreIcon,
 } from '@hugeicons/core-free-icons'
 import type { EmailSummary, MailTag, ThreadOrder, UiArea, WeekStartsOn } from '@/generated/accounts'
+import type { LettaiClient } from '@/lib/lettai-client'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -59,6 +61,7 @@ import type { EmailTranslation } from './translation/use-email-translation'
 import { SummaryToolbarButton } from './summary/summary-panel'
 import type { EmailSummaryState } from './summary/use-email-summary'
 import type { EmailActionItemsState } from './action-items/use-email-action-items'
+import { MessageHeadersDialog } from './message-headers-dialog'
 import { SnoozePickerDialog, SnoozePopover } from './snooze-picker'
 import { buildSnoozePresets, snoozePresetLabelKey } from './snooze-presets'
 import { TagPickerDialog, TagPickerPopover } from './tag-picker'
@@ -104,6 +107,8 @@ export type ReaderToolbarProps = {
   }
   /** Re-fetches the remote message body from the server (IMAP / EWS only). */
   onRefetchBody?: () => void
+  /** When set, the overflow menu can show the cached message headers. */
+  client?: LettaiClient
   refetchingBody?: boolean
   /** Pinned right-hand slot rendered immediately before the Close button (e.g., Single / Thread Tabs). */
   pinnedRight?: ReactNode
@@ -199,6 +204,7 @@ export function ReaderToolbar({
   threadControls,
   lightPreview,
   onRefetchBody,
+  client,
   refetchingBody = false,
   pinnedRight,
   report,
@@ -208,6 +214,7 @@ export function ReaderToolbar({
   const [availableWidth, setAvailableWidth] = useState(0)
   const [customSnoozeOpen, setCustomSnoozeOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
+  const [headersOpen, setHeadersOpen] = useState(false)
   const [menuOpenedAt, setMenuOpenedAt] = useState(() => new Date())
 
   const localOnly = summary?.localOnly === true
@@ -258,6 +265,7 @@ export function ReaderToolbar({
   }, [localOnly, onRemoveLocal, canMoveToInbox, canMove, canSave, canExport, hasTagging, hasAiSummary, hasTranslation, hasLightPreview, hasExpandAll, hasThreadOrder])
 
   const hasRefetchBody = Boolean(onRefetchBody && summary && !localOnly)
+  const hasViewHeaders = Boolean(client && summary)
   const minTier = computeMinVisibleTier(availableWidth, tierWidths, hasRefetchBody)
   const showT4 = minTier <= 4
   const showT3 = minTier <= 3
@@ -270,7 +278,7 @@ export function ReaderToolbar({
   const hasCollapsedTier3 = !showT3
   const hasCollapsedTier4 = !showT4
   const hasOverflow = hasCollapsedTier1 || hasCollapsedTier2 || hasCollapsedTier3 || hasCollapsedTier4
-  const hasMoreMenu = hasOverflow || hasRefetchBody
+  const hasMoreMenu = hasOverflow || hasRefetchBody || hasViewHeaders
 
   const snoozePresets = useMemo(() => buildSnoozePresets(menuOpenedAt), [menuOpenedAt])
   const snoozeEnabled = Boolean(summary && onSnooze && !localOnly)
@@ -670,14 +678,22 @@ export function ReaderToolbar({
                 </DropdownMenuGroup>
               )}
 
-              {hasRefetchBody && onRefetchBody && (
+              {(hasViewHeaders || (hasRefetchBody && onRefetchBody)) && (
                 <>
                   {hasOverflow && <DropdownMenuSeparator />}
                   <DropdownMenuGroup>
-                    <DropdownMenuItem disabled={refetchingBody} onClick={onRefetchBody}>
-                      <HugeiconsIcon icon={RefreshIcon} />
-                      <span>{t(refetchingBody ? 'mail:refetchingBody' : 'mail:refetchBody')}</span>
-                    </DropdownMenuItem>
+                    {hasViewHeaders && (
+                      <DropdownMenuItem onClick={() => setHeadersOpen(true)}>
+                        <HugeiconsIcon icon={SourceCodeIcon} />
+                        <span>{t('mail:viewHeaders')}</span>
+                      </DropdownMenuItem>
+                    )}
+                    {hasRefetchBody && onRefetchBody && (
+                      <DropdownMenuItem disabled={refetchingBody} onClick={onRefetchBody}>
+                        <HugeiconsIcon icon={RefreshIcon} />
+                        <span>{t(refetchingBody ? 'mail:refetchingBody' : 'mail:refetchBody')}</span>
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuGroup>
                 </>
               )}
@@ -705,6 +721,15 @@ export function ReaderToolbar({
           onOpenChange={setCustomSnoozeOpen}
           onPick={(date) => onSnooze(summary, date)}
           onUnsnooze={summary.snoozedUntil && onUnsnooze ? () => onUnsnooze(summary) : undefined}
+        />
+      )}
+      {client && summary && (
+        <MessageHeadersDialog
+          client={client}
+          emailId={summary.id}
+          accountId={summary.accountId}
+          open={headersOpen}
+          onOpenChange={setHeadersOpen}
         />
       )}
       {summary && hasTagging && tags && onToggleTag && onCreateAndApplyTag && (

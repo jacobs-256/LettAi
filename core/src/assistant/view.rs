@@ -22,6 +22,10 @@ const OPEN_EMAIL_CHARS_WITH_TOOLS: usize = 4_000;
 const OPEN_EMAIL_CHARS: usize = 8_000;
 /// Body text of each selected email.
 const SELECTED_EMAIL_CHARS: usize = 400;
+/// Body text of one message in an open conversation, before it is shared
+/// across the thread so the whole thing still fits the result cap.
+const THREAD_MESSAGE_CHARS_WITH_TOOLS: usize = 4_000;
+const THREAD_MESSAGE_CHARS: usize = 8_000;
 
 /// The note for the system prompt and what it showed the model.
 pub(super) struct Described {
@@ -44,6 +48,16 @@ pub(super) fn valid(context: &ChatContext) -> bool {
     let id = |id: &str| !id.is_empty() && id.chars().count() <= MAX_ID_CHARS;
     match context {
         ChatContext::Email { email_id } => id(email_id),
+        ChatContext::Conversation {
+            email_id,
+            email_ids,
+            ..
+        } => {
+            id(email_id)
+                && !email_ids.is_empty()
+                && email_ids.len() <= MAX_CONTEXT_EMAILS
+                && email_ids.iter().all(|email_id| id(email_id))
+        }
         ChatContext::Draft { draft_id } => id(draft_id),
         ChatContext::Emails { email_ids } => {
             !email_ids.is_empty()
@@ -111,6 +125,16 @@ fn read(inner: &Inner, run_id: &str, context: &ChatContext, with_tools: bool) ->
                 vec![email(email_id, chars)?],
             )
         }
+        ChatContext::Conversation {
+            email_id,
+            email_ids,
+            ..
+        } => {
+            let ids = conversation_ids(email_id, email_ids);
+            let chars = thread_chars(ids.len(), with_tools);
+            let items: Vec<Value> = ids.iter().filter_map(|id| email(id, chars)).collect();
+            ("the conversation open in the reader", items)
+        }
         ChatContext::Emails { email_ids } => {
             let mut seen = BTreeSet::new();
             let items: Vec<Value> = email_ids
@@ -138,7 +162,21 @@ fn read(inner: &Inner, run_id: &str, context: &ChatContext, with_tools: bool) ->
     }
     let rendered = match context {
         ChatContext::Draft { .. } => serde_json::to_string(&items[0]).unwrap_or_default(),
-        _ => items
+        ChatContext::Conversation { email_id, .. } => items
+            .iter()
+            .map(|item| {
+                let body = super::mail_text::project("mail_read", item)
+                    .unwrap_or_else(|| serde_json::to_string(item).unwrap_or_default());
+                let selected = item.get("id").and_then(Value::as_str) == Some(email_id.as_str());
+                if selected {
+                    format!("open: the message selected in the reader\n{body}")
+                } else {
+                    body
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n"),
+        ChatContext::Email { .. } | ChatContext::Emails { .. } => items
             .iter()
             .map(|item| {
                 super::mail_text::project("mail_read", item)
@@ -169,19 +207,84 @@ fn headers(inner: &Inner, email_id: &str) -> Option<Value> {
     }))
 }
 
+/// Oldest-first ids for a conversation. Duplicates drop. The selected message
+/// stays even when the list is longer than the cap: the window keeps the
+/// messages just before it, then any that follow.
+pub(super) fn conversation_ids(selected: &str, email_ids: &[String]) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut ids = Vec::new();
+    for id in email_ids {
+        if id.is_empty() || !seen.insert(id.as_str()) {
+            continue;
+        }
+        ids.push((*id).clone());
+    }
+    if !selected.is_empty() && seen.insert(selected) {
+        ids.push(selected.to_owned());
+    }
+    if ids.len() <= MAX_CONTEXT_EMAILS {
+        return ids;
+    }
+    let index = ids
+        .iter()
+        .position(|id| id == selected)
+        .unwrap_or(ids.len() - 1);
+    let mut start = index.saturating_sub(MAX_CONTEXT_EMAILS - 1);
+    if start + MAX_CONTEXT_EMAILS > ids.len() {
+        start = ids.len() - MAX_CONTEXT_EMAILS;
+    }
+    ids[start..start + MAX_CONTEXT_EMAILS].to_vec()
+}
+
+/// Per-message body budget. A short thread gets the open-email amount; a long
+/// one shares the result cap so the newest messages are not cut off the end.
+fn thread_chars(count: usize, with_tools: bool) -> usize {
+    let cap = if with_tools {
+        THREAD_MESSAGE_CHARS_WITH_TOOLS
+    } else {
+        THREAD_MESSAGE_CHARS
+    };
+    let count = count.max(1);
+    let share = MAX_RESULT_CHARS / 4 * 3 / count;
+    share.clamp(800, cap)
+}
+
 fn note(what: &str, context: &ChatContext, with_tools: bool, content: &str) -> String {
     let more = match (context, with_tools) {
-        (_, false) => "This is all of it you can see.",
+        (
+            ChatContext::Conversation {
+                possibly_incomplete,
+                ..
+            },
+            tools,
+        ) => {
+            let missing = if possibly_incomplete.unwrap_or(false) {
+                "Older messages may be missing from this device. "
+            } else {
+                ""
+            };
+            let rest = if tools {
+                "Only the start of a long body is shown: mail_read with nextOffset reads on."
+            } else {
+                "This is all of it you can see."
+            };
+            format!(
+                "{missing}The messages are oldest first, and the one they have selected is marked \"open\". {rest}"
+            )
+        }
+        (_, false) => "This is all of it you can see.".to_owned(),
         (ChatContext::Email { .. }, true) => {
             "Only the start of a long body is shown: mail_read with nextOffset reads on, and \
              mail_conversation lists the rest of its thread."
+                .to_owned()
         }
         (ChatContext::Emails { .. }, true) => {
-            "Only the start of each body is shown; mail_read reads more."
+            "Only the start of each body is shown; mail_read reads more.".to_owned()
         }
         (ChatContext::Draft { .. }, true) => {
             "The user may be writing this draft right now. If a tool reports draftOpen, put \
              your suggested text in your reply instead of changing the draft."
+                .to_owned()
         }
     };
     format!(
@@ -215,6 +318,38 @@ mod tests {
         assert!(!valid(&emails(0)));
         assert!(valid(&emails(MAX_CONTEXT_EMAILS)));
         assert!(!valid(&emails(MAX_CONTEXT_EMAILS + 1)));
+        let conversation = |count: usize| ChatContext::Conversation {
+            email_id: "e0".into(),
+            email_ids: (0..count).map(|n| format!("e{n}")).collect(),
+            possibly_incomplete: None,
+        };
+        assert!(valid(&conversation(2)));
+        assert!(!valid(&conversation(0)));
+        assert!(!valid(&conversation(MAX_CONTEXT_EMAILS + 1)));
+        assert!(!valid(&ChatContext::Conversation {
+            email_id: String::new(),
+            email_ids: vec!["e".into()],
+            possibly_incomplete: None,
+        }));
+    }
+
+    #[test]
+    fn a_long_conversation_keeps_the_selected_message_and_the_history_before_it() {
+        let ids: Vec<String> = (0..30).map(|n| format!("e{n}")).collect();
+        let late = conversation_ids("e25", &ids);
+        assert_eq!(late.len(), MAX_CONTEXT_EMAILS);
+        assert_eq!(late.first().map(String::as_str), Some("e6"));
+        assert_eq!(late.last().map(String::as_str), Some("e25"));
+        let early = conversation_ids("e2", &ids);
+        assert_eq!(early.first().map(String::as_str), Some("e0"));
+        assert!(early.iter().any(|id| id == "e2"));
+        let with_selected = conversation_ids("focus", &ids[..2]);
+        assert_eq!(
+            with_selected,
+            vec!["e0".to_owned(), "e1".to_owned(), "focus".to_owned()]
+        );
+        let duped = conversation_ids("e0", &[ids[0].clone(), ids[0].clone(), ids[1].clone()]);
+        assert_eq!(duped, vec![ids[0].clone(), ids[1].clone()]);
     }
 
     #[test]

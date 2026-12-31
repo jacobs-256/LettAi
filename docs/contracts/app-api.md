@@ -34,6 +34,7 @@ type BodyState = "missing" | "fetching" | "ready" | "failed";
 | `listEmails(query)` | `emails_list`，`{ query }` | `LettaiCore::list_emails` → `AccountService::list_emails` | `EmailPage` |
 | `getEmail(emailId)` | `emails_get`，`{ emailId }` | `LettaiCore::get_email` → `AccountService::get_email` | `EmailDetail` |
 | `getConversation(emailId)` | `emails_get_conversation`，`{ emailId }` | `LettaiCore::mail_conversation` → `AccountService::mail_conversation` | `ConversationPage { messages, possiblyIncomplete }`，按接收时间升序；无会话的邮件只返回自身；会话只在同一账号内，按 `References` / `In-Reply-To`（含引用同一未缓存根邮件的兄弟邮件）归并，无线索头部时仅对 30 天内同一对象之间的双向往来（己方与对方各至少一封，≤20 封）按主题兜底，单向通知不成会话；规则变化由 `threading_version` 触发后台重建；同一 `Message-ID` 的多份副本只列一份（优先打开的那份，其次非已发送文件夹的副本，再次最早的）；排除垃圾邮件与回收站副本（打开的邮件本身除外）；邮件不存在或不可见返回 `notFound` |
+| `getMessageHeaders(emailId)` | `emails_get_headers`，`{ emailId }` | `LettaiCore::message_headers` → `AccountService::message_headers` | `{ text, truncated }`。只读本机已缓存原文的邮件头区段（空行之前，最多 256 KiB），保留原始编码词，不联网、不改已读、不写日志；正文未缓存为 `bodyNotCached`，邮件不存在为 `notFound`。`truncated` 表示读取上限内还没遇到头与正文的分隔 |
 
 两个命令与账号、文件夹读取使用同一主窗口来源与启动 Ready 准入，参数结构拒绝未知顶层字段。不访问网络，不下载正文，也不改变已读或星标。宿主没有通用 SQL、路径或读凭证参数。
 
@@ -954,7 +955,8 @@ type AiProviderIcon = { mimeType: "image/svg+xml"; data: string }; // data 为 S
 | `assistantGrantConsent(purpose?)` | `assistant_grant_consent`，`{ purpose?: "chat" \| "summary" }` | `AiConsent`（默认 `"chat"`，也可为单独配置的摘要与写作模型连接授权） |
 | `assistantRevokeConsent()` | `assistant_revoke_consent`，`{}` | 空；同时取消所有进行中的运行；核心未就绪时也能执行 |
 | `assistantEmailSummary(emailId)` | `assistant_email_summary`，`{ emailId }` | `CachedEmailSummary \| null`：该邮件正文未变时保存的最新一条摘要（任一篇幅与语言）；没有则 `null`。不需要同意、不请求模型。`assistantDisabled`、`validation`（`emailId`）、`notFound`（含账号被助手排除）、`bodyNotCached` |
-| `assistantClearEmailSummaries()` | `assistant_clear_email_summaries`，`{}` | 删除的摘要条数（数字）；只清除已保存的摘要，不取消进行中的运行 |
+| `assistantHeaderAnalysis(emailId)` | `assistant_header_analysis`，`{ emailId }` | `CachedHeaderAnalysis \| null`：该邮件头未变时保存的说明；没有则 `null`。不需要同意、不请求模型。错误码同 `assistantEmailSummary` |
+| `assistantClearEmailSummaries()` | `assistant_clear_email_summaries`，`{}` | 删除的条数（数字），含已保存的摘要、邮件头说明与日程提取缓存；不取消进行中的运行 |
 | `onAssistantEvent(listener)` | 事件 `lettai://assistant` | `AssistantEvent`；聊天、概述与摘要的运行只发给主窗口，写作运行发给持有该草稿的窗口（见“AI 写作”） |
 | `assistantListConversations({ limit?, cursor? })` | `assistant_list_conversations`，`{ limit?, cursor? }` | `ConversationList`，最新在前；`limit` 1–100（默认 50）；`validation`（`limit`、`cursor`） |
 | `assistantGetConversation(conversationId)` | `assistant_get_conversation`，`{ conversationId }` | `ConversationDetail`；`notFound` |
@@ -973,11 +975,16 @@ type RunKind =
       regenerate?: boolean; continuation?: boolean;                    // 见下方“重做、继续与编辑”：两者都要 conversationId，且 message 必须为空
       edit?: number;                                                   // 用 message 改写第 edit 条用户消息（从 0 数）
       scopeEmailId?: string }                                         // 只在新对话、且是在某一封打开的邮件下开始时发送；记在对话上，不读邮件、不进提示。格式不对为 validation（field 为 scopeEmailId）。继续已有对话时忽略
-                                                                       // ChatContext = { type: "email"; emailId } | { type: "emails"; emailIds }（1–20 个）
+                                                                       // ChatContext = { type: "email"; emailId }
+                                                                        //             | { type: "conversation"; emailId; emailIds; possiblyIncomplete?: boolean }
+                                                                        //             | { type: "emails"; emailIds }（1–20 个）
                                                                        //             | { type: "draft"; draftId }；格式不对为 validation（field 为 context）。
+                                                                        // conversation 是阅读区的对话模式：emailIds 为从早到晚的 1–20 个，应包含 emailId（当前选中的那封）。
+                                                                        // possiblyIncomplete 为 true 时告诉模型本机可能缺少更早的邮件。
                                                                        // 邮件或草稿在助手可用账号之外或不存在时按“没有上下文”处理，不报错。
   | { type: "emailSummary"; emailId: string; style?: SummaryStyle;     // 总结一封邮件：一次模型调用，不带工具；style、language 省略时取设置 assistant.summary 中保存的值
       language?: SummaryLanguage; fresh?: boolean };                   // fresh 为 true（“重新生成”）时跳过缓存并替换缓存项，省略为 false
+  | { type: "headerAnalysis"; emailId: string; fresh?: boolean };      // 说明一封邮件的邮件头：一次模型调用，不带工具；核心只读本机已缓存的邮件头，不发送正文。fresh 为 true（“重新说明”）时跳过缓存并替换，省略为 false
   | { type: "composeAssist"; draftId: string; task: ComposeTask };     // 写信的 AI 写作：一次模型调用，不带工具，只读这份草稿；界面只提交草稿 id 与用户自己的文字，结果不写入草稿（见“AI 写作”）
 type ComposeTask = { type: "draft"; instruction: string; language?: string }  // 按说明起草；language 为翻译目标语言代码，省略时跟随被回复邮件的语言
   | { type: "rewrite"; text: string; style: RewriteStyle }             // 改写用户自己的文字（Markdown），最多 20,000 字符
@@ -999,11 +1006,11 @@ type Occasion =
   | "xiaoshu" | "dashu" | "liqiu" | "chushu" | "bailu" | "qiufen" | "hanlu" | "shuangjiang" | "lidong" | "xiaoxue" | "daxue" | "dongzhi";
 type RunState = "awaitingConsent" | "running" | "awaitingConfirmation" | "completed" | "failed" | "canceled";
 type RunSnapshot = {
-  runId: string; kind: RunKindTag; state: RunState;   // RunKindTag = "nowSummary" | "chat" | "emailSummary" | "composeAssist"
+  runId: string; kind: RunKindTag; state: RunState;   // RunKindTag = "nowSummary" | "chat" | "emailSummary" | "headerAnalysis" | "composeAssist" | "extractActionItems"
   text: string;                     // 模型到目前为止写的全部文字
   tools: ToolActivity[];            // 按调用顺序，同一 callId 只留最新一条
   reasoning: RunReasoning[];        // 模型的思考，一段一段按顺序（每轮模型请求可有一段，例如工具调用前后各一段）
-  toolsAvailable: boolean;          // 本次运行是否带工具；所选模型已知不支持工具调用时的对话为 false（只能凭对话内容回答，界面可轻提示），「此刻」概述、邮件摘要与写作帮助恒为 false
+  toolsAvailable: boolean;          // 本次运行是否带工具；所选模型已知不支持工具调用时的对话为 false（只能凭对话内容回答，界面可轻提示），「此刻」概述、邮件摘要、邮件头说明与写作帮助恒为 false
   error: ErrorCode | null;          // failed 时的固定错误码
   finishedReason: "stop" | "limit" | "length" | null;
   seq: number;                      // 快照包含的最后一个事件序号
@@ -1039,6 +1046,8 @@ type AssistantEventKind =
 **运行状态。** 同意有效时直接进入 `running`；没有同意时 `assistantStart` 返回已经结束的 `awaitingConsent` 快照，什么都没有发给服务商，界面询问用户、调用 `assistantGrantConsent` 后再启动一次。运行中每次向模型请求前核心都会重新检查开关与同意，撤销同意或关闭助手立即停止运行。`running ⇄ awaitingConfirmation` 之间来回，最终是 `completed`（`finishedReason`：`stop` 模型答完、`limit` 工具轮数到上限、`length` 输出被截断；`nowSummary` 运行不会以 `length` 结束：被截断的概述句按 `failed` / `aiInvalidResponse` 处理，不缓存）、`failed`（`error` 为固定错误码）或 `canceled`（取消时已输出的文字保留）。同时最多 2 个进行中的运行，一个对话同时只有一个运行。「此刻」概述同样的输入（事实、观察与 `occasion`）、模型、提示词版本与语言在 30 分钟内命中缓存（此前几句概述只在新运行时附给模型，不进缓存键），直接返回 `completed` 快照，没有事件；请求带 `fresh: true` 时不查缓存，照常运行，完成后的答案替换缓存项（被取消、失败或被截断的不写缓存）。
 
 **邮件摘要。** `emailSummary` 运行总结一封邮件：核心按 `emailId` 经工具层的 `mail_read`（正文最多 24,000 字符）读取，助手的“可用账号”照常生效，因此范围外或不存在的邮件返回 `notFound`，正文尚未下载返回 `bodyNotCached`（这两种错误由 `assistantStart` 直接返回，不创建运行；没有同意时先返回 `awaitingConsent`，不读邮件）；邮件内容作为不可信的 `<email>` 数据交给模型，只做一次不带工具的请求，事件与快照与其他运行相同。`style`、`language` 省略时取设置 `assistant.summary` 中保存的值；`{ mode: "interface" }` 按界面语言，`{ mode: "original" }` 用邮件自己的语言。同意规则与其他运行相同：没有同意时返回 `awaitingConsent` 快照。结果按（邮件、篇幅、语言）缓存，仅当 `source_sha256`（主题、发件人、接收时间、正文文字的哈希）与提示词版本都未变时有效（迁移 `0035`）；未带 `fresh` 且命中时直接返回 `completed` 快照，没有事件。因输出上限结束（`finishedReason` 为 `length`）的摘要照常展示，但不写缓存；写缓存失败被忽略；缓存随邮件一起删除。`assistantEmailSummary` 供界面在打开邮件时取已保存的摘要，不经运行。
+
+**邮件头说明。** `headerAnalysis` 用界面语言说明一封邮件的原始邮件头：核心按 `emailId` 先确认邮件在助手的可用账号内（范围外或不存在为 `notFound`），再读取本机已缓存原文的邮件头区段（最多 24,000 字符；正文未缓存为 `bodyNotCached`）。这两种错误由 `assistantStart` 直接返回，不创建运行；没有同意时先返回 `awaitingConsent`，不读邮件头。邮件头作为不可信的 `<headers>` 数据交给模型，正文不发送，只做一次不带工具的请求。结果按邮件缓存（迁移 `0087`），仅当 `source_sha256`（实际发送的邮件头文本哈希）与 `prompt_version` 都未变时有效；未带 `fresh` 且命中时直接返回 `completed` 快照，没有事件，也不请求模型。`fresh` 为 true 时跳过缓存，完成后的答案替换缓存项。因输出上限结束（`finishedReason` 为 `length`）的说明照常展示，但不写缓存；写缓存失败被忽略。缓存随邮件删除：消息行被删除时级联删除，消息被标为 `deleted` 时由触发器删除，账号移除与保留清理删掉消息行后同样消失。设置里清除摘要时一并删除。`assistantHeaderAnalysis` 供界面在打开邮件头时取已保存的说明，不经运行，不需要同意。
 
 **无工具的模型。** 助手模型的 `toolCall` 为 `false` 时，对话请求不带 `tools`，系统提示改用不含工具的版本，`RunSnapshot.toolsAvailable` 为 `false`；`null`（未知）与 `true` 照常带工具。服务商因 tools 参数拒绝请求时，核心无法从状态码可靠判断原因，仍按通用错误码返回，不单设错误码。
 
